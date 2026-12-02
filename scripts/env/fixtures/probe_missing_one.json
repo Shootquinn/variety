@@ -1,0 +1,12 @@
+{
+  "fixture": "K7: winrt-Windows.Storage entry removed; file names are placeholders",
+  "results": [
+    {"package": "pyinstaller", "result": "wheel", "file": "pyinstaller-6.22.3-py3-none-win_amd64.whl"},
+    {"package": "setuptools-gettext", "result": "wheel", "file": "setuptools_gettext-0.1.20-py3-none-any.whl"},
+    {"package": "winrt-runtime", "result": "wheel", "file": "winrt_runtime-4.2.1-cp314-cp314-win_amd64.whl"},
+    {"package": "winrt-Windows.System.UserProfile", "result": "wheel", "file": "winrt_windows_system_userprofile-10.0.28000.2957-py3-none-any.whl"},
+    {"package": "nuitka", "result": "no-wheel", "file": null},
+    {"package": "pyexiv2", "result": "wheel", "file": "pyexiv2-2.16.1-cp314-none-win_amd64.whl"},
+    {"package": "defusedxml", "result": "wheel", "file": "defusedxml-0.7.1-py2.py3-none-any.whl"}
+  ]
+}

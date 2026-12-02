@@ -69,3 +69,9 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Windows port: vendored tools and probe downloads (vendor/imagemagick, vendor/_downloads, vendor/_probe)
+vendor/
+
+# env/ and ENV/ above match scripts/env/ (core.ignorecase); re-include it
+!scripts/env/
