@@ -5,7 +5,8 @@ needs go in its own test module.
 
 - Every item under tests/characterization/ carries the `characterization`
   marker (CHAR selects on it), applied here, not per test.
-- Every patch made through _subject is undone after each test.
+- Every test binds its tmp_path into _subject (begin_test) and every patch
+  made through _subject is undone after it.
 """
 
 from pathlib import Path
@@ -25,6 +26,7 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
-def _subject_patches_undone():
+def _subject_patches_undone(tmp_path):
+    _subject.begin_test(tmp_path)
     yield
     _subject.undo_patches()

@@ -30,7 +30,7 @@ class NetworkBlocked(HarnessViolation):
 
 
 class SubjectFieldMissing(HarnessViolation):
-    """Reserved for the strict characterization subject (TP-1.4)."""
+    """A strict characterization subject field was read before it was set (TP-1.4)."""
 
 
 def record(kind, detail):

@@ -7,37 +7,61 @@ and 3.2 it rebinds to the new seams. Test bodies and expected values do not
 change from tag `characterization-baseline` through the Step 3 gate; this file
 is the one place that may change, and each change is a Process Learning row.
 
-Layout (three Engineers build 1.3, 1.4a and 1.4b in parallel worktrees):
+Layout (three Engineers build 1.3, 1.4a and 1.4b in parallel worktrees
+branched from `[1.2] chore: adapter core`):
 
-- Shared header (this docstring through the `=== 1.3 ===` marker): paths,
-  the patch registry, nothing else. Changed only by an SWE-ruled commit.
-- `# === 1.3 ===`, `# === 1.4a ===`, `# === 1.4b ===`: each sub-task adds code
-  only between its own marker and the next one. Imports a section needs go at
-  the top of that section, not in the shared header, so no two sections touch
-  the same hunk. Keep the blank lines above each marker.
+- Shared header (this docstring through the `=== 1.3 ===` marker): paths, the
+  patch registry and the adapter core, i.e. every function more than one
+  sub-task calls: `set_home`, `patch_pictures_folder`, `make_options`,
+  `_Subject`, `make_engine_subject`, `Recorder`, `ui`, `sync_timers`,
+  `patch_metadata`.
+  Changed only by an SWE-ruled commit. The core's test is A-01 in
+  tests/harness/test_adapter_core.py (outside CHAR's frozen tree: it tests
+  the adapter, which is meant to change).
+- `# === 1.3 ===`, `# === 1.4a ===`, `# === 1.4b ===`: each section holds only
+  functions used by its own sub-task. A sub-task adds code only between its
+  own marker and the next one; it calls core names and does not redefine
+  them. Imports a section needs go at the top of that section, not in the
+  shared header, so no two sections touch the same hunk. Keep the blank lines
+  above each marker.
 
 Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 (a module-level pytest.MonkeyPatch). tests/characterization/conftest.py calls
-`undo_patches()` after every test, so no patch outlives its test.
+`begin_test(tmp_path)` before and `undo_patches()` after every test, so no
+patch, home or tmp binding outlives its test.
 
-Cross-section dependencies (ER-1 §2): 1.4a's `make_engine_subject` uses 1.3's
-`make_options`; 1.4b's `dispatch` uses 1.4a's `make_engine_subject`, `ui` and
-`sync_timers`. Those names are owned by the section that defines them; a
-later section calls them by name and does not redefine them.
+Mutation diffs (known-bad) live in tests/mutations/phase0/, outside
+tests/characterization/, which CHAR freezes (SE F-3).
+
+Tmp rule (TP header, rule 4): the core creates files and folders only under
+the test's `tmp_path`. A test that has not called `set_home` gets
+`<tmp_path>/home` (forward slashes) at its first `make_options` or
+`make_engine_subject`.
 """
 
-import os  # noqa: F401  (shared: sections may use without re-importing)
-import random  # noqa: F401
-import sys  # noqa: F401
+import copy
+import os
+import random  # noqa: F401  (shared: sections may use without re-importing)
+import sys
+import threading
+import time
+from collections import namedtuple
 from pathlib import Path
 
 import pytest
+
+from tests._harness import violations
+from variety.Options import Options
+from variety.profile import get_profile_path
+from variety.Util import Util
+from variety.VarietyWindow import VarietyWindow
 
 CLONE = Path(__file__).resolve().parents[2]
 TESTS = CLONE / "tests"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 _mp = pytest.MonkeyPatch()
+_state = {"tmp": None, "home": None, "pictures": False}
 
 
 def _patch(target, name, value):
@@ -53,9 +77,373 @@ def _delenv(name):
     _mp.delenv(name, raising=False)
 
 
+def begin_test(tmp_path):
+    """Bind the current test's tmp_path. Called by the characterization conftest."""
+    _state["tmp"] = Path(tmp_path)
+    _state["home"] = None
+    _state["pictures"] = False
+
+
 def undo_patches():
-    """Undo every _patch/_setenv/_delenv. Called by the characterization conftest."""
+    """Undo every _patch/_setenv/_delenv and drop the tmp/home binding."""
     _mp.undo()
+    _state["tmp"] = None
+    _state["home"] = None
+    _state["pictures"] = False
+
+
+def _tmp_root():
+    if _state["tmp"] is None:
+        raise RuntimeError("_subject: no tmp_path bound; begin_test(tmp_path) was not called")
+    return _state["tmp"]
+
+
+def _in_tmp(path):
+    root = os.path.normcase(os.path.realpath(_tmp_root()))
+    p = os.path.normcase(os.path.realpath(path))
+    return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _makedirs_in_tmp(path):
+    """makedirs only under tmp_path; a path a test pointed elsewhere is left alone."""
+    if path and _in_tmp(path):
+        os.makedirs(path, exist_ok=True)
+
+
+# ------------------------------------------------------------- home, options
+
+
+def set_home(path):
+    """`~` → `path` for this test (USERPROFILE, which ntpath.expanduser reads; and HOME).
+
+    The string is used as given: forward or back slashes matter upstream
+    (Util.collapseuser, TP-1.3 U-07, O-12). Returns it.
+    """
+    home = os.fspath(path)
+    _setenv("USERPROFILE", home)
+    _setenv("HOME", home)
+    _state["home"] = home
+    return home
+
+
+def _ensure_home():
+    if _state["home"] is None:
+        home = _tmp_root() / "home"
+        home.mkdir(exist_ok=True)
+        set_home(home.as_posix())
+    return _state["home"]
+
+
+def patch_pictures_folder(path=None):
+    """`Util.get_xdg_pictures_folder()` → `path`; None → `expanduser("~/Pictures")` at call time.
+
+    None reproduces upstream's own fallback (Util.py:849-853) without the
+    `GLib.get_user_special_dir` call, which the stub blocks and upstream's
+    bare `except:` swallows (logged violation). Options.set_defaults (:735)
+    calls it on every read, so make_options applies the None form unless
+    the test already called this. Rebinds in 2.4 (platform pictures folder).
+    """
+
+    def get_xdg_pictures_folder():
+        return os.fspath(path) if path is not None else os.path.expanduser("~/Pictures")
+
+    _patch(Util, "get_xdg_pictures_folder", staticmethod(get_xdg_pictures_folder))
+    _state["pictures"] = True
+
+
+def make_options(conf_text=None, *, read=True):
+    """`Options()` with its configfile `<profile path>/variety.conf` under tmp_path.
+
+    conf_text: written to the configfile (UTF-8, newlines as given) before the
+    read; None leaves the file absent. read=False returns the object before
+    `Options.read()`. Raises RuntimeError if the profile path is outside
+    tmp_path (a test that moved it must keep it under tmp_path).
+    """
+    _ensure_home()
+    if not _state["pictures"]:
+        patch_pictures_folder()
+    opts = Options()
+    cfg = opts.configfile
+    if not _in_tmp(cfg):
+        raise RuntimeError("make_options: configfile %r is outside tmp_path" % cfg)
+    os.makedirs(os.path.dirname(cfg), exist_ok=True)
+    if conf_text is not None:
+        with open(cfg, "w", encoding="utf8", newline="") as f:
+            f.write(conf_text)
+    if read:
+        opts.read()
+    return opts
+
+
+# ------------------------------------------------------------ engine subject
+
+# Expected misses: upstream reads these with hasattr/getattr-default on purpose.
+SUBJECT_MISS_ALLOWED = frozenset({"display_modes_cache"})  # :1427
+
+
+class _Subject(VarietyWindow):
+    """VarietyWindow built with __new__; Gtk.Window.__init__ never runs.
+
+    Strict (TP-1.4; SE F-2): reading a field that is not set logs a `subject`
+    violation and raises `SubjectFieldMissing` (a HarnessViolation, so
+    neither upstream's `except Exception` nor `hasattr` stops it; a bare
+    `except:` does, and the harness phase wrappers then fail the test from
+    the log). This override sits ahead of the gi stub base's `__getattr__`
+    in the MRO, so kind `subject` is the only missing-field signal, and it
+    stays the same when 3.1 rebinds the subject to VarietyEngine. Names in
+    SUBJECT_MISS_ALLOWED and dunders raise plain AttributeError. Class-level
+    misses (`_Subject.<missing>`) still reach the stub metaclass (gi).
+    """
+
+    def __getattr__(self, name):
+        if name.startswith("__") or name in SUBJECT_MISS_ALLOWED:
+            raise AttributeError(name)
+        violations.raise_violation(
+            "subject", violations.SubjectFieldMissing, "_Subject.%s read before it was set" % name)
+
+
+def _source_paths(options, source_type):
+    return [os.path.expanduser(s[2]) for s in options.sources if s[0] and s[1] == source_type]
+
+
+def make_engine_subject(**fields):
+    """A `_Subject` with the fields start()/reload_config would set (TP-1.4).
+
+    Defaults (DERIVED from VarietyWindow.start, prepare_config_folder,
+    reload_config, load_banned, load_history, load_last_change_time,
+    start_threads, create_downloaders_cache): options from `make_options()`;
+    folders under tmp_path; empty queues; Events and Locks created, no thread
+    started. Differences from start(): gsettings None (Gio absent on Windows);
+    downloaders [], albums [], min_width/min_height 0; no scripts copied, no
+    jumble, thumbs_manager, clipboard (strict misses until a test sets them).
+    `fields` override defaults; individual_images, folders, filters and
+    real_download_folder derive from the final `options` unless given.
+    """
+    s = _Subject.__new__(_Subject)
+    options = fields["options"] if "options" in fields else make_options()
+    _ensure_home()
+    config_folder = get_profile_path()
+    change_event, prepare_event, dl_event = threading.Event(), threading.Event(), threading.Event()
+
+    folders = _source_paths(options, Options.SourceType.FOLDER)
+    enabled_types = [src[1] for src in options.sources if src[0]]
+    if Options.SourceType.FAVORITES in enabled_types:
+        folders.append(options.favorites_folder)
+    if Options.SourceType.FETCHED in enabled_types:
+        folders.append(options.fetched_folder)
+
+    d = dict(
+        running=True,
+        about=None,
+        preferences_dialog=None,
+        ind=None,
+        gsettings=None,
+        config_folder=config_folder,
+        plugins_folder=os.path.join(config_folder, "plugins"),
+        scripts_folder=os.path.join(config_folder, "scripts"),
+        wallpaper_folder=os.path.join(config_folder, "wallpaper"),
+        dialogs=[],
+        quotes_engine=None,
+        quote=None,
+        quote_favorites_contents="",
+        clock_thread=None,
+        prepared=[],
+        prepared_cleared=False,
+        prepared_lock=threading.Lock(),
+        do_set_wp_lock=threading.Lock(),
+        auto_changed=True,
+        options=options,
+        server_options={},
+        post_filter_filename=None,
+        image_count=-1,
+        image_colors_cache={},
+        downloaders_cache={t: {} for t in Options.get_downloader_source_types()},
+        previous_options=None,
+        individual_images=_source_paths(options, Options.SourceType.IMAGE),
+        folders=folders,
+        downloaders=[],
+        download_folder_size=None,
+        albums=[],
+        real_download_folder=options.download_folder,
+        filters=[f[2] for f in options.filters if f[0]],
+        min_width=0,
+        min_height=0,
+        no_effects_on=None,
+        banned=set(),
+        used=[],
+        position=0,
+        current=None,
+        last_change_time=time.time(),
+        change_event=change_event,
+        prepare_event=prepare_event,
+        dl_event=dl_event,
+        events=[change_event, prepare_event, dl_event],
+    )
+    d.update(fields)
+    for name, value in d.items():
+        setattr(s, name, value)
+    for folder in (s.config_folder, s.plugins_folder, s.scripts_folder, s.wallpaper_folder,
+                   s.real_download_folder, s.options.favorites_folder, s.options.fetched_folder):
+        _makedirs_in_tmp(folder)
+    return s
+
+
+# ----------------------------------------------------------- recorders, ui
+
+Call = namedtuple("Call", "name args kwargs")
+
+
+class Recorder:
+    """Ordered call log; every target hooked into one Recorder shares `calls`."""
+
+    def __init__(self):
+        self.calls = []
+
+    def hook(self, obj, name, result=None):
+        """Replace obj.<name> (via _patch) with a recorder returning `result`.
+
+        A BaseException instance as `result` is raised on each call.
+        """
+
+        def _recorded(*args, **kwargs):
+            self.calls.append(Call(name, args, kwargs))
+            if isinstance(result, BaseException):
+                raise result
+            return result
+
+        _patch(obj, name, _recorded)
+        return _recorded
+
+    def names(self):
+        return [c.name for c in self.calls]
+
+    def of(self, name):
+        return [c for c in self.calls if c.name == name]
+
+
+UI_TARGETS = (
+    "update_indicator",
+    "show_notification",
+    "refresh_thumbs_history",
+    "refresh_thumbs_downloads",
+    "set_wp_throttled",
+    "show_hide_history",
+    "show_hide_downloads",
+    "show_hide_wallpaper_selector",
+    "on_mnu_preferences_activate",
+    "on_quit",
+    "reload_config",
+    "process_urls",
+)
+
+
+def ui(subject, recorder=None):
+    """Record the UI_TARGETS on `subject` (each returns None). Returns the Recorder.
+
+    Pass `recorder` to log into an existing Recorder (one ordered log).
+    """
+    rec = recorder if recorder is not None else Recorder()
+    for name in UI_TARGETS:
+        rec.hook(subject, name)
+    return rec
+
+
+# ------------------------------------------------------------------ timers
+
+Scheduled = namedtuple("Scheduled", "kind delay func args")
+
+
+class Timers:
+    """Log of `threading.Timer(...).start()` and `GObject.timeout_add` in VarietyWindow."""
+
+    def __init__(self, run):
+        self.run = run
+        self.scheduled = []
+
+    def _fire(self, kind, delay, func, args, kwargs):
+        self.scheduled.append(Scheduled(kind, delay, func, tuple(args)))
+        if self.run:
+            func(*args, **kwargs)
+
+    def delays(self, kind=None):
+        return [e.delay for e in self.scheduled if kind is None or e.kind == kind]
+
+
+class _Proxy:
+    """Module stand-in: given names overridden, everything else from `real`."""
+
+    def __init__(self, real, **overrides):
+        self.__dict__.update(overrides)
+        self._real = real
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+def sync_timers(*, run=True):
+    """Timers in the VarietyWindow module are recorded and, with run=True, run at once.
+
+    `threading.Timer(d, f, args, kwargs).start()` records ("Timer", d, f, args)
+    and calls f in the caller's thread (seconds, as passed); `cancel()` before
+    start() still records and runs (upstream never cancels these timers).
+    `GObject.timeout_add(ms, f, *data)` records ("timeout_add", ms, f, data),
+    calls f(*data) once and returns an id. An exception from f propagates to
+    the caller. Every other `threading` name is the real one; every other
+    `GObject` name is the stub (GiStubCalled). Returns the Timers log.
+    """
+    vw = sys.modules[VarietyWindow.__module__]
+    log = Timers(run)
+
+    class _Timer:
+        def __init__(self, interval, function, args=None, kwargs=None):
+            self.interval = interval
+            self.function = function
+            self.args = tuple(args or ())
+            self.kwargs = dict(kwargs or {})
+            self.daemon = False
+
+        def start(self):
+            log._fire("Timer", self.interval, self.function, self.args, self.kwargs)
+
+        def cancel(self):
+            pass
+
+    def timeout_add(interval, function, *data):
+        log._fire("timeout_add", interval, function, data, {})
+        return len(log.scheduled)
+
+    _patch(vw, "threading", _Proxy(vw.threading, Timer=_Timer))
+    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    return log
+
+
+# ---------------------------------------------------------------- metadata
+
+
+def _path_key(p):
+    return os.path.normcase(os.path.normpath(os.fspath(p)))
+
+
+def patch_metadata(mapping):
+    """`Util.read_metadata(path)` → a deep copy of mapping[path].
+
+    Keys match after normpath + normcase. An unmapped path → None (upstream's
+    result when neither the file nor a `.metadata.json` sidecar yields
+    metadata). A BaseException instance or class as the value is raised.
+    Returns the list of paths read, in call order.
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    reads = []
+
+    def read_metadata(filename):
+        reads.append(filename)
+        v = table.get(_path_key(filename))
+        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+            raise v
+        return copy.deepcopy(v)
+
+    _patch(Util, "read_metadata", staticmethod(read_metadata))
+    return reads
 
 
 
@@ -64,8 +452,8 @@ def undo_patches():
 
 # === 1.3 ===
 # Owner: sub-task 1.3 (TP-1.3 "Adapter functions introduced in 1.3"):
-# patch_display_size, patch_image_size, patch_pixbuf_formats, set_home,
-# profile_state, make_options, make_quotes_engine, display_modes, seed_random.
+# patch_display_size, patch_image_size, patch_pixbuf_formats, profile_state,
+# make_quotes_engine, display_modes, seed_random. (set_home, make_options: core.)
 
 
 
@@ -74,8 +462,8 @@ def undo_patches():
 
 # === 1.4a ===
 # Owner: sub-task 1.4a (TP-1.4 "Adapter functions added in 1.4", 1.4a share):
-# _Subject (strict), make_engine_subject, ui, sync_timers, patch_metadata,
-# patch_rating, patch_colors, patch_time.
+# patch_rating, patch_colors, patch_time. (_Subject, make_engine_subject, ui,
+# sync_timers, patch_metadata: core.)
 
 
 

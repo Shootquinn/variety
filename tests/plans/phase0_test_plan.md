@@ -14,13 +14,14 @@
 
 **CORE floor (Phase 0), as a formula.**
 
-`FLOOR_P0 = P_1.2 + N_1.3 + N_1.4 (+ N_fix)`
+`FLOOR_P0 = P_1.2 + N_core + N_fix + N_1.3 + N_1.4a + N_1.4b`
 
-- `P_1.2` = CORE passed count measured at the `[1.2]` commit (upstream `offline` passes + harness cases). DERIVED expectation: 22 upstream + 39 harness = 61 (35 + 4 cases added at S5). **Fixed by the SWE at S7** from ER-1 §2.
-- `N_1.3` = characterization cases collected and passing at `[1.3]`. Planned 122. **Fixed at S7.**
-- `N_1.4` = `N_1.4a + N_1.4b` (split ruled at S3). Planned 141 (70 + 71). `N_1.4a` **fixed at S9**, `N_1.4b` **fixed at S9b**.
-- `N_fix` = tests added by review-fix commits, added by the SWE at the review that accepts them.
-- Floors in force: after `[1.2]`, `P_1.2`; after `[1.3]`, `P_1.2 + N_1.3`; after `[1.4a]`, `P_1.2 + N_1.3 + N_1.4a`; after `[1.4b]`, `FLOOR_P0`.
+- `P_1.2` = CORE passed count at the `[1.2]` commit (upstream `offline` passes + harness cases) = **61**, MEASURED at `[1.2]`, fixed at S7a (22 upstream + 39 harness). Not restated by later commits.
+- `N_core` = cases added by `[1.2] chore: adapter core` = **2** (A-01, the strict-subject pytester pair, moved from 1.4a to `tests/harness/test_adapter_core.py`; S7a ruling). Fixed at the adapter-core review.
+- `N_1.3` = characterization cases collected and passing at `[1.3]`. Planned 124 (M-04 added at S7a). **Fixed at S7.**
+- `N_1.4` = `N_1.4a + N_1.4b` (split ruled at S3). Planned 139 (68 + 71; A-01 moved to `N_core`). `N_1.4a` **fixed at S9**, `N_1.4b` **fixed at S9b**.
+- `N_fix` = tests added by review-fix commits, added by the SWE at the review that accepts them. **2** at S7a (FIX-1: H-06 setup and teardown cases).
+- Floors in force: after `[1.2]` **61**; after `[1.2] fix: violation log checked at setup and teardown` (landed first) 61 + 2 = **63**; after `[1.2] chore: adapter core` 63 + 2 = **65**; after `[1.3]` 65 + `N_1.3` (planned 124) = 189; after `[1.4a]` + `N_1.4a` (planned 68) = 257; after `[1.4b]` + `N_1.4b` (planned 71) = `FLOOR_P0`, **328** planned. The sum does not depend on the order of the two `[1.2]` follow-up commits.
 
 **Labels.**
 - **RED-B**: code-stage test; fails on baseline before its harness or script exists. The red run must fail for the reason named in the row; a red for another reason is a suite-review FIX.
@@ -169,9 +170,9 @@ All rows **INV** unless marked INV-DEFECT. Every subject and patch goes through 
 | `patch_display_size(w, h, total=(w, h))` | `Util.get_primary_display_size`, `get_multimonitor_display_size` | 2.4 → `FakePlatform.display_geometry` |
 | `patch_image_size(fn_or_map)` | `Util.get_size` | 2.4 → Pillow-backed `get_size` |
 | `patch_pixbuf_formats(set)` | `Util._PIXBUF_SUPPORTED_FORMATS` | 2.4 |
-| `set_home(path)` | `USERPROFILE`/`HOME` for `os.path.expanduser` | 5.4 (profile paths) |
+| `set_home(path)` (adapter core) | `USERPROFILE`/`HOME` for `os.path.expanduser` | 5.4 (profile paths) |
 | `profile_state()` | saves and restores `variety.profile.__profile_path` | 5.4 |
-| `make_options(conf_text=None)` | `Options` with `configfile` in `tmp_path` | 3.1 |
+| `make_options(conf_text=None)` (adapter core) | `Options` with `configfile` in `tmp_path` | 3.1 |
 | `make_quotes_engine(options, sources)` | `QuotesEngine` with a fake parent (options, jumble of fake `IQuoteSource`s, `show_notification` recorder); threads never started | 3.1 |
 | `display_modes()` | the 11 modes from the 3 builtin plugins via `Jumble` | 3.2 |
 | `seed_random(n)` | `random.seed(n)` | — |
@@ -279,7 +280,7 @@ Display patched to 1920×1080 (total 1920×1080 unless stated).
 
 **Check command (gameplan):** `py -m pytest tests\characterization\test_util.py tests\characterization\test_options.py tests\characterization\test_option_parser.py tests\characterization\test_profile.py tests\characterization\test_display_modes.py tests\characterization\test_quotes_engine.py tests\characterization\test_misc.py`, then CORE at `P_1.2 + N_1.3`.
 **Zero:** upstream at `07dab4c` → 124 passed (all INV or INV-DEFECT).
-**Known-bad:** `tests\characterization\mutations\step1_3.diff`, one hunk per test file. The gameplan named 3; a test file with no firing mutation has no evidence it can fail.
+**Known-bad:** `tests\mutations\phase0\step1_3.diff`, one hunk per test file. The gameplan named 3; a test file with no firing mutation has no evidence it can fail.
 
 | Hunk | Production change | Tests that must fail |
 |---|---|---|
@@ -292,27 +293,29 @@ Display patched to 1920×1080 (total 1920×1080 unless stated).
 | 7 | `url_ok`: drop `.lower()` on `netloc` | M-01[case] |
 | 8 | `FortuneSource.py:24`: `from locale import gettext as _` → `from gettext import gettext as _` (the 1-line Windows fix) | M-04[a], M-04[b] |
 
-**Mutation protocol (ruling i).** `git -C variety apply --check tests\characterization\mutations\step1_3.diff`; `git apply`; run the 1.3 check (log to `cr_scratch\step1_logs\`); every named test must fail (other failures are recorded, not required); `git apply -R`; `git -C variety diff --exit-code 07dab4c -- variety jumble variety_lib` must exit 0; rerun the check green. Never commit with a mutation applied. Note: `core.autocrlf=true` means working-tree files are CRLF. Create the diff with `git diff` from real edits and verify `git apply --check -R` at once; mark `tests/characterization/mutations/*.diff -text` in `.gitattributes` if apply fails on line endings (UNVERIFIED until S6 tries it).
+**Mutation protocol (ruling i).** `git -C variety apply --check tests\mutations\phase0\step1_3.diff`; `git apply`; run the 1.3 check (log to `cr_scratch\step1_logs\`); every named test must fail (other failures are recorded, not required); `git apply -R`; `git -C variety diff --exit-code 07dab4c -- variety jumble variety_lib` must exit 0; rerun the check green. Never commit with a mutation applied. Note: `core.autocrlf=true` means working-tree files are CRLF. Create the diff with `git diff` from real edits and verify `git apply --check -R` at once; mark `tests/mutations/phase0/*.diff -text` in `.gitattributes` if apply fails on line endings (S6: not needed, CB-7). **Location (SE F-3):** known-bad diffs live in `tests/mutations/phase0/` (Phase 0) and `tests/mutations/phase1/` (retargets), outside `tests/characterization/`, which CHAR freezes.
 **Fixed later (S7):** `N_1.3`; the exclusion of upstream-covered behaviors against the baseline CSV; any case merged or split at suite review.
 
 ---
 
 ## TP-1.4 Characterization B (split: 1.4a / 1.4b, ruled S3)
 
-Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subject(VarietyWindow)` built with `__new__`. Default fields are those `start()`/`reload_config` would set (options from `make_options()`, `used=[]`, `position=0`, `prepared=[]`, `prepared_lock`, `banned=set()`, `albums=[]`, `downloaders=[]`, `image_colors_cache={}`, `quotes_engine=None`, `current=None`, folders in `tmp_path`). **Strict subject:** `_Subject.__getattr__` logs a `subject` violation and raises `AttributeError`, so a field read inside upstream's `except Exception` cannot silently produce a fallback that the test then freezes. Allowlist of expected misses: `display_modes_cache` (`hasattr` at :1427).
+Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subject(VarietyWindow)` built with `__new__`. Default fields are those `start()`/`reload_config` would set (options from `make_options()`, `used=[]`, `position=0`, `prepared=[]`, `prepared_lock`, `banned=set()`, `albums=[]`, `downloaders=[]`, `image_colors_cache={}`, `quotes_engine=None`, `current=None`, folders in `tmp_path`). **Strict subject:** `_Subject.__getattr__` logs a `subject` violation and raises `SubjectFieldMissing` (a `HarnessViolation`; SE F-2), so a field read inside upstream's `except Exception` cannot silently produce a fallback that the test then freezes, and the missing-field signal stays kind `subject` when 3.1 rebinds the subject. Allowlist of expected misses: `display_modes_cache` (`hasattr` at :1427).
+
+**Adapter core (`[1.2] chore: adapter core`, ER-1 §2 "Adapter core").** In the shared header of `_subject.py`, before the worktrees branch: `set_home`, `patch_pictures_folder`, `make_options`, `_Subject`, `make_engine_subject`, `Recorder`, `ui`, `sync_timers`, `patch_metadata`. The sections hold only functions used by one sub-task. `patch_pictures_folder(path=None)` is an addition (DECLARED): `Options.set_defaults` (:735) calls `Util.get_xdg_pictures_folder`, whose `GLib` call the stub blocks and upstream's bare `except:` swallows, so every `Options.read()` logged a `gi` violation; `make_options` applies it with upstream's own fallback value `~/Pictures`; I-08 passes an explicit path. Test: A-01 in `tests/harness/test_adapter_core.py` (counted in `N_core`).
 
 **Adapter functions added in 1.4.**
 
 | Function | Patches / builds | Rebinds in |
 |---|---|---|
-| `make_engine_subject(**fields)` | `_Subject(VarietyWindow).__new__` plus fields | 3.1 → `VarietyEngine` |
-| `ui(subject)` | recorders for `update_indicator`, `show_notification`, `refresh_thumbs_history`, `refresh_thumbs_downloads`, `set_wp_throttled`, `show_hide_*`, `on_mnu_preferences_activate`, `on_quit`, `reload_config`, `process_urls` | 2.1 → `UIPort` fake |
-| `sync_timers()` | `threading.Timer` and `GObject.timeout_add` in the VarietyWindow module → recorded, then run synchronously; delay recorded | 2.2 → `ManualScheduler` |
+| `make_engine_subject(**fields)` (adapter core) | `_Subject(VarietyWindow).__new__` plus fields | 3.1 → `VarietyEngine` |
+| `ui(subject)` (adapter core) | recorders for `update_indicator`, `show_notification`, `refresh_thumbs_history`, `refresh_thumbs_downloads`, `set_wp_throttled`, `show_hide_*`, `on_mnu_preferences_activate`, `on_quit`, `reload_config`, `process_urls` | 2.1 → `UIPort` fake |
+| `sync_timers()` (adapter core) | `threading.Timer` and `GObject.timeout_add` in the VarietyWindow module → recorded, then run synchronously; delay recorded | 2.2 → `ManualScheduler` |
 | `patch_subprocess(rc=0, output=b"", raises=None)` | `subprocess.run`/`check_call`/`check_output` in the VarietyWindow module → argv recorder | 3.2 → `FakePlatform`/tool runner |
 | `patch_executable(paths)` | `os.access(…, os.X_OK)` truth for the given scripts (on Windows `X_OK` is true for any existing file) | 4.1 hooks |
 | `patch_magick(path_or_none)` | `shutil.which("magick")` plus `get_magick_cmd.cache_clear()` | 3.2 |
 | `patch_fonts(map)` | `Util.gtk_to_fcmatch_font` plus `resolve_font_path` with `cache_clear()` (`fc-match` is absent here) | 2.4 / 6.2 fontspec |
-| `patch_metadata(map)`, `patch_rating(map)` | `Util.read_metadata`, `Util.get_rating` | 2.4 metadata backend |
+| `patch_metadata(map)` (adapter core), `patch_rating(map)` | `Util.read_metadata`, `Util.get_rating` | 2.4 metadata backend |
 | `patch_colors(map)` | `DominantColors` in the VarietyWindow module | 3.2 |
 | `patch_time(t)` | `time.time`/`time.localtime` for the clock and `last_change_time` | — |
 | `dispatch(argv, initial_run=False)` | `process_command` on a subject with every target recorded and `sync_timers()` on; returns `(return_value, calls)` with `calls` ordered | 3.2 → `commands` |
@@ -342,7 +345,6 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | W-17 | `get_folder_of_source` for IMAGE (None), local path types, FAVORITES, FETCHED | 4 | :607-622 |
 | W-18 | `save_last_change_time`/`load_last_change_time` round trip; `save_history` writes the file | 2 | :2849-2897 |
 | W-19 | `current_quote_to_text`; `toggle_no_effects` sets the flag and refreshes | 2 | :2983-2990, :3059-3061 |
-| A-01 | strict subject: pytester inner test whose subject reads an unset field inside upstream's `except Exception` is reported failed; the allowlisted `display_modes_cache` miss passes | 2 | adapter |
 
 `test_adapter_boundary.py` (SE B-1):
 
@@ -351,9 +353,9 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | B-01 | AST scan of `tests/characterization/*.py` except `_subject.py` and `fixtures/`: forbids importing `variety.VarietyWindow` (any form, including `from variety import VarietyWindow`), `variety.core.*`, `variety.platform.*`; forbids string constants naming an importable module or attribute under `variety`/`jumble` used as patch targets (resolved with `importlib.util.find_spec` on the module prefix, so `"variety.desktop"` is not a hit); forbids `monkeypatch.setattr`/`patch.object` on objects imported from `variety`/`jumble`. Zero: real suite → 0 findings | 1 |
 | B-02 | Known-bad fixtures in `fixtures/boundary/` (not named `test_*`): `import variety.VarietyWindow`; `from variety import VarietyWindow`; `import variety.core.engine`; `patch("variety.VarietyWindow.subprocess")` → each flagged | 4 |
 
-**1.4a count: 70** (63 + 2 + 5).
+**1.4a count: 68** (63 + 5). A-01 (2) moved to the adapter core (`N_core`, S7a).
 **Check (1.4a):** `py -m pytest tests\characterization\test_window_queues.py tests\characterization\test_adapter_boundary.py`, then CORE at `P_1.2 + N_1.3 + N_1.4a`.
-**Known-bad `mutations\step1_4a.diff`:**
+**Known-bad `tests\mutations\phase0\step1_4a.diff`:**
 
 | Hunk | Change | Must fail |
 |---|---|---|
@@ -403,7 +405,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 
 **1.4b count: 71** (36 + 22 + 13).
 **Check (1.4b):** `py -m pytest tests\characterization\test_window_imaging.py tests\characterization\test_window_commands.py tests\characterization\test_window_wallpaper.py`, then CORE at `FLOOR_P0`.
-**Known-bad `mutations\step1_4b.diff`:**
+**Known-bad `tests\mutations\phase0\step1_4b.diff`:**
 
 | Hunk | Change | Must fail |
 |---|---|---|
@@ -414,8 +416,8 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 
 **Boundary known-bad (both halves):** B-02.
 
-**Split ruling (S3).** ER-1 §4 estimate: 1,939 diff lines (range 1,811-2,386), over the 1,500-line rule; halves 1.4a 1,049 and 1.4b 890. Two commits `[1.4a]` and `[1.4b]`, two known-bad diffs `mutations\step1_4a.diff` and `mutations\step1_4b.diff`, a suite review before each half. No `step1_4.diff`, no `[1.4]` commit.
-**1.4 count: 141** (70 + 71). The gameplan said ~62. Here too the surface sets the count: 24 dispatched dests, 4 precedence chains, and the branch counts of `image_ok`, `change_wallpaper` and `set_wallpaper` read from the source. Size: see the split ruling above.
+**Split ruling (S3).** ER-1 §4 estimate: 1,939 diff lines (range 1,811-2,386), over the 1,500-line rule; halves 1.4a 1,049 and 1.4b 890. Two commits `[1.4a]` and `[1.4b]`, two known-bad diffs `tests\mutations\phase0\step1_4a.diff` and `tests\mutations\phase0\step1_4b.diff`, a suite review before each half. No `step1_4.diff`, no `[1.4]` commit.
+**1.4 count: 139** (68 + 71). The gameplan said ~62. Here too the surface sets the count: 24 dispatched dests, 4 precedence chains, and the branch counts of `image_ok`, `change_wallpaper` and `set_wallpaper` read from the source. Size: see the split ruling above.
 **Zero:** upstream → all green; boundary over the real suite → 0 findings.
 **Fixed later:** `N_1.4a` (S9), `N_1.4b` (S9b).
 
