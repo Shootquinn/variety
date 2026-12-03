@@ -45,9 +45,9 @@ tests/TestUtil.py::TestUtil::test_is_dead_or_not_image,network,classify rule 1: 
 tests/TestUtil.py::TestUtil::test_is_image,gi_real,classify rule 2: GiStubCalled gi.repository.GdkPixbuf.Pixbuf.get_file_info
 tests/TestUtil.py::TestUtil::test_md5,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_md5file,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_metadata,gi_real,classify rule 2: GiStubCalled gi.repository.GExiv2.Metadata() instantiated (as VarietyMetadata)
+tests/TestUtil.py::TestUtil::test_metadata,offline,"2.4a reclass: rewritten on temp copies, core.metadata on pyexiv2 (TP-2.4a)"
 tests/TestUtil.py::TestUtil::test_random_hash,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_read_write_rating,gi_real,classify rule 2: GiStubCalled gi.repository.GExiv2.Metadata() instantiated (as VarietyMetadata)
+tests/TestUtil.py::TestUtil::test_read_write_rating,offline,"2.4a reclass: rewritten on a temp copy, core.metadata on pyexiv2 (TP-2.4a)"
 tests/TestUtil.py::TestUtil::test_safe_map,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_same_file_paths,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_sanitize_filename,offline,"classify rule 5: passed, no violation"

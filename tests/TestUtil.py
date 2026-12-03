@@ -17,6 +17,8 @@
 
 import os
 import os.path
+import shutil
+import tempfile
 import time
 import unittest
 
@@ -48,54 +50,63 @@ class TestUtil(unittest.TestCase):
         self.assertEqual(["a", "b", "c", "d", "e"], Util.split("a\nb,c ,,d\n   e"))
 
     def test_metadata(self):
-        self.assertTrue(os.path.exists("test.jpg"))
-        info = {
-            "sourceURL": "b",
-            "imageURL": "d",
-            "sourceName": "a",
-            "sourceLocation": "c",
-            "sourceType": "flickr",
-            "author": "автор",
-            "authorURL": "url",
-            "keywords": ["дума1", "дума2"],
-            "headline": "проба1 проба1",
-            "description": "проба2 проба2",
-            "sfwRating": 50,
-            "extraData": {"key1": "val1", "key2": "val2"},
-        }
-        self.assertEqual(info, Util.read_metadata("test.jpg"))
-        self.assertTrue(Util.write_metadata("test.jpg", info))
-        self.assertEqual(info, Util.read_metadata("test.jpg"))
+        # Phase 1 rewrite (TP-2.4a; plan rule 7): temp copies, no tracked file written.
+        # test.jpg is copied without its sidecar (rule 6); test.svg with it.
+        with tempfile.TemporaryDirectory() as d:
+            jpg = shutil.copy("test.jpg", d)
+            svg = shutil.copy("test.svg", d)
+            shutil.copy("test.svg.metadata.json", d)
+            self.assertTrue(os.path.exists(jpg))
+            info = {
+                "sourceURL": "b",
+                "imageURL": "d",
+                "sourceName": "a",
+                "sourceLocation": "c",
+                "sourceType": "flickr",
+                "author": "автор",
+                "authorURL": "url",
+                "keywords": ["дума1", "дума2"],
+                "headline": "проба1 проба1",
+                "description": "проба2 проба2",
+                "sfwRating": 50,
+                "extraData": {"key1": "val1", "key2": "val2"},
+            }
+            self.assertEqual(info, Util.read_metadata(jpg))
+            self.assertTrue(Util.write_metadata(jpg, info))
+            self.assertEqual(info, Util.read_metadata(jpg))
 
-        self.assertTrue(os.path.exists("test.svg"))
-        self.assertEqual(info, Util.read_metadata("test.svg"))
-        Util.write_metadata("test.svg", info)
-        self.assertEqual(info, Util.read_metadata("test.svg"))
+            self.assertTrue(os.path.exists(svg))
+            self.assertEqual(info, Util.read_metadata(svg))
+            Util.write_metadata(svg, info)
+            self.assertEqual(info, Util.read_metadata(svg))
 
     def test_read_write_rating(self):
-        self.assertTrue(os.path.exists("test.jpg"))
-        self.assertEqual(None, Util.get_rating("test.jpg"))
+        # Phase 1 rewrite (TP-2.4a; plan rule 7): on a temp copy of test.jpg.
+        with tempfile.TemporaryDirectory() as d:
+            jpg = shutil.copy("test.jpg", d)
+            self.assertTrue(os.path.exists(jpg))
+            self.assertEqual(None, Util.get_rating(jpg))
 
-        Util.set_rating("test.jpg", None)
-        self.assertEqual(None, Util.get_rating("test.jpg"))
+            Util.set_rating(jpg, None)
+            self.assertEqual(None, Util.get_rating(jpg))
 
-        Util.set_rating("test.jpg", 4)
-        self.assertEqual(4, Util.get_rating("test.jpg"))
+            Util.set_rating(jpg, 4)
+            self.assertEqual(4, Util.get_rating(jpg))
 
-        Util.set_rating("test.jpg", -1)
-        self.assertEqual(-1, Util.get_rating("test.jpg"))
+            Util.set_rating(jpg, -1)
+            self.assertEqual(-1, Util.get_rating(jpg))
 
-        Util.set_rating("test.jpg", 0)
-        self.assertEqual(0, Util.get_rating("test.jpg"))
+            Util.set_rating(jpg, 0)
+            self.assertEqual(0, Util.get_rating(jpg))
 
-        Util.set_rating("test.jpg", None)
-        self.assertEqual(None, Util.get_rating("test.jpg"))
+            Util.set_rating(jpg, None)
+            self.assertEqual(None, Util.get_rating(jpg))
 
-        try:
-            Util.set_rating("test.jpg", -10)
-            self.assertTrue(False, "Exception expected")
-        except ValueError:
-            pass  # OK
+            try:
+                Util.set_rating(jpg, -10)
+                self.assertTrue(False, "Exception expected")
+            except ValueError:
+                pass  # OK
 
     def test_find_unique_name(self):
         self.assertEqual("/etc/fstab_1", Util.find_unique_name("/etc/fstab"))

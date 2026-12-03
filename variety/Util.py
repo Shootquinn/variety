@@ -38,25 +38,16 @@ import bs4
 import requests
 from PIL import Image
 
+from variety.core import metadata as _metadata
 from variety.core import scheduler as _scheduler
 from variety_lib import get_version
 
 # fmt: off
 import gi  # isort:skip
 
-# Try newer GExiv2 versions first, fall back to older ones
-for _ver in ("0.16", "0.14", "0.12", "0.10"):
-    try:
-        gi.require_version("GExiv2", _ver)
-        break
-    except ValueError:
-        continue
-else:
-    raise ImportError("No compatible GExiv2 version found")
-
 gi.require_version("PangoCairo", "1.0")
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, GExiv2, Gio, GLib, Pango  # isort:skip
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Pango  # isort:skip
 # fmt: on
 
 _PIXBUF_SUPPORTED_FORMATS = {loader.get_name() for loader in GdkPixbuf.Pixbuf.get_formats()}
@@ -172,45 +163,6 @@ def cache(ttl_seconds=100 * 365 * 24 * 3600, debug=False):
         return decorated
 
     return decorate
-
-
-class VarietyMetadata(GExiv2.Metadata):
-    MULTIPLES = {
-        "Iptc.Application2.Headline",
-        "Iptc.Application2.Keywords",
-        "Xmp.dc.creator",
-        "Xmp.dc.subject",
-    }
-
-    NUMBERS = {
-        "Xmp.variety.sfwRating",
-        "Xmp.xmp.Rating",
-        "Exif.Image.Rating",
-        "Exif.Image.RatingPercent",
-    }
-
-    def __init__(self, path):
-        super(VarietyMetadata, self).__init__(path=path)
-        self.register_xmp_namespace("https://launchpad.net/variety/", "variety")
-
-    def __getitem__(self, key):
-        if self.has_tag(key):
-            if key in self.MULTIPLES:
-                return self.get_tag_multiple(key)
-            elif key in self.NUMBERS:
-                return self.get_tag_long(key)
-            else:
-                return self.get_tag_string(key)
-        else:
-            raise KeyError("%s: Unknown tag" % key)
-
-    def __setitem__(self, key, value):
-        if key in self.MULTIPLES:
-            self.set_tag_multiple(key, value)
-        elif key in self.NUMBERS:
-            self.set_tag_long(key, value)
-        else:
-            self.set_tag_string(key, value)
 
 
 class ModuleProfiler:
@@ -488,101 +440,24 @@ class Util:
 
     @staticmethod
     def write_metadata(filename, info):
-        try:
-            m = VarietyMetadata(filename)
-            for k, v in sorted(info.items()):
-                if k == "author":
-                    m["Xmp.variety." + k] = v
-                    if not "Xmp.dc.creator" in m:
-                        m["Xmp.dc.creator"] = [v]
-                if k == "headline":
-                    m["Iptc.Application2.Headline"] = [v]
-                elif k == "description":
-                    if v is not None:
-                        m.set_comment(v)
-                    else:
-                        m.clear_comment()
-                elif k == "keywords":
-                    if not isinstance(v, (list, tuple)):
-                        v = [v]
-                    m["Iptc.Application2.Keywords"] = v
-                    m["Xmp.dc.subject"] = v
-                elif k == "sfwRating":
-                    m["Xmp.variety." + k] = int(v)
-                elif k == "extraData":
-                    m["Xmp.variety." + k] = json.dumps(v, sort_keys=True)
-                else:
-                    m["Xmp.variety." + k] = v
-            m.save_file()
+        if _metadata.write(filename, info):
             return True
-        except Exception as ex:
-            # could not write metadata inside file, use json instead
-            logger.exception(
-                lambda: "Could not write metadata directly in file, trying json metadata: "
-                + filename
-            )
-            try:
-                with open(filename + ".metadata.json", "w", encoding="utf8") as f:
-                    f.write(json.dumps(info, indent=4, ensure_ascii=False, sort_keys=True))
-                    return True
-            except Exception as e:
-                logger.exception(lambda: "Could not write metadata for file " + filename)
-                return False
+        # could not write metadata inside file, use json instead
+        logger.warning(
+            lambda: "Could not write metadata directly in file, trying json metadata: " + filename
+        )
+        try:
+            with open(filename + ".metadata.json", "w", encoding="utf8") as f:
+                f.write(json.dumps(info, indent=4, ensure_ascii=False, sort_keys=True))
+                return True
+        except Exception as e:
+            logger.exception(lambda: "Could not write metadata for file " + filename)
+            return False
 
     @staticmethod
     def read_metadata(filename):
         try:
-            m = VarietyMetadata(filename)
-
-            info = {}
-            for k in [
-                "sourceName",
-                "sourceLocation",
-                "sourceURL",
-                "sourceType",
-                "imageURL",
-                "author",
-                "authorURL",
-                "noOriginPage",
-            ]:
-                if "Xmp.variety." + k in m:
-                    info[k] = m["Xmp.variety." + k]
-
-            try:
-                info["sfwRating"] = int(m["Xmp.variety.sfwRating"])
-            except:
-                pass
-
-            try:
-                info["author"] = m["Xmp.dc.creator"][0]
-            except:
-                pass
-
-            try:
-                info["headline"] = m["Iptc.Application2.Headline"][0]
-            except:
-                pass
-
-            try:
-                info["description"] = m.get_comment()
-            except:
-                pass
-
-            try:
-                info["extraData"] = json.loads(m["Xmp.variety.extraData"])
-            except:
-                pass
-
-            try:
-                info["keywords"] = m["Iptc.Application2.Keywords"]
-            except:
-                try:
-                    info["keywords"] = m["Xmp.dc.subject"]
-                except:
-                    pass
-
-            return info
-
+            return _metadata.read(filename)
         except Exception as e:
             # could not read metadata inside file, try reading json metadata instead
             try:
@@ -594,38 +469,11 @@ class Util:
 
     @staticmethod
     def set_rating(filename, rating):
-        if rating is not None and (rating < -1 or rating > 5):
-            raise ValueError("Rating should be between -1 and 5, or None")
-
-        m = VarietyMetadata(filename)
-
-        if rating is None:
-            for key in ["Xmp.xmp.Rating", "Exif.Image.Rating", "Exif.Image.RatingPercent"]:
-                if key in m:
-                    del m[key]  # pylint: disable=unsupported-delete-operation
-        else:
-            m["Xmp.xmp.Rating"] = rating
-            m["Exif.Image.Rating"] = max(0, rating)
-            if rating >= 1:
-                m["Exif.Image.RatingPercent"] = (rating - 1) * 25
-            elif "Exif.Image.RatingPercent" in m:
-                del m["Exif.Image.RatingPercent"]  # pylint: disable=unsupported-delete-operation
-
-        m.save_file()
+        _metadata.set_rating(filename, rating)
 
     @staticmethod
     def get_rating(filename):
-        m = VarietyMetadata(filename)
-        rating = None
-        if "Xmp.xmp.Rating" in m:
-            rating = m["Xmp.xmp.Rating"]
-        elif "Exif.Image.Rating" in m:
-            rating = m["Exif.Image.Rating"]
-        elif "Exif.Image.RatingPercent" in m:
-            rating = m["Exif.Image.RatingPercent"] // 25 + 1
-        if rating is not None:
-            rating = max(-1, min(5, rating))
-        return rating
+        return _metadata.get_rating(filename)
 
     @staticmethod
     def get_size(image):
