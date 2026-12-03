@@ -1,0 +1,42 @@
+diff --git a/variety/VarietyWindow.py b/variety/VarietyWindow.py
+index 5da79c2..871bd72 100644
+--- a/variety/VarietyWindow.py
++++ b/variety/VarietyWindow.py
+@@ -1266,7 +1266,7 @@ class VarietyWindow(Gtk.Window):
+             return None
+ 
+         w, h = Util.get_primary_display_size()
+-        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
++        args = [self.get_magick_cmd(), filename, f"{w}x{h}^"]
+ 
+         logger.info(lambda: f"Applying filter: {filter_str}")
+         # Replace placeholders BEFORE splitting into a list
+@@ -2517,9 +2517,9 @@ class VarietyWindow(Gtk.Window):
+                 elif options.fast_forward:
+                     self.next_wallpaper(bypass_history=True)
+                 elif options.next:
+-                    self.next_wallpaper()
+-                elif options.previous:
+                     self.prev_wallpaper()
++                elif options.previous:
++                    self.next_wallpaper()
+ 
+                 if options.pause:
+                     self.on_pause_resume(change_enabled=False)
+@@ -2758,7 +2758,6 @@ class VarietyWindow(Gtk.Window):
+             if file[0] == file[-1] == "'" or file[0] == file[-1] == '"':
+                 file = file[1:-1]
+ 
+-            file = file.replace("file://", "")
+             return file
+         except Exception:
+             logger.exception(lambda: "Could not get current wallpaper")
+@@ -2795,7 +2794,7 @@ class VarietyWindow(Gtk.Window):
+             )
+             try:
+                 subprocess.check_call(
+-                    [script, wallpaper, auto, original_file, display_mode], timeout=10
++                    [script, wallpaper, auto, display_mode, original_file], timeout=10
+                 )
+             except subprocess.TimeoutExpired:
+                 logger.error(lambda: "Timeout while running set_wallpaper script, killed")

@@ -803,3 +803,237 @@ def record_engine(subject, *names, recorder=None):
 # === 1.4b ===
 # Owner: sub-task 1.4b (TP-1.4, 1.4b share):
 # patch_subprocess, patch_executable, patch_magick, patch_fonts, dispatch.
+
+import functools as _functools_14b
+import subprocess as _subprocess_14b
+
+from variety.plugins.IDisplayModesPlugin import DisplayMode as _DisplayMode_14b
+from variety.plugins.IDisplayModesPlugin import DisplayModeData as _DisplayModeData_14b
+
+# VarietyWindow.RefreshLevel (ALL, FILTERS_AND_TEXTS, TEXTS, CLOCK_ONLY). Rebinds in 3.1.
+REFRESH_LEVEL = VarietyWindow.RefreshLevel
+
+
+def _vw_module_14b():
+    return sys.modules[VarietyWindow.__module__]
+
+
+def patch_subprocess(rc=0, output=b"", raises=None):
+    """`subprocess` in the VarietyWindow module → an argv recorder. Nothing is spawned.
+
+    `run(argv, ...)` → CompletedProcess(argv, rc, stdout=output);
+    `check_call` → 0, or CalledProcessError when rc != 0;
+    `check_output` → output, or CalledProcessError when rc != 0.
+    `raises` (an exception instance) is raised by each of the three instead.
+    `Popen` and `call` are recorded and spawn nothing (guard; no 1.4b path
+    reaches them). Exception classes, PIPE etc. are the real ones.
+    Returns the Recorder; Call.name is the subprocess function name.
+    Rebinds in 3.2 (FakePlatform / tool runner).
+    """
+    vw = _vw_module_14b()
+    rec = Recorder()
+
+    def _log(name, args, kwargs):
+        rec.calls.append(Call(name, args, kwargs))
+        if raises is not None and name in ("run", "check_call", "check_output"):
+            raise raises
+
+    def run(*args, **kwargs):
+        _log("run", args, kwargs)
+        return _subprocess_14b.CompletedProcess(args[0] if args else kwargs.get("args"), rc, stdout=output)
+
+    def check_call(*args, **kwargs):
+        _log("check_call", args, kwargs)
+        if rc != 0:
+            raise _subprocess_14b.CalledProcessError(rc, args[0] if args else kwargs.get("args"))
+        return 0
+
+    def check_output(*args, **kwargs):
+        _log("check_output", args, kwargs)
+        if rc != 0:
+            raise _subprocess_14b.CalledProcessError(rc, args[0] if args else kwargs.get("args"), output)
+        return output
+
+    def call(*args, **kwargs):
+        _log("call", args, kwargs)
+        return rc
+
+    class Popen:
+        def __init__(self, *args, **kwargs):
+            _log("Popen", args, kwargs)
+            self.returncode = rc
+
+        def wait(self, timeout=None):
+            return rc
+
+        def communicate(self, *a, **k):
+            return output, b""
+
+    _patch(vw, "subprocess", _Proxy(_subprocess_14b, run=run, check_call=check_call,
+                                    check_output=check_output, call=call, Popen=Popen))
+    return rec
+
+
+def patch_executable(paths):
+    """`os.access(p, os.X_OK)` in the VarietyWindow module is True only for `paths`.
+
+    On Windows X_OK is true for any existing file, so the scripts' executable
+    bit is the adapter's to state. Other modes go to the `os.access` already
+    in place. Layers on the module's current `os` (real or an earlier proxy):
+    earlier overrides stay in force (S9b F-4). Rebinds in 4.1 (script hooks).
+    """
+    vw = _vw_module_14b()
+    current = vw.os
+    prior_access = current.access
+    allowed = {_path_key(p) for p in paths}
+
+    def access(path, mode, *args, **kwargs):
+        if mode == current.X_OK:
+            return _path_key(path) in allowed
+        return prior_access(path, mode, *args, **kwargs)
+
+    _patch(vw, "os", _Proxy(current, access=access))
+
+
+def patch_magick(path_or_none):
+    """`shutil.which("magick")` → path_or_none; `get_magick_cmd` gets a fresh cache.
+
+    The cached staticmethod is replaced for this test by functools.cache of
+    the same upstream function (`__wrapped__`), so no cached value leaks into
+    or out of the test (equivalent to cache_clear before and after).
+    Other `shutil.which` names go to the `which` already in place. Layers on
+    the module's current `shutil` (real or an earlier proxy): earlier
+    overrides stay in force (S9b F-4). Rebinds in 3.2.
+    """
+    vw = _vw_module_14b()
+    current = vw.shutil
+    prior_which = current.which
+
+    def which(name, *args, **kwargs):
+        if name == "magick":
+            return os.fspath(path_or_none) if path_or_none is not None else None
+        return prior_which(name, *args, **kwargs)
+
+    _patch(vw, "shutil", _Proxy(current, which=which))
+    original = VarietyWindow.__dict__["get_magick_cmd"].__func__
+    _patch(VarietyWindow, "get_magick_cmd", staticmethod(_functools_14b.cache(original.__wrapped__)))
+
+
+def patch_fonts(mapping):
+    """Font resolution without Pango or fc-match.
+
+    mapping: gtk font name → (fcmatch_name, size, font_file).
+    `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size);
+    `VarietyWindow.resolve_font_path(fcmatch_name)` → font_file (uncached).
+    An unmapped name raises KeyError. Rebinds in 2.4 / 6.2 (fontspec).
+    """
+    by_gtk = dict(mapping)
+    by_fc = {v[0]: v[2] for v in mapping.values()}
+
+    def gtk_to_fcmatch_font(gtk_font_name):
+        name, size, _file = by_gtk[gtk_font_name]
+        return name, size
+
+    def resolve_font_path(font_name):
+        return by_fc[font_name]
+
+    _patch(Util, "gtk_to_fcmatch_font", staticmethod(gtk_to_fcmatch_font))
+    _patch(VarietyWindow, "resolve_font_path", staticmethod(resolve_font_path))
+
+
+def patch_display_size_14b(width, height):
+    """`Util.get_primary_display_size()` → (width, height). Section-local; 1.3 owns
+    `patch_display_size` (merge item: dedupe at merge)."""
+    _patch(Util, "get_primary_display_size", staticmethod(lambda hidpi_scaled=True: (width, height)))
+
+
+def patch_image_size_14b(mapping):
+    """`Util.get_size(path)` → mapping[path] (normcase keys). Section-local; 1.3 owns
+    `patch_image_size` (merge item)."""
+    table = {_path_key(k): v for k, v in mapping.items()}
+
+    def get_size(image):
+        return table[_path_key(image)]
+
+    _patch(Util, "get_size", staticmethod(get_size))
+
+
+def patch_localtime_14b(struct):
+    """`time.localtime()` in the VarietyWindow module → `struct` (a time.struct_time or
+    9-tuple). Layers on the module's current `time` (real or an earlier proxy):
+    earlier overrides stay in force (S9b F-4). Section-local; 1.4a owns
+    `patch_time` (merge item)."""
+    vw = _vw_module_14b()
+    fixed = time.struct_time(tuple(struct))
+    _patch(vw, "time", _Proxy(vw.time, localtime=lambda *a: fixed))
+
+
+def set_display_modes_14b(subject, modes):
+    """Give `subject` the display modes `get_display_modes()` returns, without Jumble.
+
+    modes: list of (id, data) where data is a dict with keys
+    `set_wallpaper_param`, `imagemagick_cmd`, `fixed_image_path`, or an
+    Exception instance raised by the mode's fn. Upstream's own cache field
+    (`display_modes_cache`, :1427) is set. Returns the list of paths each fn
+    was called with. Section-local; 1.3 owns `display_modes` (merge item).
+    """
+    calls = []
+
+    def make_fn(data):
+        def fn(path):
+            calls.append(path)
+            if isinstance(data, BaseException):
+                raise data
+            return _DisplayModeData_14b(**data)
+        return fn
+
+    subject.display_modes_cache = [
+        _DisplayMode_14b(mode_id, mode_id, "", make_fn(data)) for mode_id, data in modes]
+    return calls
+
+
+DISPATCH_TARGETS = (
+    "move_to_trash",
+    "copy_to_favorites",
+    "move_to_favorites",
+    "set_wallpaper",
+    "next_wallpaper",
+    "prev_wallpaper",
+    "on_pause_resume",
+    "toggle_no_effects",
+    "next_quote",
+    "prev_quote",
+    "on_quotes_pause_resume",
+    "quote_save_to_favorites",
+)
+
+
+def dispatch(argv, initial_run=False, subject=None):
+    """`process_command(argv, initial_run)` with every target recorded; timers synchronous.
+
+    Records UI_TARGETS, DISPATCH_TARGETS, `Options.set_options` (as
+    "Options.set_options") and every `GObject.timeout_add` (as
+    Call("timeout_add", (ms,), {}), logged before its callback runs) into one
+    ordered log. subject: a make_engine_subject() result; None builds one.
+    Returns (return_value, calls). Rebinds in 3.2 (commands).
+    """
+    s = subject if subject is not None else make_engine_subject()
+    rec = ui(s)
+    for name in DISPATCH_TARGETS:
+        rec.hook(s, name)
+
+    def set_options(opts):
+        rec.calls.append(Call("Options.set_options", (opts,), {}))
+
+    _patch(Options, "set_options", staticmethod(set_options))
+    sync_timers()
+    vw = _vw_module_14b()
+    inner = vw.GObject.timeout_add
+
+    def timeout_add(ms, function, *data):
+        rec.calls.append(Call("timeout_add", (ms,), {}))
+        return inner(ms, function, *data)
+
+    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    rv = s.process_command(list(argv), initial_run)
+    return rv, rec.calls
