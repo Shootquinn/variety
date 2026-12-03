@@ -1,4 +1,4 @@
-"""TP-1.4b wallpaper argument contract (WP-01..WP-06). All cases INV.
+"""TP-1.4b wallpaper argument contract (WP-01..WP-06). INV unless labelled INV-DEFECT.
 
 Source: variety/VarietyWindow.py set_desktop_wallpaper (:2784-2810) and
 get_desktop_wallpaper (:2733-2765). The scripts are never run: `subprocess`
@@ -83,16 +83,26 @@ def test_wp05_errors_swallowed(exc):
 @pytest.mark.parametrize("output,expected", [
     pytest.param(b"C:/wp/current.jpg\r\n", "C:/wp/current.jpg", id="stdout"),
     pytest.param(b"  'C:/wp/current.jpg'\n", "C:/wp/current.jpg", id="quoted"),
-    pytest.param(b"file:///C:/wp/current.jpg\n", "/C:/wp/current.jpg", id="file"),
     pytest.param(b"  \r\n", None, id="empty"),
 ])
 def test_wp06_get_desktop_wallpaper(output, expected):
-    """WP-06 (INV): script stdout stripped, unquoted, `file://` removed; empty and no gsettings → None."""
+    """WP-06 (INV): script stdout stripped and unquoted; empty and no gsettings → None."""
     s = _subject.make_engine_subject()
     script = s.options.get_wallpaper_script
     _subject.patch_executable([script])
     rec = _subject.patch_subprocess(output=output)
     assert s.get_desktop_wallpaper() == expected
+    assert rec.calls == [("check_output", (script,), {})]
+
+
+def test_wp06_file_uri():
+    """WP-06[file] (INV-DEFECT, D-14b-5, ruled S9b): the `file://` substring is removed and the
+    URI is not parsed, so `file:///C:/wp/current.jpg` → `/C:/wp/current.jpg` (unusable on Windows)."""
+    s = _subject.make_engine_subject()
+    script = s.options.get_wallpaper_script
+    _subject.patch_executable([script])
+    rec = _subject.patch_subprocess(output=b"file:///C:/wp/current.jpg\n")
+    assert s.get_desktop_wallpaper() == "/C:/wp/current.jpg"
     assert rec.calls == [("check_output", (script,), {})]
 
 

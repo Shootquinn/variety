@@ -382,14 +382,14 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 
 | ID | Behavior | Cases | Source |
 |---|---|---|---|
-| I-01 | `build_imagemagick_filter_cmd`: no filters → None; blank filter → None; argv = `[magick, file, "-scale", "WxH^", *shlex(filter with %FILEPATH%/%FILENAME% replaced), target]` | 3 | :1260-1280 |
+| I-01 | `build_imagemagick_filter_cmd`: no filters → None; blank filter → None; argv = `[magick, file, "-scale", "WxH^", *shlex(filter with %FILEPATH%/%FILENAME% replaced), target]`; **INV-DEFECT** (ruled S9b, D-14b-4) I-01[unquoted]: unquoted `%FILEPATH%` with `C:\img\pic.jpg` → argv element `C:imgpic.jpg` (substituted before POSIX `shlex.split`) | 4 | :1260-1280 |
 | I-02 | `build_imagemagick_clock_cmd`: disabled → None; argv with offsets, fonts and `strftime` at the patched time | 2 | :1282-1302 |
 | I-03 | `replace_clock_filter_fonts` with patched fonts | 1 | :1319-1328 |
 | I-04 | `get_magick_cmd`: `which` finds magick → its path; else `"convert"` (**INV-DEFECT**: on Windows `convert` resolves to `C:\Windows\System32\convert.exe`, the FAT-to-NTFS converter; compared as a string, never executed) | 2 | :1252-1258 |
 | I-05 | `apply_display_mode`: unknown id → `(to_set, "os")`; static, no cmd → `(to_set, param)`; with cmd and rc 0 → `(target, "os")` (upstream returns the local `mode`, not the mode's param; INV); magick failure → `(to_set, "os")`; `fixed_image_path`; **INV-DEFECT:** exception → returns `to_set` alone, not a tuple | 6 | :1436-1465 |
 | I-06 | `apply_auto_rotate` on → argv `[magick, f, "-auto-orient", target]`; rc ≠ 0 → original | 2 | :1404-1424 |
 | I-07 | `apply_filters`: CLOCK_ONLY reuses `post_filter_filename`; ALL runs the cmd | 2 | :1367-1402 |
-| I-08 | `get_actual_copyto_folder`: **INV-DEFECT** "Default" → `"/usr/share/backgrounds"` on Windows, the patched pictures folder is not reached (`Util.is_home_encrypted` :839 tests `isdir(home)` when home has no `/home/`; MEASURED at 1.4b, pending SWE ruling); explicit → normpath. `apply_copyto_operation` copies with the `variety-copied-wallpaper-` prefix | 3 | :1506-1538 |
+| I-08 | `get_actual_copyto_folder`: **INV-DEFECT** "Default" → `"/usr/share/backgrounds"` on Windows, the patched pictures folder is not reached (`Util.is_home_encrypted` :839 tests `isdir(home)` when home has no `/home/`; MEASURED at 1.4b; INV-DEFECT, ruled S9b); explicit → normpath. `apply_copyto_operation` copies with the `variety-copied-wallpaper-` prefix | 3 | :1506-1538 |
 | I-09 | `apply_clock` on → cmd run, target returned | 1 | :1486-1504 |
 
 `test_window_wallpaper.py`:
@@ -401,9 +401,9 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | WP-03 | `lock_screen=True` uses `set_lock_screen_script` | 1 | :2785 |
 | WP-04 | script not executable → no subprocess; `gsettings` None → no-op | 1 | :2805-2810 |
 | WP-05 | `TimeoutExpired` and `CalledProcessError` swallowed | 2 | :2799-2804 |
-| WP-06 | `get_desktop_wallpaper`: script stdout → path; quoted output stripped; `file://` removed; empty and no gsettings → None; not executable → None | 5 | :2733-2765 |
+| WP-06 | `get_desktop_wallpaper`: script stdout → path; quoted output stripped; **INV-DEFECT** (ruled S9b, D-14b-5) `file://` substring removed, URI not parsed: `file:///C:/x` → `/C:/x` (`test_wp06_file_uri`); empty and no gsettings → None; not executable → None | 5 | :2733-2765 |
 
-**1.4b count: 71** (36 + 22 + 13).
+**1.4b count: 72** (36 + 23 + 13), fixed at S9b (I-01[unquoted] added, F-2).
 
 **1.4b section-local adapter functions (merge items, built in parallel).** `patch_display_size_14b` (1.3 owns `patch_display_size`), `patch_image_size_14b` (1.3 `patch_image_size`), `set_display_modes_14b` (1.3 `display_modes`), `patch_localtime_14b` (1.4a `patch_time`); also `REFRESH_LEVEL` (`VarietyWindow.RefreshLevel`, rebinds in 3.1), `DISPATCH_TARGETS`. `patch_magick` gives `get_magick_cmd` a fresh `functools.cache` of the upstream function for the test (equivalent to `cache_clear` before and after). `patch_subprocess` also records `Popen` and `call` (no-spawn guard).
 **Check (1.4b):** `py -m pytest tests\characterization\test_window_imaging.py tests\characterization\test_window_commands.py tests\characterization\test_window_wallpaper.py`, then CORE at `FLOOR_P0`.
@@ -414,7 +414,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | 1 | `process_command`: swap the `next` and `previous` handlers | C-01[next], C-01[previous] |
 | 2 | `set_desktop_wallpaper`: swap `original_file` and `display_mode` in argv | WP-01 (all 3) |
 | 3 | `build_imagemagick_filter_cmd`: drop `"-scale"` | I-01[argv] |
-| 4 | `get_desktop_wallpaper`: drop the `file://` strip | WP-06[file] |
+| 4 | `get_desktop_wallpaper`: drop the `file://` strip | WP-06[file] (`test_wp06_file_uri`) |
 
 **Boundary known-bad (both halves):** B-02.
 

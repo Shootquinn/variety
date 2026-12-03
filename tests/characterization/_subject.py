@@ -548,19 +548,21 @@ def patch_executable(paths):
     """`os.access(p, os.X_OK)` in the VarietyWindow module is True only for `paths`.
 
     On Windows X_OK is true for any existing file, so the scripts' executable
-    bit is the adapter's to state. Other modes use the real os.access.
-    Rebinds in 4.1 (script hooks).
+    bit is the adapter's to state. Other modes go to the `os.access` already
+    in place. Layers on the module's current `os` (real or an earlier proxy):
+    earlier overrides stay in force (S9b F-4). Rebinds in 4.1 (script hooks).
     """
     vw = _vw_module_14b()
-    real_os = vw.os if not isinstance(vw.os, _Proxy) else vw.os._real
+    current = vw.os
+    prior_access = current.access
     allowed = {_path_key(p) for p in paths}
 
     def access(path, mode, *args, **kwargs):
-        if mode == real_os.X_OK:
+        if mode == current.X_OK:
             return _path_key(path) in allowed
-        return real_os.access(path, mode, *args, **kwargs)
+        return prior_access(path, mode, *args, **kwargs)
 
-    _patch(vw, "os", _Proxy(real_os, access=access))
+    _patch(vw, "os", _Proxy(current, access=access))
 
 
 def patch_magick(path_or_none):
@@ -569,15 +571,20 @@ def patch_magick(path_or_none):
     The cached staticmethod is replaced for this test by functools.cache of
     the same upstream function (`__wrapped__`), so no cached value leaks into
     or out of the test (equivalent to cache_clear before and after).
-    Other `shutil.which` names → None. Rebinds in 3.2.
+    Other `shutil.which` names go to the `which` already in place. Layers on
+    the module's current `shutil` (real or an earlier proxy): earlier
+    overrides stay in force (S9b F-4). Rebinds in 3.2.
     """
     vw = _vw_module_14b()
-    real_shutil = vw.shutil if not isinstance(vw.shutil, _Proxy) else vw.shutil._real
+    current = vw.shutil
+    prior_which = current.which
 
     def which(name, *args, **kwargs):
-        return os.fspath(path_or_none) if (name == "magick" and path_or_none is not None) else None
+        if name == "magick":
+            return os.fspath(path_or_none) if path_or_none is not None else None
+        return prior_which(name, *args, **kwargs)
 
-    _patch(vw, "shutil", _Proxy(real_shutil, which=which))
+    _patch(vw, "shutil", _Proxy(current, which=which))
     original = VarietyWindow.__dict__["get_magick_cmd"].__func__
     _patch(VarietyWindow, "get_magick_cmd", staticmethod(_functools_14b.cache(original.__wrapped__)))
 
@@ -623,11 +630,12 @@ def patch_image_size_14b(mapping):
 
 def patch_localtime_14b(struct):
     """`time.localtime()` in the VarietyWindow module → `struct` (a time.struct_time or
-    9-tuple). Section-local; 1.4a owns `patch_time` (merge item)."""
+    9-tuple). Layers on the module's current `time` (real or an earlier proxy):
+    earlier overrides stay in force (S9b F-4). Section-local; 1.4a owns
+    `patch_time` (merge item)."""
     vw = _vw_module_14b()
-    real_time = vw.time if not isinstance(vw.time, _Proxy) else vw.time._real
     fixed = time.struct_time(tuple(struct))
-    _patch(vw, "time", _Proxy(real_time, localtime=lambda *a: fixed))
+    _patch(vw, "time", _Proxy(vw.time, localtime=lambda *a: fixed))
 
 
 def set_display_modes_14b(subject, modes):

@@ -57,6 +57,15 @@ def test_i01_argv():
     ]
 
 
+def test_i01_unquoted_filepath():
+    """I-01[unquoted] (INV-DEFECT, D-14b-4, ruled S9b): %FILEPATH% is substituted before POSIX
+    shlex.split, so an unquoted Windows path loses its backslashes."""
+    s = _subject.make_engine_subject(filters=["-set comment %FILEPATH%"])
+    argv = s.build_imagemagick_filter_cmd(r"C:\img\pic.jpg", r"C:\out\t.jpg")
+    assert argv == [MAGICK, r"C:\img\pic.jpg", "-scale", "1920x1080^",
+                    "-set", "comment", "C:imgpic.jpg", r"C:\out\t.jpg"]
+
+
 # ---------------------------------------------------------------- I-02, I-03
 
 FONTS = {
