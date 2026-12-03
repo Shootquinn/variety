@@ -3,14 +3,18 @@
 The engine calls these; the shell (Qt from Phase 3, the frozen GTK shell, the
 headless host) implements them. Every call happens on the Scheduler's owner
 thread: a worker thread submits through `scheduler.call_soon(ui.<member>, ...)`.
-An addition after [2.1] needs an SWE ruling logged in Process Learning
-(AL-05 holds the CSV and this protocol equal).
+An addition, or a signature change after the S6 freeze (TP-2.1 "Signatures
+frozen at S6"), needs an SWE ruling logged in Process Learning (AL-05 holds
+the CSV and this protocol equal).
 
 Sources (VarietyWindow.py at 07dab4c): see `tests/core/method_allocation.csv`,
 rows with destination `UIPort.<member>`.
 """
 
 from typing import Any, Optional, Protocol, Sequence
+
+# TrayState: frozen dataclass written at 3.1a with the engine half of
+# `update_indicator` (24 fields, TP-2.1). Until then `refresh_tray` takes Any.
 
 
 class UIPort(Protocol):
@@ -21,20 +25,25 @@ class UIPort(Protocol):
 
     def refresh_tray(self, state: Any) -> None:
         """Push the engine state the tray shows: icon, current file, menu sensitivity
-        (upstream `update_indicator` :724, `update_indicator_icon`)."""
+        (upstream `update_indicator` :724, `update_indicator_icon`). `state` is a
+        `TrayState` from 3.1a (TP-2.1, S6)."""
         ...
 
-    def alert(self, title: str, message: str) -> None:
-        """Modal INFO + OK message (upstream Gtk.MessageDialog at :2068, :2446)."""
+    def alert(self, title: str, message: str, *, warning: bool = False) -> None:
+        """Modal message + OK (upstream Gtk.MessageDialog): WARNING at :2068
+        (`warning=True`), INFO at :2446."""
         ...
 
     def thumbs_mark_active(self, file: str, position: Optional[int] = None) -> None:
         """Mark `file` active in an open thumbs view (upstream :1245, :2644, :2937)."""
         ...
 
-    def thumbs_add(self, kind: str, file: str) -> None:
+    def thumbs_add(self, kind: str, file: str, *, at_front: bool = False) -> None:
         """A file joined history (`kind="history"`) or downloads (`"downloads"`);
-        the UI decides whether its view shows it (upstream :1823-1840)."""
+        the UI decides whether its view shows it (upstream :1823-1840). For
+        `"history"`, `at_front=False` reloads the view from `EngineFacade.used`
+        and pins (upstream `refresh_thumbs_history` :1818-1829); ignored for
+        `"downloads"`."""
         ...
 
     def thumbs_remove(self, file: str) -> None:
@@ -50,8 +59,9 @@ class UIPort(Protocol):
         checkboxes (upstream :2469, :2943, :3023)."""
         ...
 
-    def server_status_changed(self, message: str) -> None:
-        """Server options status line (upstream `update_status_message`, :1080)."""
+    def server_status_changed(self) -> None:
+        """Server options changed (upstream `server_options_thread`, :1080); the UI
+        builds its status line from `EngineFacade.server_options`."""
         ...
 
     def add_sources(self, source_type: str, locations: Sequence[str]) -> int:

@@ -35,7 +35,7 @@ method,is_in_favorites,toolkit-free,core/engine,3.1b,
 method,is_current_refreshable,toolkit-free,core/engine,3.1a,
 method,update_favorites_menuitems,ui-only,qt/tray,6.4,menu item sensitivity/labels from favs_op; the 8.3 thumbs context menu applies the same rule
 method,update_indicator,mixed,core/engine,3.1a,"engine half: tray state (current file, favorites op, history/downloads flags, quotes, pause)"
-method,update_indicator,mixed,UIPort.refresh_tray,3.1a,UI half: push the state (gameplan 2.1 example)
+method,update_indicator,mixed,UIPort.refresh_tray,3.1a,"UI half: push the state (gameplan 2.1 example); payload `TrayState`, TP-2.1 (S6)"
 method,update_indicator,mixed,qt/tray,6.4,menu rendering of the state
 method,regular_change_thread,toolkit-free,core/engine,3.1a,
 method,clock_thread_method,toolkit-free,core/engine,3.1a,
@@ -43,7 +43,7 @@ method,find_images,mixed,core/engine,3.1a,
 method,find_images,mixed,UIPort.notify,3.1a,:1032
 method,prepare_thread,toolkit-free,core/engine,3.1a,
 method,server_options_thread,mixed,core/engine,3.1b,
-method,server_options_thread,mixed,UIPort.server_status_changed,3.1b,preferences_dialog.update_status_message (:1080-1081)
+method,server_options_thread,mixed,UIPort.server_status_changed,3.1b,preferences_dialog.update_status_message (:1080-1081); no argument; the UI reads `EngineFacade.server_options` (S6)
 method,server_options_thread,mixed,UIPort.notify,3.1b,version unsupported (:1084)
 method,has_real_downloaders,toolkit-free,core/engine,3.1b,
 method,_unseen_downloads,toolkit-free,core/engine,3.1b,
@@ -78,10 +78,10 @@ method,get_actual_copyto_folder,toolkit-free,core/imaging,3.2,
 method,do_set_wp,mixed,core/engine,3.1a,
 method,do_set_wp,mixed,UIPort.refresh_tray,3.1a,update_indicator via add_mainloop_task (:1578) and ind.set_icon(current) (:1588-1591); routed through Scheduler at 2.2b
 method,select_random_images,toolkit-free,core/engine,3.1a,
-method,on_indicator_scroll,ui-only,qt/tray,6.4,QSystemTrayIcon wheel events -> EngineFacade.next_wallpaper/prev_wallpaper
-method,on_indicator_scroll_throttled,mixed,qt/tray,6.4,debounce 0.3 s; Gdk.ScrollDirection only
-method,prev_wallpaper,toolkit-free,core/engine,3.1a,
-method,next_wallpaper,toolkit-free,core/engine,3.1a,
+method,on_indicator_scroll,ui-only,qt/tray,6.4,QSystemTrayIcon wheel events -> EngineFacade.next_wallpaper/prev_wallpaper; calls `next_wallpaper`/`prev_wallpaper(manual=True)` (S6)
+method,on_indicator_scroll_throttled,mixed,qt/tray,6.4,debounce 0.3 s; Gdk.ScrollDirection only; calls `next_wallpaper`/`prev_wallpaper(manual=True)` (S6)
+method,prev_wallpaper,toolkit-free,core/engine,3.1a,`widget` -> keyword `manual`; body :1640 -> `self.auto_changed = not manual` (S6)
+method,next_wallpaper,toolkit-free,core/engine,3.1a,`widget` -> keyword `manual`; body :1650 -> `self.auto_changed = not manual` (S6)
 method,next_image_same_quote,toolkit-free,core/engine,3.1a,
 method,move_to_history_position,toolkit-free,core/engine,3.1a,
 method,show_notification,mixed,UIPort.notify,3.1a,"EngineFacade.show_notification stays as a forwarder (QuotesEngine, Preferences, ThumbsManager.create_rating_menu call it)"
@@ -92,7 +92,7 @@ method,_enabled_unseen_downloads,toolkit-free,core/engine,3.1b,
 method,_remove_from_unseen,toolkit-free,core/engine,3.1b,
 method,set_wallpaper,toolkit-free,core/engine,3.1a,
 method,refresh_thumbs_history,mixed,core/engine,3.1b,
-method,refresh_thumbs_history,mixed,UIPort.thumbs_add,3.1b,kind history; the UI decides whether its view shows it
+method,refresh_thumbs_history,mixed,UIPort.thumbs_add,3.1b,kind history; the UI decides whether its view shows it; `at_front` keyword (S6)
 method,refresh_thumbs_downloads,mixed,core/engine,3.1b,
 method,refresh_thumbs_downloads,mixed,UIPort.thumbs_add,3.1b,kind downloads; folder filter (:1834-1840) moves to the UI
 method,refresh_thumbs_downloads,mixed,UIPort.refresh_tray,3.1b,update_indicator (:1832)
@@ -110,8 +110,8 @@ method,on_show_author,ui-only,Platform.open_url,3.2,:1966
 method,get_source,toolkit-free,core/engine,3.1b,
 method,focus_in_preferences,mixed,qt/preferences,7.2,"Qt side reads EngineFacade.current, get_source, show_notification (S4)"
 method,move_or_copy_file,mixed,core/engine,3.1b,
-method,move_or_copy_file,mixed,UIPort.alert,3.1b,Gtk.MessageDialog at :2068 (SE F-9)
-method,move_to_trash,mixed,core/commands,3.2,"user command (tray, thumbs)"
+method,move_or_copy_file,mixed,UIPort.alert,3.1b,Gtk.MessageDialog at :2068 (SE F-9); `warning=True` (S6)
+method,move_to_trash,mixed,core/commands,3.2,"user command (tray, thumbs); `manual` keyword; :2094 -> `next_wallpaper(manual=manual)` (S6)"
 method,move_to_trash,mixed,Platform.trash,3.2,Gio.File.trash (:2103)
 method,move_to_trash,mixed,UIPort.thumbs_remove,3.2,:2099
 method,move_to_trash,mixed,UIPort.notify,3.2,":2088, :2111"

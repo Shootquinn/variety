@@ -11,6 +11,12 @@ addition after [2.1] needs an SWE ruling logged in Process Learning.
 Signatures follow VarietyWindow at 07dab4c (line numbers below) with the GTK
 signal argument `widget` dropped; the Qt shell connects through closures.
 Callbacks into the engine run on the Scheduler's owner thread.
+
+Signatures frozen at S6 (TP-2.1): where upstream read `widget is None` as
+"automatic" (`next_wallpaper`, `prev_wallpaper`, `move_to_trash`) the method
+takes keyword `manual`; a shell user action passes `manual=True`, timers and
+IPC commands pass nothing. Flags are keyword-only. A signature change needs
+an SWE ruling logged in Process Learning, as a member addition does.
 """
 
 from typing import Any, Dict, List, Optional, Protocol, Set
@@ -30,12 +36,12 @@ class EngineFacade(Protocol):
     used: List[str]
 
     # ---------------------------------------------------------------- wallpaper navigation
-    def next_wallpaper(self, bypass_history: bool = False) -> None:
-        """:1649"""
+    def next_wallpaper(self, *, bypass_history: bool = False, manual: bool = False) -> None:
+        """:1649; `manual` replaces `widget` (:1650 `auto_changed = widget is None`)."""
         ...
 
-    def prev_wallpaper(self) -> None:
-        """:1639"""
+    def prev_wallpaper(self, *, manual: bool = False) -> None:
+        """:1639; `manual` replaces `widget` (:1640 `auto_changed = widget is None`)."""
         ...
 
     def next_image_same_quote(self) -> None:
@@ -62,7 +68,7 @@ class EngineFacade(Protocol):
         """:1426"""
         ...
 
-    def on_pause_resume(self, change_enabled: Optional[bool] = None) -> None:
+    def on_pause_resume(self, *, change_enabled: Optional[bool] = None) -> None:
         """:2463"""
         ...
 
@@ -79,8 +85,8 @@ class EngineFacade(Protocol):
         """:1944"""
         ...
 
-    def move_to_trash(self, file: Optional[str] = None) -> None:
-        """:2078"""
+    def move_to_trash(self, file: Optional[str] = None, *, manual: bool = False) -> None:
+        """:2078; `manual` replaces `widget`, forwarded to `next_wallpaper` (:2094)."""
         ...
 
     def copy_to_favorites(self, file: Optional[str] = None) -> None:
@@ -137,7 +143,7 @@ class EngineFacade(Protocol):
         ...
 
     # ---------------------------------------------------------------- quotes
-    def next_quote(self, bypass_history: bool = False) -> None:
+    def next_quote(self, *, bypass_history: bool = False) -> None:
         """:2957"""
         ...
 
@@ -157,7 +163,7 @@ class EngineFacade(Protocol):
         """:3013"""
         ...
 
-    def on_quotes_pause_resume(self, change_enabled: Optional[bool] = None) -> None:
+    def on_quotes_pause_resume(self, *, change_enabled: Optional[bool] = None) -> None:
         """:3017"""
         ...
 
