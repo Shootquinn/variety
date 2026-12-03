@@ -162,6 +162,7 @@ def test_u08_folderpath_windows():
 
 
 def test_u09_file_in_case_sensitive():
+    """INV-DEFECT (survey s12): no normcase; NTFS paths are case-insensitive."""
     assert (Util.file_in("C:\\a\\b.txt", "C:\\a"), Util.file_in("C:\\A\\b.txt", "C:\\a")) == (True, False)
 
 

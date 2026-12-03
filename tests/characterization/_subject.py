@@ -490,7 +490,9 @@ def patch_image_size(fn_or_map):
     """`Util.get_size(path)`. Accepts a (w, h) tuple (every path), a callable, or a
     {path: (w, h) | BaseException} map (keys normpath+normcase). An unmapped path
     logs a `subject` violation, so upstream's bare `except:` cannot hide a test
-    that forgot a path. Rebinds in 2.4 (Pillow-backed get_size)."""
+    that forgot a path. Returns the list of paths passed to get_size, in call
+    order. Rebinds in 2.4 (Pillow-backed get_size)."""
+    reads = []
     if callable(fn_or_map):
         fn = fn_or_map
     elif isinstance(fn_or_map, tuple):
@@ -513,9 +515,11 @@ def patch_image_size(fn_or_map):
             return v
 
     def get_size(image):
+        reads.append(image)
         return fn(image)
 
     _patch(Util, "get_size", staticmethod(get_size))
+    return reads
 
 
 def patch_pixbuf_formats(formats):
@@ -605,9 +609,6 @@ class FakeQuoteSource(IQuoteSource):
 
     def get_for_author(self, author):
         return self._answer("get_for_author", self._author or (lambda a: []), author)
-
-
-fake_quote_source = FakeQuoteSource
 
 
 class _QuotesParent:

@@ -5,7 +5,9 @@ Options are built by `_subject.make_options` (configfile under tmp_path; home
 """
 
 import json
+import logging
 import os
+import re
 
 import pytest
 from configobj import ConfigObj
@@ -187,7 +189,7 @@ def test_o11_set_options_writes_key_keeps_others():
 # ------------------------------------------------------------------ O-12 (1)
 
 
-def test_o12_write_with_native_home_writes_nothing(tmp_path):
+def test_o12_write_with_native_home_writes_nothing(tmp_path, caplog):
     """INV-DEFECT (M5): `collapseuser` raises `re.error` inside write()'s try (:766);
     the except (:872) logs it and the file is left as it was."""
     home = tmp_path / "Users" / "charuser"  # `\\U` in the regex: an invalid escape
@@ -197,5 +199,13 @@ def test_o12_write_with_native_home_writes_nothing(tmp_path):
     before = open(opts.configfile, "rb").read()
     opts.change_interval = 900
     opts.icon = "Dark"
-    opts.write()
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG, logger="variety"):
+        opts.write()
     assert open(opts.configfile, "rb").read() == before == b"change_interval = 600\n"
+    # Upstream logs a lambda. SafeLogger (variety/__init__.py) resolves it only if the
+    # "variety" logger was created after `import variety`; in a full run another module
+    # may create it first, so the lambda is resolved here either way.
+    records = [(r.name, r.msg() if callable(r.msg) else r.getMessage(), r.exc_info[0] if r.exc_info else None)
+               for r in caplog.records if r.name == "variety" and r.levelno >= logging.ERROR]
+    assert records == [("variety", "Could not write configuration:", re.error)]

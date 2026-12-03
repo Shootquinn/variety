@@ -193,7 +193,7 @@ Tests do not re-test what an upstream test classed `offline` in the 1.2 baseline
 | U-06 | `list_files`: `files` filtered by `filter_func` and readability; folder walk with `randomize=False`; `max_files` cap stops the walk | 3 | :423-475 |
 | U-07 | `collapseuser` with forward-slash home: home prefix → `~/`; non-home unchanged. **INV-DEFECT (M5):** home `C:\Users\charuser` → raises `re.error` | 3 | :790-793; survey §12 |
 | U-08 | `folderpath("C:\\a\\b")` → `"C:\\a\\b/"` (normpath, then `/` appended) | 1 | :728-733 |
-| U-09 | `file_in` is case-sensitive on Windows paths (no normcase); `same_file_paths` equal across `/` and `\` | 2 | :782-788 |
+| U-09 | **INV-DEFECT (survey §12, S7b FIX-4):** `file_in` is case-sensitive on Windows paths (no normcase; NTFS is case-insensitive). INV: `same_file_paths` equal across `/` and `\` | 2 | :782-788 |
 | U-10 | `copy_with_replace`: every key replaced; no `.partial` left | 1 | :943-952 |
 | U-11 | `safe_unlink` on a missing file does not raise | 1 | :936-941 |
 
