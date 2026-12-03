@@ -36,8 +36,8 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 | Term | Meaning | Value | Fixed at |
 |---|---|---|---|
 | `FLOOR_P0` | 61 + 4 + 5 + 124 + 70 + 72 | **336** (MEASURED, Step 1 gate; S2 re-measured: 336 passed, 337 exits 1) | fixed |
-| `N_2.1` | new cases at `[2.1]` | 32 (S4 suite review: unchanged) | 2.1 review |
-| `N_2.2a` | new cases at `[2.2a]` | 6 | 2.2a review |
+| `N_2.1` | new cases at `[2.1]` | **32, final** (S6: MEASURED, CORE 368 at `[2.1]` f82ccb1) | 2.1 review |
+| `N_2.2a` | new cases at `[2.2a]` | 7 (S6: AD-04[suffix] added) | 2.2a review |
 | `N_2.2b` | new cases at `[2.2b]` | 19 | 2.2b review |
 | `N_2.3` | new cases at `[2.3]` | 51 | 2.3 review |
 | `N_2.4` | new cases at `[2.4]` (2.4a 15 + 2.4b 33 if split) | 48 | 2.4 review(s) |
@@ -48,9 +48,9 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 | `H_3.3` | `tests/harness/test_stub.py` deleted: H-01 3 + H-02 1 + H-03 1 + H-04 2 (MEASURED from the tagged file's parametrize lists; EF `f495f65` moved H-02/H-03/H-04 onto `tests/harness/fixtures/gi_consumer.py`, also deleted at 3.3) | 7 | 3.3 suite review |
 | `N_fix` | review-fix additions | 0 | the accepting review |
 
-Step 2 new cases 156 (32 + 6 + 19 + 51 + 48). **Step 2 floor = 336 + 156 + 7 − 1 = 498** (DERIVED). Planned **`FLOOR_P1` = 498 + 65 + 1 − 7 = 557** (DERIVED). Floors in force: after `[2.1]` **368**; `[2.2a]` **374**; `[2.2b]` **393**; `[2.3]` **444**; `[2.4]` **498** (split: `[2.4a]` 444 + 15 + 2 = **461**, `[2.4b]` 461 + 33 + 5 − 1 = **498**). Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
+Step 2 new cases 157 (32 + 7 + 19 + 51 + 48). **Step 2 floor = 336 + 157 + 7 − 1 = 499** (DERIVED). Planned **`FLOOR_P1` = 499 + 65 + 1 − 7 = 558** (DERIVED). Floors in force: after `[2.1]` **368** (MEASURED); `[2.2a]` **375**; `[2.2b]` **394**; `[2.3]` **445**; `[2.4]` **499** (split: `[2.4a]` 445 + 15 + 2 = **462**, `[2.4b]` 462 + 33 + 5 − 1 = **499**). Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
 
-Changes from the Manager's planned 142 / 484 / 543 (now 156 / 498 / 557): +6 (2.2a layout checks, R-8), +3 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8), +1 (2.3: PC-06 `original=None`), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
+Changes from the Manager's planned 142 / 484 / 543 (now 157 / 499 / 558): +7 (2.2a layout checks, R-8; S6 added AD-04[suffix]), +3 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8), +1 (2.3: PC-06 `original=None`), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
 
 **Characterization adapter: rebinding table.** Supersedes the Phase 0 "Rebinds in" column (TP-1.3, TP-1.4) and the `_subject.py` docstrings. Function names and current targets are from the tagged `tests/characterization/_subject.py` (995 lines).
 
@@ -122,6 +122,15 @@ Changes from the Manager's planned 142 / 484 / 543 (now 156 / 498 / 557): +6 (2.
 - `EngineFacade`, 50 = 47 of the 62 union names + 3 Qt-side reads. Attributes (10): `banned`, `config_folder`, `current`, `jumble`, `options`, `quote`, `real_download_folder`, `running`, `server_options`, `used`. Methods (40): `copy_to_favorites`, `create_autostart_entry`, `delete_files_of_source`, `determine_favorites_operation`, `disable_quotes`, `get_actual_copyto_folder`, `get_display_modes`, `get_folder_of_source`, `get_source`, `google_image_search`, `google_quote_author`, `google_quote_text`, `move_to_favorites`, `move_to_history_position`, `move_to_trash`, `next_image_same_quote`, `next_quote`, `next_wallpaper`, `on_pause_resume`, `on_quit`, `on_quotes_pause_resume`, `on_rating_changed`, `on_show_author`, `on_show_origin`, `on_start_slideshow`, `open_file`, `open_folder`, `prev_quote`, `prev_wallpaper`, `quote_save_to_favorites`, `quote_view_favorites`, `refresh_texts`, `reload_config`, `set_wallpaper`, `show_notification`, `size_ok`, `toggle_no_effects`, `trigger_download`, `update_indicator`, `view_quote`.
 - Exclusions, 15: UI-side `focus_in_preferences`, `on_indicator_scroll`, `on_mnu_about_activate`, `on_mnu_donate_activate`, `on_mnu_preferences_activate`, `preferences_dialog`, `quote_copy_to_clipboard`, `show_hide_downloads`, `show_hide_history`, `show_hide_wallpaper_selector`, `thumbs_manager`, `update_favorites_menuitems`; owner-only `process_command` (`core/commands`; the shell's IPC server calls `commands.query`/`dispatch`), `start` (`core/engine`; the owner calls `VarietyEngine.start`: `qt/app` 6.3, `core/headless` 3.3); `smart` (`deleted: dead reference`).
 
+**Signatures frozen at S6** (`inspect.signature` of the protocol members; the `[2.1] fix` commit applies the amendments; from then a signature change needs an SWE ruling in Process Learning, as a member addition does). `EngineFacade` methods take VarietyWindow's parameters at 07dab4c with GTK's `widget` dropped, as in `facade.py` at `[2.1]`, except:
+- `widget` carries meaning in three methods (`self.auto_changed = widget is None`, :1640, :1650; `move_to_trash` passes it on, :2094). `auto_changed` selects the hook `auto` argument (`"manual"` vs `"auto"`/`"refresh"`, :2786-2790; G-6), the "No more wallpapers" notification (:1747) and the 2 s tray Trash/Favorites delay (:906). It becomes a keyword `manual`: `next_wallpaper(*, bypass_history=False, manual=False)`, `prev_wallpaper(*, manual=False)`, `move_to_trash(file=None, *, manual=False)`. A user action in the shell (menu, tray wheel, thumbs, hotkey) passes `manual=True`; timers and IPC commands pass nothing, as upstream `process_command` passes no widget (:2518-2520). Moved-body edits these signatures cause, the only ones: :1640 and :1650 → `self.auto_changed = not manual` (3.1a, with `prev_wallpaper`/`next_wallpaper`); :2094 → `self.next_wallpaper(manual=manual)` (3.2, with `move_to_trash` → `core/commands`). `on_indicator_scroll_throttled` (:1635, :1637; `qt/tray` 6.4) calls with `manual=True`.
+- Flags keyword-only: `next_quote(*, bypass_history=False)`, `on_pause_resume(*, change_enabled=None)`, `on_quotes_pause_resume(*, change_enabled=None)`. Every engine-side caller at 07dab4c passes them by keyword (:2518-2551); the GTK shell's positional `widget` can then never land in a flag.
+- `UIPort.alert(title, message, *, warning=False)`: :2068 (move/copy failed) is `MessageType.WARNING`, :2446 INFO.
+- `UIPort.thumbs_add(kind, file, *, at_front=False)`: for `kind="history"`, `at_front` False means the view reloads from `EngineFacade.used` and pins (upstream `refresh_thumbs_history` :1818-1829; callers :1793, :2647); ignored for `"downloads"`.
+- `UIPort.server_status_changed()`: no argument. The status text is UI logic (upstream `PreferencesVarietyDialog.update_status_message` reads `parent.server_options`, the version and the smart-profile URL); the UI reads `EngineFacade.server_options`.
+- `UIPort.refresh_tray(state)`: `state` is a frozen dataclass `TrayState` in `variety/core/ui_port.py`, written at 3.1a with the engine half of `update_indicator`. Fields (DERIVED from :724-919 and `update_indicator_icon` :2570-2586): `file`, `auto_changed`, `deleteable`, `favs_op`, `has_source`, `origin_label`, `origin_enabled`, `author_label`, `can_prev`, `can_fast_forward`, `has_downloaders`, `has_downloads`, `has_image_url`, `change_enabled`, `quotes_visible`, `quote_has_author`, `quote_source_name`, `quote_can_prev`, `quotes_change_enabled`, `quote_in_favorites`, `quote_favorites_exist`, `no_effects_visible`, `no_effects_active`, `icon` (None = tray hidden). UI-side state stays UI-side: thumbs `is_showing` flags, the rating submenu (built from `file` when `deleteable`), the 2 s re-enable timer. A field change at 3.1a is recorded in ER-3, not ruled as a member addition.
+- Unchanged and frozen: `notify(title, message="", icon=None, important=False)`, `thumbs_mark_active(file, position=None)`, `thumbs_remove(file)`, `thumbs_repaint()`, `options_changed()`, `add_sources(source_type, locations) -> int`, `show_welcome()`, `ask_privacy() -> bool`, `show_preferences()`, `quit()`. Scheduler: `ThreadScheduler.owner_thread()` is `None` before `start()` (a UIPort call then fails the thread rule).
+
 ---
 
 ## TP-2.2a Adapter reorganization by seam (R-8; no production change)
@@ -130,17 +139,18 @@ Changes from the Manager's planned 142 / 484 / 543 (now 156 / 498 / 557): +6 (2.
 
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
-| AD-01 | no section markers | 0 lines matching `^# === 1\.` in `_subject.py` | 1 | node | Manager §5.3 | RED-B: 3 hits (:530, :699, :786) |
-| AD-02 | one definition per name | module-level `def`/`class`/assignment names unique (AST) | 1 | node | Manager §5.3; S9 FIX-1 (stale `_vw_module_14b`) | INV at the tag (S9 FIX-1 removed the duplicate). Known-bad AD-04[dup_name] |
-| AD-03 | no duplicate bodies | no two module-level functions with equal `ast.dump` of their bodies | 1 | node | Manager §5.3 | INV at the tag. Known-bad AD-04[dup_body] |
-| AD-04 | known-bad: the checker on planted copies in `tmp_path` | a copy with a `# === 1.3 ===` line; a copy with `def sync_timers` twice; a copy with `def _x2` whose body equals `_vw_module`'s → each reported by its rule and name | 3 | node | — | RED-B: checker missing |
+| AD-01 | no section markers, no section-suffixed names | 0 `marker` lines (`^# === 1\.`) and 0 `suffix` lines (NAME tokens ending `_13`, `_14a`, `_14b`, by `tokenize`) in `_subject.py` | 1 | node | Manager §5.3; Process Learning Step 1 process fix 2 ("0 suffix hits"); scope line (`_14b` aliases dropped) | RED-B: 3 markers (:530, :699, :786) + 10 suffix tokens (:792, :793, :795, :796, :825, :830, :836, :901, :943, :947; MEASURED S6) |
+| AD-02 | one definition per name | module-level names bound by `def`, `class`, `Assign` (tuple targets unpacked), `AnnAssign` and `import`/`from … import` (bound name = `asname`, else the first dotted component) are unique (AST). `AugAssign` modifies a binding and is not counted (S6) | 1 | node | Manager §5.3; S9 FIX-1 (stale `_vw_module_14b`) | INV at the tag (S9 FIX-1 removed the duplicate). Known-bad AD-04[dup_name] |
+| AD-03 | no duplicate bodies | no two module-level functions with equal `ast.dump` of their bodies, leading docstring excluded (a stale copy with an edited docstring is still a copy; S6: still 0 at the tag, MEASURED) | 1 | node | Manager §5.3 | INV at the tag. Known-bad AD-04[dup_body] |
+| AD-04 | known-bad: the checker on planted copies in `tmp_path` | a copy with a `# === 1.3 ===` line; a copy with `def sync_timers` twice; a copy with `def _x2` whose body equals `_vw_module`'s; a copy with `_x_14b = 1` appended (S6) → each reported by its rule and name | 4 | node | — | RED-B: checker missing |
 
-**Check:** `py -m pytest tests\harness\test_adapter_layout.py tests\harness\test_adapter_core.py` (A-01, A-02 green); CORE `--min-passed 374` (375 exits 1); CHAR (266, diff clean outside `_subject.py`).
+**Check:** `py -m pytest tests\harness\test_adapter_layout.py tests\harness\test_adapter_core.py` (A-01, A-02 green); CORE `--min-passed 375` (376 exits 1); CHAR (266, diff clean outside `_subject.py`).
 **Zero:** AD-01..AD-03 on the reorganized file.
-**Known-bad:** AD-04 (3); and the REBIND evidence below.
+**Known-bad:** AD-04 (4); and the REBIND evidence below.
 **REBIND (2.2a).** The reorganization is the first `_subject.py` edit after the tag, so it is a REBIND with no binding change: all three Phase 0 diffs apply unchanged (no production edit) and fire 19 / 8 / 13 with sets identical to the Phase 0 set files. Process Learning row: "2.2a adapter reorganized by seam; parity 19/8/13".
-**Count:** 6 (new; R-8 split). The draft had none: the reorganization was budgeted at ~30 lines (ER-2 §0 correction 1: MEASURED 873).
+**Count:** 7 (new; R-8 split; S6 added AD-04[suffix]). The draft had none: the reorganization was budgeted at ~30 lines (ER-2 §0 correction 1: MEASURED 873).
 **Size:** ~900 DERIVED (ER-2 §0).
+**Checker (S6).** `scripts/checks/adapter_layout.py <file>`, rules `marker`, `suffix`, `dup_name`, `dup_body`; one line per problem, then `<n> problems`; exit 0 only with 0.
 **Fixed later:** `N_2.2a`.
 
 ---
@@ -175,7 +185,7 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 - hunk 2: `process_command`'s routed `call_later(5000, _process_urls)` → `4999` → `test_c02_free_args_initial` fails.
 - hunk 3: `variety/__init__.py` drops `logging.setLoggerClass(SafeLogger)` → IL-03 [in_process] and [submodule_first] fail.
 **Mutation parity (2.2b).** Expected (DERIVED): `step1_4a.diff` hunk 4's trailing context holds `    @on_gtk` (:2228), which becomes `@on_owner`, so the diff stops applying; its copy `tests/mutations/phase1/step2_2b_step1_4a.diff` fires the same 8. `step1_3.diff` and `step1_4b.diff` apply with offsets and fire 19 and 13.
-**Check:** `py -m pytest tests\checks\test_no_gobject_scheduling.py tests\core\test_import_light.py tests\core\test_scheduler_shims.py`; CORE `--min-passed 393` (394 exits 1); CHAR; parity.
+**Check:** `py -m pytest tests\checks\test_no_gobject_scheduling.py tests\core\test_import_light.py tests\core\test_scheduler_shims.py`; CORE `--min-passed 394` (395 exits 1); CHAR; parity.
 **Zero:** RT-01 → 0 on the routed tree; RT-03.
 **Known-bad:** RT-02 (6); the tag tree → 16 hits (red run, logged); `step2_2b.diff` hunks 1-3; SH-04.
 **Count:** 19 (gameplan ~6): the 4 other scheduling spellings, the exempt-list guard, entry-point and logger checks (IL-03 subprocess case: char O-12), shim delegation, the guard scheduler that replaces the stub's signal at the routed sites.
@@ -231,7 +241,7 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 | PS-07 | known-bad: session check | inner session with `VARIETY_PLATFORM=windows`, no `live_windows` marker → session errors with the check's message | 1 | inner outcome | gameplan 2.3 known-bad | RED-B. UNVERIFIED (UNV-6): that a pytester inner run sees the env before the session fixture; if not, the 2.3 suite review switches to `py -m pytest` in a subprocess with the env set |
 | PS-08 | toolkit- and platform-free | AST of `platform/__init__.py` and `platform/fake.py`: no `gi`, `dbus`, `cairo`, `PySide6`, `ctypes`, `winreg`, `winrt`, `msvcrt`, `_winapi` | 1 | node | Core boundary | RED-B |
 
-**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 444` (445 exits 1); CHAR.
+**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 445` (446 exits 1); CHAR.
 **Zero:** FakePlatform passes PC-01..PC-19; PS-01 and the autouse session check on every run.
 **Known-bad:** PC-02; `EagerFake` that applies after rc 3 → PC-05[rc3] fails (contract fixture parametrized with `EagerFake` in a pytester inner run); PS-07; PS-04.
 **CHAR:** no adapter edit (INV here). **REBIND:** none. **Parity:** not run (new modules only).
@@ -341,7 +351,7 @@ HX-02 is not a separate row: H-12's zero (`check_class_map` on the real map) alr
 - hunk 4: a parameter added to `Util.get_rating` and `Util.get_primary_display_size` → MD-08, DD-04 fail.
 - Pillow/pyexiv2 controls (not diff hunks; each a test-local monkeypatch or scratch module): **K-MD1** tmp copy with the upstream sidecar and `core.metadata`'s open function raising `RuntimeError` → `read_metadata` returns the 11-key sidecar dict → MD-01's assertion fails (proves MD-01 reads embedded data). **K-MD2** `core.metadata` switched to `pyexiv2.Image(path)` (scratch copy) → MD-04 fails `RuntimeError … errno = 2`. **K-MD3** rating precedence swapped on a copy with both keys → MD-07[precedence] fails. **K-MD4** `registerNs` removed (scratch copy) in a fresh `py -I` subprocess (registration is process-global, so an in-process run is contaminated) → MD-03 fails `RuntimeError "No namespace info…"`. **K-MD5** temp-file cleanup removed (scratch copy) → MD-10[core] fails on the leftover file. **K-MD6** LangAlt unwrap removed → MD-01 fails (`description` is a dict).
 **Mutation parity (2.4).** Expected (DERIVED): `step1_3.diff` applies with offsets (its `Util.py` hunk sits in `compute_trimmed_offsets`, :756, which 2.4 does not edit) and fires 19, now with `test_d01_mode_fn[smart]` and `test_d02_smart_spanned` reaching geometry through FakePlatform; `step1_4b.diff` 13; `step2_2b_step1_4a.diff` 8.
-**Check:** `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 498` (2.4a: 461; 499/462 exit 1); CHAR; parity. 2.4a's selection: `tests\core\test_metadata.py tests\TestUtil.py`.
+**Check:** `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 499` (2.4a: 462; 500/463 exit 1); CHAR; parity. 2.4a's selection: `tests\core\test_metadata.py tests\TestUtil.py`.
 **Zero:** UG-01 → 0 gi imports; F-03 identity; MD-01 reads the embedded dict from a sidecar-free copy.
 **Known-bad:** hunks 1-4; K-MD1..K-MD6; UG-02; DD-01 with a delegate that ignores the Fake (2560×1440) → fails; HX-01.
 **Split (pre-declared, SE N-5).** Over 1,500 at the 2.4 red stage (Engineer's estimate; ER-2 §0 DERIVED 2.4a ~660 / 2.4b ~850) → **2.4a** metadata (MD-01..MD-10, `core/metadata.py`, the 4 metadata delegates, upstream `test_metadata`, `test_read_write_rating`), **2.4b** the rest (IS, F, DD, UG, HX, the 5 other upstream rewrites, harness amendments, `gi_real` removal, all three REBINDs). Commits `[2.4a]`, `[2.4b]`.
@@ -455,7 +465,7 @@ Step 3 open confirms or amends this section (split shape, counting rule O-1, G-9
 | # | Command | Pass |
 |---|---|---|
 | G-1 | Step 2: rerun the 2.1, 2.2a, 2.2b, 2.3, 2.4 checks (allocation script included) and mutation parity (3 diffs, current copies) | all pass; parity sets identical |
-| G-2 | CORE `--min-passed 498`; `--min-passed 499` | exit 0; exit 1 |
+| G-2 | CORE `--min-passed 499`; `--min-passed 500` | exit 0; exit 1 |
 | G-3 | CHAR: `py -m pytest -m characterization`; `git diff --exit-code characterization-baseline -- tests/characterization ":(exclude)tests/characterization/_subject.py"` | 266 passed; exit 0 |
 | G-4 | Step 3 (Phase 1 GATE + extras): rerun 3.1-3.3 checks; CORE at `FLOOR_P1` with no stub; CHAR; `check_clean_venv_import.py` | all pass |
 | G-5 | REBIND log: every adapter edit (2.2a, 2.2b, 2.4[b]; 3.x) has a Process Learning row in ER-2 and a fired retargeted hunk or parity set | 1 row per REBIND |
@@ -479,3 +489,4 @@ No gate passes `--run-network`, `--run-live` or `--run-irreversible`.
 | WP | WP-04/WP-05 adapter mapping vs hook precedence (G-6) | SWE | 3.2b suite review |
 | O-9 | clean-venv package source (wheelhouse) | Quinn | Step 2 close gate |
 | O-10 | `legacy_gtk` with 0 users | SWE | 3.3 review |
+| SIG-1 | TP-3.1 gains a contract row: `VarietyEngine` member signatures equal `EngineFacade`'s (`inspect.signature`: names, kinds, defaults), and `TrayState` fields as listed in TP-2.1 or logged in ER-3 | SWE | Step 3 open (N_3.1 DRAFT +1) |

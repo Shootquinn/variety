@@ -1,53 +1,69 @@
-"""Characterization adapter (Design Notes, Characterization adapter; TP-1.3, TP-1.4).
+"""Characterization adapter (Design Notes, Characterization adapter; TP-1.3, TP-1.4;
+Phase 1 plan header and rebinding table, tests/plans/phase1_test_plan.md).
 
 Characterization tests never construct a subject or name a patch target
-directly; they call the functions in this module. In 1.3-1.4 the adapter
-binds to upstream (`variety.Util`, `VarietyWindow.__new__`, ...); in 2.4, 3.1
-and 3.2 it rebinds to the new seams. Test bodies and expected values do not
-change from tag `characterization-baseline` through the Step 3 gate; this file
-is the one place that may change, and each change is a Process Learning row.
+directly; they call the functions in this module. Through Phase 0 the adapter
+binds to upstream (`variety.Util`, `VarietyWindow.__new__`, ...); in 2.2b,
+2.4, 3.1 and 3.2 it rebinds to the new seams. Test bodies and expected values
+do not change from tag `characterization-baseline` through the Step 3 gate;
+this file is the one place that may change.
 
-Layout (three Engineers build 1.3, 1.4a and 1.4b in parallel worktrees
-branched from `[1.2] chore: adapter core`):
+Layout (2.2a, by seam). The Phase 1 rebinding table names the sub-task that
+rebinds each function and supersedes the "Rebinds in" notes in the
+docstrings below.
 
-- Shared header (this docstring through the `=== 1.3 ===` marker): paths, the
-  patch registry and the adapter core, i.e. every function more than one
-  sub-task calls: `set_home`, `patch_pictures_folder`, `make_options`,
-  `_Subject`, `make_engine_subject`, `Recorder`, `ui`, `sync_timers`,
-  `patch_metadata`; since `[1.4] chore: shared helpers to adapter core`
-  (S7b, S9a, S9b) also `patch_display_size`, `patch_image_size`, `patch_time`.
-  Changed only by an SWE-ruled commit. The core's tests are A-01 and A-02 in
-  tests/harness/test_adapter_core.py (outside CHAR's frozen tree: they test
-  the adapter, which is meant to change).
-  Layering rule (S9b F-4): a helper that replaces a module object in the
-  VarietyWindow module wraps the object currently there (real or an earlier
-  `_Proxy`), never `._real`, so an earlier override in the same test stays in
-  force. `seed_engine_random` replaces the module `random` with a
-  `random.Random(n)` by design; it carries no override to keep.
-- `# === 1.3 ===`, `# === 1.4a ===`, `# === 1.4b ===`: each section holds only
-  functions used by its own sub-task. A sub-task adds code only between its
-  own marker and the next one; it calls core names and does not redefine
-  them. Imports a section needs go at the top of that section, not in the
-  shared header, so no two sections touch the same hunk. Keep the blank lines
-  above each marker.
+- common: paths, the patch registry, tmp and home, options, profile state,
+  option registries, the global `random`, recorders.
+- Scheduler: `Timers`, `_Proxy`, `sync_timers` (rebinds 2.2b).
+- Platform: display size, pictures folder, image size, metadata, rating,
+  fonts, pixbuf formats (display, pictures, pixbuf formats rebind 2.4b).
+- engine: `_Subject`, `make_engine_subject`, `ui`, `record_engine`,
+  `seed_engine_random`, `patch_time`, `REFRESH_LEVEL`, the quotes engine
+  (rebind 3.1).
+- commands/imaging: `dispatch` (2.2b, 3.2), subprocess, executable, magick,
+  colors, display modes (rebind 3.2).
+
+Imports sit at the top of the file. One definition per name, no duplicate
+function bodies, no section markers and no section-suffixed names: AD-01..AD-04
+in tests/harness/test_adapter_layout.py (`scripts/checks/adapter_layout.py`).
+The adapter core's tests are A-01 and A-02 in tests/harness/test_adapter_core.py.
+Both files sit outside CHAR's frozen tree: they test the adapter, which is
+meant to change.
+
+REBIND rule (Phase 1 plan header). Every edit to this file is a REBIND: the
+edit; the retargeted mutation hunks named for it in tests/mutations/phase1/
+applied, their named characterization tests failing, then reversed; CHAR 266
+passed with the CHAR diff clean outside this file; a Process Learning row.
+CHAR green alone does not pass a REBIND: an adapter that no longer reaches
+the moved code also stays green.
+
+Layering rule (S9b F-4): a helper that replaces a module object in the
+VarietyWindow module wraps the object currently there (real or an earlier
+`_Proxy`), never `._real`, so an earlier override in the same test stays in
+force. `seed_engine_random` replaces the module `random` with a
+`random.Random(n)` by design; it carries no override to keep.
 
 Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 (a module-level pytest.MonkeyPatch). tests/characterization/conftest.py calls
 `begin_test(tmp_path)` before and `undo_patches()` after every test, so no
 patch, home or tmp binding outlives its test.
 
-Mutation diffs (known-bad) live in tests/mutations/phase0/, outside
-tests/characterization/, which CHAR freezes (SE F-3).
+Mutation diffs (known-bad) live in tests/mutations/phase0/ and
+tests/mutations/phase1/, outside tests/characterization/, which CHAR freezes
+(SE F-3).
 
-Tmp rule (TP header, rule 4): the core creates files and folders only under
+Tmp rule (TP header, rule 4): the adapter creates files and folders only under
 the test's `tmp_path`. A test that has not called `set_home` gets
 `<tmp_path>/home` (forward slashes) at its first `make_options` or
 `make_engine_subject`.
 """
 
+import contextlib
 import copy
+import functools
 import os
-import random  # noqa: F401  (shared: sections may use without re-importing)
+import random
+import subprocess
 import sys
 import threading
 import time
@@ -62,13 +78,31 @@ from variety.profile import get_profile_path
 from variety.Util import Util
 from variety.VarietyWindow import VarietyWindow
 
+import variety.profile as _profile_module
+from jumble.Jumble import Jumble
+from variety.plugins.IQuoteSource import IQuoteSource
+from variety.QuotesEngine import QuotesEngine
+from variety.DominantColors import DominantColors as _RealDominantColors
+from variety.plugins.IDisplayModesPlugin import DisplayMode
+from variety.plugins.IDisplayModesPlugin import DisplayModeData
+
 CLONE = Path(__file__).resolve().parents[2]
 TESTS = CLONE / "tests"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+BUILTIN_PLUGINS = CLONE / "variety" / "plugins" / "builtin"
 
 _mp = pytest.MonkeyPatch()
 _state = {"tmp": None, "home": None, "pictures": False}
+_util_module = sys.modules[Util.__module__]
+_PROFILE_VAR = "__profile_path"  # module global in variety/profile.py (no name mangling)
 
+
+# ==========================================================================
+# common: patch registry, tmp, home, options, profile, recorders
+# ==========================================================================
+
+
+# ------------------------------------------------------ patch registry, tmp
 
 def _patch(target, name, value):
     """setattr(target, name, value) until the end of the current test."""
@@ -116,8 +150,15 @@ def _makedirs_in_tmp(path):
         os.makedirs(path, exist_ok=True)
 
 
-# ------------------------------------------------------------- home, options
+def _path_key(p):
+    return os.path.normcase(os.path.normpath(os.fspath(p)))
 
+
+def _vw_module():
+    return sys.modules[VarietyWindow.__module__]
+
+
+# ------------------------------- home, options, profile, registries, random
 
 def set_home(path):
     """`~` → `path` for this test (USERPROFILE, which ntpath.expanduser reads; and HOME).
@@ -138,23 +179,6 @@ def _ensure_home():
         home.mkdir(exist_ok=True)
         set_home(home.as_posix())
     return _state["home"]
-
-
-def patch_pictures_folder(path=None):
-    """`Util.get_xdg_pictures_folder()` → `path`; None → `expanduser("~/Pictures")` at call time.
-
-    None reproduces upstream's own fallback (Util.py:849-853) without the
-    `GLib.get_user_special_dir` call, which the stub blocks and upstream's
-    bare `except:` swallows (logged violation). Options.set_defaults (:735)
-    calls it on every read, so make_options applies the None form unless
-    the test already called this. Rebinds in 2.4 (platform pictures folder).
-    """
-
-    def get_xdg_pictures_folder():
-        return os.fspath(path) if path is not None else os.path.expanduser("~/Pictures")
-
-    _patch(Util, "get_xdg_pictures_folder", staticmethod(get_xdg_pictures_folder))
-    _state["pictures"] = True
 
 
 def make_options(conf_text=None, *, read=True):
@@ -181,7 +205,285 @@ def make_options(conf_text=None, *, read=True):
     return opts
 
 
-# ------------------------------------------------------------ engine subject
+@contextlib.contextmanager
+def profile_state():
+    """Save `variety.profile.__profile_path`; restore it on exit (and at test end). Rebinds in 5.4."""
+    saved = getattr(_profile_module, _PROFILE_VAR)
+    _patch(_profile_module, _PROFILE_VAR, saved)
+    try:
+        yield
+    finally:
+        setattr(_profile_module, _PROFILE_VAR, saved)
+
+
+def isolate_option_registries():
+    """Options' class-level plugin registries (set by VarietyWindow.start) → empty for this test.
+
+    Options.read() appends a source per SIMPLE_DOWNLOADERS entry (:354); a
+    test that reads options must not depend on what another test registered.
+    """
+    for name, value in (("SIMPLE_DOWNLOADERS", []), ("IMAGE_SOURCES", []),
+                        ("CONFIGURABLE_IMAGE_SOURCES", []), ("CONFIGURABLE_IMAGE_SOURCES_MAP", {})):
+        _patch(Options, name, value)
+
+
+def seed_random(n):
+    """random.seed(n): fixes every `random.choice`/`shuffle` upstream makes in this test."""
+    random.seed(n)
+
+
+# ---------------------------------------------------------------- recorders
+
+Call = namedtuple("Call", "name args kwargs")
+
+
+class Recorder:
+    """Ordered call log; every target hooked into one Recorder shares `calls`."""
+
+    def __init__(self):
+        self.calls = []
+
+    def hook(self, obj, name, result=None):
+        """Replace obj.<name> (via _patch) with a recorder returning `result`.
+
+        A BaseException instance as `result` is raised on each call.
+        """
+
+        def _recorded(*args, **kwargs):
+            self.calls.append(Call(name, args, kwargs))
+            if isinstance(result, BaseException):
+                raise result
+            return result
+
+        _patch(obj, name, _recorded)
+        return _recorded
+
+    def names(self):
+        return [c.name for c in self.calls]
+
+    def of(self, name):
+        return [c for c in self.calls if c.name == name]
+
+
+# ==========================================================================
+# Scheduler seam (rebinds 2.2b)
+# ==========================================================================
+
+
+Scheduled = namedtuple("Scheduled", "kind delay func args")
+
+
+class Timers:
+    """Log of `threading.Timer(...).start()` and `GObject.timeout_add` in VarietyWindow."""
+
+    def __init__(self, run):
+        self.run = run
+        self.scheduled = []
+
+    def _fire(self, kind, delay, func, args, kwargs):
+        self.scheduled.append(Scheduled(kind, delay, func, tuple(args)))
+        if self.run:
+            func(*args, **kwargs)
+
+    def delays(self, kind=None):
+        return [e.delay for e in self.scheduled if kind is None or e.kind == kind]
+
+
+class _Proxy:
+    """Module stand-in: given names overridden, everything else from `real`."""
+
+    def __init__(self, real, **overrides):
+        self.__dict__.update(overrides)
+        self._real = real
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+
+def sync_timers(*, run=True):
+    """Timers in the VarietyWindow module are recorded and, with run=True, run at once.
+
+    `threading.Timer(d, f, args, kwargs).start()` records ("Timer", d, f, args)
+    and calls f in the caller's thread (seconds, as passed); `cancel()` before
+    start() still records and runs (upstream never cancels these timers).
+    `GObject.timeout_add(ms, f, *data)` records ("timeout_add", ms, f, data),
+    calls f(*data) once and returns an id. An exception from f propagates to
+    the caller. Every other `threading` name is the real one; every other
+    `GObject` name is the stub (GiStubCalled). Returns the Timers log.
+    """
+    vw = _vw_module()
+    log = Timers(run)
+
+    class _Timer:
+        def __init__(self, interval, function, args=None, kwargs=None):
+            self.interval = interval
+            self.function = function
+            self.args = tuple(args or ())
+            self.kwargs = dict(kwargs or {})
+            self.daemon = False
+
+        def start(self):
+            log._fire("Timer", self.interval, self.function, self.args, self.kwargs)
+
+        def cancel(self):
+            pass
+
+    def timeout_add(interval, function, *data):
+        log._fire("timeout_add", interval, function, data, {})
+        return len(log.scheduled)
+
+    _patch(vw, "threading", _Proxy(vw.threading, Timer=_Timer))
+    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    return log
+
+
+# ==========================================================================
+# Platform seam: display, pictures, image size, metadata, rating, fonts, formats
+# ==========================================================================
+
+
+def patch_display_size(w, h, total=None):
+    """Primary display (w, h); multimonitor total `total` (default (w, h)). Rebinds in 2.4."""
+    total = (w, h) if total is None else tuple(total)
+
+    def get_primary_display_size(hidpi_scaled=True):
+        return w, h
+
+    def get_multimonitor_display_size():
+        return total
+
+    _patch(Util, "get_primary_display_size", staticmethod(get_primary_display_size))
+    _patch(Util, "get_multimonitor_display_size", staticmethod(get_multimonitor_display_size))
+
+
+def patch_pictures_folder(path=None):
+    """`Util.get_xdg_pictures_folder()` → `path`; None → `expanduser("~/Pictures")` at call time.
+
+    None reproduces upstream's own fallback (Util.py:849-853) without the
+    `GLib.get_user_special_dir` call, which the stub blocks and upstream's
+    bare `except:` swallows (logged violation). Options.set_defaults (:735)
+    calls it on every read, so make_options applies the None form unless
+    the test already called this. Rebinds in 2.4 (platform pictures folder).
+    """
+
+    def get_xdg_pictures_folder():
+        return os.fspath(path) if path is not None else os.path.expanduser("~/Pictures")
+
+    _patch(Util, "get_xdg_pictures_folder", staticmethod(get_xdg_pictures_folder))
+    _state["pictures"] = True
+
+
+def patch_image_size(fn_or_map):
+    """`Util.get_size(path)`. Accepts a (w, h) tuple (every path), a callable, or a
+    {path: (w, h) | BaseException} map (keys normpath+normcase). An unmapped path
+    logs a `subject` violation, so upstream's bare `except:` cannot hide a test
+    that forgot a path. Returns the list of paths passed to get_size, in call
+    order. Rebinds in 2.4 (Pillow-backed get_size)."""
+    reads = []
+    if callable(fn_or_map):
+        fn = fn_or_map
+    elif isinstance(fn_or_map, tuple):
+        size = fn_or_map
+
+        def fn(image):
+            return size
+    else:
+        table = {_path_key(k): v for k, v in fn_or_map.items()}
+
+        def fn(image):
+            key = _path_key(image)
+            if key not in table:
+                violations.raise_violation(
+                    "subject", violations.SubjectFieldMissing,
+                    "patch_image_size: no size for %r" % (image,))
+            v = table[key]
+            if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+                raise v
+            return v
+
+    def get_size(image):
+        reads.append(image)
+        return fn(image)
+
+    _patch(Util, "get_size", staticmethod(get_size))
+    return reads
+
+
+def patch_metadata(mapping):
+    """`Util.read_metadata(path)` → a deep copy of mapping[path].
+
+    Keys match after normpath + normcase. An unmapped path → None (upstream's
+    result when neither the file nor a `.metadata.json` sidecar yields
+    metadata). A BaseException instance or class as the value is raised.
+    Returns the list of paths read, in call order.
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    reads = []
+
+    def read_metadata(filename):
+        reads.append(filename)
+        v = table.get(_path_key(filename))
+        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+            raise v
+        return copy.deepcopy(v)
+
+    _patch(Util, "read_metadata", staticmethod(read_metadata))
+    return reads
+
+
+def patch_rating(mapping):
+    """`Util.get_rating(path)` → mapping[path] (normpath+normcase keys; unmapped → None).
+
+    A BaseException instance or class as the value is raised. Returns the
+    list of paths read. Rebinds in 2.4 (metadata backend).
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    reads = []
+
+    def get_rating(filename):
+        reads.append(filename)
+        v = table.get(_path_key(filename))
+        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+            raise v
+        return v
+
+    _patch(Util, "get_rating", staticmethod(get_rating))
+    return reads
+
+
+def patch_fonts(mapping):
+    """Font resolution without Pango or fc-match.
+
+    mapping: gtk font name → (fcmatch_name, size, font_file).
+    `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size);
+    `VarietyWindow.resolve_font_path(fcmatch_name)` → font_file (uncached).
+    An unmapped name raises KeyError. Rebinds in 2.4 / 6.2 (fontspec).
+    """
+    by_gtk = dict(mapping)
+    by_fc = {v[0]: v[2] for v in mapping.values()}
+
+    def gtk_to_fcmatch_font(gtk_font_name):
+        name, size, _file = by_gtk[gtk_font_name]
+        return name, size
+
+    def resolve_font_path(font_name):
+        return by_fc[font_name]
+
+    _patch(Util, "gtk_to_fcmatch_font", staticmethod(gtk_to_fcmatch_font))
+    _patch(VarietyWindow, "resolve_font_path", staticmethod(resolve_font_path))
+
+
+def patch_pixbuf_formats(formats):
+    """`variety.Util._PIXBUF_SUPPORTED_FORMATS` → set(formats). Rebinds in 2.4."""
+    _patch(_util_module, "_PIXBUF_SUPPORTED_FORMATS", set(formats))
+
+
+# ==========================================================================
+# engine (rebinds 3.1)
+# ==========================================================================
+
+
+# ------------------------------------------------------------------ subject
 
 # Expected misses: upstream reads these with hasattr/getattr-default on purpose.
 SUBJECT_MISS_ALLOWED = frozenset({"display_modes_cache"})  # :1427
@@ -294,38 +596,7 @@ def make_engine_subject(**fields):
     return s
 
 
-# ----------------------------------------------------------- recorders, ui
-
-Call = namedtuple("Call", "name args kwargs")
-
-
-class Recorder:
-    """Ordered call log; every target hooked into one Recorder shares `calls`."""
-
-    def __init__(self):
-        self.calls = []
-
-    def hook(self, obj, name, result=None):
-        """Replace obj.<name> (via _patch) with a recorder returning `result`.
-
-        A BaseException instance as `result` is raised on each call.
-        """
-
-        def _recorded(*args, **kwargs):
-            self.calls.append(Call(name, args, kwargs))
-            if isinstance(result, BaseException):
-                raise result
-            return result
-
-        _patch(obj, name, _recorded)
-        return _recorded
-
-    def names(self):
-        return [c.name for c in self.calls]
-
-    def of(self, name):
-        return [c for c in self.calls if c.name == name]
-
+# --------------------------------------- ui, engine recorders, random, time
 
 UI_TARGETS = (
     "update_indicator",
@@ -354,159 +625,28 @@ def ui(subject, recorder=None):
     return rec
 
 
-# ------------------------------------------------------------------ timers
+def record_engine(subject, *names, recorder=None):
+    """Record engine methods on `subject` that are not UI targets (each returns None).
 
-Scheduled = namedtuple("Scheduled", "kind delay func args")
-
-
-class Timers:
-    """Log of `threading.Timer(...).start()` and `GObject.timeout_add` in VarietyWindow."""
-
-    def __init__(self, run):
-        self.run = run
-        self.scheduled = []
-
-    def _fire(self, kind, delay, func, args, kwargs):
-        self.scheduled.append(Scheduled(kind, delay, func, tuple(args)))
-        if self.run:
-            func(*args, **kwargs)
-
-    def delays(self, kind=None):
-        return [e.delay for e in self.scheduled if kind is None or e.kind == kind]
-
-
-class _Proxy:
-    """Module stand-in: given names overridden, everything else from `real`."""
-
-    def __init__(self, real, **overrides):
-        self.__dict__.update(overrides)
-        self._real = real
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
-def sync_timers(*, run=True):
-    """Timers in the VarietyWindow module are recorded and, with run=True, run at once.
-
-    `threading.Timer(d, f, args, kwargs).start()` records ("Timer", d, f, args)
-    and calls f in the caller's thread (seconds, as passed); `cancel()` before
-    start() still records and runs (upstream never cancels these timers).
-    `GObject.timeout_add(ms, f, *data)` records ("timeout_add", ms, f, data),
-    calls f(*data) once and returns an id. An exception from f propagates to
-    the caller. Every other `threading` name is the real one; every other
-    `GObject` name is the stub (GiStubCalled). Returns the Timers log.
+    For delegation checks (`next_wallpaper` → `change_wallpaper`,
+    `toggle_no_effects` → `refresh_wallpaper`). Returns the Recorder.
     """
-    vw = _vw_module()
-    log = Timers(run)
-
-    class _Timer:
-        def __init__(self, interval, function, args=None, kwargs=None):
-            self.interval = interval
-            self.function = function
-            self.args = tuple(args or ())
-            self.kwargs = dict(kwargs or {})
-            self.daemon = False
-
-        def start(self):
-            log._fire("Timer", self.interval, self.function, self.args, self.kwargs)
-
-        def cancel(self):
-            pass
-
-    def timeout_add(interval, function, *data):
-        log._fire("timeout_add", interval, function, data, {})
-        return len(log.scheduled)
-
-    _patch(vw, "threading", _Proxy(vw.threading, Timer=_Timer))
-    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
-    return log
+    rec = recorder if recorder is not None else Recorder()
+    for name in names:
+        rec.hook(subject, name)
+    return rec
 
 
-# ---------------------------------------------------------------- metadata
+def seed_engine_random(n):
+    """The VarietyWindow module's `random` → `random.Random(n)` for this test.
 
-
-def _path_key(p):
-    return os.path.normcase(os.path.normpath(os.fspath(p)))
-
-
-def patch_metadata(mapping):
-    """`Util.read_metadata(path)` → a deep copy of mapping[path].
-
-    Keys match after normpath + normcase. An unmapped path → None (upstream's
-    result when neither the file nor a `.metadata.json` sidecar yields
-    metadata). A BaseException instance or class as the value is raised.
-    Returns the list of paths read, in call order.
+    Fixes `random.random()/choice()/shuffle()` draws in VarietyWindow
+    (change_wallpaper :1717, select_random_images :1612) without touching the
+    global generator. Returns the generator.
     """
-    table = {_path_key(k): v for k, v in mapping.items()}
-    reads = []
-
-    def read_metadata(filename):
-        reads.append(filename)
-        v = table.get(_path_key(filename))
-        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
-            raise v
-        return copy.deepcopy(v)
-
-    _patch(Util, "read_metadata", staticmethod(read_metadata))
-    return reads
-
-
-# ------------------------------------------- display size, image size, time
-
-
-def _vw_module():
-    return sys.modules[VarietyWindow.__module__]
-
-
-def patch_display_size(w, h, total=None):
-    """Primary display (w, h); multimonitor total `total` (default (w, h)). Rebinds in 2.4."""
-    total = (w, h) if total is None else tuple(total)
-
-    def get_primary_display_size(hidpi_scaled=True):
-        return w, h
-
-    def get_multimonitor_display_size():
-        return total
-
-    _patch(Util, "get_primary_display_size", staticmethod(get_primary_display_size))
-    _patch(Util, "get_multimonitor_display_size", staticmethod(get_multimonitor_display_size))
-
-
-def patch_image_size(fn_or_map):
-    """`Util.get_size(path)`. Accepts a (w, h) tuple (every path), a callable, or a
-    {path: (w, h) | BaseException} map (keys normpath+normcase). An unmapped path
-    logs a `subject` violation, so upstream's bare `except:` cannot hide a test
-    that forgot a path. Returns the list of paths passed to get_size, in call
-    order. Rebinds in 2.4 (Pillow-backed get_size)."""
-    reads = []
-    if callable(fn_or_map):
-        fn = fn_or_map
-    elif isinstance(fn_or_map, tuple):
-        size = fn_or_map
-
-        def fn(image):
-            return size
-    else:
-        table = {_path_key(k): v for k, v in fn_or_map.items()}
-
-        def fn(image):
-            key = _path_key(image)
-            if key not in table:
-                violations.raise_violation(
-                    "subject", violations.SubjectFieldMissing,
-                    "patch_image_size: no size for %r" % (image,))
-            v = table[key]
-            if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
-                raise v
-            return v
-
-    def get_size(image):
-        reads.append(image)
-        return fn(image)
-
-    _patch(Util, "get_size", staticmethod(get_size))
-    return reads
+    rng = random.Random(n)
+    _patch(_vw_module(), "random", rng)
+    return rng
 
 
 def patch_time(t):
@@ -523,73 +663,11 @@ def patch_time(t):
     _patch(_vw_module(), "time", _Proxy(current, time=lambda: t, localtime=_localtime))
 
 
+# VarietyWindow.RefreshLevel (ALL, FILTERS_AND_TEXTS, TEXTS, CLOCK_ONLY). Rebinds in 3.1.
+REFRESH_LEVEL = VarietyWindow.RefreshLevel
 
 
-
-
-# === 1.3 ===
-# Owner: sub-task 1.3 (TP-1.3 "Adapter functions introduced in 1.3"):
-# patch_pixbuf_formats, profile_state, make_quotes_engine, display_modes,
-# seed_random. (set_home, make_options, patch_display_size, patch_image_size:
-# core.)
-
-import contextlib  # noqa: E402  (section-local imports, 1.3)
-
-import variety.profile as _profile_module  # noqa: E402
-from jumble.Jumble import Jumble  # noqa: E402
-from variety.plugins.IQuoteSource import IQuoteSource  # noqa: E402
-from variety.QuotesEngine import QuotesEngine  # noqa: E402
-
-_util_module = sys.modules[Util.__module__]
-_PROFILE_VAR = "__profile_path"  # module global in variety/profile.py (no name mangling)
-BUILTIN_PLUGINS = CLONE / "variety" / "plugins" / "builtin"
-
-
-def seed_random(n):
-    """random.seed(n): fixes every `random.choice`/`shuffle` upstream makes in this test."""
-    random.seed(n)
-
-
-def patch_pixbuf_formats(formats):
-    """`variety.Util._PIXBUF_SUPPORTED_FORMATS` → set(formats). Rebinds in 2.4."""
-    _patch(_util_module, "_PIXBUF_SUPPORTED_FORMATS", set(formats))
-
-
-@contextlib.contextmanager
-def profile_state():
-    """Save `variety.profile.__profile_path`; restore it on exit (and at test end). Rebinds in 5.4."""
-    saved = getattr(_profile_module, _PROFILE_VAR)
-    _patch(_profile_module, _PROFILE_VAR, saved)
-    try:
-        yield
-    finally:
-        setattr(_profile_module, _PROFILE_VAR, saved)
-
-
-def isolate_option_registries():
-    """Options' class-level plugin registries (set by VarietyWindow.start) → empty for this test.
-
-    Options.read() appends a source per SIMPLE_DOWNLOADERS entry (:354); a
-    test that reads options must not depend on what another test registered.
-    """
-    for name, value in (("SIMPLE_DOWNLOADERS", []), ("IMAGE_SOURCES", []),
-                        ("CONFIGURABLE_IMAGE_SOURCES", []), ("CONFIGURABLE_IMAGE_SOURCES_MAP", {})):
-        _patch(Options, name, value)
-
-
-def display_modes():
-    """The display modes of the builtin display-mode plugins, in upstream order.
-
-    Jumble loads `variety/plugins/builtin/display_modes`; the list comes from
-    upstream `VarietyWindow.get_display_modes` on a strict subject holding only
-    that jumble. Rebinds in 3.2.
-    """
-    jumble = Jumble([str(BUILTIN_PLUGINS / "display_modes")])
-    jumble.load()
-    s = _Subject.__new__(_Subject)
-    s.jumble = jumble
-    return s.get_display_modes()
-
+# ------------------------------------------------------------ quotes engine
 
 class FakeQuoteSource(IQuoteSource):
     """IQuoteSource with canned answers; every call is logged in `calls`.
@@ -692,112 +770,61 @@ def make_quotes_engine(options, sources):
     return engine
 
 
+# ==========================================================================
+# commands and imaging (rebind 3.2)
+# ==========================================================================
 
 
+# ----------------------------------------------------------------- commands
+
+DISPATCH_TARGETS = (
+    "move_to_trash",
+    "copy_to_favorites",
+    "move_to_favorites",
+    "set_wallpaper",
+    "next_wallpaper",
+    "prev_wallpaper",
+    "on_pause_resume",
+    "toggle_no_effects",
+    "next_quote",
+    "prev_quote",
+    "on_quotes_pause_resume",
+    "quote_save_to_favorites",
+)
 
 
-# === 1.4a ===
-# Owner: sub-task 1.4a (TP-1.4 "Adapter functions added in 1.4", 1.4a share):
-# patch_rating, patch_colors. (_Subject, make_engine_subject, ui, sync_timers,
-# patch_metadata, patch_image_size, patch_time: core.)
-# Section-local, not in the TP-1.4 table (ruled S9a): record_engine,
-# seed_engine_random.
+def dispatch(argv, initial_run=False, subject=None):
+    """`process_command(argv, initial_run)` with every target recorded; timers synchronous.
 
-from variety.DominantColors import DominantColors as _RealDominantColors
-
-
-def patch_rating(mapping):
-    """`Util.get_rating(path)` → mapping[path] (normpath+normcase keys; unmapped → None).
-
-    A BaseException instance or class as the value is raised. Returns the
-    list of paths read. Rebinds in 2.4 (metadata backend).
+    Records UI_TARGETS, DISPATCH_TARGETS, `Options.set_options` (as
+    "Options.set_options") and every `GObject.timeout_add` (as
+    Call("timeout_add", (ms,), {}), logged before its callback runs) into one
+    ordered log. subject: a make_engine_subject() result; None builds one.
+    Returns (return_value, calls). Rebinds in 3.2 (commands).
     """
-    table = {_path_key(k): v for k, v in mapping.items()}
-    reads = []
+    s = subject if subject is not None else make_engine_subject()
+    rec = ui(s)
+    for name in DISPATCH_TARGETS:
+        rec.hook(s, name)
 
-    def get_rating(filename):
-        reads.append(filename)
-        v = table.get(_path_key(filename))
-        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
-            raise v
-        return v
+    def set_options(opts):
+        rec.calls.append(Call("Options.set_options", (opts,), {}))
 
-    _patch(Util, "get_rating", staticmethod(get_rating))
-    return reads
+    _patch(Options, "set_options", staticmethod(set_options))
+    sync_timers()
+    vw = _vw_module()
+    inner = vw.GObject.timeout_add
 
+    def timeout_add(ms, function, *data):
+        rec.calls.append(Call("timeout_add", (ms,), {}))
+        return inner(ms, function, *data)
 
-def patch_colors(mapping):
-    """`DominantColors(img, ...)` in the VarietyWindow module → mapped colors.
-
-    `get_dominant_colors()` returns mapping[img], the upstream tuple
-    `(total, [(count, (r, g, b)), ...], lightness, width, height)`. The
-    static helpers (`contains_color`, `diff`, ...) stay upstream's.
-    An unmapped image logs a `subject` violation and raises
-    SubjectFieldMissing at construction (S9a F-2). Returns the list of
-    images constructed. Rebinds in 3.2.
-    """
-    table = {_path_key(k): v for k, v in mapping.items()}
-    built = []
-
-    class _MappedDominantColors(_RealDominantColors):
-        def __init__(self, image_name, only_size_needed=True):
-            built.append(image_name)
-            if _path_key(image_name) not in table:
-                violations.raise_violation(
-                    "subject", violations.SubjectFieldMissing,
-                    "patch_colors: unmapped image %r" % image_name)
-            self.imageName = image_name
-
-        def get_dominant_colors(self):
-            return copy.deepcopy(table[_path_key(self.imageName)])
-
-    _patch(_vw_module(), "DominantColors", _MappedDominantColors)
-    return built
+    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    rv = s.process_command(list(argv), initial_run)
+    return rv, rec.calls
 
 
-def seed_engine_random(n):
-    """The VarietyWindow module's `random` → `random.Random(n)` for this test.
-
-    Fixes `random.random()/choice()/shuffle()` draws in VarietyWindow
-    (change_wallpaper :1717, select_random_images :1612) without touching the
-    global generator. Returns the generator.
-    """
-    rng = random.Random(n)
-    _patch(_vw_module(), "random", rng)
-    return rng
-
-
-def record_engine(subject, *names, recorder=None):
-    """Record engine methods on `subject` that are not UI targets (each returns None).
-
-    For delegation checks (`next_wallpaper` → `change_wallpaper`,
-    `toggle_no_effects` → `refresh_wallpaper`). Returns the Recorder.
-    """
-    rec = recorder if recorder is not None else Recorder()
-    for name in names:
-        rec.hook(subject, name)
-    return rec
-
-
-
-
-
-
-# === 1.4b ===
-# Owner: sub-task 1.4b (TP-1.4, 1.4b share):
-# patch_subprocess, patch_executable, patch_magick, patch_fonts, dispatch,
-# set_display_modes (fake modes; ruled S9b). (patch_display_size,
-# patch_image_size, patch_time: core.)
-
-import functools as _functools_14b
-import subprocess as _subprocess_14b
-
-from variety.plugins.IDisplayModesPlugin import DisplayMode as _DisplayMode_14b
-from variety.plugins.IDisplayModesPlugin import DisplayModeData as _DisplayModeData_14b
-
-# VarietyWindow.RefreshLevel (ALL, FILTERS_AND_TEXTS, TEXTS, CLOCK_ONLY). Rebinds in 3.1.
-REFRESH_LEVEL = VarietyWindow.RefreshLevel
-
+# -------------------------------- tools: subprocess, executable bit, magick
 
 def patch_subprocess(rc=0, output=b"", raises=None):
     """`subprocess` in the VarietyWindow module → an argv recorder. Nothing is spawned.
@@ -822,18 +849,18 @@ def patch_subprocess(rc=0, output=b"", raises=None):
 
     def run(*args, **kwargs):
         _log("run", args, kwargs)
-        return _subprocess_14b.CompletedProcess(args[0] if args else kwargs.get("args"), rc, stdout=output)
+        return subprocess.CompletedProcess(args[0] if args else kwargs.get("args"), rc, stdout=output)
 
     def check_call(*args, **kwargs):
         _log("check_call", args, kwargs)
         if rc != 0:
-            raise _subprocess_14b.CalledProcessError(rc, args[0] if args else kwargs.get("args"))
+            raise subprocess.CalledProcessError(rc, args[0] if args else kwargs.get("args"))
         return 0
 
     def check_output(*args, **kwargs):
         _log("check_output", args, kwargs)
         if rc != 0:
-            raise _subprocess_14b.CalledProcessError(rc, args[0] if args else kwargs.get("args"), output)
+            raise subprocess.CalledProcessError(rc, args[0] if args else kwargs.get("args"), output)
         return output
 
     def call(*args, **kwargs):
@@ -898,29 +925,52 @@ def patch_magick(path_or_none):
 
     _patch(vw, "shutil", _Proxy(current, which=which))
     original = VarietyWindow.__dict__["get_magick_cmd"].__func__
-    _patch(VarietyWindow, "get_magick_cmd", staticmethod(_functools_14b.cache(original.__wrapped__)))
+    _patch(VarietyWindow, "get_magick_cmd", staticmethod(functools.cache(original.__wrapped__)))
 
 
-def patch_fonts(mapping):
-    """Font resolution without Pango or fc-match.
+# ------------------------------------------- imaging: colors, display modes
 
-    mapping: gtk font name → (fcmatch_name, size, font_file).
-    `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size);
-    `VarietyWindow.resolve_font_path(fcmatch_name)` → font_file (uncached).
-    An unmapped name raises KeyError. Rebinds in 2.4 / 6.2 (fontspec).
+def patch_colors(mapping):
+    """`DominantColors(img, ...)` in the VarietyWindow module → mapped colors.
+
+    `get_dominant_colors()` returns mapping[img], the upstream tuple
+    `(total, [(count, (r, g, b)), ...], lightness, width, height)`. The
+    static helpers (`contains_color`, `diff`, ...) stay upstream's.
+    An unmapped image logs a `subject` violation and raises
+    SubjectFieldMissing at construction (S9a F-2). Returns the list of
+    images constructed. Rebinds in 3.2.
     """
-    by_gtk = dict(mapping)
-    by_fc = {v[0]: v[2] for v in mapping.values()}
+    table = {_path_key(k): v for k, v in mapping.items()}
+    built = []
 
-    def gtk_to_fcmatch_font(gtk_font_name):
-        name, size, _file = by_gtk[gtk_font_name]
-        return name, size
+    class _MappedDominantColors(_RealDominantColors):
+        def __init__(self, image_name, only_size_needed=True):
+            built.append(image_name)
+            if _path_key(image_name) not in table:
+                violations.raise_violation(
+                    "subject", violations.SubjectFieldMissing,
+                    "patch_colors: unmapped image %r" % image_name)
+            self.imageName = image_name
 
-    def resolve_font_path(font_name):
-        return by_fc[font_name]
+        def get_dominant_colors(self):
+            return copy.deepcopy(table[_path_key(self.imageName)])
 
-    _patch(Util, "gtk_to_fcmatch_font", staticmethod(gtk_to_fcmatch_font))
-    _patch(VarietyWindow, "resolve_font_path", staticmethod(resolve_font_path))
+    _patch(_vw_module(), "DominantColors", _MappedDominantColors)
+    return built
+
+
+def display_modes():
+    """The display modes of the builtin display-mode plugins, in upstream order.
+
+    Jumble loads `variety/plugins/builtin/display_modes`; the list comes from
+    upstream `VarietyWindow.get_display_modes` on a strict subject holding only
+    that jumble. Rebinds in 3.2.
+    """
+    jumble = Jumble([str(BUILTIN_PLUGINS / "display_modes")])
+    jumble.load()
+    s = _Subject.__new__(_Subject)
+    s.jumble = jumble
+    return s.get_display_modes()
 
 
 def set_display_modes(subject, modes):
@@ -940,56 +990,9 @@ def set_display_modes(subject, modes):
             calls.append(path)
             if isinstance(data, BaseException):
                 raise data
-            return _DisplayModeData_14b(**data)
+            return DisplayModeData(**data)
         return fn
 
     subject.display_modes_cache = [
-        _DisplayMode_14b(mode_id, mode_id, "", make_fn(data)) for mode_id, data in modes]
+        DisplayMode(mode_id, mode_id, "", make_fn(data)) for mode_id, data in modes]
     return calls
-
-
-DISPATCH_TARGETS = (
-    "move_to_trash",
-    "copy_to_favorites",
-    "move_to_favorites",
-    "set_wallpaper",
-    "next_wallpaper",
-    "prev_wallpaper",
-    "on_pause_resume",
-    "toggle_no_effects",
-    "next_quote",
-    "prev_quote",
-    "on_quotes_pause_resume",
-    "quote_save_to_favorites",
-)
-
-
-def dispatch(argv, initial_run=False, subject=None):
-    """`process_command(argv, initial_run)` with every target recorded; timers synchronous.
-
-    Records UI_TARGETS, DISPATCH_TARGETS, `Options.set_options` (as
-    "Options.set_options") and every `GObject.timeout_add` (as
-    Call("timeout_add", (ms,), {}), logged before its callback runs) into one
-    ordered log. subject: a make_engine_subject() result; None builds one.
-    Returns (return_value, calls). Rebinds in 3.2 (commands).
-    """
-    s = subject if subject is not None else make_engine_subject()
-    rec = ui(s)
-    for name in DISPATCH_TARGETS:
-        rec.hook(s, name)
-
-    def set_options(opts):
-        rec.calls.append(Call("Options.set_options", (opts,), {}))
-
-    _patch(Options, "set_options", staticmethod(set_options))
-    sync_timers()
-    vw = _vw_module()
-    inner = vw.GObject.timeout_add
-
-    def timeout_add(ms, function, *data):
-        rec.calls.append(Call("timeout_add", (ms,), {}))
-        return inner(ms, function, *data)
-
-    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
-    rv = s.process_command(list(argv), initial_run)
-    return rv, rec.calls
