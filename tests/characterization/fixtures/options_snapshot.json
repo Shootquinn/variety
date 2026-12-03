@@ -1,0 +1,175 @@
+{
+ "change_enabled": true,
+ "change_interval": 300,
+ "change_lock_screen": false,
+ "change_on_start": false,
+ "clipboard_enabled": false,
+ "clipboard_hosts": [
+  "wallhaven.cc",
+  "wallpapers.net",
+  "flickr.com",
+  "imgur.com",
+  "deviantart.com",
+  "interfacelift.com",
+  "vladstudio.com",
+  "imageshack.us",
+  "deviantart.net",
+  "imageshack.com"
+ ],
+ "clipboard_use_whitelist": true,
+ "clock_date_font": "Serif 30",
+ "clock_enabled": false,
+ "clock_filter": "-density 100 -font '%CLOCK_FONT_FILE' -pointsize %CLOCK_FONT_SIZE -gravity SouthEast -fill '#00000044' -annotate 0x0+[%HOFFSET+58]+[%VOFFSET+108] '%H:%M' -fill white -annotate 0x0+[%HOFFSET+60]+[%VOFFSET+110] '%H:%M' -font '%DATE_FONT_FILE' -pointsize %DATE_FONT_SIZE -fill '#00000044' -annotate 0x0+[%HOFFSET+58]+[%VOFFSET+58] '%A, %B %d' -fill white -annotate 0x0+[%HOFFSET+60]+[%VOFFSET+60] '%A, %B %d'",
+ "clock_font": "Serif 70",
+ "configfile": "<HOME>/.config/variety/variety.conf",
+ "copyto_enabled": false,
+ "copyto_folder": "Default",
+ "desired_color": null,
+ "desired_color_enabled": false,
+ "download_folder": "<HOME>/.config/variety/Downloaded",
+ "download_preference_ratio": 0.9,
+ "favorites_folder": "<HOME>/.config/variety/Favorites",
+ "favorites_operations": [
+  [
+   "Downloaded",
+   "Copy"
+  ],
+  [
+   "Fetched",
+   "Move"
+  ],
+  [
+   "Others",
+   "Copy"
+  ]
+ ],
+ "fetched_folder": "<HOME>/.config/variety/Fetched",
+ "filters": [
+  [
+   false,
+   "Keep original",
+   ""
+  ],
+  [
+   false,
+   "Grayscale",
+   "-type Grayscale"
+  ],
+  [
+   false,
+   "Heavy blur",
+   "-scale 20% -blur 0x10 -resize 500%"
+  ],
+  [
+   false,
+   "Soft blur",
+   "-scale 20% -blur 0x2 -resize 500%"
+  ],
+  [
+   false,
+   "Oil painting",
+   "-paint 8"
+  ],
+  [
+   false,
+   "Pointilism",
+   "-spread 10 -noise 3"
+  ],
+  [
+   false,
+   "Pixellate",
+   "-scale 3% -scale 3333%"
+  ]
+ ],
+ "get_wallpaper_script": "<HOME>/.config/variety/scripts/get_wallpaper",
+ "icon": "Light",
+ "internet_enabled": true,
+ "lightness_enabled": false,
+ "lightness_mode": 0,
+ "min_rating": 4,
+ "min_rating_enabled": false,
+ "min_size": 80,
+ "min_size_enabled": false,
+ "name_regex": ".*",
+ "name_regex_enabled": false,
+ "quota_enabled": true,
+ "quota_size": 1000,
+ "quotes_authors": "",
+ "quotes_bg_color": [
+  80,
+  80,
+  80
+ ],
+ "quotes_bg_opacity": 55,
+ "quotes_change_enabled": false,
+ "quotes_change_interval": 300,
+ "quotes_disabled_sources": [
+  "Urban Dictionary"
+ ],
+ "quotes_enabled": false,
+ "quotes_favorites_file": "<HOME>/.config/variety/favorite_quotes.txt",
+ "quotes_font": "Serif 30",
+ "quotes_hpos": 100,
+ "quotes_max_length": 250,
+ "quotes_tags": "",
+ "quotes_text_color": [
+  255,
+  255,
+  255
+ ],
+ "quotes_text_shadow": false,
+ "quotes_unix_cmd": [
+  "python3",
+  "-c",
+  "import calendar, datetime; n=datetime.datetime.now(); print(calendar.month(n.year, n.month))"
+ ],
+ "quotes_vpos": 40,
+ "quotes_width": 70,
+ "safe_mode": false,
+ "set_lock_screen_script": "<HOME>/.config/variety/scripts\\set_lock_screen",
+ "set_wallpaper_script": "<HOME>/.config/variety/scripts/set_wallpaper",
+ "slideshow_custom_enabled": false,
+ "slideshow_custom_folder": "<HOME>/Pictures",
+ "slideshow_downloads_enabled": false,
+ "slideshow_fade": 0.4,
+ "slideshow_favorites_enabled": true,
+ "slideshow_mode": "Fullscreen",
+ "slideshow_monitor": "All",
+ "slideshow_pan": 0.05,
+ "slideshow_seconds": 6.0,
+ "slideshow_sort_order": "Random",
+ "slideshow_sources_enabled": true,
+ "slideshow_zoom": 0.2,
+ "smart_enabled": false,
+ "smart_notice_shown": false,
+ "smart_register_shown": false,
+ "sources": [
+  [
+   true,
+   "favorites",
+   "The Favorites folder"
+  ],
+  [
+   true,
+   "fetched",
+   "The Fetched folder"
+  ],
+  [
+   true,
+   "folder",
+   "/usr/share/backgrounds"
+  ],
+  [
+   false,
+   "flickr",
+   "user:www.flickr.com/photos/peter-levi/;user_id:93647178@N00;"
+  ]
+ ],
+ "stats_enabled": true,
+ "stats_notice_shown": false,
+ "sync_enabled": true,
+ "use_landscape_enabled": true,
+ "wallhaven_api_key": "",
+ "wallpaper_auto_rotate": false,
+ "wallpaper_display_mode": "os"
+}

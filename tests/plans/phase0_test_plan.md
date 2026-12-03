@@ -176,6 +176,8 @@ All rows **INV** unless marked INV-DEFECT. Every subject and patch goes through 
 | `make_quotes_engine(options, sources)` | `QuotesEngine` with a fake parent (options, jumble of fake `IQuoteSource`s, `show_notification` recorder); threads never started | 3.1 |
 | `display_modes()` | the 11 modes from the 3 builtin plugins via `Jumble` | 3.2 |
 | `seed_random(n)` | `random.seed(n)` | — |
+| `FakeQuoteSource(name, quotes, *, needs_internet, supports_search, keyword, author, raises)` (DECLARED at `[1.3]`) | the fake `IQuoteSource` `make_quotes_engine` takes; logs every call in `.calls` | 3.1 |
+| `isolate_option_registries()` (DECLARED at `[1.3]`) | `Options.SIMPLE_DOWNLOADERS`, `IMAGE_SOURCES`, `CONFIGURABLE_IMAGE_SOURCES(_MAP)` → empty for the test (`read()` appends a source per simple downloader, :354) | 3.1 |
 
 Tests do not re-test what an upstream test classed `offline` in the 1.2 baseline already covers. The lists below exclude upstream TestUtil/TestImageFetcher/TestAttrDict/TestJumble assertions on that assumption; **S7 confirms the exclusion against `cr_scratch/step1_baseline.csv`** (ruling d).
 
