@@ -1,0 +1,51 @@
+"""H-13, H-14: collection hygiene (S1 D-1, D-6)."""
+
+from tests.harness._support import PLUGIN, collected_ids, pytester_env, run_pytest, upstream_files
+
+HELPER = "::test_download_one_for"
+
+
+def test_helper_not_collected():
+    """H-13: tests/TestDownloader.py:39 is a helper, not a test.
+
+    Collection must succeed (otherwise the helper is absent for the wrong
+    reason) and must include the real download tests that import the helper.
+    """
+    p = run_pytest("--collect-only", "-q", *[str(x) for x in upstream_files()])
+    ids = collected_ids(p.stdout)
+    assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-2000:]
+    assert any(i.endswith("::test_download_one") for i in ids), p.stdout[-2000:]
+    helpers = [i for i in ids if i.endswith(HELPER)]
+    assert helpers == [], helpers
+
+
+_MOD_A = """
+import os
+import unittest
+
+
+class TestA(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs("sub", exist_ok=True)
+        os.chdir("sub")  # tests/TestUtil.py:27-32 pattern: never restored
+
+    def test_a(self):
+        assert os.path.basename(os.getcwd()) == "sub"
+"""
+
+_MOD_B = """
+import os
+
+
+def test_b(pytestconfig):
+    assert os.getcwd() == str(pytestconfig.rootpath)
+"""
+
+
+def test_cwd_restored(pytester, monkeypatch):
+    """H-14: a module's chdir does not leak into the next module."""
+    pytester_env(monkeypatch)
+    pytester.makepyfile(test_a=_MOD_A, test_b=_MOD_B)
+    r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA")
+    r.assert_outcomes(passed=2)

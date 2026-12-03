@@ -1,0 +1,13 @@
+# Windows runtime dependencies (Design Notes P-2). Unpinned; 9.1 pins.
+# Upstream pyproject.toml list minus pygobject, pycairo, dbus-python
+# (Linux only), plus PySide6_Essentials (P-5: not the PySide6 meta-package).
+beautifulsoup4
+lxml
+configobj
+requests
+pillow
+httplib2
+packaging
+PySide6_Essentials
+# Metadata backend (Q-3: pyexiv2, GPLv3), replaces GExiv2
+pyexiv2

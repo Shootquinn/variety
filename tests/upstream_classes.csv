@@ -1,0 +1,61 @@
+nodeid,class,evidence
+tests/TestAPODDownloader.py::TestAPODDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestArtStationDownloader.py::TestArtStationDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestArtStationDownloader.py::TestArtStationDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'www.artstation.com'
+tests/TestAttrDict.py::TestAttrDict::test_attr_dict,offline,"classify rule 5: passed, no violation"
+tests/TestBingDownloader.py::TestBingDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestBingDownloader.py::TestBingDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'www.bing.com'
+tests/TestEartviewDownloader.py::TestEarthviewDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestGoodreadsSource.py::TestGoodreadsSource::test_get_for_author,network,classify rule 1: NetworkBlocked getaddrinfo 'www.goodreads.com'
+tests/TestImageFetcher.py::TestImageFetcher::test_extract_from_cd,offline,"classify rule 5: passed, no violation"
+tests/TestImageFetcher.py::TestImageFetcher::test_fetch,network,no-run (static): TestImageFetcher.py:29-31 writes /tmp/variety/ImageFetcher before fetch
+tests/TestImageFetcher.py::TestImageFetcher::test_url_ok,offline,"classify rule 5: passed, no violation"
+tests/TestJumble.py::TestJumble::test_load,offline,"classify rule 5: passed, no violation"
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_deviantart,network,classify rule 1: NetworkBlocked getaddrinfo 'backend.deviantart.com'
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_media_rss,network,classify rule 1: NetworkBlocked getaddrinfo 'www.dnevnik.bg'
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_rss,network,classify rule 1: NetworkBlocked getaddrinfo 'google.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_author,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_keyword,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_random,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestRedditDownloader.py::TestRedditDownloader::test_build_json_url,offline,"classify rule 5: passed, no violation"
+tests/TestRedditDownloader.py::TestRedditDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestRedditDownloader.py::TestRedditDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'www.reddit.com'
+tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'api.unsplash.com'
+tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'api.unsplash.com'
+tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_fill_queue,network,no-run (static): TestUnsplashDownloader.py:32 target_folder /tmp/variety before fill_queue
+tests/TestUtil.py::TestUtil::test_cache,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_collapseuser,posix_path,classify rule 3: re.PatternError incomplete escape \U (C:\Users home fed to the ~/ regex; M5)
+tests/TestUtil.py::TestUtil::test_compare_versions,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_convert_url,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_debounce,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_fetch,network,classify rule 1: NetworkBlocked getaddrinfo 'google.com'
+tests/TestUtil.py::TestUtil::test_file_in,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_find_unique_name,posix_path,classify rule 3: AssertionError '/etc/fstab_1' != '/etc/fstab' (/etc absent)
+tests/TestUtil.py::TestUtil::test_folderpath,posix_path,classify rule 3: AssertionError '/' != '\/' (normpath of '/')
+tests/TestUtil.py::TestUtil::test_get_file_icon_name,gi_real,classify rule 2: GiStubCalled gi.repository.Gio.File
+tests/TestUtil.py::TestUtil::test_get_local_name,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_get_size,gi_real,classify rule 2: GiStubCalled gi.repository.GdkPixbuf.Pixbuf.get_file_info
+tests/TestUtil.py::TestUtil::test_get_xdg_pictures_folder,gi_real,classify rule 2: GiStubCalled gi.repository.GLib.get_user_special_dir
+tests/TestUtil.py::TestUtil::test_gtk_to_fcmatch_font,gi_real,classify rule 2: GiStubCalled gi.repository.Pango.FontDescription
+tests/TestUtil.py::TestUtil::test_is_animated_gif,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_is_dead_or_not_image,network,classify rule 1: NetworkBlocked getaddrinfo 'www.cnn.com'
+tests/TestUtil.py::TestUtil::test_is_image,gi_real,classify rule 2: GiStubCalled gi.repository.GdkPixbuf.Pixbuf.get_file_info
+tests/TestUtil.py::TestUtil::test_md5,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_md5file,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_metadata,gi_real,classify rule 2: GiStubCalled gi.repository.GExiv2.Metadata() instantiated (as VarietyMetadata)
+tests/TestUtil.py::TestUtil::test_random_hash,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_read_write_rating,gi_real,classify rule 2: GiStubCalled gi.repository.GExiv2.Metadata() instantiated (as VarietyMetadata)
+tests/TestUtil.py::TestUtil::test_safe_map,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_same_file_paths,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_sanitize_filename,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_split,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_throttle_no_trailing,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_throttle_with_trailing,offline,"classify rule 5: passed, no violation"
+tests/TestVarietyWindow.py::TestVarietyWindow::test_replace_clock_filter_offsets,offline,"classify rule 5: passed, no violation"
+tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
+tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_legacy_fallback_download_one,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
+tests/test_lint.py::TestPylint::test_project_errors_only,legacy_gtk,classify rule 4 (ruling g); fails at baseline: FileNotFoundError [WinError 2] launching pylint (venv Scripts not on PATH)

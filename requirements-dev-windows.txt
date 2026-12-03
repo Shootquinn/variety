@@ -1,0 +1,9 @@
+# Windows development dependencies (Design Notes P-2; Q-4 WinRT bindings).
+-r requirements-windows.txt
+pytest
+pytest-timeout
+pylint
+pyinstaller
+winrt-runtime
+winrt-Windows.System.UserProfile
+winrt-Windows.Storage
