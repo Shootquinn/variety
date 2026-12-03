@@ -88,7 +88,7 @@ Script: `scripts/env/check_env.py`, stdlib only, so it runs on the bare host. It
 
 **Plugin interface (ER-1 §2, accepted at S5 with these terms).** `tests/_harness/violations.py` (`HarnessViolation(BaseException)`, `GiStubCalled`, `NetworkBlocked`, the log); `tests/_stubs/gi_stub.py` (`ALLOWLIST`, `install(allowlist=None)`, `installed()`); `tests/_harness/netguard.py` (`guard_installed()`); `tests/_harness/plugin.py` (`skip_reason(markers, flags) -> None | str`, `--min-passed`, call wrapper, class-map application, cwd restore, helper exclusion); `tests/_harness/class_map.py` (`check_class_map(rows, collected_ids) -> list[str]`). `expect_violation(kind)` consumes only the entries of `kind` logged inside its block and fails if there are none; entries of other kinds stay in the log for the call wrapper. An item is "upstream" when its file's parent is `<rootpath>/tests` and its name matches `Test*.py` case-sensitively (`fnmatch.fnmatchcase`; plain `fnmatch` is case-insensitive on Windows) or equals `test_lint.py`. The class map is read from `<rootpath>/tests/upstream_classes.csv`.
 
-**Violation log.** Process-wide and cleared at the start of each test's call phase. Entries: `(kind, detail)` with kind ∈ {`gi`, `network`, `subject`}. A `pytest_runtest_call` wrapper raises `HarnessViolation` listing the entries if the log is non-empty after the call. A violation raised in a thread after the call has ended is attributed to the next test; this is a residual risk, and 1.4's `sync_timers()` removes it for the subject.
+**Violation log.** Process-wide. Entries: `(kind, detail)` with kind ∈ {`gi`, `network`, `subject`}. Wrappers on `pytest_runtest_setup`, `pytest_runtest_call` and `pytest_runtest_teardown` raise `HarnessViolation` listing the entries if the log is non-empty at the end of that phase, then clear it. The log is never cleared at the start of a phase. A violation swallowed in a fixture or `setUpClass` therefore errors the test at setup, and one swallowed in a fixture finalizer errors it at teardown (S7a FIX-1; MEASURED at `3db471d`: a fixture and a `setup_class` that each swallow `Gtk.Label()` both passed). A violation raised in a thread after a phase has ended, or logged during collection, fails the next phase checked; this is a residual attribution risk, and 1.4's `sync_timers()` removes it for the subject.
 
 **Network guard (P-3, Step Details).** Blocks `socket.socket.connect`, `connect_ex` and `sendto`, and `socket.getaddrinfo` for non-loopback hosts, raising `NetworkBlocked`. DNS lookups are traffic too; blocking only `connect` would let `getaddrinfo("example.com")` out. Loopback (127.0.0.0/8, ::1, `localhost`) is allowed. The guard is off only under `--run-network`, which Step 1 never passes.
 
@@ -111,7 +111,7 @@ All are **RED-B**: before the stub and plugin exist they fail with the red reaso
 | H-03 | `test_stub.py::test_runtime_call_raises` | Known-bad (b): the stub cannot fake a result | under `expect_violation("gi")`, `Util.get_size(<abs>/tests/test.jpg)` raises `GiStubCalled` | 1 | fixture `expect_violation` not found (harness missing) | gameplan 1.2 known-bad (b); `Util.py:631` |
 | H-04 | `test_stub.py::test_missing_base_breaks_import` | Known-bad (a) | `py -I` subprocess, `install(<ALLOWLIST deep copy>)` then `import variety`. Zero: full allowlist → exit 0. Known-bad: `Window` removed from `gi.repository.Gtk` → exit ≠ 0 and stderr matches `GiStubCalled.*Gtk\.Window\b` (a bare `Window` also matches `VarietyWindow` in any traceback) (S5) | 2 | stub missing | gameplan 1.2 known-bad (a) |
 | H-05 | `test_violation.py::test_escapes_except_exception` | Violations are not `Exception`s | `issubclass(GiStubCalled, Exception)` and `issubclass(NetworkBlocked, Exception)` are False; `try: Gtk.Label() except Exception: pass` propagates | 1 | harness missing | rule 1 above |
-| H-06 | `test_violation.py::test_swallowed_violation_fails` | The call wrapper catches what upstream swallows | pytester subprocess: an inner test whose code does `try: Gtk.Label() except: pass` is reported **failed** with `HarnessViolation`; an inner test that touches no stub is **passed** (zero) | 2 | pytester plugin / harness missing | rule 2; `Util.py:849` pattern |
+| H-06 | `test_violation.py::test_swallowed_violation_fails` | The call wrapper catches what upstream swallows | pytester subprocess: an inner test whose code does `try: Gtk.Label() except: pass` is reported **failed** with `HarnessViolation`; an inner test that touches no stub is **passed** (zero); an inner test whose function fixture swallows `Gtk.Label()` before `yield` is reported **error** at setup with `HarnessViolation`; one whose fixture swallows it after `yield` is reported **error** at teardown (S7a FIX-1) | 4 | pytester plugin / harness missing. The two S7a cases: inner tests **passed** (call-only wrapper at `3db471d`) | rule 2; `Util.py:849` pattern |
 | H-07 | `test_network_guard.py::test_guard` | Known-bad (c) and zero | `socket.getaddrinfo("example.com", 80)` raises `NetworkBlocked` (DNS blocked on its own; S5: `create_connection` alone passes against a connect-only guard after a real DNS query); `socket.create_connection(("example.com", 80))` raises `NetworkBlocked`; connect to `192.0.2.1:80` (TEST-NET-1, RFC 5737) raises `NetworkBlocked`; connect to a listener on 127.0.0.1 succeeds | 4 | guard missing. Each case first asserts `guard_installed()`, so at baseline it fails before any socket call and no real connection is made | Step Details, Network guard; RFC 5737 |
 | H-08 | `test_flags.py::test_skip_reason` | Opt-in flag logic (pure function) | `skip_reason` gives: network/no flags → skip; network/run_network → run; live_windows/none → skip; live_windows/run_live → run; live_irreversible/run_live only → skip; live_irreversible/run_irreversible only → skip (S5: a rule that ignores `run_live` passes the other 6); live_irreversible/run_live+run_irreversible → run | 7 | function missing | Standing commands (LIVE, IRREV, NET) |
 | H-08b | `test_flags.py::test_no_flag_end_to_end` | Without flags, a network-marked inner test is skipped and its body does not run | pytester subprocess, no flags: inner outcome `skipped`; a side-effect file the body would write is absent | 1 | plugin missing | P-3 |
@@ -122,7 +122,7 @@ All are **RED-B**: before the stub and plugin exist they fail with the red reaso
 | H-13 | `test_collection.py::test_helper_not_collected` | `test_download_one_for` is not a test | `--collect-only -q` over `tests/Test*.py` lists no id ending in `::test_download_one_for` | 1 | At baseline: collection errors, `No module named 'dbus'` (no stub). The planned red is shown at the intermediate stage: stub + conftest + plugin written, exclusion hook not yet added → exactly 10 ids ending `::test_download_one_for` (TestDownloader + 9 importers), logged to `cr_scratch\step1_logs\`; then the hook is added (S5) | `tests/TestDownloader.py:39` |
 | H-14 | `test_collection.py::test_cwd_restored` | A module's chdir does not leak | pytester: module A chdirs in `setUpClass`; module B (collected after) asserts cwd == rootdir | 1 | fixture missing | `tests/TestUtil.py:27-32` |
 
-**Harness count:** 15 test functions, **39 cases** (gameplan said 10; 35 at S1, +4 at S5: H-04 zero, H-07 DNS, H-08 irreversible-only, H-11 unrelated failure). Added because of what the source showed: H-05/H-06 (upstream's broad excepts would swallow the stub), H-11 (all upstream tests are unittest), H-13 (helper collection), H-14 (cwd leak), and H-02 (stops the stub drifting toward permissive).
+**Harness count:** 15 test functions, **39 cases at `[1.2]`** (gameplan said 10; 35 at S1, +4 at S5: H-04 zero, H-07 DNS, H-08 irreversible-only, H-11 unrelated failure); **41 after S7a FIX-1** (H-06 setup and teardown swallow; the 2 count in `N_fix`, not `P_1.2`). Added because of what the source showed: H-05/H-06 (upstream's broad excepts would swallow the stub), H-11 (all upstream tests are unittest), H-13 (helper collection), H-14 (cwd leak), and H-02 (stops the stub drifting toward permissive).
 
 ### Baseline classification (60 upstream tests)
 
@@ -154,7 +154,7 @@ Total 60. Expected upstream `offline` passes = 22, so expected `P_1.2` = 22 + 39
 **Zero:** H-01 green; CORE green with the guard on (offline upstream tests pass with the guard on).
 **Known-bad:** (a) H-04; (b) H-03; (c) H-07; plus H-06, H-09, H-11 and H-12's planted cases. Each result goes next to its check in ER-1 §2.
 **Count:** 39 harness cases; 60 upstream tests classified.
-**Fixed later:** `P_1.2` (S7, from the measured CORE passed count at `[1.2]`); the class counts above (S7 against the CSV); any stub allowlist addition found by the H-01 run (S5 ruling).
+**Fixed at S7a:** `P_1.2` = **61** (MEASURED, `S6_core.log`; re-run at S7a: 61 passed, 27 skipped, 10 xfailed, 1 deselected; `--min-passed 62` exit 1). Class counts above = the CSV (offline 22, network 27, gi_real 7, posix_path 3, legacy_gtk 1; same ids). The 11 no-run tests stay `network` (S7a ruling 2a). No stub allowlist addition was needed.
 
 ---
 
@@ -266,18 +266,19 @@ Display patched to 1920×1080 (total 1920×1080 unless stated).
 | Q-05 | `get_one_quote`: no plugins → notification and raise; internet disabled drops `needs_internet` plugins; tags/authors → only `supports_search` plugins and the search category; quotes ≥ `quotes_max_length` filtered; a raising plugin is dropped and the next is used | 5 | :226-315 |
 | Q-06 | `update_plugins`: disabled sources deactivated, others activated | 1 | :36-50 |
 
-### `test_misc.py` (7)
+### `test_misc.py` (9)
 
 | ID | Behavior | Cases | Source |
 |---|---|---|---|
 | M-01 | `ImageFetcher.url_ok` beyond the upstream test: `.JPG` upper case → True; whitelist host matched case-insensitively as a substring; `ftp://` → False | 3 | `ImageFetcher.py:30-44` |
 | M-02 | `AttrDict.asdict` round trip; `merge` | 2 | `AttrDict.py:34-43` |
 | M-03 | `Jumble.get_plugins` filters by `typename`/`name` and by `active`, on a 2-plugin fixture folder `fixtures/plugins/` | 2 | `jumble/Jumble.py:96-117` |
+| M-04 | **INV-DEFECT** (S7a ruling 2c). Builtin quote plugins on this host: (a) `Jumble(["<abs>/variety/plugins/builtin"]).load()` → the set of loaded `IQuoteSource` class names equals the literal set measured at red (the builtin quote set minus the three below); (b) importing each of `CustomUnixCommand`, `FortuneSource`, `UrbanDictionarySource` raises `ImportError` whose message names `gettext` and `locale` | 2 | MEASURED at S6 (CB-8): `from locale import gettext as _` at `quotes/CustomUnixCommand.py:5`, `FortuneSource.py:24`, `UrbanDictionarySource.py:18`; `locale.gettext` is POSIX-only |
 
-**1.3 count: 122** (24 + 13 + 37 + 12 + 16 + 13 + 7). The gameplan said ~92. The difference comes from enumerating surfaces the gameplan sized loosely: 26 parser dests alone are 26 cases, 11 display IDs are 11, and 6 INV-DEFECT cases now record M4/M5 and profile-path behavior on this host. `display_modes.py` is dropped (dead).
+**1.3 count: 124** (24 + 13 + 37 + 12 + 16 + 13 + 9). M-04 added at S7a. The gameplan said ~92. The difference comes from enumerating surfaces the gameplan sized loosely: 26 parser dests alone are 26 cases, 11 display IDs are 11, and 6 INV-DEFECT cases now record M4/M5 and profile-path behavior on this host. `display_modes.py` is dropped (dead).
 
 **Check command (gameplan):** `py -m pytest tests\characterization\test_util.py tests\characterization\test_options.py tests\characterization\test_option_parser.py tests\characterization\test_profile.py tests\characterization\test_display_modes.py tests\characterization\test_quotes_engine.py tests\characterization\test_misc.py`, then CORE at `P_1.2 + N_1.3`.
-**Zero:** upstream at `07dab4c` → 122 passed (all INV).
+**Zero:** upstream at `07dab4c` → 124 passed (all INV or INV-DEFECT).
 **Known-bad:** `tests\characterization\mutations\step1_3.diff`, one hunk per test file. The gameplan named 3; a test file with no firing mutation has no evidence it can fail.
 
 | Hunk | Production change | Tests that must fail |
@@ -289,6 +290,7 @@ Display patched to 1920×1080 (total 1920×1080 unless stated).
 | 5 | `set_profile_path`: drop the trailing-`/` append | PR-03 |
 | 6 | `change_quote`: cap 200 → 201 | Q-01[cap] |
 | 7 | `url_ok`: drop `.lower()` on `netloc` | M-01[case] |
+| 8 | `FortuneSource.py:24`: `from locale import gettext as _` → `from gettext import gettext as _` (the 1-line Windows fix) | M-04[a], M-04[b] |
 
 **Mutation protocol (ruling i).** `git -C variety apply --check tests\characterization\mutations\step1_3.diff`; `git apply`; run the 1.3 check (log to `cr_scratch\step1_logs\`); every named test must fail (other failures are recorded, not required); `git apply -R`; `git -C variety diff --exit-code 07dab4c -- variety jumble variety_lib` must exit 0; rerun the check green. Never commit with a mutation applied. Note: `core.autocrlf=true` means working-tree files are CRLF. Create the diff with `git diff` from real edits and verify `git apply --check -R` at once; mark `tests/characterization/mutations/*.diff -text` in `.gitattributes` if apply fails on line endings (UNVERIFIED until S6 tries it).
 **Fixed later (S7):** `N_1.3`; the exclusion of upstream-covered behaviors against the baseline CSV; any case merged or split at suite review.

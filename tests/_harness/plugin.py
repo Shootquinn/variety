@@ -7,9 +7,10 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
   decision function skip_reason(markers, flags);
 - --min-passed N: the run fails when fewer than N tests pass;
-- the violation call wrapper: a test whose violation log is non-empty at the
-  end of its call phase fails with HarnessViolation, even if upstream
-  swallowed the exception;
+- the violation phase wrappers: a test whose violation log is non-empty at the
+  end of its setup, call or teardown phase fails (call) or errors (setup,
+  teardown) with HarnessViolation, even if upstream swallowed the exception;
+  the log is cleared only at a phase end (S7a FIX-1);
 - the fixture expect_violation(kind);
 - class-map application for upstream items (tests/upstream_classes.csv);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
@@ -78,6 +79,7 @@ def pytest_configure(config):
     if not config.getoption("--run-network"):
         netguard.install()
     config.pluginmanager.register(_Recorder(config), "variety-recorder")
+    config.pluginmanager.register(_PhaseGuard(), "variety-phase-guard")
 
 
 def pytest_unconfigure(config):
@@ -148,21 +150,67 @@ def pytest_runtest_setup(item):
 # ------------------------------------------------------------------ violations
 
 
+def _take():
+    """Return the log and clear it."""
+    found = violations.entries()
+    violations.clear()
+    return found
+
+
+def _violation(when, found):
+    return violations.HarnessViolation(
+        "violation(s) logged during the %s (swallowed by the code under test?): " % when
+        + "; ".join("%s: %s" % e for e in found))
+
+
+def _checked_phase(when):
+    """Body of the setup/teardown wrappers: fail the phase on a non-empty log at its end.
+
+    Nothing is cleared at a phase start, so an entry logged between phases (a
+    late thread, collection) fails the next phase checked. A skip passes
+    through untouched and leaves the log for the next check.
+    """
+    try:
+        result = yield
+    except pytest.skip.Exception:
+        raise
+    except BaseException as exc:
+        found = _take()
+        if found:
+            raise _violation(when, found) from exc
+        raise
+    found = _take()
+    if found:
+        raise _violation(when, found)
+    return result
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item):
-    violations.clear()
     try:
         result = yield
     except BaseException:
-        item.stash[_VKEY] = violations.entries()
+        # The test already fails (or xfails on the raised violation); keep its exception.
+        item.stash[_VKEY] = _take()
         raise
-    found = violations.entries()
+    found = _take()
     item.stash[_VKEY] = found
     if found:
-        raise violations.HarnessViolation(
-            "violation(s) logged during the call (swallowed by the code under test?): "
-            + "; ".join("%s: %s" % e for e in found))
+        raise _violation("call", found)
     return result
+
+
+class _PhaseGuard:
+    """Setup/teardown wrappers (registered at configure; the module already has a
+    plain pytest_runtest_setup for flag skips)."""
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_setup(self, item):
+        return (yield from _checked_phase("setup"))
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_runtest_teardown(self, item, nextitem):
+        return (yield from _checked_phase("teardown"))
 
 
 @pytest.fixture
@@ -241,6 +289,17 @@ def _recorder(config):
 def pytest_sessionfinish(session, exitstatus):
     config = session.config
     rec = _recorder(config)
+    left = _take()
+    if left:
+        msg = "violation(s) logged after the last teardown: " + "; ".join("%s: %s" % e for e in left)
+        tr = config.pluginmanager.get_plugin("terminalreporter")
+        if tr is not None:
+            tr.write_line("")
+            tr.write_line(msg, red=True, bold=True)
+        else:
+            print(msg)
+        if session.exitstatus == 0:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
     log = config.getoption("--classify-log")
     if config.getoption("--classify") and log:
         Path(log).parent.mkdir(parents=True, exist_ok=True)
