@@ -455,6 +455,214 @@ def patch_metadata(mapping):
 # patch_display_size, patch_image_size, patch_pixbuf_formats, profile_state,
 # make_quotes_engine, display_modes, seed_random. (set_home, make_options: core.)
 
+import contextlib  # noqa: E402  (section-local imports, 1.3)
+
+import variety.profile as _profile_module  # noqa: E402
+from jumble.Jumble import Jumble  # noqa: E402
+from variety.plugins.IQuoteSource import IQuoteSource  # noqa: E402
+from variety.QuotesEngine import QuotesEngine  # noqa: E402
+
+_util_module = sys.modules[Util.__module__]
+_PROFILE_VAR = "__profile_path"  # module global in variety/profile.py (no name mangling)
+BUILTIN_PLUGINS = CLONE / "variety" / "plugins" / "builtin"
+
+
+def seed_random(n):
+    """random.seed(n): fixes every `random.choice`/`shuffle` upstream makes in this test."""
+    random.seed(n)
+
+
+def patch_display_size(w, h, total=None):
+    """Primary display (w, h); multimonitor total `total` (default (w, h)). Rebinds in 2.4."""
+    total = (w, h) if total is None else tuple(total)
+
+    def get_primary_display_size(hidpi_scaled=True):
+        return w, h
+
+    def get_multimonitor_display_size():
+        return total
+
+    _patch(Util, "get_primary_display_size", staticmethod(get_primary_display_size))
+    _patch(Util, "get_multimonitor_display_size", staticmethod(get_multimonitor_display_size))
+
+
+def patch_image_size(fn_or_map):
+    """`Util.get_size(path)`. Accepts a (w, h) tuple (every path), a callable, or a
+    {path: (w, h) | BaseException} map (keys normpath+normcase). An unmapped path
+    logs a `subject` violation, so upstream's bare `except:` cannot hide a test
+    that forgot a path. Returns the list of paths passed to get_size, in call
+    order. Rebinds in 2.4 (Pillow-backed get_size)."""
+    reads = []
+    if callable(fn_or_map):
+        fn = fn_or_map
+    elif isinstance(fn_or_map, tuple):
+        size = fn_or_map
+
+        def fn(image):
+            return size
+    else:
+        table = {_path_key(k): v for k, v in fn_or_map.items()}
+
+        def fn(image):
+            key = _path_key(image)
+            if key not in table:
+                violations.raise_violation(
+                    "subject", violations.SubjectFieldMissing,
+                    "patch_image_size: no size for %r" % (image,))
+            v = table[key]
+            if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+                raise v
+            return v
+
+    def get_size(image):
+        reads.append(image)
+        return fn(image)
+
+    _patch(Util, "get_size", staticmethod(get_size))
+    return reads
+
+
+def patch_pixbuf_formats(formats):
+    """`variety.Util._PIXBUF_SUPPORTED_FORMATS` → set(formats). Rebinds in 2.4."""
+    _patch(_util_module, "_PIXBUF_SUPPORTED_FORMATS", set(formats))
+
+
+@contextlib.contextmanager
+def profile_state():
+    """Save `variety.profile.__profile_path`; restore it on exit (and at test end). Rebinds in 5.4."""
+    saved = getattr(_profile_module, _PROFILE_VAR)
+    _patch(_profile_module, _PROFILE_VAR, saved)
+    try:
+        yield
+    finally:
+        setattr(_profile_module, _PROFILE_VAR, saved)
+
+
+def isolate_option_registries():
+    """Options' class-level plugin registries (set by VarietyWindow.start) → empty for this test.
+
+    Options.read() appends a source per SIMPLE_DOWNLOADERS entry (:354); a
+    test that reads options must not depend on what another test registered.
+    """
+    for name, value in (("SIMPLE_DOWNLOADERS", []), ("IMAGE_SOURCES", []),
+                        ("CONFIGURABLE_IMAGE_SOURCES", []), ("CONFIGURABLE_IMAGE_SOURCES_MAP", {})):
+        _patch(Options, name, value)
+
+
+def display_modes():
+    """The display modes of the builtin display-mode plugins, in upstream order.
+
+    Jumble loads `variety/plugins/builtin/display_modes`; the list comes from
+    upstream `VarietyWindow.get_display_modes` on a strict subject holding only
+    that jumble. Rebinds in 3.2.
+    """
+    jumble = Jumble([str(BUILTIN_PLUGINS / "display_modes")])
+    jumble.load()
+    s = _Subject.__new__(_Subject)
+    s.jumble = jumble
+    return s.get_display_modes()
+
+
+class FakeQuoteSource(IQuoteSource):
+    """IQuoteSource with canned answers; every call is logged in `calls`.
+
+    `quotes`: list of quote strings (or dicts) returned by get_random;
+    `keyword`/`author`: callables (search) -> list, used by get_for_*;
+    `raises`: BaseException instance raised by get_random/get_for_*.
+    """
+
+    def __init__(self, name, quotes=(), *, needs_internet=False, supports_search=False,
+                 keyword=None, author=None, raises=None):
+        super().__init__()
+        self.name = name
+        self._quotes = [q if isinstance(q, dict) else {"quote": q, "author": None,
+                                                         "sourceName": name, "link": None}
+                        for q in quotes]
+        self._needs_internet = needs_internet
+        self._supports_search = supports_search
+        self._keyword = keyword
+        self._author = author
+        self._raises = raises
+        self.calls = []
+
+    @classmethod
+    def get_info(cls):
+        return {"name": "FakeQuoteSource", "description": "1.3 fake", "version": "0", "author": "-"}
+
+    def needs_internet(self):
+        return self._needs_internet
+
+    def supports_search(self):
+        return self._supports_search
+
+    def _answer(self, call, fn, arg):
+        self.calls.append((self.name, call, arg))
+        if self._raises is not None:
+            raise self._raises
+        return list(self._quotes) if fn is None else fn(arg)
+
+    def get_random(self):
+        return self._answer("get_random", None, None)
+
+    def get_for_keyword(self, keyword):
+        return self._answer("get_for_keyword", self._keyword or (lambda k: []), keyword)
+
+    def get_for_author(self, author):
+        return self._answer("get_for_author", self._author or (lambda a: []), author)
+
+
+class _QuotesParent:
+    """The slice of VarietyWindow that QuotesEngine reads: options, jumble,
+    config_folder, quote; show_notification and refresh_texts are recorded."""
+
+    def __init__(self, options, config_folder):
+        self.options = options
+        self.config_folder = config_folder
+        self.quote = None
+        self.recorder = Recorder()
+        self.show_notification = self.refresh_texts = None  # replaced by the recorder below
+        self.recorder.hook(self, "show_notification")
+        self.recorder.hook(self, "refresh_texts")
+
+
+def make_quotes_engine(options, sources):
+    """QuotesEngine over a fake parent whose jumble holds `sources` (FakeQuoteSource).
+
+    Mirrors QuotesEngine.start() (:56-78) without its two threads: update_plugins(),
+    then prepared [], position 0, locks/events, cache {}, started/running True.
+    Notifications: `engine.parent.recorder.of("show_notification")`. Rebinds in 3.1.
+    """
+    _ensure_home()
+    config_folder = os.path.join(os.fspath(_tmp_root()), "quotes_config") + os.sep
+    os.makedirs(config_folder, exist_ok=True)
+    parent = _QuotesParent(options, config_folder)
+    jumble = Jumble([])
+    jumble.parent = parent
+    jumble.plugins = []
+    plugin_folder = os.path.join(os.fspath(_tmp_root()), "quote_plugins")
+    for src in sources:
+        src.jumble = jumble
+        src.path = os.path.join(plugin_folder, src.name + ".py")
+        src.folder = plugin_folder
+        jumble.plugins.append({"plugin": src, "class": type(src),
+                               "info": {"name": src.name, "description": "1.3 fake",
+                                        "version": "0", "author": "-"}})
+    parent.jumble = jumble
+
+    engine = QuotesEngine(parent)
+    engine.update_plugins()
+    engine.prepared = []
+    engine.position = 0
+    engine.prepared_lock = threading.Lock()
+    engine.prepare_event = threading.Event()
+    engine.change_event = threading.Event()
+    engine.cache = {}
+    engine.started = True
+    engine.running = True
+    engine.last_change_time = time.time()
+    engine.last_error_notification_time = 0
+    return engine
+
 
 
 

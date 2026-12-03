@@ -1,0 +1,117 @@
+diff --git a/variety/ImageFetcher.py b/variety/ImageFetcher.py
+index 5c64f24..ba0a3b2 100644
+--- a/variety/ImageFetcher.py
++++ b/variety/ImageFetcher.py
+@@ -34,7 +34,7 @@ class ImageFetcher:
+                 if use_whitelist:
+                     for host in hosts_whitelist:
+                         h = host.strip().lower()
+-                        if h and p.netloc.lower().find(h) >= 0:
++                        if h and p.netloc.find(h) >= 0:
+                             return True
+                 else:
+                     return p.path.lower().endswith((".jpg", ".jpeg", ".png", ".tiff", ".avif", ".webp"))
+diff --git a/variety/Options.py b/variety/Options.py
+index 253e5bf..09fdcf5 100644
+--- a/variety/Options.py
++++ b/variety/Options.py
+@@ -784,8 +784,8 @@ class Options:
+             config["wallhaven_api_key"] = str(self.wallhaven_api_key)
+ 
+             config["favorites_folder"] = Util.collapseuser(self.favorites_folder)
+-            config["favorites_operations"] = ";".join(
+-                ":".join(x) for x in self.favorites_operations
++            config["favorites_operations"] = ":".join(
++                ";".join(x) for x in self.favorites_operations
+             )
+ 
+             config["wallpaper_auto_rotate"] = str(self.wallpaper_auto_rotate)
+diff --git a/variety/QuotesEngine.py b/variety/QuotesEngine.py
+index c2418bb..1457cbc 100644
+--- a/variety/QuotesEngine.py
++++ b/variety/QuotesEngine.py
+@@ -146,8 +146,8 @@ class QuotesEngine:
+         self.position = 0
+         if self.quote:
+             self.used.insert(0, self.quote)
+-        if len(self.used) > 200:
+-            self.used = self.used[:200]
++        if len(self.used) > 201:
++            self.used = self.used[:201]
+ 
+         return self.quote
+ 
+diff --git a/variety/Util.py b/variety/Util.py
+index b74fa9e..dac3e0f 100644
+--- a/variety/Util.py
++++ b/variety/Util.py
+@@ -756,7 +756,7 @@ class Util:
+             lambda: "Trimmed offsets debug info: w:%d, h:%d, ratio:%f, iw:%d, ih:%d, scw:%d, sch:%d, ho:%d, vo:%d"
+             % (screen_w, screen_h, screen_ratio, iw, ih, scaledw, scaledh, hoffset, voffset)
+         )
+-        return hoffset, voffset
++        return voffset, hoffset
+ 
+     @staticmethod
+     def get_scaled_size(image):
+diff --git a/variety/VarietyOptionParser.py b/variety/VarietyOptionParser.py
+index 06c3862..98a104c 100644
+--- a/variety/VarietyOptionParser.py
++++ b/variety/VarietyOptionParser.py
+@@ -183,13 +183,6 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
+         help=_("Toggle Pause/Resume state"),
+     )
+ 
+-    parser.add_option(
+-        "--toggle-no-effects",
+-        action="store_true",
+-        dest="toggle_no_effects",
+-        help=_('Toggle "Show Without Effects" for current image'),
+-    )
+-
+     parser.add_option(
+         "--quotes-next", action="store_true", dest="quotes_next", help=_("Show Next quote")
+     )
+diff --git a/variety/plugins/builtin/display_modes/ResizingDisplayModesPlugin.py b/variety/plugins/builtin/display_modes/ResizingDisplayModesPlugin.py
+index ee0eeee..5729f3f 100644
+--- a/variety/plugins/builtin/display_modes/ResizingDisplayModesPlugin.py
++++ b/variety/plugins/builtin/display_modes/ResizingDisplayModesPlugin.py
+@@ -35,10 +35,10 @@ def _smart_fn(filename):
+             total_ratio = total_w / total_h
+             if 2 * abs(image_ratio - primary_ratio) / (image_ratio + primary_ratio) < 0.2:
+                 # image ratio is close to primary screen ratio, zoom
+-                return DisplayModeData(set_wallpaper_param="zoom")
++                return DisplayModeData(set_wallpaper_param="spanned")
+             elif 2 * abs(image_ratio - total_ratio) / (image_ratio + total_ratio) < 0.2:
+                 # image ratio is close to multimonitor total screen ratio, span it
+-                return DisplayModeData(set_wallpaper_param="spanned")
++                return DisplayModeData(set_wallpaper_param="zoom")
+             else:
+                 # image ratio not close to screen ratio, fit with a blurred background
+                 cmd = IMAGEMAGICK_FIT_WITH_BLUR.replace("%W", str(primary_w)).replace(
+diff --git a/variety/plugins/builtin/quotes/FortuneSource.py b/variety/plugins/builtin/quotes/FortuneSource.py
+index 23e0a38..c506a6e 100644
+--- a/variety/plugins/builtin/quotes/FortuneSource.py
++++ b/variety/plugins/builtin/quotes/FortuneSource.py
+@@ -21,7 +21,7 @@
+ 
+ import re
+ import subprocess
+-from locale import gettext as _
++from gettext import gettext as _
+ 
+ from variety.plugins.IQuoteSource import IQuoteSource
+ 
+diff --git a/variety/profile.py b/variety/profile.py
+index 213d804..2810424 100644
+--- a/variety/profile.py
++++ b/variety/profile.py
+@@ -16,8 +16,6 @@ def set_profile_path(profile_path):
+         profile_path = "~/.config/variety-profiles/{}".format(profile_path)
+ 
+     # make sure profile path has a trailing slash
+-    if not profile_path.endswith("/"):
+-        profile_path += "/"
+ 
+     global __profile_path
+     __profile_path = profile_path
