@@ -1,4 +1,4 @@
-"""MD-01..MD-11: image metadata on pyexiv2 (TP-2.4a; plan header rules 6-7).
+"""MD-01..MD-12: image metadata on pyexiv2 (TP-2.4a; plan header rules 6-7).
 
 Every case works on a `tmp_path` copy of `tests/test.jpg` (no sidecar unless
 the row says so), `tests/test.svg` or `tests/fake_image.jpg`; no tracked file
@@ -299,3 +299,42 @@ def test_md11_description_read_order(tmp_path):
     steps.append(Util.read_metadata(jpg)["description"])
     assert steps == ["d1", "d2", "d4", "d5", "c0"]
     assert all(type(s) is str for s in steps), steps
+
+
+# ------------------------------------------------------------ description None vs "" on write (S16)
+
+DESC = "проба2 проба2"
+_DESC_TAGS = ("Exif.Image.ImageDescription", "Exif.Photo.UserComment",
+              "Iptc.Application2.Caption", "Xmp.dc.description")
+
+
+def _description_targets(path):
+    """COM text and the four tag targets present, read straight from the file with pyexiv2."""
+    import pyexiv2
+    with open(path, "rb") as f:
+        img = pyexiv2.ImageData(f.read())
+    try:
+        com = img.read_comment()
+        tags = {**img.read_exif(), **img.read_iptc(), **img.read_xmp()}
+    finally:
+        img.close()
+    return com, {k: tags[k] for k in _DESC_TAGS if k in tags}
+
+
+@pytest.mark.parametrize("case", ["none", "empty"])
+def test_md12_description_none_vs_empty(tmp_path, case):
+    """MD-12 (S16): `description: None` clears COM only (GExiv2 `clear_comment`); `""` deletes the five targets."""
+    jpg = _jpg(tmp_path)
+    assert Util.write_metadata(jpg, {"description": None if case == "none" else ""}) is True
+    assert not os.path.exists(jpg + ".metadata.json")
+    com, tags = _description_targets(jpg)
+    assert com == ""
+    if case == "none":
+        assert tags.get("Exif.Image.ImageDescription") == DESC, tags
+        assert tags.get("Exif.Photo.UserComment") == DESC, tags
+        assert tags.get("Iptc.Application2.Caption") == DESC, tags
+        assert tags.get("Xmp.dc.description") == {'lang="x-default"': DESC}, tags
+        assert Util.read_metadata(jpg)["description"] == DESC
+    else:
+        assert tags == {}, tags
+        assert Util.read_metadata(jpg)["description"] is None

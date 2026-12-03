@@ -162,14 +162,15 @@ def write(path, info):
         try:
             present = _section(img.read_xmp)
             xmp, iptc, exif = {}, {}, {}
-            comment = None
+            comment, clear_com = None, False
             for k, v in sorted(info.items()):
                 if k == "author" and "Xmp.dc.creator" not in present:
                     xmp["Xmp.dc.creator"] = [v]
                 if k == "headline":
                     iptc["Iptc.Application2.Headline"] = v
                 elif k == "description":
-                    comment = v if v is not None else ""
+                    comment = v  # None: COM only (GExiv2 clear_comment); "": the five (S16)
+                    clear_com = True
                 elif k == "keywords":
                     if not isinstance(v, (list, tuple)):
                         v = [v]
@@ -184,7 +185,7 @@ def write(path, info):
                         raise TypeError("%s: expected str, got %s" % (k, type(v).__name__))
                     xmp["Xmp.variety." + k] = v
             if comment is not None:
-                value = comment or None  # None deletes
+                value = comment or None  # "" deletes the five targets; None leaves them
                 exif.update(dict.fromkeys(_COMMENT_EXIF, value))
                 iptc.update(dict.fromkeys(_COMMENT_IPTC, value))
                 xmp.update(dict.fromkeys(_COMMENT_XMP, value))
@@ -196,7 +197,7 @@ def write(path, info):
                 img.modify_exif(exif)
             if comment:
                 img.modify_comment(comment)
-            elif comment is not None:
+            elif clear_com:
                 img.clear_comment()
             _save(path, img)
         finally:
