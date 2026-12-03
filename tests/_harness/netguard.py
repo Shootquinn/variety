@@ -6,8 +6,9 @@ non-loopback names, raising NetworkBlocked (logged first). DNS is traffic:
 blocking only connect lets getaddrinfo("example.com") out (S1 D-7).
 Loopback (127.0.0.0/8, ::1, "localhost") and host None/"" are allowed.
 
-The plugin installs the guard at configure time unless --run-network is
-given; Step 1 never gives it.
+The plugin installs the guard at configure time for every run. Under
+--run-network it uninstalls it for the call phase of items marked `network`
+only, and reinstalls it after (SE F-5).
 """
 
 import ipaddress

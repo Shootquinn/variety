@@ -3,7 +3,11 @@
 Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 `-p tests._harness.plugin`. Provides:
 
-- the network guard, installed at configure time unless --run-network;
+- the network guard, installed at configure time for every run; under
+  --run-network it is lifted only for the call phase of items marked
+  `network` (SE F-5);
+- PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
+  cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
   decision function skip_reason(markers, flags);
 - --min-passed N: the run fails when fewer than N tests pass;
@@ -35,6 +39,10 @@ HELPER = ("tests.TestDownloader", "test_download_one_for")
 
 _VKEY = pytest.StashKey[list]()
 
+PIP_ENV = "PIP_NO_INDEX"
+_ENV_ABSENT = object()
+_PIPKEY = pytest.StashKey[object]()
+
 
 # ------------------------------------------------------------------ options
 
@@ -42,7 +50,7 @@ _VKEY = pytest.StashKey[list]()
 def pytest_addoption(parser):
     g = parser.getgroup("variety-harness", "Variety Phase 0 harness")
     g.addoption("--run-network", action="store_true", default=False,
-                help="run `network` tests and disable the network guard")
+                help="run `network` tests; the network guard is lifted for those items only")
     g.addoption("--run-live", action="store_true", default=False,
                 help="run `live_windows` tests (changes the real desktop)")
     g.addoption("--run-irreversible", action="store_true", default=False,
@@ -76,15 +84,42 @@ def skip_reason(markers, flags):
 
 
 def pytest_configure(config):
-    if not config.getoption("--run-network"):
-        netguard.install()
+    netguard.install()
+    config.stash[_PIPKEY] = os.environ.get(PIP_ENV, _ENV_ABSENT)
+    os.environ[PIP_ENV] = "1"
     config.pluginmanager.register(_Recorder(config), "variety-recorder")
     config.pluginmanager.register(_PhaseGuard(), "variety-phase-guard")
 
 
 def pytest_unconfigure(config):
-    # Leave the socket module as found (matters only for in-process runs).
+    # Leave the socket module and environment as found (matters only for
+    # in-process runs).
     netguard.uninstall()
+    if _PIPKEY in config.stash:
+        prev = config.stash[_PIPKEY]
+        if prev is _ENV_ABSENT:
+            os.environ.pop(PIP_ENV, None)
+        else:
+            os.environ[PIP_ENV] = prev
+
+
+def network_allowed(item):
+    """True only for an item marked `network` in a run given --run-network."""
+    return (bool(item.config.getoption("--run-network"))
+            and item.get_closest_marker("network") is not None)
+
+
+@contextlib.contextmanager
+def _network_lifted():
+    """Guard off and PIP_NO_INDEX unset inside; both back on exit."""
+    prev = os.environ.pop(PIP_ENV, _ENV_ABSENT)
+    netguard.uninstall()
+    try:
+        yield
+    finally:
+        netguard.install()
+        if prev is not _ENV_ABSENT:
+            os.environ[PIP_ENV] = prev
 
 
 # ------------------------------------------------------------------ collection
@@ -187,8 +222,10 @@ def _checked_phase(when):
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item):
+    lift = _network_lifted() if network_allowed(item) else contextlib.nullcontext()
     try:
-        result = yield
+        with lift:
+            result = yield
     except BaseException:
         # The test already fails (or xfails on the raised violation); keep its exception.
         item.stash[_VKEY] = _take()

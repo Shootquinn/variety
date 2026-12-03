@@ -6,8 +6,13 @@ tests assume that, and use the stub's public surface:
     tests._stubs.gi_stub.ALLOWLIST   {module path: frozenset of names}
     tests._stubs.gi_stub.install(allowlist=None)
     tests._harness.violations.GiStubCalled
+
+H-01 is the one upstream smoke (frozen to 3.2). H-02..H-04 drive the stub
+through the fixture consumer tests/harness/fixtures/gi_consumer.py, so Phase 1
+moving upstream code does not break them (SE F-1).
 """
 
+import importlib
 import re
 import subprocess
 import sys
@@ -15,6 +20,8 @@ import sys
 import pytest
 
 from tests.harness._support import CLONE, TEST_JPG, harness
+
+CONSUMER = "tests.harness.fixtures.gi_consumer"
 
 # The import-time surface upstream needs (survey C2 + S1 D-4). DERIVED from
 # git grep; H-01 confirms. Widening it is a reviewed diff of this literal.
@@ -147,16 +154,13 @@ def test_surface_is_allowlist(expect_violation):
             with pytest.raises(violations.GiStubCalled):
                 cls()
 
-    # The one value the stub fakes at import time (Util.py:61).
-    # `variety.Util` the attribute is the class (variety/__init__.py:61 rebinds
-    # it); the module-level set lives on the module object.
-    import importlib
-
+    # The one value the stub fakes at import time; the consumer reads it the
+    # way Util.py:61 does.
     from gi.repository import GdkPixbuf
 
-    util_module = importlib.import_module("variety.Util")
+    consumer = importlib.import_module(CONSUMER)
     assert GdkPixbuf.Pixbuf.get_formats() == []
-    assert util_module._PIXBUF_SUPPORTED_FORMATS == set()
+    assert consumer.SUPPORTED_FORMATS == set()
 
     # Modules the stub does not provide fail the way real gi fails, so
     # upstream's `except (ValueError, ImportError)` (indicator.py:30-46) works.
@@ -174,11 +178,11 @@ def test_surface_is_allowlist(expect_violation):
 def test_runtime_call_raises(expect_violation):
     """H-03 known-bad (b): the stub cannot fake a result."""
     violations = harness("violations")
-    from variety.Util import Util
+    consumer = importlib.import_module(CONSUMER)
 
     with expect_violation("gi"):
-        with pytest.raises(violations.GiStubCalled):
-            Util.get_size(str(TEST_JPG))
+        with pytest.raises(violations.GiStubCalled, match=r"GdkPixbuf\.Pixbuf\.get_file_info"):
+            consumer.get_size(str(TEST_JPG))
 
 
 # ---------------------------------------------------------------- H-04
@@ -191,7 +195,7 @@ allow = copy.deepcopy({k: set(v) for k, v in gi_stub.ALLOWLIST.items()})
 if sys.argv[2] == "drop_window":
     allow["gi.repository.Gtk"].discard("Window")
 gi_stub.install(allow)
-import variety
+import tests.harness.fixtures.gi_consumer
 """
 
 # `\b` after Window: a bare "Window" would also match VarietyWindow (S5 FIX-2).
@@ -201,7 +205,7 @@ _H04_RE = r"GiStubCalled.*Gtk\.Window\b"
 @pytest.mark.parametrize("variant", ["full", "drop_window"],
                          ids=["zero_full_allowlist", "known_bad_no_Gtk.Window"])
 def test_missing_base_breaks_import(variant):
-    """H-04 known-bad (a): without Gtk.Window, `import variety` fails.
+    """H-04 known-bad (a): without Gtk.Window, importing the consumer fails.
 
     The zero case runs the same subprocess with the full allowlist, so a
     subprocess that fails for any other reason fails the zero case.
@@ -216,5 +220,5 @@ def test_missing_base_breaks_import(variant):
     if variant == "full":
         assert p.returncode == 0, p.stderr[-2000:]
     else:
-        assert p.returncode != 0, "import variety succeeded without Gtk.Window"
+        assert p.returncode != 0, "consumer import succeeded without Gtk.Window"
         assert re.search(_H04_RE, p.stderr), p.stderr[-2000:]
