@@ -343,7 +343,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | W-12 | `should_clear_prepared`: no previous options → falsy; enabled-source set changed → true; each filter group changed (size, safe mode, color, lightness, rating, regex) → true | 8 | :549-590 |
 | W-13 | `size_ok`: min size with fuzziness; landscape (includes a square image); both off → True | 3 | :1932-1942 |
 | W-14 | `image_ok`: animated gif → False; min rating; name regex; size from cache vs `get_size`; lightness dark and light thresholds with fuzziness (one boundary case at exactly 75 + 6f); desired color; safe mode `sfwRating` < 100 and a blacklisted keyword; exception → False | 10 | :1859-1930 |
-| W-15 | `determine_favorites_operation`: in favorites → "favorite"; not writable → "copy"; folder match → its op; `downloaded`/`fetched` keywords; unknown op → "copy"; **INV-DEFECT:** `others` → `"/"` → `folderpath` gives `\/` on Windows | 6 | :2197-2226 |
+| W-15 | `determine_favorites_operation`: in favorites → "favorite"; not writable → "copy"; folder match → its op; `downloaded`/`fetched` keywords; unknown op → "copy"; **INV-DEFECT:** `others` → `"/"` → `folderpath` gives `\/` on Windows. **E14a correction (MEASURED, ruled S9a):** on Windows `Util.folderpath` appends `/` to every `ntpath.normpath` result and `normpath(file)` never contains `/`, so no pair matches: folder match, `downloaded`, `fetched` and `others` all fall through to the final `return "copy"`; the in-loop unknown-op default is unreachable. Split (S9a F-1): `test_w15_determine_favorites_operation` [favorite, not_writable, unknown] INV; `test_w15_folder_match_defect` [folder_match, keywords, others] **INV-DEFECT** (survey §12, `Util.py:731-732`, `VarietyWindow.py:2218`; DELTAS D-14a-1..4) | 6 | :2197-2226 |
 | W-16 | `copy_to_favorites` (tmp files; `update_indicator` recorded); `move_to_favorites` rewrites `used`/`prepared`/`current` | 2 | :2145-2184 |
 | W-17 | `get_folder_of_source` for IMAGE (None), local path types, FAVORITES, FETCHED | 4 | :607-622 |
 | W-18 | `save_last_change_time`/`load_last_change_time` round trip; `save_history` writes the file | 2 | :2849-2897 |
@@ -353,10 +353,10 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 
 | ID | Behavior | Cases |
 |---|---|---|
-| B-01 | AST scan of `tests/characterization/*.py` except `_subject.py` and `fixtures/`: forbids importing `variety.VarietyWindow` (any form, including `from variety import VarietyWindow`), `variety.core.*`, `variety.platform.*`; forbids string constants naming an importable module or attribute under `variety`/`jumble` used as patch targets (resolved with `importlib.util.find_spec` on the module prefix, so `"variety.desktop"` is not a hit); forbids `monkeypatch.setattr`/`patch.object` on objects imported from `variety`/`jumble`. Zero: real suite → 0 findings | 1 |
-| B-02 | Known-bad fixtures in `fixtures/boundary/` (not named `test_*`): `import variety.VarietyWindow`; `from variety import VarietyWindow`; `import variety.core.engine`; `patch("variety.VarietyWindow.subprocess")` → each flagged | 4 |
+| B-01 | AST scan of `tests/characterization/*.py` except `_subject.py` and `fixtures/`: forbids importing `variety.VarietyWindow` (any form, including `from variety import VarietyWindow`), `variety.core.*`, `variety.platform.*`; forbids string constants naming an importable module or attribute under `variety`/`jumble` used as patch targets (resolved with `importlib.util.find_spec` on the module prefix, so `"variety.desktop"` is not a hit); forbids `monkeypatch.setattr`/`patch.object` on objects imported from `variety`/`jumble` or rooted in `_subject` (S9a); forbids `expect_violation("gi")` (rule 4, SE F-2, S9a). Zero: real suite → 0 findings | 1 |
+| B-02 | Known-bad fixtures in `fixtures/boundary/` (not named `test_*`): `import variety.VarietyWindow`; `from variety import VarietyWindow`; `import variety.core.engine`; `patch("variety.VarietyWindow.subprocess")`; `bad_patch_object.py` (`monkeypatch.setattr(Util, …)`, `mock.patch.object(Util, …)`, `monkeypatch.setattr(_subject.Util, …)`, exact finding list); `bad_expect_gi.py` → each flagged | 6 |
 
-**1.4a count: 68** (63 + 5). A-01 (2) moved to the adapter core (`N_core`, S7a).
+**1.4a count: 70** (63 + 7: B-01 1, B-02 6), fixed at S9a. A-01 (2) moved to the adapter core (`N_core`, S7a).
 **Check (1.4a):** `py -m pytest tests\characterization\test_window_queues.py tests\characterization\test_adapter_boundary.py`, then CORE at `P_1.2 + N_1.3 + N_1.4a`.
 **Known-bad `tests\mutations\phase0\step1_4a.diff`:**
 
@@ -365,7 +365,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | 1 | `set_wallpaper`: delete `self.used = self.used[self.position :]` | W-07[truncate] |
 | 2 | `size_ok`: `width > height` → `>=` | W-13[landscape] |
 | 3 | `image_ok`: dark threshold 75 → 76 | W-14[dark-boundary] |
-| 4 | `determine_favorites_operation`: unknown-op default "copy" → "move" | W-15[unknown] |
+| 4 | `determine_favorites_operation`: final fall-through `return "copy"` → `"move"` (E14a correction, ruled S9a: the in-loop unknown-op default is dead on Windows; mutating it fires nothing, MEASURED `E14a_mut_h4_asplanned.log`). Diff hunks are in file order: set_wallpaper, image_ok, size_ok, favorites | `test_w15_determine_favorites_operation[unknown]` (also fires `test_w15_folder_match_defect[folder_match]`, `[keywords]`, `[others]`) |
 
 ### TP-1.4b Dispatch, imaging builders, wallpaper contract
 
