@@ -13,10 +13,10 @@ import tempfile
 import threading
 
 from variety.platform.base import (Capabilities, DisplayGeometry, HookResult, NoInstance,
-                                   Platform, PlatformUnsupported)
+                                   Platform, PlatformUnsupported, profile_key)
 
 __all__ = ["Platform", "DisplayGeometry", "Capabilities", "HookResult", "NoInstance",
-           "PlatformUnsupported", "get_platform", "reset_platform"]
+           "PlatformUnsupported", "get_platform", "reset_platform", "profile_key"]
 
 _lock = threading.Lock()
 _platform = None

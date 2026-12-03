@@ -12,31 +12,31 @@ class BrokenFake(Platform):
 
     # get_wallpaper: missing on purpose.
 
-    def set_wallpaper(self, path, mode, *, auto="manual", original=None):
+    def set_wallpaper(self, path, mode, *, auto="manual", original=None, script=None):
         return None
 
-    def resolve_hook(self, name):
+    def resolve_hook(self, name, *, script=None):
         return None
 
     def run_hook(self, path, args, *, timeout=10):
         return None
 
-    def set_lock_screen(self, path, mode, *, auto="manual", original=None):
+    def set_lock_screen(self, path, mode, *, auto="manual", original=None, script=None):
         return False
 
-    def acquire_instance(self, profile_id):
+    def acquire_instance(self, profile):
         return None
 
-    def ipc_serve(self, profile_id, handler):
+    def ipc_serve(self, profile, handler):
         return None
 
-    def ipc_send(self, profile_id, argv):
+    def ipc_send(self, profile, argv):
         return ""
 
-    def get_autostart(self):
+    def get_autostart(self, profile):
         return False
 
-    def set_autostart(self, enabled):
+    def set_autostart(self, enabled, profile):
         return None
 
     def open_path(self, path):

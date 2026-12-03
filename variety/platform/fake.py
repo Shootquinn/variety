@@ -6,14 +6,16 @@ puts the known folders under `root` (nothing is created on disk). Test API
 `reset(root)`, `set_geometry`, `set_folder` (a callable is resolved at each
 `known_folders()` call), `set_tool`, `set_font`, `set_capabilities`.
 `run_hook` never spawns: it records the call and returns `HookResult(0, "", False)`.
+Instance locks, IPC servers and autostart are keyed on `profile_key(profile)` (S14).
 """
 
 import dataclasses
 import os
 
-from variety.platform.base import Capabilities, DisplayGeometry, HookResult, NoInstance, Platform
+from variety.platform.base import (Capabilities, DisplayGeometry, HookResult, NoInstance, Platform,
+                                   profile_key)
 
-FOLDER_KEYS = ("config", "cache", "pictures", "system_wallpapers")
+FOLDER_KEYS = ("config", "cache", "pictures", "system_wallpapers", "profiles")
 
 
 class _Handle:
@@ -43,7 +45,7 @@ class FakePlatform(Platform):
         self._fonts = {}
         self._instances = {}
         self._servers = {}
-        self._autostart = False
+        self._autostart = {}
         self._wallpaper = None
         self._lock_screen = None
 
@@ -69,17 +71,17 @@ class FakePlatform(Platform):
 
     # ------------------------------------------------------------ wallpaper
 
-    def set_wallpaper(self, path, mode, *, auto="manual", original=None):
-        return super().set_wallpaper(path, mode, auto=auto, original=original)
+    def set_wallpaper(self, path, mode, *, auto="manual", original=None, script=None):
+        return super().set_wallpaper(path, mode, auto=auto, original=original, script=script)
 
-    def get_wallpaper(self):
-        return super().get_wallpaper()
+    def get_wallpaper(self, *, script=None):
+        return super().get_wallpaper(script=script)
 
-    def set_lock_screen(self, path, mode, *, auto="manual", original=None):
-        return super().set_lock_screen(path, mode, auto=auto, original=original)
+    def set_lock_screen(self, path, mode, *, auto="manual", original=None, script=None):
+        return super().set_lock_screen(path, mode, auto=auto, original=original, script=script)
 
-    def resolve_hook(self, name):
-        return super().resolve_hook(name)
+    def resolve_hook(self, name, *, script=None):
+        return super().resolve_hook(name, script=script)
 
     def run_hook(self, path, args, *, timeout=10):
         self._record("run_hook", path, list(args), timeout)
@@ -98,31 +100,33 @@ class FakePlatform(Platform):
 
     # ------------------------------------------------------------ instance, IPC
 
-    def acquire_instance(self, profile_id):
-        if profile_id in self._instances:
+    def acquire_instance(self, profile):
+        key = profile_key(profile)
+        if key in self._instances:
             return None
-        lock = self._instances[profile_id] = _Handle(self._instances, profile_id)
+        lock = self._instances[key] = _Handle(self._instances, key)
         return lock
 
-    def ipc_serve(self, profile_id, handler):
-        self._servers[profile_id] = handler
-        return _Handle(self._servers, profile_id)
+    def ipc_serve(self, profile, handler):
+        key = profile_key(profile)
+        self._servers[key] = handler
+        return _Handle(self._servers, key)
 
-    def ipc_send(self, profile_id, argv):
-        handler = self._servers.get(profile_id)
+    def ipc_send(self, profile, argv):
+        handler = self._servers.get(profile_key(profile))
         if handler is None:
-            raise NoInstance("no instance serving profile %r" % (profile_id,))
+            raise NoInstance("no instance serving profile %r" % (profile,))
         reply = handler(list(argv))
         return "" if reply is None else reply
 
     # ------------------------------------------------------------ shell actions
 
-    def get_autostart(self):
-        return self._autostart
+    def get_autostart(self, profile):
+        return self._autostart.get(profile_key(profile), False)
 
-    def set_autostart(self, enabled):
-        self._record("set_autostart", enabled)
-        self._autostart = bool(enabled)
+    def set_autostart(self, enabled, profile):
+        self._record("set_autostart", enabled, profile)
+        self._autostart[profile_key(profile)] = bool(enabled)
 
     def open_path(self, path):
         self._record("open_path", path)

@@ -32,18 +32,18 @@ MEMBERS_20 = (
     "open_path", "open_url", "edit_file", "trash", "known_folders", "tool_path",
     "subprocess_kwargs", "display_geometry", "find_font_file", "capabilities",
 )
-# One argument tuple per member, for the skeleton loop (PS-03).
+# One argument tuple per member, for the skeleton loop (PS-03; S14 arities: profile paths).
 ARGS = {
     "get_wallpaper": (),
     "set_wallpaper": ("C:/w.jpg", "zoom"),
     "resolve_hook": ("set_wallpaper",),
     "run_hook": ("C:/h.bat", []),
     "set_lock_screen": ("C:/w.jpg", "zoom"),
-    "acquire_instance": ("default",),
-    "ipc_serve": ("default", lambda argv: ""),
-    "ipc_send": ("default", ["--next"]),
-    "get_autostart": (),
-    "set_autostart": (True,),
+    "acquire_instance": ("C:/profiles/default",),
+    "ipc_serve": ("C:/profiles/default", lambda argv: ""),
+    "ipc_send": ("C:/profiles/default", ["--next"]),
+    "get_autostart": ("C:/profiles/default",),
+    "set_autostart": (True, "C:/profiles/default"),
     "open_path": ("C:/pics",),
     "open_url": ("https://example.invalid/",),
     "edit_file": ("C:/cfg/variety.conf",),

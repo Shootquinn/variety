@@ -8,8 +8,8 @@ from variety.platform.fake import FakePlatform
 
 
 class EagerFake(FakePlatform):
-    def set_wallpaper(self, path, mode, *, auto="manual", original=None):
-        hook = self.resolve_hook("set_wallpaper")
+    def set_wallpaper(self, path, mode, *, auto="manual", original=None, script=None):
+        hook = self.resolve_hook("set_wallpaper", script=script)
         if hook is not None:
             self.run_hook(hook, [path, auto, path if original is None else original, mode], timeout=10)
         self._apply_wallpaper(path, mode)  # ignores rc 3 ("handled")

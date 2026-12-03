@@ -1,4 +1,4 @@
-"""PC-01..PC-19: the Platform contract (TP-2.3; Design Notes, Hook precedence).
+"""PC-01..PC-21: the Platform contract (TP-2.3; Design Notes, Hook precedence).
 
 Every row except PC-01/PC-02 runs against `platform_factory(root)`
 (tests/platform/conftest.py; FakePlatform now). Hook precedence rows observe
@@ -12,10 +12,16 @@ API under test (DECLARED at the 2.3 red stage; frozen at the suite review):
 `variety.platform` exports `Platform`, `DisplayGeometry`, `Capabilities`,
 `HookResult(rc, stdout, timed_out)`, `NoInstance`. Hook files are
 `<known_folders()["config"]>/scripts/<name><ext>`. `run_hook(path, args, *,
-timeout=10) -> HookResult`. `acquire_instance(profile_id)` returns a lock
-with `release()` or None. `ipc_serve(profile_id, handler)` returns a server
+timeout=10) -> HookResult`. `acquire_instance(profile)` returns a lock
+with `release()` or None. `ipc_serve(profile, handler)` returns a server
 with `close()`; `handler(argv) -> str | None`. FakePlatform: `calls` is a list
 of `(name, args_tuple)`; `set_tool`, `set_font`.
+
+S14 amendment (`[2.3] fix`, W2-SE F-2): `profile` is a profile directory path,
+keyed by `profile_key` (normcase, abspath, expanduser); `get_autostart(profile)`,
+`set_autostart(enabled, profile)`; `resolve_hook(name, *, script=None)` with a
+configured `script` authoritative; the three precedence bodies take `script=`
+and pass it to `resolve_hook`; `known_folders()` gains `profiles`.
 
 Imports are inside each test so a missing package fails each case.
 """
@@ -23,6 +29,7 @@ Imports are inside each test so a missing package fails each case.
 import dataclasses
 import importlib
 import inspect
+import os
 from pathlib import Path
 
 import pytest
@@ -259,32 +266,47 @@ def test_pc09_capabilities_record(platform):
 # ------------------------------------------------------------ instance, IPC
 
 
-@pytest.mark.parametrize("case", ["same_profile", "independent"])
-def test_pc10_single_instance(platform, case):
-    """PC-10: first acquire wins, second None, release then reacquire wins; two profile ids independent."""
+@pytest.fixture
+def profiles(tmp_path):
+    """Two profile directory paths under tmp_path (S14: `profile` is a directory path)."""
+    return str(tmp_path / "profiles" / "default"), str(tmp_path / "profiles" / "work")
+
+
+@pytest.mark.parametrize("case", ["same_profile", "independent", "normalized"])
+def test_pc10_single_instance(platform, profiles, case):
+    """PC-10: first acquire wins, second None, release then reacquire wins; two profiles independent; [normalized] same `profile_key` is the same instance (S14)."""
+    p, q = profiles
     if case == "same_profile":
-        first = platform.acquire_instance("default")
+        first = platform.acquire_instance(p)
         assert first is not None
-        assert platform.acquire_instance("default") is None
+        assert platform.acquire_instance(p) is None
         first.release()
-        again = platform.acquire_instance("default")
+        again = platform.acquire_instance(p)
         assert again is not None
         again.release()
-    else:
-        a = platform.acquire_instance("default")
-        b = platform.acquire_instance("profile2")
+    elif case == "independent":
+        a = platform.acquire_instance(p)
+        b = platform.acquire_instance(q)
         assert a is not None and b is not None
         a.release()
         b.release()
+    else:
+        held = platform.acquire_instance(p)
+        assert held is not None
+        try:
+            assert platform.acquire_instance(p.upper() + os.sep) is None
+        finally:
+            held.release()
 
 
 @pytest.mark.parametrize("case", ["reply", "none_reply", "no_server"])
-def test_pc11_ipc(platform, case):
+def test_pc11_ipc(platform, profiles, case):
     """PC-11: `ipc_send` returns the handler's string; handler None → ""; no server → NoInstance."""
     pkg = _pkg()
+    p = profiles[0]
     if case == "no_server":
         with pytest.raises(pkg.NoInstance):
-            platform.ipc_send("default", ["--next"])
+            platform.ipc_send(p, ["--next"])
         return
     seen = []
 
@@ -292,9 +314,9 @@ def test_pc11_ipc(platform, case):
         seen.append(list(argv))
         return None if case == "none_reply" else "ok: " + " ".join(argv)
 
-    server = platform.ipc_serve("default", handler)
+    server = platform.ipc_serve(p, handler)
     try:
-        rv = platform.ipc_send("default", ["--next", "--quiet"])
+        rv = platform.ipc_send(p, ["--next", "--quiet"])
     finally:
         server.close()
     assert seen == [["--next", "--quiet"]]
@@ -304,12 +326,20 @@ def test_pc11_ipc(platform, case):
 # ------------------------------------------------------------ shell actions
 
 
-def test_pc12_autostart(platform):
-    """PC-12: set True → get True; set False → get False."""
-    platform.set_autostart(True)
-    assert platform.get_autostart() is True
-    platform.set_autostart(False)
-    assert platform.get_autostart() is False
+@pytest.mark.parametrize("case", ["round_trip", "per_profile"])
+def test_pc12_autostart(platform, profiles, case):
+    """PC-12: set True → get True; set False → get False (profile = config); [per_profile] state is per profile (S14)."""
+    config = platform.known_folders()["config"]
+    if case == "round_trip":
+        platform.set_autostart(True, config)
+        assert platform.get_autostart(config) is True
+        platform.set_autostart(False, config)
+        assert platform.get_autostart(config) is False
+    else:
+        a = profiles[1]
+        platform.set_autostart(True, a)
+        assert platform.get_autostart(a) is True
+        assert platform.get_autostart(config) is False
 
 
 @pytest.mark.parametrize("member, arg", [
@@ -336,9 +366,9 @@ def test_pc14_trash(platform, tmp_path, case):
 
 
 def test_pc15_known_folders(platform):
-    """PC-15: keys exactly config, cache, pictures, system_wallpapers; all absolute."""
+    """PC-15: keys exactly config, cache, pictures, system_wallpapers, profiles (S14); all absolute."""
     folders = platform.known_folders()
-    assert set(folders) == {"config", "cache", "pictures", "system_wallpapers"}
+    assert set(folders) == {"config", "cache", "pictures", "system_wallpapers", "profiles"}
     assert all(Path(v).is_absolute() for v in folders.values()), folders
 
 
@@ -380,3 +410,54 @@ def test_pc19_find_font_file(platform, tmp_path, case):
         assert platform.find_font_file("Serif", "bold", "italic") == str(ttf)
     else:
         assert platform.find_font_file("No Such Family", "normal", "normal") is None
+
+
+# ------------------------------------------------------------ configured hook paths (S14)
+
+
+@pytest.mark.parametrize("case", ["ext_added", "ext_given", "extless_only", "authoritative"])
+def test_pc20_configured_hook_path(platform, tmp_path, case):
+    """PC-20: a configured `script` path is the hook base: extension added or given; extensionless never a hook; no fallback to the default folder."""
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    default = Path(platform.known_folders()["config"]) / "scripts"
+    default.mkdir(parents=True, exist_ok=True)
+    (default / "set_wallpaper.bat").write_text("rem default\n", encoding="utf-8")
+    script = custom / "hook"
+    if case == "ext_added":
+        (custom / "hook").write_text("#!/bin/bash\n", encoding="utf-8")
+        (custom / "hook.cmd").write_text("rem custom\n", encoding="utf-8")
+        want = custom / "hook.cmd"
+    elif case == "ext_given":
+        script = custom / "hook.ps1"
+        script.write_text("# custom\n", encoding="utf-8")
+        want = script
+    elif case == "extless_only":
+        (custom / "hook").write_text("#!/bin/bash\n", encoding="utf-8")
+        want = None
+    else:
+        want = None
+    got = platform.resolve_hook("set_wallpaper", script=str(script))
+    if want is None:
+        assert got is None
+    else:
+        assert got is not None and Path(got) == want
+
+
+@pytest.mark.parametrize("member", ["set_wallpaper", "get_wallpaper", "set_lock_screen"])
+def test_pc21_precedence_passes_script(probe, monkeypatch, member):
+    """PC-21: each precedence body calls `resolve_hook(<name>, script=<script>)`."""
+    seen = []
+
+    def resolve_hook(name, *, script=None):
+        seen.append((name, script))
+        return None
+
+    monkeypatch.setattr(probe.p, "resolve_hook", resolve_hook)
+    probe.set_caps(monkeypatch, lock_screen=True)
+    s = "C:/cfg/custom/%s_hook" % member
+    if member == "get_wallpaper":
+        probe.p.get_wallpaper(script=s)
+    else:
+        getattr(probe.p, member)(WP, "zoom", script=s)
+    assert seen == [(member, s)]

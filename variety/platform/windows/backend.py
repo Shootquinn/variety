@@ -13,34 +13,34 @@ def _todo(name):
 
 
 class WindowsPlatform(Platform):
-    def get_wallpaper(self):
+    def get_wallpaper(self, *, script=None):
         _todo("get_wallpaper")
 
-    def set_wallpaper(self, path, mode, *, auto="manual", original=None):
+    def set_wallpaper(self, path, mode, *, auto="manual", original=None, script=None):
         _todo("set_wallpaper")
 
-    def resolve_hook(self, name):
+    def resolve_hook(self, name, *, script=None):
         _todo("resolve_hook")
 
     def run_hook(self, path, args, *, timeout=10):
         _todo("run_hook")
 
-    def set_lock_screen(self, path, mode, *, auto="manual", original=None):
+    def set_lock_screen(self, path, mode, *, auto="manual", original=None, script=None):
         _todo("set_lock_screen")
 
-    def acquire_instance(self, profile_id):
+    def acquire_instance(self, profile):
         _todo("acquire_instance")
 
-    def ipc_serve(self, profile_id, handler):
+    def ipc_serve(self, profile, handler):
         _todo("ipc_serve")
 
-    def ipc_send(self, profile_id, argv):
+    def ipc_send(self, profile, argv):
         _todo("ipc_send")
 
-    def get_autostart(self):
+    def get_autostart(self, profile):
         _todo("get_autostart")
 
-    def set_autostart(self, enabled):
+    def set_autostart(self, enabled, profile):
         _todo("set_autostart")
 
     def open_path(self, path):
