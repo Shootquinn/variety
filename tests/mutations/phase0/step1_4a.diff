@@ -1,0 +1,39 @@
+diff --git a/variety/VarietyWindow.py b/variety/VarietyWindow.py
+index 5da79c2..b132b9e 100644
+--- a/variety/VarietyWindow.py
++++ b/variety/VarietyWindow.py
+@@ -1787,7 +1787,6 @@ class VarietyWindow(Gtk.Window):
+             return
+         if os.access(img, os.R_OK):
+             at_front = self.position == 0
+-            self.used = self.used[self.position :]
+             if len(self.used) == 0 or self.used[0] != img:
+                 self.used.insert(0, img)
+                 self.refresh_thumbs_history(img, at_front)
+@@ -1889,7 +1888,7 @@ class VarietyWindow(Gtk.Window):
+                 if self.options.lightness_enabled:
+                     lightness = colors[2]
+                     if self.options.lightness_mode == Options.LightnessMode.DARK:
+-                        if lightness >= 75 + fuzziness * 6:
++                        if lightness >= 76 + fuzziness * 6:
+                             return False
+                     elif self.options.lightness_mode == Options.LightnessMode.LIGHT:
+                         if lightness <= 180 - fuzziness * 6:
+@@ -1937,7 +1936,7 @@ class VarietyWindow(Gtk.Window):
+             ok = ok and height >= self.min_height - fuzziness * 70
+ 
+         if self.options.use_landscape_enabled:
+-            ok = ok and width > height
++            ok = ok and width >= height
+ 
+         return ok
+ 
+@@ -2223,7 +2222,7 @@ class VarietyWindow(Gtk.Window):
+                 op = pair[1].lower().strip()
+                 return op if op in ("copy", "move", "both") else "copy"
+ 
+-        return "copy"
++        return "move"
+ 
+     @on_gtk
+     def on_quit(self, widget=None):

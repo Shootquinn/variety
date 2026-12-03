@@ -340,7 +340,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | W-12 | `should_clear_prepared`: no previous options → falsy; enabled-source set changed → true; each filter group changed (size, safe mode, color, lightness, rating, regex) → true | 8 | :549-590 |
 | W-13 | `size_ok`: min size with fuzziness; landscape (includes a square image); both off → True | 3 | :1932-1942 |
 | W-14 | `image_ok`: animated gif → False; min rating; name regex; size from cache vs `get_size`; lightness dark and light thresholds with fuzziness (one boundary case at exactly 75 + 6f); desired color; safe mode `sfwRating` < 100 and a blacklisted keyword; exception → False | 10 | :1859-1930 |
-| W-15 | `determine_favorites_operation`: in favorites → "favorite"; not writable → "copy"; folder match → its op; `downloaded`/`fetched` keywords; unknown op → "copy"; **INV-DEFECT:** `others` → `"/"` → `folderpath` gives `\/` on Windows | 6 | :2197-2226 |
+| W-15 | `determine_favorites_operation`: in favorites → "favorite"; not writable → "copy"; folder match → its op; `downloaded`/`fetched` keywords; unknown op → "copy"; **INV-DEFECT:** `others` → `"/"` → `folderpath` gives `\/` on Windows. **E14a correction (MEASURED, pending SWE ruling):** on Windows `Util.folderpath` appends `/` to every `ntpath.normpath` result and `normpath(file)` never contains `/`, so no pair matches: folder match, `downloaded`, `fetched` and `others` all fall through to the final `return "copy"` (folder match and keywords are INV-DEFECT too); the in-loop unknown-op default is unreachable | 6 | :2197-2226 |
 | W-16 | `copy_to_favorites` (tmp files; `update_indicator` recorded); `move_to_favorites` rewrites `used`/`prepared`/`current` | 2 | :2145-2184 |
 | W-17 | `get_folder_of_source` for IMAGE (None), local path types, FAVORITES, FETCHED | 4 | :607-622 |
 | W-18 | `save_last_change_time`/`load_last_change_time` round trip; `save_history` writes the file | 2 | :2849-2897 |
@@ -362,7 +362,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | 1 | `set_wallpaper`: delete `self.used = self.used[self.position :]` | W-07[truncate] |
 | 2 | `size_ok`: `width > height` → `>=` | W-13[landscape] |
 | 3 | `image_ok`: dark threshold 75 → 76 | W-14[dark-boundary] |
-| 4 | `determine_favorites_operation`: unknown-op default "copy" → "move" | W-15[unknown] |
+| 4 | `determine_favorites_operation`: final fall-through `return "copy"` → `"move"` (E14a correction, pending SWE ruling: the in-loop unknown-op default is dead on Windows; mutating it fires nothing, MEASURED `E14a_mut_h4_asplanned.log`). Diff hunks are in file order: set_wallpaper, image_ok, size_ok, favorites | W-15[unknown] (also fires W-15[folder_match], [keywords], [others]) |
 
 ### TP-1.4b Dispatch, imaging builders, wallpaper contract
 

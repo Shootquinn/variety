@@ -464,6 +464,120 @@ def patch_metadata(mapping):
 # Owner: sub-task 1.4a (TP-1.4 "Adapter functions added in 1.4", 1.4a share):
 # patch_rating, patch_colors, patch_time. (_Subject, make_engine_subject, ui,
 # sync_timers, patch_metadata: core.)
+# Section-local, not in the TP-1.4 table (reported to the SWE): record_engine,
+# patch_get_size, seed_engine_random.
+
+from variety.DominantColors import DominantColors as _RealDominantColors
+
+
+def _vw_module():
+    return sys.modules[VarietyWindow.__module__]
+
+
+def patch_rating(mapping):
+    """`Util.get_rating(path)` → mapping[path] (normpath+normcase keys; unmapped → None).
+
+    A BaseException instance or class as the value is raised. Returns the
+    list of paths read. Rebinds in 2.4 (metadata backend).
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    reads = []
+
+    def get_rating(filename):
+        reads.append(filename)
+        v = table.get(_path_key(filename))
+        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+            raise v
+        return v
+
+    _patch(Util, "get_rating", staticmethod(get_rating))
+    return reads
+
+
+def patch_get_size(mapping):
+    """`Util.get_size(path)` → mapping[path] as (width, height).
+
+    Unmapped → `Exception("Not an image or unsupported image format")`, the
+    exception upstream raises when GdkPixbuf reports no format (Util.py:632).
+    A BaseException instance or class as the value is raised. Returns the
+    list of paths read. Rebinds in 2.4 (imaging backend).
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    reads = []
+
+    def get_size(image):
+        reads.append(image)
+        key = _path_key(image)
+        if key not in table:
+            raise Exception("Not an image or unsupported image format")
+        v = table[key]
+        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
+            raise v
+        return tuple(v)
+
+    _patch(Util, "get_size", staticmethod(get_size))
+    return reads
+
+
+def patch_colors(mapping):
+    """`DominantColors(img, ...)` in the VarietyWindow module → mapped colors.
+
+    `get_dominant_colors()` returns mapping[img], the upstream tuple
+    `(total, [(count, (r, g, b)), ...], lightness, width, height)`. The
+    static helpers (`contains_color`, `diff`, ...) stay upstream's.
+    Unmapped → KeyError on get_dominant_colors. Returns the list of images
+    constructed. Rebinds in 3.2.
+    """
+    table = {_path_key(k): v for k, v in mapping.items()}
+    built = []
+
+    class _MappedDominantColors(_RealDominantColors):
+        def __init__(self, image_name, only_size_needed=True):
+            built.append(image_name)
+            self.imageName = image_name
+
+        def get_dominant_colors(self):
+            return copy.deepcopy(table[_path_key(self.imageName)])
+
+    _patch(_vw_module(), "DominantColors", _MappedDominantColors)
+    return built
+
+
+def patch_time(t):
+    """`time.time()` in the VarietyWindow module → t; `time.localtime()` → localtime(t).
+
+    Every other `time` name is the real one.
+    """
+    real = _vw_module().time
+
+    def _localtime(secs=None):
+        return real.localtime(t if secs is None else secs)
+
+    _patch(_vw_module(), "time", _Proxy(real, time=lambda: t, localtime=_localtime))
+
+
+def seed_engine_random(n):
+    """The VarietyWindow module's `random` → `random.Random(n)` for this test.
+
+    Fixes `random.random()/choice()/shuffle()` draws in VarietyWindow
+    (change_wallpaper :1717, select_random_images :1612) without touching the
+    global generator. Returns the generator.
+    """
+    rng = random.Random(n)
+    _patch(_vw_module(), "random", rng)
+    return rng
+
+
+def record_engine(subject, *names, recorder=None):
+    """Record engine methods on `subject` that are not UI targets (each returns None).
+
+    For delegation checks (`next_wallpaper` → `change_wallpaper`,
+    `toggle_no_effects` → `refresh_wallpaper`). Returns the Recorder.
+    """
+    rec = recorder if recorder is not None else Recorder()
+    for name in names:
+        rec.hook(subject, name)
+    return rec
 
 
 
