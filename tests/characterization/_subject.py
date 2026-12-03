@@ -14,7 +14,8 @@ docstrings below.
 
 - common: paths, the patch registry, tmp and home, options, profile state,
   option registries, the global `random`, recorders.
-- Scheduler: `Timers`, `_Proxy`, `sync_timers` (rebinds 2.2b).
+- Scheduler: `Timers`, `_Proxy`, `_SyncScheduler`, `sync_timers` (rebound
+  2.2b: the current Scheduler in `variety.core.scheduler`).
 - Platform: display size, pictures folder, image size, metadata, rating,
   fonts, pixbuf formats (display, pictures, pixbuf formats rebind 2.4b).
 - engine: `_Subject`, `make_engine_subject`, `ui`, `record_engine`,
@@ -79,6 +80,7 @@ from variety.Util import Util
 from variety.VarietyWindow import VarietyWindow
 
 import variety.profile as _profile_module
+from variety.core import scheduler as _scheduler_module
 from jumble.Jumble import Jumble
 from variety.plugins.IQuoteSource import IQuoteSource
 from variety.QuotesEngine import QuotesEngine
@@ -266,7 +268,7 @@ class Recorder:
 
 
 # ==========================================================================
-# Scheduler seam (rebinds 2.2b)
+# Scheduler seam (rebound 2.2b)
 # ==========================================================================
 
 
@@ -274,7 +276,7 @@ Scheduled = namedtuple("Scheduled", "kind delay func args")
 
 
 class Timers:
-    """Log of `threading.Timer(...).start()` and `GObject.timeout_add` in VarietyWindow."""
+    """Log of `threading.Timer(...).start()` in VarietyWindow and of the current Scheduler's calls."""
 
     def __init__(self, run):
         self.run = run
@@ -300,16 +302,49 @@ class _Proxy:
         return getattr(self._real, name)
 
 
+class _SyncScheduler:
+    """Scheduler that records each call in a Timers log and, with run=True, runs it at once."""
+
+    def __init__(self, log):
+        self._log = log
+        self._owner = threading.get_ident()
+        self._seq = 0
+
+    def _handle(self, delay, fn, args):
+        self._seq += 1
+        h = _scheduler_module.Handle(delay, self._seq, fn, tuple(args))
+        return h
+
+    def call_later(self, delay_ms, fn, *args):
+        h = self._handle(delay_ms, fn, args)
+        self._log._fire("timeout_add", delay_ms, fn, args, {})
+        return h
+
+    def call_soon(self, fn, *args):
+        h = self._handle(0, fn, args)
+        self._log._fire("call_soon", 0, fn, args, {})
+        return h
+
+    def cancel(self, handle):
+        return False
+
+    def owner_thread(self):
+        return self._owner
+
+
 def sync_timers(*, run=True):
-    """Timers in the VarietyWindow module are recorded and, with run=True, run at once.
+    """Timers in the VarietyWindow module and the current Scheduler are recorded and,
+    with run=True, run at once.
 
     `threading.Timer(d, f, args, kwargs).start()` records ("Timer", d, f, args)
     and calls f in the caller's thread (seconds, as passed); `cancel()` before
     start() still records and runs (upstream never cancels these timers).
-    `GObject.timeout_add(ms, f, *data)` records ("timeout_add", ms, f, data),
-    calls f(*data) once and returns an id. An exception from f propagates to
-    the caller. Every other `threading` name is the real one; every other
-    `GObject` name is the stub (GiStubCalled). Returns the Timers log.
+    The current Scheduler (`variety.core.scheduler._current`, 2.2b) is a
+    `_SyncScheduler`: `call_later(ms, f, *a)` records ("timeout_add", ms, f, a)
+    (upstream `GObject.timeout_add`); `call_soon(f, *a)` records
+    ("call_soon", 0, f, a) (upstream `Util.add_mainloop_task`, `@on_gtk`);
+    each calls f(*a) once. An exception from f propagates to the caller.
+    Every other `threading` name is the real one. Returns the Timers log.
     """
     vw = _vw_module()
     log = Timers(run)
@@ -328,12 +363,8 @@ def sync_timers(*, run=True):
         def cancel(self):
             pass
 
-    def timeout_add(interval, function, *data):
-        log._fire("timeout_add", interval, function, data, {})
-        return len(log.scheduled)
-
     _patch(vw, "threading", _Proxy(vw.threading, Timer=_Timer))
-    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    _patch(_scheduler_module, "_current", _SyncScheduler(log))
     return log
 
 
@@ -797,9 +828,9 @@ def dispatch(argv, initial_run=False, subject=None):
     """`process_command(argv, initial_run)` with every target recorded; timers synchronous.
 
     Records UI_TARGETS, DISPATCH_TARGETS, `Options.set_options` (as
-    "Options.set_options") and every `GObject.timeout_add` (as
-    Call("timeout_add", (ms,), {}), logged before its callback runs) into one
-    ordered log. subject: a make_engine_subject() result; None builds one.
+    "Options.set_options") and every Scheduler `call_later` (upstream
+    `GObject.timeout_add`; as Call("timeout_add", (ms,), {}), logged before
+    its callback runs) into one ordered log. subject: a make_engine_subject() result; None builds one.
     Returns (return_value, calls). Rebinds in 3.2 (commands).
     """
     s = subject if subject is not None else make_engine_subject()
@@ -812,14 +843,14 @@ def dispatch(argv, initial_run=False, subject=None):
 
     _patch(Options, "set_options", staticmethod(set_options))
     sync_timers()
-    vw = _vw_module()
-    inner = vw.GObject.timeout_add
+    sched = _scheduler_module.current()
+    inner = sched.call_later
 
-    def timeout_add(ms, function, *data):
+    def call_later(ms, function, *data):
         rec.calls.append(Call("timeout_add", (ms,), {}))
         return inner(ms, function, *data)
 
-    _patch(vw, "GObject", _Proxy(vw.GObject, timeout_add=timeout_add))
+    _patch(sched, "call_later", call_later)
     rv = s.process_command(list(argv), initial_run)
     return rv, rec.calls
 

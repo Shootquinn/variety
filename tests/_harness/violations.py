@@ -11,7 +11,7 @@ empty at the end of its call phase.
 
 import threading
 
-KINDS = ("gi", "network", "subject", "thread")
+KINDS = ("gi", "network", "subject", "thread", "scheduler")
 
 _lock = threading.Lock()
 _log = []  # list of (kind, detail)
@@ -35,6 +35,10 @@ class SubjectFieldMissing(HarnessViolation):
 
 class ThreadRuleViolation(HarnessViolation):
     """A UIPort or EngineFacade member was called off the Scheduler's owner thread (TP-2.1 rule 5)."""
+
+
+class SchedulerMissing(HarnessViolation):
+    """Work reached the session's guard scheduler: the test set no scheduler (TP-2.2b rule 8)."""
 
 
 def record(kind, detail):

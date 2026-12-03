@@ -11,12 +11,19 @@ Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
   synchronous drivers.
 - `ThreadScheduler`: a loop thread; owner = that thread.
 
+Injection (TP-2.2b): `set_current(s)` / `current()` is the one process-wide
+current scheduler (module global `_current`), used only by the `Util` shims,
+the frozen GTK shell and `variety/gtk_main.py`; engine code from 3.1 gets its
+Scheduler by constructor. `current()` with none set raises `NoScheduler`.
+`on_owner(f)`: calls to `f(*args)` are deferred to `current().call_soon`.
+
 Both keep one queue ordered by `(due, seq)`; `call_soon` is due now, so FIFO
 among `call_soon` and submission order among equal due times. A raising
 callback is logged at ERROR with `exc_info` on this module's logger and the
 loop continues (GLib drops a raising idle callback and goes on).
 """
 
+import functools
 import heapq
 import itertools
 import logging
@@ -26,7 +33,39 @@ from typing import Any, Callable, Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["Handle", "Scheduler", "ManualScheduler", "ThreadScheduler", "SchedulerStopped"]
+__all__ = ["Handle", "Scheduler", "ManualScheduler", "ThreadScheduler", "SchedulerStopped",
+           "NoScheduler", "set_current", "current", "on_owner"]
+
+_current = None
+
+
+class NoScheduler(RuntimeError):
+    """`current()` was called with no scheduler set."""
+
+
+def set_current(scheduler):
+    """Make `scheduler` the process-wide current scheduler (None clears it). Returns the previous one."""
+    global _current
+    previous, _current = _current, scheduler
+    return previous
+
+
+def current():
+    """The current scheduler. Raises NoScheduler when none is set."""
+    s = _current
+    if s is None:
+        raise NoScheduler("no current scheduler: call variety.core.scheduler.set_current() first")
+    return s
+
+
+def on_owner(f):
+    """Decorator: a call `f(*args)` is deferred to `current().call_soon(f, *args)` and returns None."""
+
+    @functools.wraps(f)
+    def wrapped(*args):
+        current().call_soon(f, *args)
+
+    return wrapped
 
 
 class SchedulerStopped(RuntimeError):

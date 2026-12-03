@@ -36,6 +36,7 @@ from PIL import Image as PILImage
 from jumble.Jumble import Jumble
 from variety import indicator
 from variety.AboutVarietyDialog import AboutVarietyDialog
+from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
@@ -59,7 +60,7 @@ from variety.profile import (
 from variety.QuotesEngine import QuotesEngine
 from variety.QuoteWriter import QuoteWriter
 from variety.ThumbsManager import ThumbsManager
-from variety.Util import Util, _, debounce, on_gtk, throttle
+from variety.Util import Util, _, debounce, throttle
 from variety.VarietyOptionParser import parse_options
 from variety.WelcomeDialog import WelcomeDialog
 from variety_lib import varietyconfig
@@ -180,7 +181,7 @@ class VarietyWindow(Gtk.Window):
             for plugin in self.jumble.get_plugins(clazz=IVarietyPlugin):
                 threading.Timer(0, plugin["plugin"].on_variety_start_complete).start()
 
-        GObject.timeout_add(1000, _delayed)
+        current_scheduler().call_later(1000, _delayed)
 
     def on_mnu_about_activate(self, widget, data=None):
         """Display the about box for variety."""
@@ -900,7 +901,7 @@ class VarietyWindow(Gtk.Window):
                     self.ind.no_effects.set_active(self.no_effects_on == file)
                     self.ind.no_effects.handler_unblock(self.ind.no_effects_handler_id)
 
-            Util.add_mainloop_task(_gtk_update)
+            current_scheduler().call_soon(_gtk_update)
 
             # delay enabling Move/Copy operations after automatic changes - protect from inadvertent clicks
             if auto_changed:
@@ -911,7 +912,7 @@ class VarietyWindow(Gtk.Window):
                         self.ind.copy_to_favorites.set_sensitive(favs_op in ("copy", "both"))
                         self.ind.move_to_favorites.set_sensitive(favs_op in ("move", "both"))
 
-                GObject.timeout_add(2000, update_file_operations)
+                current_scheduler().call_later(2000, update_file_operations)
 
         except Exception:
             logger.exception(lambda: "Error updating file info")
@@ -1575,7 +1576,7 @@ class VarietyWindow(Gtk.Window):
                 def _update_inidicator():
                     self.update_indicator(filename)
 
-                Util.add_mainloop_task(_update_inidicator)
+                current_scheduler().call_soon(_update_inidicator)
 
                 self.set_desktop_wallpaper(to_set, filename, refresh_level, display_mode_param)
                 if self.options.change_lock_screen:
@@ -1588,7 +1589,7 @@ class VarietyWindow(Gtk.Window):
                         if self.ind:
                             self.ind.set_icon(self.current)
 
-                    Util.add_mainloop_task(_set_icon_to_current)
+                    current_scheduler().call_soon(_set_icon_to_current)
 
                 if refresh_level == VarietyWindow.RefreshLevel.ALL:
                     self.last_change_time = time.time()
@@ -2113,7 +2114,7 @@ class VarietyWindow(Gtk.Window):
                             _("Deleting to trash failed, check variety.log for more information."),
                         )
 
-                Util.add_mainloop_task(_go)
+                current_scheduler().call_soon(_go)
         except Exception:
             logger.exception(lambda: "Exception in move_to_trash")
 
@@ -2225,7 +2226,7 @@ class VarietyWindow(Gtk.Window):
 
         return "copy"
 
-    @on_gtk
+    @on_owner
     def on_quit(self, widget=None):
         logger.info(lambda: "Quitting")
         if self.running:
@@ -2262,9 +2263,9 @@ class VarietyWindow(Gtk.Window):
             logger.debug(lambda: "Remaining threads: ")
             for t in threading.enumerate():
                 logger.debug(lambda: "%s, %s" % (t.name, getattr(t, "_Thread__target", None)))
-            Util.add_mainloop_task(Gtk.main_quit)
+            current_scheduler().call_soon(Gtk.main_quit)
 
-    @on_gtk
+    @on_owner
     def first_run(self, fr_file):
         if not self.running:
             return
@@ -2493,7 +2494,7 @@ class VarietyWindow(Gtk.Window):
                     def _process_urls():
                         self.process_urls(args)
 
-                    GObject.timeout_add(5000, _process_urls)
+                    current_scheduler().call_later(5000, _process_urls)
 
             if options.set_options:
                 try:
@@ -2553,7 +2554,7 @@ class VarietyWindow(Gtk.Window):
                 if options.quotes_save_favorite:
                     self.quote_save_to_favorites()
 
-            GObject.timeout_add(3000 if initial_run else 1, _process_command)
+            current_scheduler().call_later(3000 if initial_run else 1, _process_command)
 
             if options.show_meta:
                 try:
@@ -2566,7 +2567,7 @@ class VarietyWindow(Gtk.Window):
         except Exception:
             logger.exception(lambda: "Could not process passed command")
 
-    @on_gtk
+    @on_owner
     def update_indicator_icon(self):
         if self.options.icon != "None":
             if self.ind is None:
@@ -2687,7 +2688,7 @@ class VarietyWindow(Gtk.Window):
                     else:
                         self.show_notification(_("Image source already exists, enabling it"))
 
-                Util.add_mainloop_task(_add)
+                current_scheduler().call_soon(_add)
 
             elif command == "set-wallpaper":
                 image_url = args["image_url"][0]

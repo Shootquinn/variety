@@ -27,7 +27,7 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 4. `git -C variety apply -R <diff>`.
 5. `git -C variety diff HEAD > post_<id>.patch`; the two snapshots must be byte-identical (`fc.exe /b` exit 0). Never commit with a mutation applied.
 
-**Mutation parity** (Manager §5 item 4). At the end of each sub-task that edits production code (2.2b, 2.4/2.4a/2.4b; 2.2a edits only the adapter, so its parity run is the REBIND evidence), apply each Phase 0 diff to HEAD by the protocol. A diff that applies fires the Phase 0 failing set exactly: `step1_3.diff` 19 (`cr_scratch/step1_logs/S8m_mut_3_set.txt`), `step1_4a.diff` 8 (`S8m_mut_4a_set.txt`), `step1_4b.diff` 13 (`S8m_mut_4b_set.txt`); compare with `diff`, exit 0. A diff with a hunk that no longer applies (`apply --check` names it) is copied whole to `tests/mutations/phase1/step2_<k>_<orig>.diff` with that hunk regenerated at the moved code; the copy fires the same set. From then on parity uses the copy. Results go in ER-2 next to the sub-task's check.
+**Mutation parity** (Manager §5 item 4). At the end of each sub-task that edits production code (2.2b, 2.4/2.4a/2.4b; 2.2a edits only the adapter, so its parity run is the REBIND evidence), apply each Phase 0 diff to HEAD by the protocol. **Selection: all of CHAR** (`py -m pytest -m characterization`), the gate's own selection, for every diff (S8). A diff that applies fires its reference set exactly: `step1_3.diff` **49** (`cr_scratch/step2_logs/S7_22a_mut_3full_tagadapter_set.txt`: tagged adapter on unchanged production code, MEASURED S7; the Phase 0 set of 19, `cr_scratch/step1_logs/S8m_mut_3_set.txt`, measured over 1.3's 7 files only, is a subset; the other 30 are 29 in `test_window_commands.py` and 1 in `test_window_imaging.py`), `step1_4a.diff` 8 (`S8m_mut_4a_set.txt`), `step1_4b.diff` 13 (`S8m_mut_4b_set.txt`; both identical under either selection, MEASURED S7); compare with `diff`, exit 0. A diff with a hunk that no longer applies (`apply --check` names it) is copied whole to `tests/mutations/phase1/step2_<k>_<orig>.diff` with that hunk regenerated at the moved code; the copy fires the same set. From then on parity uses the copy. Results go in ER-2 next to the sub-task's check.
 
 **CORE floor (Phase 1).**
 
@@ -37,8 +37,8 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 |---|---|---|---|
 | `FLOOR_P0` | 61 + 4 + 5 + 124 + 70 + 72 | **336** (MEASURED, Step 1 gate; S2 re-measured: 336 passed, 337 exits 1) | fixed |
 | `N_2.1` | new cases at `[2.1]` | **32, final** (S6: MEASURED, CORE 368 at `[2.1]` f82ccb1) | 2.1 review |
-| `N_2.2a` | new cases at `[2.2a]` | 7 (S6: AD-04[suffix] added) | 2.2a review |
-| `N_2.2b` | new cases at `[2.2b]` | 19 | 2.2b review |
+| `N_2.2a` | new cases at `[2.2a]` | **7, final** (S8: MEASURED, CORE 375 at `[2.2a]` cb998da) | 2.2a review |
+| `N_2.2b` | new cases at `[2.2b]` | 21 (S8: RT-02 +2, `GLib.idle_add(`, `GLib.timeout_add_seconds(`) | 2.2b review |
 | `N_2.3` | new cases at `[2.3]` | 51 | 2.3 review |
 | `N_2.4` | new cases at `[2.4]` (2.4a 15 + 2.4b 33 if split) | 48 | 2.4 review(s) |
 | `U_2.4` | upstream `gi_real` tests reclassed `offline` and passing (2.4a 2 + 2.4b 5 if split) | 7 (MEASURED: 7 `gi_real` rows in `tests/upstream_classes.csv`) | 2.4 review |
@@ -48,9 +48,9 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 | `H_3.3` | `tests/harness/test_stub.py` deleted: H-01 3 + H-02 1 + H-03 1 + H-04 2 (MEASURED from the tagged file's parametrize lists; EF `f495f65` moved H-02/H-03/H-04 onto `tests/harness/fixtures/gi_consumer.py`, also deleted at 3.3) | 7 | 3.3 suite review |
 | `N_fix` | review-fix additions | 0 | the accepting review |
 
-Step 2 new cases 157 (32 + 7 + 19 + 51 + 48). **Step 2 floor = 336 + 157 + 7 − 1 = 499** (DERIVED). Planned **`FLOOR_P1` = 499 + 65 + 1 − 7 = 558** (DERIVED). Floors in force: after `[2.1]` **368** (MEASURED); `[2.2a]` **375**; `[2.2b]` **394**; `[2.3]` **445**; `[2.4]` **499** (split: `[2.4a]` 445 + 15 + 2 = **462**, `[2.4b]` 462 + 33 + 5 − 1 = **499**). Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
+Step 2 new cases 159 (32 + 7 + 21 + 51 + 48). **Step 2 floor = 336 + 159 + 7 − 1 = 501** (DERIVED). Planned **`FLOOR_P1` = 501 + 65 + 1 − 7 = 560** (DERIVED). Floors in force: after `[2.1]` **368** (MEASURED); `[2.2a]` **375** (MEASURED); `[2.2b]` **396**; `[2.3]` **447**; `[2.4]` **501** (split: `[2.4a]` 447 + 15 + 2 = **464**, `[2.4b]` 464 + 33 + 5 − 1 = **501**). Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
 
-Changes from the Manager's planned 142 / 484 / 543 (now 157 / 499 / 558): +7 (2.2a layout checks, R-8; S6 added AD-04[suffix]), +3 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8), +1 (2.3: PC-06 `original=None`), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
+Changes from the Manager's planned 142 / 484 / 543 (now 159 / 501 / 560): +7 (2.2a layout checks, R-8; S6 added AD-04[suffix]), +5 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8; S8: RT-02 `GLib.idle_add(`, `GLib.timeout_add_seconds(`), +1 (2.3: PC-06 `original=None`), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
 
 **Characterization adapter: rebinding table.** Supersedes the Phase 0 "Rebinds in" column (TP-1.3, TP-1.4) and the `_subject.py` docstrings. Function names and current targets are from the tagged `tests/characterization/_subject.py` (995 lines).
 
@@ -147,7 +147,7 @@ Changes from the Manager's planned 142 / 484 / 543 (now 157 / 499 / 558): +7 (2.
 **Check:** `py -m pytest tests\harness\test_adapter_layout.py tests\harness\test_adapter_core.py` (A-01, A-02 green); CORE `--min-passed 375` (376 exits 1); CHAR (266, diff clean outside `_subject.py`).
 **Zero:** AD-01..AD-03 on the reorganized file.
 **Known-bad:** AD-04 (4); and the REBIND evidence below.
-**REBIND (2.2a).** The reorganization is the first `_subject.py` edit after the tag, so it is a REBIND with no binding change: all three Phase 0 diffs apply unchanged (no production edit) and fire 19 / 8 / 13 with sets identical to the Phase 0 set files. Process Learning row: "2.2a adapter reorganized by seam; parity 19/8/13".
+**REBIND (2.2a).** The reorganization is the first `_subject.py` edit after the tag, so it is a REBIND with no binding change: all three Phase 0 diffs apply unchanged (no production edit) and fire 19 / 8 / 13 with sets identical to the Phase 0 set files. Process Learning row: "2.2a adapter reorganized by seam; parity 19/8/13". Result (MEASURED S7, ER-2 §2): 19 over 1.3's files, 49 over all of CHAR (same 49 with the tagged adapter), 8, 13; all sets identical; 58/58 top-level definitions AST-equal to the tag.
 **Count:** 7 (new; R-8 split; S6 added AD-04[suffix]). The draft had none: the reorganization was budgeted at ~30 lines (ER-2 §0 correction 1: MEASURED 873).
 **Size:** ~900 DERIVED (ER-2 §0).
 **Checker (S6).** `scripts/checks/adapter_layout.py <file>`, rules `marker`, `suffix`, `dup_name`, `dup_body`; one line per problem, then `<n> problems`; exit 0 only with 0.
@@ -166,7 +166,7 @@ Sites (VERIFIED at 07dab4c): VarietyWindow `GObject.timeout_add` `:183, :914, :2
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
 | RT-01 | checker over the production tree | 0 hits outside the exempt list (RT-04) | 1 | checker output (file:line per hit) | gameplan 2.2 | RED-B: 16 hits (MEASURED S0-G1; sites above) |
-| RT-02 | known-bad fixtures (`tests/checks/fixtures/scheduling/`, not `test_*`) | `GObject.timeout_add(`, `GObject.idle_add(`, `GLib.timeout_add(`, `Gdk.threads_add_idle(`, `Util.add_mainloop_task(`, `@on_gtk` → 1 hit each | 6 | checker output | gameplan 2.2 known-bad; survey §8 spellings | RED-B: checker missing |
+| RT-02 | known-bad fixtures (`tests/checks/fixtures/scheduling/`, not `test_*`) | `GObject.timeout_add(`, `GObject.idle_add(`, `GLib.timeout_add(`, `Gdk.threads_add_idle(`, `Util.add_mainloop_task(`, `@on_gtk`, `GLib.idle_add(`, `GLib.timeout_add_seconds(` → 1 hit each (last two: S8) | 8 | checker output | gameplan 2.2 known-bad; survey §8 spellings | RED-B: checker missing |
 | RT-03 | zero fixture | file using `scheduler.call_later` → 0 | 1 | checker output | gameplan 2.2 zero | RED-B |
 | RT-04 | exempt list is a literal and cannot rot | files {`ThumbsWindow.py`, `ThumbsManager.py`, `AbstractAddByQueryDialog.py`, `PreferencesVarietyDialog.py`}; the `Util.py` definitions of `add_mainloop_task`/`on_gtk`; the body of class `_GtkScheduler` in `gtk_main.py`. A listed file or class absent from the tree is an error | 1 | node | SE F-10 | RED-B |
 | IL-01 | `import variety` without the stub | `py -I` subprocess, clone root on `sys.path`, no conftest: exit 0; `gi`, `dbus`, `cairo` not in `sys.modules` | 1 | subprocess stdout | gameplan 2.2 check; survey M1 | RED-B: `ModuleNotFoundError: dbus` (`variety/__init__.py:18`) |
@@ -184,11 +184,14 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 - hunk 1: `process_command`'s routed `call_later(3000 if initial_run else 1, …)` → `2999` → `test_c04_command_delay`, `test_c04_initial_run_ignores_trash_favorite`, `test_c02_free_args_initial` fail.
 - hunk 2: `process_command`'s routed `call_later(5000, _process_urls)` → `4999` → `test_c02_free_args_initial` fails.
 - hunk 3: `variety/__init__.py` drops `logging.setLoggerClass(SafeLogger)` → IL-03 [in_process] and [submodule_first] fail.
-**Mutation parity (2.2b).** Expected (DERIVED): `step1_4a.diff` hunk 4's trailing context holds `    @on_gtk` (:2228), which becomes `@on_owner`, so the diff stops applying; its copy `tests/mutations/phase1/step2_2b_step1_4a.diff` fires the same 8. `step1_3.diff` and `step1_4b.diff` apply with offsets and fire 19 and 13.
-**Check:** `py -m pytest tests\checks\test_no_gobject_scheduling.py tests\core\test_import_light.py tests\core\test_scheduler_shims.py`; CORE `--min-passed 394` (395 exits 1); CHAR; parity.
+**Mutation parity (2.2b).** Selection all of CHAR (header). Expected (DERIVED): `step1_4a.diff` hunk 4's trailing context holds `    @on_gtk` (:2228), which becomes `@on_owner`, so the diff stops applying; its copy `tests/mutations/phase1/step2_2b_step1_4a.diff` fires the same 8. `step1_3.diff` and `step1_4b.diff` apply with offsets and fire 49 and 13.
+**Checker (S8).** `scripts/checks/no_gobject_scheduling.py [paths...]` (`--list-exempt`). Matches by AST: calls `<R>.<a>(` with receiver `R` in {`GObject`, `GLib`} and `a` in {`timeout_add`, `timeout_add_seconds`, `idle_add`}; `Gdk.<a>(` with `a` in {`threads_add_idle`, `threads_add_timeout`, `threads_add_timeout_seconds`}; `Util.add_mainloop_task(`; decorator `on_gtk` (bare or attribute). Receiver must be the bare name. Not matched, accepted: aliased imports (`from gi.repository import GLib as G`, `from gi.repository.GLib import idle_add`); 0 in the tree outside the exempt files (MEASURED S8). Backstop: the strict gi stub fails any reached gi call until 3.3, and the 3.3 guard keeps gi out of `variety/core/`.
+**Adapter import convention (S8).** `_subject.py` imports a `variety` submodule it patches as `from variety.<pkg> import <mod> as _<mod>_module` (as `import variety.profile as _profile_module` does). AD-02 keeps the bound-name rule: two plain `import variety.<x>` both bind `variety` and are reported; the 2.2b `sync_timers` rebind uses `from variety.core import scheduler as _scheduler_module`.
+**SH-04 inner conftest (S8).** The inner pytester run gets a copy of the clone's `tests/conftest.py`, read at test time, so it runs whatever session setup 2.2b installs there (stub, plugins, guard). Accepted.
+**Check:** `py -m pytest tests\checks\test_no_gobject_scheduling.py tests\core\test_import_light.py tests\core\test_scheduler_shims.py`; CORE `--min-passed 396` (397 exits 1); CHAR; parity.
 **Zero:** RT-01 → 0 on the routed tree; RT-03.
-**Known-bad:** RT-02 (6); the tag tree → 16 hits (red run, logged); `step2_2b.diff` hunks 1-3; SH-04.
-**Count:** 19 (gameplan ~6): the 4 other scheduling spellings, the exempt-list guard, entry-point and logger checks (IL-03 subprocess case: char O-12), shim delegation, the guard scheduler that replaces the stub's signal at the routed sites.
+**Known-bad:** RT-02 (8); the tag tree → 16 hits (red run, logged); `step2_2b.diff` hunks 1-3; SH-04.
+**Count:** 21 (gameplan ~6; S8 +2 RT-02): the 6 other scheduling spellings, the exempt-list guard, entry-point and logger checks (IL-03 subprocess case: char O-12), shim delegation, the guard scheduler that replaces the stub's signal at the routed sites.
 **Size:** ~850 DERIVED (ER-2 §0).
 **Fixed later:** `N_2.2b`; IL-03 [submodule_first] drops its `gi_stub.install()` line at 3.3 (stub deleted; after 2.4 it is not needed).
 
@@ -241,7 +244,7 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 | PS-07 | known-bad: session check | inner session with `VARIETY_PLATFORM=windows`, no `live_windows` marker → session errors with the check's message | 1 | inner outcome | gameplan 2.3 known-bad | RED-B. UNVERIFIED (UNV-6): that a pytester inner run sees the env before the session fixture; if not, the 2.3 suite review switches to `py -m pytest` in a subprocess with the env set |
 | PS-08 | toolkit- and platform-free | AST of `platform/__init__.py` and `platform/fake.py`: no `gi`, `dbus`, `cairo`, `PySide6`, `ctypes`, `winreg`, `winrt`, `msvcrt`, `_winapi` | 1 | node | Core boundary | RED-B |
 
-**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 445` (446 exits 1); CHAR.
+**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 447` (448 exits 1); CHAR.
 **Zero:** FakePlatform passes PC-01..PC-19; PS-01 and the autouse session check on every run.
 **Known-bad:** PC-02; `EagerFake` that applies after rc 3 → PC-05[rc3] fails (contract fixture parametrized with `EagerFake` in a pytester inner run); PS-07; PS-04.
 **CHAR:** no adapter edit (INV here). **REBIND:** none. **Parity:** not run (new modules only).
@@ -350,8 +353,8 @@ HX-02 is not a separate row: H-12's zero (`check_class_map` on the real map) alr
 - hunk 3: the `get_xdg_pictures_folder` delegate reads `known_folders()["cache"]` → `test_i08_copyto_default` fails.
 - hunk 4: a parameter added to `Util.get_rating` and `Util.get_primary_display_size` → MD-08, DD-04 fail.
 - Pillow/pyexiv2 controls (not diff hunks; each a test-local monkeypatch or scratch module): **K-MD1** tmp copy with the upstream sidecar and `core.metadata`'s open function raising `RuntimeError` → `read_metadata` returns the 11-key sidecar dict → MD-01's assertion fails (proves MD-01 reads embedded data). **K-MD2** `core.metadata` switched to `pyexiv2.Image(path)` (scratch copy) → MD-04 fails `RuntimeError … errno = 2`. **K-MD3** rating precedence swapped on a copy with both keys → MD-07[precedence] fails. **K-MD4** `registerNs` removed (scratch copy) in a fresh `py -I` subprocess (registration is process-global, so an in-process run is contaminated) → MD-03 fails `RuntimeError "No namespace info…"`. **K-MD5** temp-file cleanup removed (scratch copy) → MD-10[core] fails on the leftover file. **K-MD6** LangAlt unwrap removed → MD-01 fails (`description` is a dict).
-**Mutation parity (2.4).** Expected (DERIVED): `step1_3.diff` applies with offsets (its `Util.py` hunk sits in `compute_trimmed_offsets`, :756, which 2.4 does not edit) and fires 19, now with `test_d01_mode_fn[smart]` and `test_d02_smart_spanned` reaching geometry through FakePlatform; `step1_4b.diff` 13; `step2_2b_step1_4a.diff` 8.
-**Check:** `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 499` (2.4a: 462; 500/463 exit 1); CHAR; parity. 2.4a's selection: `tests\core\test_metadata.py tests\TestUtil.py`.
+**Mutation parity (2.4).** Expected (DERIVED): `step1_3.diff` applies with offsets (its `Util.py` hunk sits in `compute_trimmed_offsets`, :756, which 2.4 does not edit) and fires 49 (all of CHAR), now with `test_d01_mode_fn[smart]` and `test_d02_smart_spanned` reaching geometry through FakePlatform; `step1_4b.diff` 13; `step2_2b_step1_4a.diff` 8.
+**Check:** `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 501` (2.4a: 464; 502/465 exit 1); CHAR; parity. 2.4a's selection: `tests\core\test_metadata.py tests\TestUtil.py`.
 **Zero:** UG-01 → 0 gi imports; F-03 identity; MD-01 reads the embedded dict from a sidecar-free copy.
 **Known-bad:** hunks 1-4; K-MD1..K-MD6; UG-02; DD-01 with a delegate that ignores the Fake (2560×1440) → fails; HX-01.
 **Split (pre-declared, SE N-5).** Over 1,500 at the 2.4 red stage (Engineer's estimate; ER-2 §0 DERIVED 2.4a ~660 / 2.4b ~850) → **2.4a** metadata (MD-01..MD-10, `core/metadata.py`, the 4 metadata delegates, upstream `test_metadata`, `test_read_write_rating`), **2.4b** the rest (IS, F, DD, UG, HX, the 5 other upstream rewrites, harness amendments, `gi_real` removal, all three REBINDs). Commits `[2.4a]`, `[2.4b]`.
@@ -465,7 +468,7 @@ Step 3 open confirms or amends this section (split shape, counting rule O-1, G-9
 | # | Command | Pass |
 |---|---|---|
 | G-1 | Step 2: rerun the 2.1, 2.2a, 2.2b, 2.3, 2.4 checks (allocation script included) and mutation parity (3 diffs, current copies) | all pass; parity sets identical |
-| G-2 | CORE `--min-passed 499`; `--min-passed 500` | exit 0; exit 1 |
+| G-2 | CORE `--min-passed 501`; `--min-passed 502` | exit 0; exit 1 |
 | G-3 | CHAR: `py -m pytest -m characterization`; `git diff --exit-code characterization-baseline -- tests/characterization ":(exclude)tests/characterization/_subject.py"` | 266 passed; exit 0 |
 | G-4 | Step 3 (Phase 1 GATE + extras): rerun 3.1-3.3 checks; CORE at `FLOOR_P1` with no stub; CHAR; `check_clean_venv_import.py` | all pass |
 | G-5 | REBIND log: every adapter edit (2.2a, 2.2b, 2.4[b]; 3.x) has a Process Learning row in ER-2 and a fired retargeted hunk or parity set | 1 row per REBIND |

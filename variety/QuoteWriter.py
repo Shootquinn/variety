@@ -19,6 +19,7 @@ import threading
 import cairo
 from PIL import Image
 
+from variety.core.scheduler import current as current_scheduler
 from variety.Util import Util
 
 # fmt: off
@@ -45,7 +46,7 @@ class QuoteWriter:
             finally:
                 done_event.set()
 
-        Util.add_mainloop_task(go)
+        current_scheduler().call_soon(go)
         done_event.wait()
         if exception[0]:
             raise exception[0]  # pylint: disable=raising-bad-type

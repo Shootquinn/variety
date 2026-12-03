@@ -1,0 +1,32 @@
+diff --git a/variety/VarietyWindow.py b/variety/VarietyWindow.py
+--- a/variety/VarietyWindow.py
++++ b/variety/VarietyWindow.py
+@@ -2494,7 +2494,7 @@
+                     def _process_urls():
+                         self.process_urls(args)
+ 
+-                    current_scheduler().call_later(5000, _process_urls)
++                    current_scheduler().call_later(4999, _process_urls)
+ 
+             if options.set_options:
+                 try:
+@@ -2554,7 +2554,7 @@
+                 if options.quotes_save_favorite:
+                     self.quote_save_to_favorites()
+ 
+-            current_scheduler().call_later(3000 if initial_run else 1, _process_command)
++            current_scheduler().call_later(2999 if initial_run else 1, _process_command)
+ 
+             if options.show_meta:
+                 try:
+diff --git a/variety/__init__.py b/variety/__init__.py
+--- a/variety/__init__.py
++++ b/variety/__init__.py
+@@ -56,7 +56,6 @@
+         return super().makeRecord(name, level, fn, lno, new_msg, *args, **kwargs)
+ 
+ 
+-logging.setLoggerClass(SafeLogger)
+ 
+ 
+ def main():

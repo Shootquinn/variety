@@ -13,4 +13,10 @@ from tests._stubs import gi_stub  # noqa: E402
 
 gi_stub.install()
 
+# Rule 8 (TP-2.2b): the guard scheduler is current from session start; a test
+# that needs a scheduler sets one through monkeypatch.
+from tests._harness import scheduler_guard  # noqa: E402
+
+scheduler_guard.install()
+
 pytest_plugins = ["tests._harness.plugin", "pytester"]

@@ -38,6 +38,7 @@ import bs4
 import requests
 from PIL import Image
 
+from variety.core import scheduler as _scheduler
 from variety_lib import get_version
 
 # fmt: off
@@ -902,14 +903,10 @@ class Util:
             return False
 
     # makes the Gtk thread execute the given callback.
+    # Routed through the current Scheduler (TP-2.2b); gtk_main installs the GLib one.
     @staticmethod
     def add_mainloop_task(callback, *args):
-        def cb(args):
-            args[0](*args[1:])
-            return False
-
-        args = [callback] + list(args)
-        Gdk.threads_add_idle(GLib.PRIORITY_DEFAULT, cb, args)
+        _scheduler.current().call_soon(callback, *args)
 
     @staticmethod
     def is_unity():

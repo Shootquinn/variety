@@ -4,13 +4,17 @@ tests/_harness/threadcheck.py."""
 import pytest
 
 from tests._harness.threadcheck import ThreadCheckingUIPort, thread_checked as _thread_checked
+from variety.core import scheduler as _scheduler_module
 from variety.core.scheduler import ManualScheduler
 
 
 @pytest.fixture
-def scheduler():
-    """ManualScheduler owned by the test thread."""
-    return ManualScheduler()
+def scheduler(monkeypatch):
+    """ManualScheduler owned by the test thread; also the current scheduler for the test
+    (rule 8: monkeypatch restores the session's guard)."""
+    s = ManualScheduler()
+    monkeypatch.setattr(_scheduler_module, "_current", s)
+    return s
 
 
 @pytest.fixture
