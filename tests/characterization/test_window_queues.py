@@ -466,7 +466,7 @@ def test_w14_image_ok(case, tmp_path):
         o.min_size_enabled = True
         cached, fresh = p("cached.jpg"), p("fresh.jpg")
         s.image_colors_cache[cached] = _colors(100, w=50, h=50)
-        reads = _subject.patch_get_size({cached: (500, 500), fresh: (500, 500)})
+        reads = _subject.patch_image_size({cached: (500, 500), fresh: (500, 500)})
         assert s.image_ok(cached, 0) is False  # cache wins over get_size
         assert s.image_ok(fresh, 0) is True
         assert reads == [fresh]
@@ -510,7 +510,7 @@ def test_w14_image_ok(case, tmp_path):
         assert s.image_ok(p("nometa.jpg"), 0) is True  # None.get raises, swallowed (:1924)
     else:
         o.min_size_enabled = True
-        reads = _subject.patch_get_size(
+        reads = _subject.patch_image_size(
             {p("broken.jpg"): Exception("Not an image or unsupported image format")})
         assert s.image_ok(p("broken.jpg"), 0) is False
         assert reads == [p("broken.jpg")]  # get_size was reached; its Exception was swallowed

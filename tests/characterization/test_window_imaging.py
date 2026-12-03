@@ -10,6 +10,7 @@ FAT-to-NTFS converter) is only compared as a string.
 import datetime
 import os
 import re
+import time
 
 import pytest
 
@@ -23,7 +24,7 @@ HEX32 = r"[0-9a-f]{32}"
 def _no_spawn():
     _subject.patch_subprocess()
     _subject.patch_magick(MAGICK)
-    _subject.patch_display_size_14b(1920, 1080)
+    _subject.patch_display_size(1920, 1080)
 
 
 def _target_re(s, stem):
@@ -81,7 +82,7 @@ def _clock_subject():
     s.options.clock_font = "Serif 70"
     s.options.clock_date_font = "Sans Bold 30"
     _subject.patch_fonts(FONTS)
-    _subject.patch_localtime_14b(CLOCK_TIME)
+    _subject.patch_time(time.mktime(CLOCK_TIME))
     return s
 
 
@@ -100,7 +101,7 @@ def test_i02_clock_argv():
         "-annotate 0x0+[%HOFFSET+58]+[%VOFFSET+10] '%H:%M' "
         "-font '%DATE_FONT_FILE' -pointsize %DATE_FONT_SIZE "
         "-annotate +[%HOFFSET-3]+0 '%A, %B %d'")
-    _subject.patch_image_size_14b({r"C:\img\pic.jpg": (1000, 1000)})
+    _subject.patch_image_size({r"C:\img\pic.jpg": (1000, 1000)})
     argv = s.build_imagemagick_clock_cmd(r"C:\img\pic.jpg", r"C:\out\t.jpg")
     assert argv == [
         MAGICK, r"C:\img\pic.jpg", "-scale", "1920x1080^",
@@ -145,7 +146,7 @@ TO_SET = r"C:\img\pic.jpg"
 def _mode_subject(mode_id, modes):
     s = _subject.make_engine_subject()
     s.options.wallpaper_display_mode = mode_id
-    called = _subject.set_display_modes_14b(s, modes)
+    called = _subject.set_display_modes(s, modes)
     return s, called
 
 
@@ -290,7 +291,7 @@ def test_i09_apply_clock():
     """I-09 (INV): clock on → clock cmd run; target returned."""
     s = _clock_subject()
     s.options.clock_filter = "-annotate +[%HOFFSET+1]+[%VOFFSET+2] '%H:%M'"
-    _subject.patch_image_size_14b({TO_SET: (1920, 1080)})
+    _subject.patch_image_size({TO_SET: (1920, 1080)})
     rec = _subject.patch_subprocess(rc=0)
     out = s.apply_clock(TO_SET)
     assert re.fullmatch(_target_re(s, "wallpaper-clock"), out)

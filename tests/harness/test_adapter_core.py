@@ -1,4 +1,4 @@
-"""A-01: the strict characterization subject (TP-1.4; adapter core).
+"""A-01: the strict characterization subject; A-02: patch layering (TP-1.4; adapter core).
 
 Lives under tests/harness/, outside CHAR's frozen tree (SE F-2): it tests the
 adapter, which changes at each rebind.
@@ -62,3 +62,79 @@ def test_strict_subject(pytester, monkeypatch, case):
         assert "_Subject.config_folder read before it was set" in line.group(0), out
     else:
         assert _line(out, "PASSED", "test_allowlisted_miss"), out
+
+
+_INNER_LAYERING = r'''
+from tests._stubs import gi_stub
+gi_stub.install()
+
+import sys
+import time
+
+import pytest
+
+from tests.characterization import _subject
+
+HOOK = r"C:\hooks\set_wallpaper"
+MAGICK = r"C:\im\magick.exe"
+
+
+@pytest.fixture(autouse=True)
+def _bound(tmp_path):
+    _subject.begin_test(tmp_path)
+    yield
+    _subject.undo_patches()
+
+
+def _vw():
+    return sys.modules[_subject.VarietyWindow.__module__]
+
+
+def _earlier(vw):
+    # Overrides another helper (or a later author) put on the same module objects first.
+    _subject._patch(vw, "os", _subject._Proxy(vw.os, getcwd=lambda: "EARLIER-OS"))
+    _subject._patch(vw, "shutil", _subject._Proxy(vw.shutil, disk_usage=lambda *a: "EARLIER-SHUTIL"))
+    _subject._patch(vw, "time", _subject._Proxy(vw.time, monotonic=lambda: 7.0))
+
+
+def test_earlier_overrides_kept():
+    vw = _vw()
+    _earlier(vw)
+    _subject.patch_executable([HOOK])
+    _subject.patch_magick(MAGICK)
+    _subject.patch_time(1.8e9)
+    assert vw.os.getcwd() == "EARLIER-OS"
+    assert vw.os.access(HOOK, vw.os.X_OK) is True
+    assert vw.os.access(r"C:\hooks\other", vw.os.X_OK) is False
+    assert vw.shutil.disk_usage("C:\\") == "EARLIER-SHUTIL"
+    assert vw.shutil.which("magick") == MAGICK
+    assert vw.time.monotonic() == 7.0
+    assert vw.time.time() == 1.8e9
+    assert vw.time.localtime() == time.localtime(1.8e9)
+
+
+def test_stacked_twice_keeps_earlier():
+    vw = _vw()
+    _earlier(vw)
+    _subject.patch_time(1.0e9)
+    _subject.patch_executable([r"C:\hooks\a"])
+    _subject.patch_time(1.8e9)
+    _subject.patch_executable([HOOK])
+    assert vw.time.monotonic() == 7.0
+    assert vw.time.time() == 1.8e9
+    assert vw.time.localtime() == time.localtime(1.8e9)
+    assert vw.os.getcwd() == "EARLIER-OS"
+    assert vw.os.access(HOOK, vw.os.X_OK) is True
+'''
+
+
+@pytest.mark.parametrize("case", ["earlier_overrides_kept", "stacked_twice_keeps_earlier"])
+def test_patch_layering(pytester, monkeypatch, case):
+    """A-02 (S9b F-4; orchestrator ruling at the [1.4] chore): a helper that replaces a
+    module object in the VarietyWindow module wraps the one already there, so an
+    override made earlier in the same test stays in force."""
+    pytester_env(monkeypatch)
+    pytester.makepyfile(test_inner=_INNER_LAYERING)
+    r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", "-vv")
+    out = r.stdout.str()
+    assert _line(out, "PASSED", "test_" + case), out

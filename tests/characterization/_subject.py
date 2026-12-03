@@ -14,10 +14,15 @@ branched from `[1.2] chore: adapter core`):
   patch registry and the adapter core, i.e. every function more than one
   sub-task calls: `set_home`, `patch_pictures_folder`, `make_options`,
   `_Subject`, `make_engine_subject`, `Recorder`, `ui`, `sync_timers`,
-  `patch_metadata`.
-  Changed only by an SWE-ruled commit. The core's test is A-01 in
-  tests/harness/test_adapter_core.py (outside CHAR's frozen tree: it tests
+  `patch_metadata`; since `[1.4] chore: shared helpers to adapter core`
+  (S7b, S9a, S9b) also `patch_display_size`, `patch_image_size`, `patch_time`.
+  Changed only by an SWE-ruled commit. The core's tests are A-01 and A-02 in
+  tests/harness/test_adapter_core.py (outside CHAR's frozen tree: they test
   the adapter, which is meant to change).
+  Layering rule (S9b F-4): a helper that replaces a module object in the
+  VarietyWindow module wraps the object currently there (real or an earlier
+  `_Proxy`), never `._real`, so an earlier override in the same test stays in
+  force.
 - `# === 1.3 ===`, `# === 1.4a ===`, `# === 1.4b ===`: each section holds only
   functions used by its own sub-task. A sub-task adds code only between its
   own marker and the next one; it calls core names and does not redefine
@@ -446,30 +451,11 @@ def patch_metadata(mapping):
     return reads
 
 
+# ------------------------------------------- display size, image size, time
 
 
-
-
-# === 1.3 ===
-# Owner: sub-task 1.3 (TP-1.3 "Adapter functions introduced in 1.3"):
-# patch_display_size, patch_image_size, patch_pixbuf_formats, profile_state,
-# make_quotes_engine, display_modes, seed_random. (set_home, make_options: core.)
-
-import contextlib  # noqa: E402  (section-local imports, 1.3)
-
-import variety.profile as _profile_module  # noqa: E402
-from jumble.Jumble import Jumble  # noqa: E402
-from variety.plugins.IQuoteSource import IQuoteSource  # noqa: E402
-from variety.QuotesEngine import QuotesEngine  # noqa: E402
-
-_util_module = sys.modules[Util.__module__]
-_PROFILE_VAR = "__profile_path"  # module global in variety/profile.py (no name mangling)
-BUILTIN_PLUGINS = CLONE / "variety" / "plugins" / "builtin"
-
-
-def seed_random(n):
-    """random.seed(n): fixes every `random.choice`/`shuffle` upstream makes in this test."""
-    random.seed(n)
+def _vw_module():
+    return sys.modules[VarietyWindow.__module__]
 
 
 def patch_display_size(w, h, total=None):
@@ -520,6 +506,47 @@ def patch_image_size(fn_or_map):
 
     _patch(Util, "get_size", staticmethod(get_size))
     return reads
+
+
+def patch_time(t):
+    """`time.time()` in the VarietyWindow module → t; `time.localtime()` → localtime(t).
+
+    Every other `time` name goes to the module's current `time` (real or an
+    earlier proxy): earlier overrides stay in force (S9b F-4).
+    """
+    current = _vw_module().time
+
+    def _localtime(secs=None):
+        return current.localtime(t if secs is None else secs)
+
+    _patch(_vw_module(), "time", _Proxy(current, time=lambda: t, localtime=_localtime))
+
+
+
+
+
+
+# === 1.3 ===
+# Owner: sub-task 1.3 (TP-1.3 "Adapter functions introduced in 1.3"):
+# patch_pixbuf_formats, profile_state, make_quotes_engine, display_modes,
+# seed_random. (set_home, make_options, patch_display_size, patch_image_size:
+# core.)
+
+import contextlib  # noqa: E402  (section-local imports, 1.3)
+
+import variety.profile as _profile_module  # noqa: E402
+from jumble.Jumble import Jumble  # noqa: E402
+from variety.plugins.IQuoteSource import IQuoteSource  # noqa: E402
+from variety.QuotesEngine import QuotesEngine  # noqa: E402
+
+_util_module = sys.modules[Util.__module__]
+_PROFILE_VAR = "__profile_path"  # module global in variety/profile.py (no name mangling)
+BUILTIN_PLUGINS = CLONE / "variety" / "plugins" / "builtin"
+
+
+def seed_random(n):
+    """random.seed(n): fixes every `random.choice`/`shuffle` upstream makes in this test."""
+    random.seed(n)
 
 
 def patch_pixbuf_formats(formats):
@@ -670,16 +697,12 @@ def make_quotes_engine(options, sources):
 
 # === 1.4a ===
 # Owner: sub-task 1.4a (TP-1.4 "Adapter functions added in 1.4", 1.4a share):
-# patch_rating, patch_colors, patch_time. (_Subject, make_engine_subject, ui,
-# sync_timers, patch_metadata: core.)
-# Section-local, not in the TP-1.4 table (reported to the SWE): record_engine,
-# patch_get_size, seed_engine_random.
+# patch_rating, patch_colors. (_Subject, make_engine_subject, ui, sync_timers,
+# patch_metadata, patch_image_size, patch_time: core.)
+# Section-local, not in the TP-1.4 table (ruled S9a): record_engine,
+# seed_engine_random.
 
 from variety.DominantColors import DominantColors as _RealDominantColors
-
-
-def _vw_module():
-    return sys.modules[VarietyWindow.__module__]
 
 
 def patch_rating(mapping):
@@ -699,34 +722,6 @@ def patch_rating(mapping):
         return v
 
     _patch(Util, "get_rating", staticmethod(get_rating))
-    return reads
-
-
-def patch_get_size(mapping):
-    """`Util.get_size(path)` → mapping[path] as (width, height).
-
-    An unmapped path logs a `subject` violation and raises
-    SubjectFieldMissing (S9a F-2: image_ok's `except Exception` cannot
-    swallow it). A BaseException instance or class as the value is raised;
-    map a path to `Exception("Not an image or unsupported image format")`
-    for upstream's no-format case (Util.py:632). Returns the list of paths
-    read. Rebinds in 2.4 (imaging backend).
-    """
-    table = {_path_key(k): v for k, v in mapping.items()}
-    reads = []
-
-    def get_size(image):
-        reads.append(image)
-        key = _path_key(image)
-        if key not in table:
-            violations.raise_violation(
-                "subject", violations.SubjectFieldMissing, "patch_get_size: unmapped path %r" % image)
-        v = table[key]
-        if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
-            raise v
-        return tuple(v)
-
-    _patch(Util, "get_size", staticmethod(get_size))
     return reads
 
 
@@ -759,19 +754,6 @@ def patch_colors(mapping):
     return built
 
 
-def patch_time(t):
-    """`time.time()` in the VarietyWindow module → t; `time.localtime()` → localtime(t).
-
-    Every other `time` name is the real one.
-    """
-    real = _vw_module().time
-
-    def _localtime(secs=None):
-        return real.localtime(t if secs is None else secs)
-
-    _patch(_vw_module(), "time", _Proxy(real, time=lambda: t, localtime=_localtime))
-
-
 def seed_engine_random(n):
     """The VarietyWindow module's `random` → `random.Random(n)` for this test.
 
@@ -802,7 +784,9 @@ def record_engine(subject, *names, recorder=None):
 
 # === 1.4b ===
 # Owner: sub-task 1.4b (TP-1.4, 1.4b share):
-# patch_subprocess, patch_executable, patch_magick, patch_fonts, dispatch.
+# patch_subprocess, patch_executable, patch_magick, patch_fonts, dispatch,
+# set_display_modes (fake modes; ruled S9b). (patch_display_size,
+# patch_image_size, patch_time: core.)
 
 import functools as _functools_14b
 import subprocess as _subprocess_14b
@@ -941,41 +925,15 @@ def patch_fonts(mapping):
     _patch(VarietyWindow, "resolve_font_path", staticmethod(resolve_font_path))
 
 
-def patch_display_size_14b(width, height):
-    """`Util.get_primary_display_size()` → (width, height). Section-local; 1.3 owns
-    `patch_display_size` (merge item: dedupe at merge)."""
-    _patch(Util, "get_primary_display_size", staticmethod(lambda hidpi_scaled=True: (width, height)))
-
-
-def patch_image_size_14b(mapping):
-    """`Util.get_size(path)` → mapping[path] (normcase keys). Section-local; 1.3 owns
-    `patch_image_size` (merge item)."""
-    table = {_path_key(k): v for k, v in mapping.items()}
-
-    def get_size(image):
-        return table[_path_key(image)]
-
-    _patch(Util, "get_size", staticmethod(get_size))
-
-
-def patch_localtime_14b(struct):
-    """`time.localtime()` in the VarietyWindow module → `struct` (a time.struct_time or
-    9-tuple). Layers on the module's current `time` (real or an earlier proxy):
-    earlier overrides stay in force (S9b F-4). Section-local; 1.4a owns
-    `patch_time` (merge item)."""
-    vw = _vw_module_14b()
-    fixed = time.struct_time(tuple(struct))
-    _patch(vw, "time", _Proxy(vw.time, localtime=lambda *a: fixed))
-
-
-def set_display_modes_14b(subject, modes):
+def set_display_modes(subject, modes):
     """Give `subject` the display modes `get_display_modes()` returns, without Jumble.
 
     modes: list of (id, data) where data is a dict with keys
     `set_wallpaper_param`, `imagemagick_cmd`, `fixed_image_path`, or an
     Exception instance raised by the mode's fn. Upstream's own cache field
     (`display_modes_cache`, :1427) is set. Returns the list of paths each fn
-    was called with. Section-local; 1.3 owns `display_modes` (merge item).
+    was called with. Fake modes; 1.3's `display_modes()` returns the real
+    builtin ones (S9b merge ruling: not a duplicate, owner 1.4b).
     """
     calls = []
 
