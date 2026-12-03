@@ -497,10 +497,12 @@ def patch_rating(mapping):
 def patch_get_size(mapping):
     """`Util.get_size(path)` → mapping[path] as (width, height).
 
-    Unmapped → `Exception("Not an image or unsupported image format")`, the
-    exception upstream raises when GdkPixbuf reports no format (Util.py:632).
-    A BaseException instance or class as the value is raised. Returns the
-    list of paths read. Rebinds in 2.4 (imaging backend).
+    An unmapped path logs a `subject` violation and raises
+    SubjectFieldMissing (S9a F-2: image_ok's `except Exception` cannot
+    swallow it). A BaseException instance or class as the value is raised;
+    map a path to `Exception("Not an image or unsupported image format")`
+    for upstream's no-format case (Util.py:632). Returns the list of paths
+    read. Rebinds in 2.4 (imaging backend).
     """
     table = {_path_key(k): v for k, v in mapping.items()}
     reads = []
@@ -509,7 +511,8 @@ def patch_get_size(mapping):
         reads.append(image)
         key = _path_key(image)
         if key not in table:
-            raise Exception("Not an image or unsupported image format")
+            violations.raise_violation(
+                "subject", violations.SubjectFieldMissing, "patch_get_size: unmapped path %r" % image)
         v = table[key]
         if isinstance(v, BaseException) or (isinstance(v, type) and issubclass(v, BaseException)):
             raise v
@@ -525,8 +528,9 @@ def patch_colors(mapping):
     `get_dominant_colors()` returns mapping[img], the upstream tuple
     `(total, [(count, (r, g, b)), ...], lightness, width, height)`. The
     static helpers (`contains_color`, `diff`, ...) stay upstream's.
-    Unmapped → KeyError on get_dominant_colors. Returns the list of images
-    constructed. Rebinds in 3.2.
+    An unmapped image logs a `subject` violation and raises
+    SubjectFieldMissing at construction (S9a F-2). Returns the list of
+    images constructed. Rebinds in 3.2.
     """
     table = {_path_key(k): v for k, v in mapping.items()}
     built = []
@@ -534,6 +538,10 @@ def patch_colors(mapping):
     class _MappedDominantColors(_RealDominantColors):
         def __init__(self, image_name, only_size_needed=True):
             built.append(image_name)
+            if _path_key(image_name) not in table:
+                violations.raise_violation(
+                    "subject", violations.SubjectFieldMissing,
+                    "patch_colors: unmapped image %r" % image_name)
             self.imageName = image_name
 
         def get_dominant_colors(self):

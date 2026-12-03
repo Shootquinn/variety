@@ -11,7 +11,10 @@ scanned as suite code). Rules:
    on the longest module prefix, so "variety.desktop" (no such module) is not
    a hit;
 3. no `*.setattr(X, ...)`, `setattr(X, ...)` or `patch.object(X, ...)` where X
-   is rooted in a name imported from `variety`/`jumble`.
+   is rooted in a name imported from `variety`/`jumble`, or in `_subject`
+   (patching the adapter's own module bindings, e.g. `_subject.Util`);
+4. no `expect_violation("gi")` (SE F-2, S9a): a characterization case that
+   expects a gi call freezes toolkit behavior that 2.4 removes.
 """
 
 import ast
@@ -27,6 +30,7 @@ EXEMPT = {"_subject.py"}
 
 _FORBIDDEN = ("variety.VarietyWindow", "variety.core", "variety.platform")
 _ROOTS = ("variety", "jumble")
+_ADAPTER = "_subject"
 _DOTTED = re.compile(r"^(variety|jumble)(\.[A-Za-z_]\w*)+$")
 
 
@@ -58,6 +62,14 @@ def _root_name(node):
     return node.id if isinstance(node, ast.Name) else None
 
 
+def _call_name(func):
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
 def _is_setattr_like(func):
     if isinstance(func, ast.Name):
         return func.id == "setattr"
@@ -74,7 +86,7 @@ def _is_setattr_like(func):
 def scan(path):
     """Return findings [(line, rule, detail)] for one file."""
     tree = ast.parse(Path(path).read_text(encoding="utf8"), filename=str(path))
-    findings, imported = [], set()
+    findings, imported = [], {_ADAPTER}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
@@ -97,6 +109,9 @@ def scan(path):
                 findings.append((node.lineno, "patch-string", arg.value))
         if _is_setattr_like(node.func) and node.args and _root_name(node.args[0]) in imported:
             findings.append((node.lineno, "patch-object", _root_name(node.args[0])))
+        if (_call_name(node.func) == "expect_violation" and node.args
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == "gi"):
+            findings.append((node.lineno, "expect-gi", "gi"))
     return sorted(findings)
 
 
@@ -116,16 +131,18 @@ def test_b01_suite_has_no_boundary_findings():
 
 
 _KNOWN_BAD = {
-    "bad_import_window.py": ("import", "variety.VarietyWindow"),
-    "bad_from_import_window.py": ("import", "variety.VarietyWindow"),
-    "bad_import_core.py": ("import", "variety.core.engine"),
-    "bad_patch_string.py": ("patch-string", "variety.VarietyWindow.subprocess"),
+    "bad_import_window.py": [("import", "variety.VarietyWindow")],
+    "bad_from_import_window.py": [("import", "variety.VarietyWindow")],
+    "bad_import_core.py": [("import", "variety.core.engine")],
+    "bad_patch_string.py": [("patch-string", "variety.VarietyWindow.subprocess")],
+    "bad_patch_object.py": [("patch-object", "Util"), ("patch-object", "Util"),
+                            ("patch-object", "_subject")],
+    "bad_expect_gi.py": [("expect-gi", "gi")],
 }
 
 
 @pytest.mark.parametrize("name", sorted(_KNOWN_BAD))
 def test_b02_known_bad_fixture_flagged(name):
     """B-02: each planted fixture in fixtures/boundary/ is flagged with its rule."""
-    rule, detail = _KNOWN_BAD[name]
     findings = scan(BOUNDARY_FIXTURES / name)
-    assert [(r, d) for _, r, d in findings] == [(rule, detail)]
+    assert [(r, d) for _, r, d in findings] == _KNOWN_BAD[name]

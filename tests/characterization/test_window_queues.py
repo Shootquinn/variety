@@ -510,26 +510,26 @@ def test_w14_image_ok(case, tmp_path):
         assert s.image_ok(p("nometa.jpg"), 0) is True  # None.get raises, swallowed (:1924)
     else:
         o.min_size_enabled = True
-        _subject.patch_get_size({})  # get_size raises Exception
+        reads = _subject.patch_get_size(
+            {p("broken.jpg"): Exception("Not an image or unsupported image format")})
         assert s.image_ok(p("broken.jpg"), 0) is False
+        assert reads == [p("broken.jpg")]  # get_size was reached; its Exception was swallowed
 
 
 # ------------------------------------------------- W-15 determine_favorites_operation
 
 
-@pytest.mark.parametrize("case", ["favorite", "not_writable", "folder_match", "keywords",
-                                  "unknown", "others"])
-def test_w15_determine_favorites_operation(case, tmp_path):
-    """W-15 (:2197-2226).
-
-    INV-DEFECT (Windows, every row that reaches the folder loop): Util.folderpath
-    appends "/" to an ntpath.normpath result ("C:\\x\\f" → "C:\\x\\f/"), and
-    normpath(file) never contains "/", so no pair ever matches and the loop falls
-    through to the final `return "copy"`. For `others`, "/" → "\\/" .
-    """
+def _w15_subject(tmp_path):
     s = _subject.make_engine_subject()
-    src = str(tmp_path / "src")
-    (f,) = _files(src, "pic.jpg")
+    (f,) = _files(str(tmp_path / "src"), "pic.jpg")
+    return s, f
+
+
+@pytest.mark.parametrize("case", ["favorite", "not_writable", "unknown"])
+def test_w15_determine_favorites_operation(case, tmp_path):
+    """W-15 (INV, :2197-2226). [unknown] gives the POSIX result ("copy") on Windows,
+    reached through the final fall-through (:2226), not the in-loop default (:2224)."""
+    s, f = _w15_subject(tmp_path)
     if case == "favorite":
         _files(s.options.favorites_folder, "pic.jpg")
         assert s.determine_favorites_operation(f) == "favorite"
@@ -540,21 +540,33 @@ def test_w15_determine_favorites_operation(case, tmp_path):
             assert s.determine_favorites_operation(f) == "copy"
         finally:
             os.chmod(f, stat.S_IREAD | stat.S_IWRITE)
-    elif case == "folder_match":
-        s.options.favorites_operations = [[src, "Move"]]
-        assert s.determine_favorites_operation(f) == "copy"  # INV-DEFECT; POSIX: "move"
+    else:
+        s.options.favorites_operations = [[os.path.dirname(f), "Shred"]]
+        assert s.determine_favorites_operation(f) == "copy"
+
+
+@pytest.mark.parametrize("case", ["folder_match", "keywords", "others"])
+def test_w15_folder_match_defect(case, tmp_path):
+    r"""W-15 (INV-DEFECT, survey §12: Util.py:731-732, VarietyWindow.py:2218; DELTAS D-14a-1..4).
+
+    Util.folderpath appends "/" to an ntpath.normpath result ("C:\x\f" → "C:\x\f/");
+    normpath(file) never contains "/", so no pair matches and the loop falls through
+    to the final `return "copy"` (:2226). For `others`, "/" → "\/".
+    """
+    s, f = _w15_subject(tmp_path)
+    if case == "folder_match":
+        s.options.favorites_operations = [[os.path.dirname(f), "Move"]]
+        assert s.determine_favorites_operation(f) == "copy"  # POSIX: "move"
     elif case == "keywords":
         (dl,) = _files(s.real_download_folder, "d.jpg")
         (fe,) = _files(s.options.fetched_folder, "e.jpg")
         s.options.favorites_operations = [["Downloaded", "Move"], ["Fetched", "Both"]]
-        assert s.determine_favorites_operation(dl) == "copy"  # INV-DEFECT; POSIX: "move"
-        assert s.determine_favorites_operation(fe) == "copy"  # INV-DEFECT; POSIX: "both"
-    elif case == "unknown":
-        s.options.favorites_operations = [[src, "Shred"]]
-        assert s.determine_favorites_operation(f) == "copy"
+        assert s.determine_favorites_operation(dl) == "copy"  # POSIX: "move"
+        assert s.determine_favorites_operation(fe) == "copy"  # POSIX: "both"
     else:
         s.options.favorites_operations = [["Others", "Move"]]
-        assert s.determine_favorites_operation(f) == "copy"  # INV-DEFECT; POSIX: "move"
+        assert s.determine_favorites_operation(f) == "copy"  # POSIX: "move"
+
 
 
 # ---------------------------------------------------------------- W-16 favorites
