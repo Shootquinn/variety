@@ -81,6 +81,7 @@ from variety.VarietyWindow import VarietyWindow
 
 import variety.profile as _profile_module
 from variety.core import scheduler as _scheduler_module
+from variety.platform import DisplayGeometry, get_platform
 from jumble.Jumble import Jumble
 from variety.plugins.IQuoteSource import IQuoteSource
 from variety.QuotesEngine import QuotesEngine
@@ -374,33 +375,31 @@ def sync_timers(*, run=True):
 
 
 def patch_display_size(w, h, total=None):
-    """Primary display (w, h); multimonitor total `total` (default (w, h)). Rebinds in 2.4."""
+    """Primary display (w, h); multimonitor total `total` (default (w, h)).
+
+    REBIND 2.4b: sets the session FakePlatform geometry (physical pixels,
+    scale 1.0, so `hidpi_scaled` True and False both give (w, h)); the
+    `Util` delegates run. The per-test platform reset (tests/conftest.py)
+    restores the default geometry.
+    """
     total = (w, h) if total is None else tuple(total)
-
-    def get_primary_display_size(hidpi_scaled=True):
-        return w, h
-
-    def get_multimonitor_display_size():
-        return total
-
-    _patch(Util, "get_primary_display_size", staticmethod(get_primary_display_size))
-    _patch(Util, "get_multimonitor_display_size", staticmethod(get_multimonitor_display_size))
+    get_platform().set_geometry(DisplayGeometry(primary=(w, h), virtual=total, scale=1.0))
 
 
 def patch_pictures_folder(path=None):
     """`Util.get_xdg_pictures_folder()` → `path`; None → `expanduser("~/Pictures")` at call time.
 
-    None reproduces upstream's own fallback (Util.py:849-853) without the
-    `GLib.get_user_special_dir` call, which the stub blocks and upstream's
-    bare `except:` swallows (logged violation). Options.set_defaults (:735)
-    calls it on every read, so make_options applies the None form unless
-    the test already called this. Rebinds in 2.4 (platform pictures folder).
+    None reproduces upstream's own fallback (Util.py:849-853 at the tag).
+    Options.set_defaults (:735) calls it on every read, so make_options
+    applies the None form unless the test already called this.
+    REBIND 2.4b (DELTAS U-2): sets FakePlatform `known_folders()["pictures"]`
+    (a callable for None, resolved at each call); the `Util` delegate runs.
+    The per-test platform reset restores the default folder.
     """
-
-    def get_xdg_pictures_folder():
-        return os.fspath(path) if path is not None else os.path.expanduser("~/Pictures")
-
-    _patch(Util, "get_xdg_pictures_folder", staticmethod(get_xdg_pictures_folder))
+    if path is not None:
+        get_platform().set_folder("pictures", os.fspath(path))
+    else:
+        get_platform().set_folder("pictures", lambda: os.path.expanduser("~/Pictures"))
     _state["pictures"] = True
 
 
@@ -505,8 +504,8 @@ def patch_fonts(mapping):
 
 
 def patch_pixbuf_formats(formats):
-    """`variety.Util._PIXBUF_SUPPORTED_FORMATS` → set(formats). Rebinds in 2.4."""
-    _patch(_util_module, "_PIXBUF_SUPPORTED_FORMATS", set(formats))
+    """`variety.Util._IMAGE_FORMATS` → set(formats). REBIND 2.4b (was `_PIXBUF_SUPPORTED_FORMATS`)."""
+    _patch(_util_module, "_IMAGE_FORMATS", set(formats))
 
 
 # ==========================================================================

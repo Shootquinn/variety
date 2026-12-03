@@ -167,14 +167,16 @@ class TestUtil(unittest.TestCase):
             self.assertEqual(32, len(x))
 
     def test_get_file_icon_name(self):
+        # TP-2.4b (O-7): the icon name is the constant "folder" (Gio removed).
         self.assertEqual("folder", Util.get_file_icon_name("/xxx/yyy/zzz"))  # nonexistent
-        self.assertEqual("user-home", Util.get_file_icon_name("~"))
-        # Icon name depends on desktop environment - accept both specific and generic
-        icon_name = Util.get_file_icon_name("~/Pictures")
-        self.assertIn(icon_name, ["folder-pictures", "folder"])
+        self.assertEqual("folder", Util.get_file_icon_name("~"))
+        self.assertEqual("folder", Util.get_file_icon_name("~/Pictures"))
 
     def test_get_xdg_pictures_folder(self):
-        self.assertEqual(os.path.expanduser("~/Pictures"), Util.get_xdg_pictures_folder())
+        # TP-2.4b (DELTAS U-2): the Platform pictures folder (FakePlatform under pytest).
+        from variety.platform import get_platform
+
+        self.assertEqual(get_platform().known_folders()["pictures"], Util.get_xdg_pictures_folder())
 
     def test_safe_map(self):
         def f(i):

@@ -3,7 +3,7 @@
 import csv
 from collections import Counter
 
-CLASSES = ("offline", "network", "gi_real", "posix_path", "legacy_gtk")
+CLASSES = ("offline", "network", "posix_path", "legacy_gtk")
 FIELDS = ("nodeid", "class", "evidence")
 
 

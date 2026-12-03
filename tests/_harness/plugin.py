@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from tests._harness import netguard, violations
-from tests._harness.class_map import as_dict, load_map
+from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
 HELPER = ("tests.TestDownloader", "test_download_one_for")
@@ -159,16 +159,25 @@ def pytest_collection_modifyitems(session, config, items):
     if missing:
         raise pytest.UsageError(
             "upstream tests missing from %s:\n  %s" % (MAP_RELPATH.as_posix(), "\n  ".join(missing)))
+    # HX-01 (SE N-2, S17): a class marker in source must equal the map class.
+    source_classes = set(CLASSES) - {"offline"}
+    conflicts = []
+    for it in upstream:
+        cls = classes[it.nodeid]
+        src = {m.name for m in it.iter_markers()} & source_classes
+        if src and src != {cls}:
+            conflicts.append("%s: source markers %s, map class %r"
+                             % (it.nodeid, ", ".join(sorted(src)), cls))
+    if conflicts:
+        raise pytest.UsageError(
+            "upstream class markers conflict with %s:\n  %s"
+            % (MAP_RELPATH.as_posix(), "\n  ".join(conflicts)))
     for it in upstream:
         cls = classes[it.nodeid]
         if cls == "offline":
             continue
         it.add_marker(getattr(pytest.mark, cls))
-        if cls == "gi_real":
-            it.add_marker(pytest.mark.xfail(
-                strict=True, raises=violations.HarnessViolation,
-                reason="gi_real: needs real gi (rewritten in 2.4)"))
-        elif cls == "posix_path":
+        if cls == "posix_path":
             it.add_marker(pytest.mark.xfail(
                 strict=True, reason="posix_path: assumes POSIX paths (5.4)"))
 

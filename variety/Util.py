@@ -20,6 +20,7 @@ import functools
 import gettext
 import hashlib
 import importlib.resources
+import io
 import json
 import logging
 import os
@@ -36,21 +37,16 @@ from itertools import cycle
 
 import bs4
 import requests
-from PIL import Image
+from PIL import Image, features
 
+from variety.core import fontspec as _fontspec
 from variety.core import metadata as _metadata
 from variety.core import scheduler as _scheduler
+from variety.platform import PlatformUnsupported, get_platform
 from variety_lib import get_version
 
-# fmt: off
-import gi  # isort:skip
-
-gi.require_version("PangoCairo", "1.0")
-gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Pango  # isort:skip
-# fmt: on
-
-_PIXBUF_SUPPORTED_FORMATS = {loader.get_name() for loader in GdkPixbuf.Pixbuf.get_formats()}
+# Optional image formats this Pillow decodes (TP-2.4b; replaces GdkPixbuf's loader set).
+_IMAGE_FORMATS = {f for f in ("webp", "avif") if features.check(f)}
 
 USER_AGENT = "Variety Wallpaper Changer " + get_version()
 
@@ -343,12 +339,12 @@ class Util:
     def is_image(filename, check_contents=False):
         ext = os.path.splitext(filename)[1].lower()
 
-        if ext == '.webp' and 'webp' not in _PIXBUF_SUPPORTED_FORMATS:
-            logger.warning(lambda: "Skipping %s - install webp-pixbuf-loader for WebP support" % filename)
+        if ext == '.webp' and 'webp' not in _IMAGE_FORMATS:
+            logger.warning(lambda: "Skipping %s - this Pillow has no WebP support" % filename)
             return False
 
-        if ext == '.avif' and 'avif' not in _PIXBUF_SUPPORTED_FORMATS:
-            logger.warning(lambda: "Skipping %s - install libavif-pixbuf-loader for AVIF support" % filename)
+        if ext == '.avif' and 'avif' not in _IMAGE_FORMATS:
+            logger.warning(lambda: "Skipping %s - this Pillow has no AVIF support" % filename)
             return False
 
         if Util.is_animated_gif(filename):
@@ -357,8 +353,11 @@ class Util:
         if not check_contents:
             return ext in (".jpg", ".jpeg", ".jxl", ".gif", ".png", ".tiff", ".svg", ".bmp", ".avif", ".webp")
         else:
-            format, image_width, image_height = GdkPixbuf.Pixbuf.get_file_info(filename)
-            return bool(format)
+            try:
+                with Image.open(filename) as im:
+                    return bool(im.format)
+            except Exception:
+                return False
 
     @staticmethod
     def is_animated_gif(filename):
@@ -477,30 +476,25 @@ class Util:
 
     @staticmethod
     def get_size(image):
-        format, image_width, image_height = GdkPixbuf.Pixbuf.get_file_info(image)
-        if not format:
-            raise Exception("Not an image or unsupported image format")
-        else:
-            return image_width, image_height
+        try:
+            with Image.open(image) as im:
+                return im.size
+        except Exception as e:
+            raise Exception("Not an image or unsupported image format") from e
 
     @staticmethod
     def get_primary_display_size(hidpi_scaled=True):
-        display = Gdk.Display.get_default()
-        monitor = display.get_primary_monitor()
-        if not monitor:
-            monitor = display.get_monitor(0)
-
-        if monitor:
-            geometry = monitor.get_geometry()
-            scale = monitor.get_scale_factor() if hidpi_scaled else 1.0
-            return int(geometry.width * scale), int(geometry.height * scale)
-        else:
-            return Util.get_multimonitor_display_size()
+        """Primary monitor size in physical pixels; `hidpi_scaled=False` → logical (÷ scale)."""
+        geometry = get_platform().display_geometry()
+        w, h = geometry.primary
+        if hidpi_scaled:
+            return int(w), int(h)
+        return int(round(w / geometry.scale)), int(round(h / geometry.scale))
 
     @staticmethod
     def get_multimonitor_display_size():
-        screen = Gdk.Screen.get_default()
-        return screen.get_width(), screen.get_height()
+        w, h = get_platform().display_geometry().virtual
+        return int(w), int(h)
 
     @staticmethod
     def find_unique_name(filename):
@@ -622,8 +616,7 @@ class Util:
 
     @staticmethod
     def gtk_to_fcmatch_font(gtk_font_name):
-        fd = Pango.FontDescription(gtk_font_name)
-        family = fd.get_family()
+        family = _fontspec.parse(gtk_font_name).family
         size = gtk_font_name[gtk_font_name.rindex(" ") :].strip()
         rest = gtk_font_name.replace(family, "").strip().replace(" ", ":")
         return family + ":" + rest, size
@@ -676,13 +669,7 @@ class Util:
 
     @staticmethod
     def get_file_icon_name(path):
-        try:
-            f = Gio.File.new_for_path(os.path.normpath(os.path.expanduser(path)))
-            query_info = f.query_info("standard::icon", Gio.FileQueryInfoFlags.NONE, None)
-            return query_info.get_attribute_object("standard::icon").get_names()[0]
-        except Exception:
-            logger.exception(lambda: "Exception while obtaining folder icon for %s:" % path)
-            return "folder"
+        return "folder"
 
     @staticmethod
     def is_home_encrypted():
@@ -690,19 +677,12 @@ class Util:
 
     @staticmethod
     def get_xdg_pictures_folder():
-        try:
-            pics_folder = GLib.get_user_special_dir(GLib.USER_DIRECTORY_PICTURES)
-            if not pics_folder:
-                raise Exception("Could not get path to Pictures folder. Defaulting to ~/Pictures.")
-            return pics_folder
-        except:
-            logger.exception(
-                lambda: "Could not get path to Pictures folder. Defaulting to ~/Pictures."
-            )
-            return os.path.expanduser("~/Pictures")
+        return get_platform().known_folders()["pictures"]
 
     @staticmethod
     def superuser_exec(*command_args):
+        if sys.platform == "win32":
+            raise PlatformUnsupported("superuser_exec: no pkexec on Windows: %s" % (command_args,))
         logger.warning(lambda: "Executing as superuser: %s" % command_args)
         subprocess.check_call(["pkexec"] + list(command_args))
 
@@ -716,8 +696,15 @@ class Util:
 
     @staticmethod
     def get_thumbnail_data(image, width, height):
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_size(image, width, height)
-        return pixbuf.save_to_bufferv("jpeg", [], [])[1]
+        # GdkPixbuf new_from_file_at_size: fit inside width x height, aspect kept, up or down.
+        with Image.open(image) as im:
+            iw, ih = im.size
+            scale = min(float(width) / iw, float(height) / ih)
+            size = (max(1, int(round(iw * scale))), max(1, int(round(ih * scale))))
+            thumb = im.convert("RGB").resize(size, Image.LANCZOS)
+        buf = io.BytesIO()
+        thumb.save(buf, "JPEG")
+        return buf.getvalue()
 
     @staticmethod
     def is_alive_and_image(url):

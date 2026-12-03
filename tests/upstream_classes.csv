@@ -35,14 +35,14 @@ tests/TestUtil.py::TestUtil::test_fetch,network,classify rule 1: NetworkBlocked 
 tests/TestUtil.py::TestUtil::test_file_in,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_find_unique_name,posix_path,classify rule 3: AssertionError '/etc/fstab_1' != '/etc/fstab' (/etc absent)
 tests/TestUtil.py::TestUtil::test_folderpath,posix_path,classify rule 3: AssertionError '/' != '\/' (normpath of '/')
-tests/TestUtil.py::TestUtil::test_get_file_icon_name,gi_real,classify rule 2: GiStubCalled gi.repository.Gio.File
+tests/TestUtil.py::TestUtil::test_get_file_icon_name,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
 tests/TestUtil.py::TestUtil::test_get_local_name,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_get_size,gi_real,classify rule 2: GiStubCalled gi.repository.GdkPixbuf.Pixbuf.get_file_info
-tests/TestUtil.py::TestUtil::test_get_xdg_pictures_folder,gi_real,classify rule 2: GiStubCalled gi.repository.GLib.get_user_special_dir
-tests/TestUtil.py::TestUtil::test_gtk_to_fcmatch_font,gi_real,classify rule 2: GiStubCalled gi.repository.Pango.FontDescription
+tests/TestUtil.py::TestUtil::test_get_size,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
+tests/TestUtil.py::TestUtil::test_get_xdg_pictures_folder,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
+tests/TestUtil.py::TestUtil::test_gtk_to_fcmatch_font,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
 tests/TestUtil.py::TestUtil::test_is_animated_gif,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_is_dead_or_not_image,network,classify rule 1: NetworkBlocked getaddrinfo 'www.cnn.com'
-tests/TestUtil.py::TestUtil::test_is_image,gi_real,classify rule 2: GiStubCalled gi.repository.GdkPixbuf.Pixbuf.get_file_info
+tests/TestUtil.py::TestUtil::test_is_image,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
 tests/TestUtil.py::TestUtil::test_md5,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_md5file,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_metadata,offline,"2.4a reclass: rewritten on temp copies, core.metadata on pyexiv2 (TP-2.4a)"
