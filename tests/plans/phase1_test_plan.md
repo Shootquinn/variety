@@ -38,19 +38,19 @@ Promoted from `cr_scratch/step2_software_engineer_phase1_plan_draft.md` at Step 
 | `FLOOR_P0` | 61 + 4 + 5 + 124 + 70 + 72 | **336** (MEASURED, Step 1 gate; S2 re-measured: 336 passed, 337 exits 1) | fixed |
 | `N_2.1` | new cases at `[2.1]` | **32, final** (S6: MEASURED, CORE 368 at `[2.1]` f82ccb1) | 2.1 review |
 | `N_2.2a` | new cases at `[2.2a]` | **7, final** (S8: MEASURED, CORE 375 at `[2.2a]` cb998da) | 2.2a review |
-| `N_2.2b` | new cases at `[2.2b]` | 21 (S8: RT-02 +2, `GLib.idle_add(`, `GLib.timeout_add_seconds(`) | 2.2b review |
-| `N_2.3` | new cases at `[2.3]` | 51 | 2.3 review |
-| `N_2.4` | new cases at `[2.4]` (2.4a 15 + 2.4b 33 if split) | 48 | 2.4 review(s) |
-| `U_2.4` | upstream `gi_real` tests reclassed `offline` and passing (2.4a 2 + 2.4b 5 if split) | 7 (MEASURED: 7 `gi_real` rows in `tests/upstream_classes.csv`) | 2.4 review |
-| `H_2.4` | harness cases removed: H-11 `other_failure_fails` (needs `raises=` on a strict xfail class; `posix_path` has none) | 1 | 2.4 suite review |
+| `N_2.2b` | new cases at `[2.2b]` | **21, final** (S10: MEASURED, CORE 396 at `[2.2b]` a9150ef) | 2.2b review |
+| `N_2.3` | new cases at `[2.3]` | 52 (S10: PS-09 +1) | 2.3 review |
+| `N_2.4` | new cases at `[2.4a]` + `[2.4b]` (split, S10) | 48 = 2.4a 15 + 2.4b 33 | 2.4a / 2.4b reviews |
+| `U_2.4` | upstream `gi_real` tests reclassed `offline` and passing | 7 = 2.4a 2 + 2.4b 5 (MEASURED: 7 `gi_real` rows in `tests/upstream_classes.csv`) | 2.4a / 2.4b reviews |
+| `H_2.4` | harness cases removed: H-11 `other_failure_fails` (needs `raises=` on a strict xfail class; `posix_path` has none); lands in 2.4b | 1 | 2.4b suite review |
 | `N_3.1`, `N_3.2`, `N_3.3` | DRAFT | 18, 25, 22 | Step 3 |
 | `U_3.3` | `tests/test_lint.py` leaves `legacy_gtk` | 1 | 3.3 review |
 | `H_3.3` | `tests/harness/test_stub.py` deleted: H-01 3 + H-02 1 + H-03 1 + H-04 2 (MEASURED from the tagged file's parametrize lists; EF `f495f65` moved H-02/H-03/H-04 onto `tests/harness/fixtures/gi_consumer.py`, also deleted at 3.3) | 7 | 3.3 suite review |
 | `N_fix` | review-fix additions | 0 | the accepting review |
 
-Step 2 new cases 159 (32 + 7 + 21 + 51 + 48). **Step 2 floor = 336 + 159 + 7 − 1 = 501** (DERIVED). Planned **`FLOOR_P1` = 501 + 65 + 1 − 7 = 560** (DERIVED). Floors in force: after `[2.1]` **368** (MEASURED); `[2.2a]` **375** (MEASURED); `[2.2b]` **396**; `[2.3]` **447**; `[2.4]` **501** (split: `[2.4a]` 447 + 15 + 2 = **464**, `[2.4b]` 464 + 33 + 5 − 1 = **501**). Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
+Step 2 new cases 160 (32 + 7 + 21 + 52 + 48). **Step 2 floor = 336 + 160 + 7 − 1 = 502** (DERIVED). Planned **`FLOOR_P1` = 502 + 65 + 1 − 7 = 561** (DERIVED). Floors in force: after `[2.1]` **368** (MEASURED); `[2.2a]` **375** (MEASURED); `[2.2b]` **396** (MEASURED); `[2.3]` **448**; 2.4 splits (S10): `[2.4a]` 448 + 15 + 2 = **465**, `[2.4b]` 465 + 33 + 5 − 1 = **502**. Each floor run also runs `<floor>+1` and expects exit 1. CHAR reports 266 passed, 0 failed/skipped/xfailed, at every Step 2 run.
 
-Changes from the Manager's planned 142 / 484 / 543 (now 159 / 501 / 560): +7 (2.2a layout checks, R-8; S6 added AD-04[suffix]), +5 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8; S8: RT-02 `GLib.idle_add(`, `GLib.timeout_add_seconds(`), +1 (2.3: PC-06 `original=None`), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
+Changes from the Manager's planned 142 / 484 / 543 (now 160 / 502 / 561): +7 (2.2a layout checks, R-8; S6 added AD-04[suffix]), +5 (2.2b: IL-03 subprocess case, char O-12; SH-02 `on_owner` case; SH-04 guard scheduler, rule 8; S8: RT-02 `GLib.idle_add(`, `GLib.timeout_add_seconds(`), +2 (2.3: PC-06 `original=None`; S10: PS-09 per-test FakePlatform reset), +4 (2.4: MD-10 ×2 for UNV-4; HX-01 ×2 for SE N-2, which the draft omitted).
 
 **Characterization adapter: rebinding table.** Supersedes the Phase 0 "Rebinds in" column (TP-1.3, TP-1.4) and the `_subject.py` docstrings. Function names and current targets are from the tagged `tests/characterization/_subject.py` (995 lines).
 
@@ -193,19 +193,22 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 **Known-bad:** RT-02 (8); the tag tree → 16 hits (red run, logged); `step2_2b.diff` hunks 1-3; SH-04.
 **Count:** 21 (gameplan ~6; S8 +2 RT-02): the 6 other scheduling spellings, the exempt-list guard, entry-point and logger checks (IL-03 subprocess case: char O-12), shim delegation, the guard scheduler that replaces the stub's signal at the routed sites.
 **Size:** ~850 DERIVED (ER-2 §0).
-**Fixed later:** `N_2.2b`; IL-03 [submodule_first] drops its `gi_stub.install()` line at 3.3 (stub deleted; after 2.4 it is not needed).
+**Result (S10).** `[2.2b]` a9150ef PASS: RT-01 0 hits (`scanned: 73 files`); check 21; CORE 396 / 397 exits 1; CHAR 266, diff 0; hunks 1-3 fired 3 / 1 / 2; parity 49 / 8 (`step2_2b_step1_4a.diff`) / 13, sets identical to the reference files. `N_2.2b` = 21, final.
+**Fixed later:** IL-03 [submodule_first] drops its `gi_stub.install()` line at 3.3 (stub deleted; after 2.4 it is not needed).
 
 ---
 
 ## TP-2.3 DR-3: `variety/platform/` interface, fake, Windows skeleton, selector
 
-**Interface** (frozen at this sub-task's suite review; a later addition needs an SWE ruling in Process Learning). 20 abstract members: `get_wallpaper`, `set_wallpaper`, `resolve_hook`, `run_hook`, `set_lock_screen`, `acquire_instance`, `ipc_serve`, `ipc_send`, `get_autostart`, `set_autostart`, `open_path`, `open_url`, `edit_file`, `trash`, `known_folders`, `tool_path`, `subprocess_kwargs`, `display_geometry`, `find_font_file`, `capabilities`. No slideshow member: `tool_path("variety-slideshow")` + `capabilities().slideshow` (O-4). Records: `DisplayGeometry(primary: (int, int), virtual: (int, int), scale: float)` in physical pixels; `Capabilities(lock_screen, slideshow, fortune, trash)`, frozen, all `bool`. Hook precedence lives in concrete template methods on the base class (`set_wallpaper`, `get_wallpaper`, `set_lock_screen` call `resolve_hook`/`run_hook` and the backend's `_apply_*`/`_read_*`), so every backend inherits one rule; the contract test takes a backend factory (FakePlatform now; WindowsPlatform with mocks in Phase 2).
+**Interface** (frozen at this sub-task's suite review; a later addition needs an SWE ruling in Process Learning). 20 abstract members: `get_wallpaper`, `set_wallpaper`, `resolve_hook`, `run_hook`, `set_lock_screen`, `acquire_instance`, `ipc_serve`, `ipc_send`, `get_autostart`, `set_autostart`, `open_path`, `open_url`, `edit_file`, `trash`, `known_folders`, `tool_path`, `subprocess_kwargs`, `display_geometry`, `find_font_file`, `capabilities`. No slideshow member: `tool_path("variety-slideshow")` + `capabilities().slideshow` (O-4). Records: `DisplayGeometry(primary: (int, int), virtual: (int, int), scale: float)` in physical pixels; `Capabilities(lock_screen, slideshow, fortune, trash)`, frozen, all `bool`. Hook precedence lives once, in the base-class bodies of `set_wallpaper`, `get_wallpaper`, `set_lock_screen` (S10 ruling, option A). The three stay `@abstractmethod`, so the 20-name literal is the public member set and `__abstractmethods__` equals it; each concrete backend overrides them with a one-line `return super().<name>(...)`. The bodies validate `mode` (`ValueError`), then call `self.resolve_hook`, `self.run_hook`, `self.capabilities` (lock screen only) and the backend's `_apply_wallpaper(path, mode)`, `_read_wallpaper()`, `_apply_lock_screen(path, mode)`. Those three are protected backend hooks: plain methods on `Platform` that raise `NotImplementedError`, not abstract, not in the 20. The Windows skeleton's 20 members raise `NotImplementedError` directly until Phase 2 (PS-03). A backend that skips `super()` fails PC-05..PC-08 (the EagerFake control proves it). The contract test takes a backend factory (FakePlatform now; WindowsPlatform with mocks in Phase 2).
+
+**Declared API (frozen at S10).** `variety.platform` exports `Platform`, `DisplayGeometry`, `Capabilities` (frozen dataclass, fields in order `lock_screen, slideshow, fortune, trash`), `HookResult(rc, stdout, timed_out)` (frozen; `rc` is `int`, or `None` when `timed_out`; `stdout` `str`), `NoInstance(Exception)`, `PlatformUnsupported`, `get_platform`, `reset_platform`; `WindowsPlatform` lives in `variety.platform.windows`, imported only by the selector. Hook files: `<known_folders()["config"]>/scripts/<name><ext>`; hook names `set_wallpaper`, `get_wallpaper` (args `[]`), `set_lock_screen` (same 4 args as set). `resolve_hook(name) -> str | None`. `run_hook(path, args, *, timeout=10) -> HookResult`. `set_lock_screen` returns True when the hook or the apply ran, False when nothing ran. `acquire_instance(profile_id)` → an object with `release()`, or `None`. `ipc_serve(profile_id, handler)` → an object with `close()`; `handler(argv: list[str]) -> str | None`. `find_font_file(family, weight, style)`, all `str`. FakePlatform test API (not Platform members): `calls`, a list of `(name, args_tuple)` that holds at least `open_path`, `open_url`, `edit_file`; `set_tool(name, path)`; `set_font(family, weight, style, path)`; `tool_path` returns the string given. FakePlatform state (folders, tools, fonts, instance locks, IPC servers, autostart, wallpaper) is per instance; no module-level registry.
 
 **Signatures (O-3; VERIFIED against `VarietyWindow.py:2784-2810` at 07dab4c).** `set_wallpaper(path, mode, *, auto="manual", original=None)` and `set_lock_screen(path, mode, *, auto="manual", original=None)`: upstream's `set_desktop_wallpaper(wallpaper, original_file, refresh_level, display_mode, lock_screen=False)` runs one argv for both, `[script, wallpaper, auto, original_file, display_mode]` with `timeout=10` (:2797-2798), choosing `set_lock_screen_script` or `set_wallpaper_script` (:2785). `auto` ∈ {`manual`, `auto`, `refresh`} (:2787-2790). `original=None` → the hook receives `path` (every upstream caller passes the source file; `do_set_wp` → `set_desktop_wallpaper(to_set, filename, …)`). Hook timeout 10 s, as upstream.
 
-**FakePlatform.** `FakePlatform(root)`: `known_folders()` keys `config`, `cache`, `pictures`, `system_wallpapers` under `root`; hook scripts directory `known_folders()["config"]/scripts`; setters for tests and the adapter: `set_geometry(DisplayGeometry)`, `set_folder(key, path_or_callable)` (a callable is resolved at each `known_folders()` call), `set_tool(name, path)`, `set_font(family, weight, style, path)`, `set_capabilities(...)`, `set_hook_result(name, rc, stdout, timeout=False)`; ordered call log `calls`; `run_hook` never spawns.
+**FakePlatform.** `FakePlatform(root)`: `known_folders()` keys `config`, `cache`, `pictures`, `system_wallpapers` under `root`; hook scripts directory `known_folders()["config"]/scripts`; setters for tests and the adapter: `set_geometry(DisplayGeometry)`, `set_folder(key, path_or_callable)` (a callable is resolved at each `known_folders()` call), `set_tool(name, path)`, `set_font(family, weight, style, path)`, `set_capabilities(...)`; ordered call log `calls`; `run_hook` never spawns: it records the call and returns `HookResult(0, "", False)`. `set_hook_result` is deferred to 3.2, where its consumer is (`patch_executable` → FakePlatform hooks, WP-01..WP-06), and lands there with its test (S10). The contract rows do not use it: PC-05..PC-08 replace `run_hook` and the three backend hooks on the instance, so the same rows run against WindowsPlatform in Phase 2.
 
-**Selection.** `get_platform()`: `VARIETY_PLATFORM=fake` → FakePlatform; `=windows` → WindowsPlatform; unset on `win32` → WindowsPlatform; unset elsewhere → `PlatformUnsupported` naming NR-1; other values → `ValueError`. Cached; `reset_platform()`. `tests/conftest.py` sets `VARIETY_PLATFORM=fake` at session start (subprocesses inherit it); an autouse session check asserts `type(get_platform()) is FakePlatform` unless the item is `live_windows`; an autouse function fixture resets FakePlatform state with the test's `tmp_path` as `root`.
+**Selection.** `get_platform()`: `VARIETY_PLATFORM=fake` → FakePlatform; `=windows` → WindowsPlatform; unset on `win32` → WindowsPlatform; unset elsewhere → `PlatformUnsupported` naming NR-1; other values → `ValueError`. Cached; `reset_platform()`. `tests/conftest.py` sets `VARIETY_PLATFORM=fake` at session start with `os.environ.setdefault` (subprocesses inherit it; a run started with another value keeps it, which is how PS-07 fires); an autouse session check, whose message contains `platform session check` and the selected class name, asserts `type(get_platform()) is FakePlatform` unless the item is `live_windows`; an autouse function fixture resets FakePlatform state with the test's `tmp_path` as `root`.
 
 `tests/platform/test_contract.py`:
 
@@ -241,15 +244,18 @@ Any new test that asserts `variety` log text resolves a callable `msg` (as char 
 | PS-04 | non-Windows host | `sys.platform` patched to `linux`, env unset → `PlatformUnsupported` containing `NR-1` | 1 | node | SE N-1 | RED-B |
 | PS-05 | bad value | `VARIETY_PLATFORM=bogus` → `ValueError` | 1 | node | — | RED-B |
 | PS-06 | lazy backend | `py -I` subprocess: `import variety.platform` leaves `variety.platform.windows` out of `sys.modules` | 1 | subprocess | Core boundary; needs 2.2b's import-light package | RED-B |
-| PS-07 | known-bad: session check | inner session with `VARIETY_PLATFORM=windows`, no `live_windows` marker → session errors with the check's message | 1 | inner outcome | gameplan 2.3 known-bad | RED-B. UNVERIFIED (UNV-6): that a pytester inner run sees the env before the session fixture; if not, the 2.3 suite review switches to `py -m pytest` in a subprocess with the env set |
-| PS-08 | toolkit- and platform-free | AST of `platform/__init__.py` and `platform/fake.py`: no `gi`, `dbus`, `cairo`, `PySide6`, `ctypes`, `winreg`, `winrt`, `msvcrt`, `_winapi` | 1 | node | Core boundary | RED-B |
+| PS-07 | known-bad: session check | inner session with `VARIETY_PLATFORM=windows`, no `live_windows` marker → session errors with the check's message | 1 | inner outcome | gameplan 2.3 known-bad | RED-B. UNV-6 settled (MEASURED S9, `cr_scratch/step2_logs/S9_unv6_probe.log`): a `runpytest_subprocess` inner run sees the env at conftest import and in a session fixture; pytester mechanism kept. Inner conftest = copy of `tests/conftest.py` (as SH-04) |
+| PS-08 | toolkit- and platform-free | AST of `platform/__init__.py`, `platform/base.py` (S10) and `platform/fake.py`: no `gi`, `dbus`, `cairo`, `PySide6`, `ctypes`, `winreg`, `winrt`, `msvcrt`, `_winapi` | 1 | node | Core boundary | RED-B |
+| PS-09 | per-test FakePlatform reset (S10) | at test start `Path(get_platform().known_folders()["config"])` is inside this test's `tmp_path`, and `get_platform().calls == []` | 1 | node | Selection paragraph; 2.4b REBINDs set state on `get_platform()` per test | RED-B |
 
-**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 447` (448 exits 1); CHAR.
+**Check:** `py -m pytest tests\platform\test_contract.py tests\platform\test_selector.py`; CORE `--min-passed 448` (449 exits 1); CHAR.
 **Zero:** FakePlatform passes PC-01..PC-19; PS-01 and the autouse session check on every run.
-**Known-bad:** PC-02; `EagerFake` that applies after rc 3 → PC-05[rc3] fails (contract fixture parametrized with `EagerFake` in a pytester inner run); PS-07; PS-04.
+**Known-bad:** PC-02; `EagerFake` that applies after rc 3 → PC-05[rc3] fails: control run `$env:VARIETY_CONTRACT_BACKEND="eager"; py -m pytest tests\platform\test_contract.py -k pc05` → `[EagerFake-rc3]` fails, the other PC-05 cases pass (S10: environment switch in `tests/platform/conftest.py`; not counted); PS-07; PS-04.
+**Spec notes (S10).** `reselect` (test_selector.py) tears down before `monkeypatch` (it requests it), so its teardown `reset_platform()` runs with the test's env still set: `reset_platform()` only clears the cache and never selects. PC-13, PC-16, PC-19 use the FakePlatform test API (`calls`, `set_tool`, `set_font`); the Phase 2 suite review gives the WindowsPlatform factory the same three through its mocks or marks the rows fake-only.
 **CHAR:** no adapter edit (INV here). **REBIND:** none. **Parity:** not run (new modules only).
 **WP-04/WP-05 note (G-6).** The precedence rule departs from upstream (script instead of gsettings; errors swallowed). It surfaces only when 3.2 rebinds wallpaper set to Platform; the 3.2b suite review rules the adapter mapping or logs a CHAR ruling.
-**Count:** 51 (gameplan ~30): precedence alone is 20 cases (set, argv, get, lock screen, resolution order).
+**Count:** 52 (gameplan ~30; S10 PS-09 +1): precedence alone is 20 cases (set, argv, get, lock screen, resolution order).
+**Size:** ~1,445 DERIVED (ER-2 §3-red 1,428 + PS-09). If the MEASURED numstat at commit exceeds 1,500, the Engineer stops before committing and reports; no split point is declared for 2.3.
 **Done criterion (S4):** `scripts/checks/allocation_complete.py` reads the `Platform` member set from the abstract methods of `variety/platform/base.py` by AST; the 20-name literal is deleted; AL-01 stays green. No new case.
 **Fixed later:** `N_2.3`; the `known_folders()` key set if 5.4 needs another key (SWE ruling).
 
@@ -351,14 +357,30 @@ HX-02 is not a separate row: H-12's zero (`check_class_map` on the real map) alr
 - hunk 1: the `Util.get_primary_display_size` delegate returns `(h, w)` → `test_u02_get_scaled_size[taller]`, `[wider]`, `test_d01_mode_fn[zoom]`, `[fill-with-black]`, `[fill-with-blur]`, `test_i01_argv` fail (DERIVED; the red run records the full set, which must contain these).
 - hunk 2: `is_image` drops the `.webp` gate → `test_u03_is_image_webp_avif_without_formats` fails.
 - hunk 3: the `get_xdg_pictures_folder` delegate reads `known_folders()["cache"]` → `test_i08_copyto_default` fails.
-- hunk 4: a parameter added to `Util.get_rating` and `Util.get_primary_display_size` → MD-08, DD-04 fail.
+- hunk 4: a parameter added to `Util.get_rating` and `Util.get_primary_display_size` → MD-08, DD-04 fail. Split (S10): the `get_rating` half is `tests/mutations/phase1/step2_4a.diff` (one hunk → MD-08); hunks 1-3 and the `get_primary_display_size` half (→ DD-04) are `step2_4b.diff` hunks 1-4.
 - Pillow/pyexiv2 controls (not diff hunks; each a test-local monkeypatch or scratch module): **K-MD1** tmp copy with the upstream sidecar and `core.metadata`'s open function raising `RuntimeError` → `read_metadata` returns the 11-key sidecar dict → MD-01's assertion fails (proves MD-01 reads embedded data). **K-MD2** `core.metadata` switched to `pyexiv2.Image(path)` (scratch copy) → MD-04 fails `RuntimeError … errno = 2`. **K-MD3** rating precedence swapped on a copy with both keys → MD-07[precedence] fails. **K-MD4** `registerNs` removed (scratch copy) in a fresh `py -I` subprocess (registration is process-global, so an in-process run is contaminated) → MD-03 fails `RuntimeError "No namespace info…"`. **K-MD5** temp-file cleanup removed (scratch copy) → MD-10[core] fails on the leftover file. **K-MD6** LangAlt unwrap removed → MD-01 fails (`description` is a dict).
 **Mutation parity (2.4).** Expected (DERIVED): `step1_3.diff` applies with offsets (its `Util.py` hunk sits in `compute_trimmed_offsets`, :756, which 2.4 does not edit) and fires 49 (all of CHAR), now with `test_d01_mode_fn[smart]` and `test_d02_smart_spanned` reaching geometry through FakePlatform; `step1_4b.diff` 13; `step2_2b_step1_4a.diff` 8.
-**Check:** `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 501` (2.4a: 464; 502/465 exit 1); CHAR; parity. 2.4a's selection: `tests\core\test_metadata.py tests\TestUtil.py`.
+**Check:** 2.4a: `py -m pytest tests\core\test_metadata.py tests\TestUtil.py`; CORE `--min-passed 465` (466 exits 1); CHAR; parity. 2.4b: `py -m pytest tests\core\test_metadata.py tests\core\test_image_size.py tests\core\test_fontspec.py tests\core\test_display_delegate.py tests\core\test_util_degi.py tests\harness\test_class_markers.py tests\TestUtil.py`; CORE `--min-passed 502` (503 exits 1); CHAR; parity.
 **Zero:** UG-01 → 0 gi imports; F-03 identity; MD-01 reads the embedded dict from a sidecar-free copy.
 **Known-bad:** hunks 1-4; K-MD1..K-MD6; UG-02; DD-01 with a delegate that ignores the Fake (2560×1440) → fails; HX-01.
-**Split (pre-declared, SE N-5).** Over 1,500 at the 2.4 red stage (Engineer's estimate; ER-2 §0 DERIVED 2.4a ~660 / 2.4b ~850) → **2.4a** metadata (MD-01..MD-10, `core/metadata.py`, the 4 metadata delegates, upstream `test_metadata`, `test_read_write_rating`), **2.4b** the rest (IS, F, DD, UG, HX, the 5 other upstream rewrites, harness amendments, `gi_real` removal, all three REBINDs). Commits `[2.4a]`, `[2.4b]`.
-**Count:** 48 new + 7 rewritten upstream − 1 harness (gameplan ~28): MD-03..MD-10 for the sidecar trap, namespace registration, the non-ASCII path, the write fallback and the open-target replace; IS-04/05 for the Pillow format change; F-04/06/07; UG-03..06 for the four other gi exits; HX-01 for SE N-2.
+**Split: CALLED (S10).** Pre-declared point (SE N-5). Trigger met: ER-2 §3-red DERIVED **1,611** > 1,500 (48 cases × 13.1 lines/case MEASURED from 2.3, plus §0's other terms). Commits `[2.4a]`, `[2.4b]`; each half has its own red stage, suite review, implementation and review.
+
+| | TP-2.4a metadata | TP-2.4b the rest |
+|---|---|---|
+| Rows | MD-01..MD-10 (`tests/core/test_metadata.py`) | IS-01..IS-06, F-01..F-07, DD-01..DD-04, UG-01..UG-06, HX-01 |
+| `N` | **15** (MD 1+1+1+1+2+1+4+1+1+2) | **33** (IS 8, F 13, DD 4, UG 6, HX 2) |
+| Upstream (`U`) | **2**: `test_metadata`, `test_read_write_rating` rewritten on `tmp_path` copies, reclassed `offline` in `tests/upstream_classes.csv` | **5**: `test_get_file_icon_name`, `test_get_xdg_pictures_folder`, `test_gtk_to_fcmatch_font`, `test_get_size`, `test_is_image` |
+| Harness (`H`) | 0 | **−1** (H-11 `other_failure_fails`); H-10/H-11 edits, `plugin.py` `gi_real` branch out, HX-01 rule in; `gi_real` leaves `pytest.ini`, `class_map.CLASSES`, the CSV |
+| Production | `variety/core/metadata.py`; `Util.read_metadata`, `write_metadata`, `get_rating`, `set_rating` delegates | `get_size`, `is_image`, `_IMAGE_FORMATS`, `get_thumbnail_data`, `gtk_to_fcmatch_font` → `core/fontspec.py`, display delegates, `get_xdg_pictures_folder`, `get_file_icon_name`, `superuser_exec`; last gi import out of `Util.py` (UG-01) |
+| Known-bad | `step2_4a.diff` (→ MD-08); K-MD1..K-MD6 | `step2_4b.diff` hunks 1-4; UG-02; DD-01 Fake-ignoring delegate; HX-01 |
+| REBIND | none (`patch_metadata`, `patch_rating` keep their names) | `patch_display_size`, `patch_pixbuf_formats`, `patch_pictures_folder` |
+| Open items | CR-1 (comment-target read order); CR-2 measured once at the 2.4a red stage for all 13 functions, ruled at the 2.4a suite review | CR-2 rows for the 2.4b functions re-checked at the 2.4b suite review |
+| Parity | yes (`Util.py` edited): 49 / 8 / 13 | yes: 49 / 8 / 13 |
+| Floor | 448 + 15 + 2 = **465** (466 exits 1) | 465 + 33 + 5 − 1 = **502** (503 exits 1) |
+| Size (DERIVED, ER-2 §3-red) | ~700 | ~910 |
+
+`gi_real` stays a live marker on the 5 remaining rows through `[2.4a]`; the 2.4a selection includes `tests\TestUtil.py`, where those 5 stay strict xfail.
+**Count:** 48 new (2.4a 15 + 2.4b 33) + 7 rewritten upstream (2 + 5) − 1 harness (2.4b) (gameplan ~28): MD-03..MD-10 for the sidecar trap, namespace registration, the non-ASCII path, the write fallback and the open-target replace; IS-04/05 for the Pillow format change; F-04/06/07; UG-03..06 for the four other gi exits; HX-01 for SE N-2.
 **Fixed later:** `N_2.4`, `U_2.4` (2.4 review); `H_2.4` (2.4 suite review); the comment-target read order (DERIVED from GExiv2 `get_comment`; MD-01 fixes the value, the suite review checks the order).
 
 ---
@@ -467,8 +489,8 @@ Step 3 open confirms or amends this section (split shape, counting rule O-1, G-9
 
 | # | Command | Pass |
 |---|---|---|
-| G-1 | Step 2: rerun the 2.1, 2.2a, 2.2b, 2.3, 2.4 checks (allocation script included) and mutation parity (3 diffs, current copies) | all pass; parity sets identical |
-| G-2 | CORE `--min-passed 501`; `--min-passed 502` | exit 0; exit 1 |
+| G-1 | Step 2: rerun the 2.1, 2.2a, 2.2b, 2.3, 2.4a, 2.4b checks (allocation script included) and mutation parity (3 diffs, current copies) | all pass; parity sets identical |
+| G-2 | CORE `--min-passed 502`; `--min-passed 503` | exit 0; exit 1 |
 | G-3 | CHAR: `py -m pytest -m characterization`; `git diff --exit-code characterization-baseline -- tests/characterization ":(exclude)tests/characterization/_subject.py"` | 266 passed; exit 0 |
 | G-4 | Step 3 (Phase 1 GATE + extras): rerun 3.1-3.3 checks; CORE at `FLOOR_P1` with no stub; CHAR; `check_clean_venv_import.py` | all pass |
 | G-5 | REBIND log: every adapter edit (2.2a, 2.2b, 2.4[b]; 3.x) has a Process Learning row in ER-2 and a fired retargeted hunk or parity set | 1 row per REBIND |
@@ -483,13 +505,15 @@ No gate passes `--run-network`, `--run-live` or `--run-irreversible`.
 | # | Item | Owner | Settled at |
 |---|---|---|---|
 | O-1 | 1,500-line counting rule for verbatim moves (once vs twice); 3.1 third part | Manager | Step 3 open |
-| O-2 | 2.4 split trigger | Engineer estimate; SWE relabel | 2.4 red stage; 2.4 suite review |
+| O-2 | 2.4 split trigger | Engineer estimate; SWE relabel | **Settled S10**: split called (1,611 DERIVED); TP-2.4a / TP-2.4b |
 | DL-1 | `create_desktop_entry` deleted (S4): a `--profile` run on Windows creates no per-profile launcher and shows no "New desktop entry" notification; needs a `DELTAS.md` row | Manager | Step 4 open (`DELTAS.md` created) |
-| UNV-6 | pytester inner session sees `VARIETY_PLATFORM` before the session check (PS-07) | Engineer red run; SWE picks the mechanism if not | 2.3 red run; 2.3 suite review |
+| UNV-6 | pytester inner session sees `VARIETY_PLATFORM` before the session check (PS-07) | Engineer red run | **Settled S9** (MEASURED probe, `S9_unv6_probe.log`); pytester mechanism kept (S10) |
 | UNV-7 | audit-hook event coverage (HL-02); `pylint` in the venv | Engineer | Step 3 |
-| CR-1 | comment-target read order in `core/metadata.py` | SWE | 2.4 suite review |
-| CR-2 | CHAR reach set of the 13 rewritten `Util` functions (MEASURED) vs the "CHAR in front of 2.4" table | Engineer measures; SWE rules | 2.4 red stage; 2.4 suite review |
+| CR-1 | comment-target read order in `core/metadata.py` | SWE | 2.4a suite review |
+| CR-2 | CHAR reach set of the 13 rewritten `Util` functions (MEASURED) vs the "CHAR in front of 2.4" table | Engineer measures; SWE rules | 2.4a red stage; 2.4a suite review (2.4b rows re-checked at the 2.4b suite review) |
 | WP | WP-04/WP-05 adapter mapping vs hook precedence (G-6) | SWE | 3.2b suite review |
 | O-9 | clean-venv package source (wheelhouse) | Quinn | Step 2 close gate |
 | O-10 | `legacy_gtk` with 0 users | SWE | 3.3 review |
 | SIG-1 | TP-3.1 gains a contract row: `VarietyEngine` member signatures equal `EngineFacade`'s (`inspect.signature`: names, kinds, defaults), and `TrayState` fields as listed in TP-2.1 or logged in ER-3 | SWE | Step 3 open (N_3.1 DRAFT +1) |
+| FP-1 | FakePlatform `set_hook_result` (deferred from 2.3, S10) | SWE | 3.2b suite review (lands with its test) |
+| GW-1 | `_GtkScheduler._sources` keeps a stale entry when the idle fires before `call_soon` stores its source id (S10 NOTE; frozen legacy, never run on this host) | — | 8.4 (GTK shell removed) |

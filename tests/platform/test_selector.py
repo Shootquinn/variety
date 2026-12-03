@@ -1,0 +1,191 @@
+"""PS-01..PS-09: `get_platform()` selection, the session check, lazy and platform-free modules (TP-2.3).
+
+Selection: `VARIETY_PLATFORM=fake` → FakePlatform; `=windows` → WindowsPlatform;
+unset on win32 → WindowsPlatform; unset elsewhere → `PlatformUnsupported`
+naming NR-1; other values → ValueError. Cached; `reset_platform()`.
+`tests/conftest.py` sets `VARIETY_PLATFORM=fake` at session start when it is
+unset (a run started with another value keeps it, so PS-07 can fire), and an
+autouse session check fails every item except `live_windows` unless
+`type(get_platform()) is FakePlatform`; its message contains
+`platform session check`; an autouse function fixture resets FakePlatform
+with the test's `tmp_path` as root (PS-09).
+
+Tests that change the selection use `reselect`, which clears the cached
+platform before and after the test; monkeypatch restores env and `sys.platform`.
+"""
+
+import ast
+import importlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.harness._support import CLONE, pytester_env
+
+MEMBERS_20 = (
+    "get_wallpaper", "set_wallpaper", "resolve_hook", "run_hook", "set_lock_screen",
+    "acquire_instance", "ipc_serve", "ipc_send", "get_autostart", "set_autostart",
+    "open_path", "open_url", "edit_file", "trash", "known_folders", "tool_path",
+    "subprocess_kwargs", "display_geometry", "find_font_file", "capabilities",
+)
+# One argument tuple per member, for the skeleton loop (PS-03).
+ARGS = {
+    "get_wallpaper": (),
+    "set_wallpaper": ("C:/w.jpg", "zoom"),
+    "resolve_hook": ("set_wallpaper",),
+    "run_hook": ("C:/h.bat", []),
+    "set_lock_screen": ("C:/w.jpg", "zoom"),
+    "acquire_instance": ("default",),
+    "ipc_serve": ("default", lambda argv: ""),
+    "ipc_send": ("default", ["--next"]),
+    "get_autostart": (),
+    "set_autostart": (True,),
+    "open_path": ("C:/pics",),
+    "open_url": ("https://example.invalid/",),
+    "edit_file": ("C:/cfg/variety.conf",),
+    "trash": ("C:/pics/x.jpg",),
+    "known_folders": (),
+    "tool_path": ("magick",),
+    "subprocess_kwargs": (),
+    "display_geometry": (),
+    "find_font_file": ("Serif", "normal", "normal"),
+    "capabilities": (),
+}
+FORBIDDEN = {"gi", "dbus", "cairo", "PySide6", "ctypes", "winreg", "winrt", "msvcrt", "_winapi"}
+PLATFORM_FREE = ("variety/platform/__init__.py", "variety/platform/base.py",
+                 "variety/platform/fake.py")
+
+
+def _pkg():
+    return importlib.import_module("variety.platform")
+
+
+@pytest.fixture
+def reselect(monkeypatch):
+    """Clear the cached platform before and after the test.
+
+    `reselect` requests `monkeypatch`, so its teardown runs first, while the
+    test's env and `sys.platform` are still patched. That is safe only because
+    `reset_platform()` clears the cache and never selects; the next
+    `get_platform()` selects under the restored env (TP-2.3 Spec notes, S10).
+    """
+    pkg = _pkg()
+    pkg.reset_platform()
+    yield pkg
+    pkg.reset_platform()
+
+
+def test_ps01_session_selects_fake():
+    """PS-01: under pytest, `get_platform()` is a FakePlatform."""
+    from variety.platform.fake import FakePlatform
+    assert type(_pkg().get_platform()) is FakePlatform
+
+
+def test_ps02_cached_until_reset(reselect):
+    """PS-02: two calls → the same object; after `reset_platform()` → a new one."""
+    a = reselect.get_platform()
+    assert reselect.get_platform() is a
+    reselect.reset_platform()
+    assert reselect.get_platform() is not a
+
+
+def test_ps03_windows_skeleton(reselect, monkeypatch):
+    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members raises NotImplementedError."""
+    assert set(ARGS) == set(MEMBERS_20)
+    monkeypatch.setenv("VARIETY_PLATFORM", "windows")
+    reselect.reset_platform()
+    p = reselect.get_platform()
+    assert type(p).__name__ == "WindowsPlatform"
+    assert type(p).__module__.startswith("variety.platform.windows")
+    not_raising = []
+    for name in MEMBERS_20:
+        try:
+            getattr(p, name)(*ARGS[name])
+        except NotImplementedError:
+            continue
+        not_raising.append(name)
+    assert not_raising == []
+
+
+def test_ps04_non_windows_host(reselect, monkeypatch):
+    """PS-04 (known-bad): sys.platform linux, VARIETY_PLATFORM unset → PlatformUnsupported naming NR-1."""
+    monkeypatch.delenv("VARIETY_PLATFORM", raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    reselect.reset_platform()
+    with pytest.raises(reselect.PlatformUnsupported, match="NR-1"):
+        reselect.get_platform()
+
+
+def test_ps05_bad_value(reselect, monkeypatch):
+    """PS-05: VARIETY_PLATFORM=bogus → ValueError."""
+    monkeypatch.setenv("VARIETY_PLATFORM", "bogus")
+    reselect.reset_platform()
+    with pytest.raises(ValueError):
+        reselect.get_platform()
+
+
+def test_ps06_backend_loaded_lazily():
+    """PS-06: `py -I`, no conftest: `import variety.platform` leaves `variety.platform.windows` unloaded."""
+    prog = ("import sys, json\nsys.path.insert(0, %r)\nimport variety.platform\n"
+            "print(json.dumps({'windows': 'variety.platform.windows' in sys.modules}))" % str(CLONE))
+    r = subprocess.run([sys.executable, "-I", "-c", prog], cwd=str(CLONE), capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    lines = [ln for ln in r.stdout.splitlines() if ln.startswith("{")]
+    assert lines and json.loads(lines[-1]) == {"windows": False}, r.stdout
+
+
+_INNER_PLAIN = """
+def test_plain():
+    pass
+"""
+
+
+def test_ps07_session_check_fires(pytester, monkeypatch):
+    """PS-07 (known-bad): an inner session started with VARIETY_PLATFORM=windows, no live_windows marker,
+    errors with the session check's message (UNV-6: the inner run sees the env before the check)."""
+    pytester_env(monkeypatch)
+    monkeypatch.setenv("VARIETY_PLATFORM", "windows")
+    pytester.makeconftest((CLONE / "tests" / "conftest.py").read_text(encoding="utf-8"))
+    pytester.makepyfile(test_inner=_INNER_PLAIN)
+    r = pytester.runpytest_subprocess("-rA", "-vv")
+    out = r.stdout.str() + r.stderr.str()
+    assert re.search(r"^ERROR test_inner\.py::test_plain\b", out, re.M), out
+    assert "platform session check" in out, out
+    assert "WindowsPlatform" in out, out
+
+
+def _imported_roots(path):
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    roots = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            roots.add(node.module.split(".")[0])
+    return roots
+
+
+def test_ps08_platform_free_modules():
+    """PS-08: `platform/__init__.py`, `base.py`, `fake.py` import none of gi, dbus, cairo, PySide6,
+    ctypes, winreg, winrt, msvcrt, _winapi (AST, any depth)."""
+    bad = {}
+    for rel in PLATFORM_FREE:
+        f = CLONE / rel
+        assert f.is_file(), "missing: %s" % rel
+        hit = _imported_roots(f) & FORBIDDEN
+        if hit:
+            bad[rel] = sorted(hit)
+    assert bad == {}
+
+
+def test_ps09_per_test_fake_reset(tmp_path):
+    """PS-09: at test start the session FakePlatform is rooted in this test's tmp_path and its call log is empty."""
+    p = _pkg().get_platform()
+    config = Path(p.known_folders()["config"]).resolve()
+    assert config.is_relative_to(tmp_path.resolve()), (config, tmp_path)
+    assert p.calls == []

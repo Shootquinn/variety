@@ -30,13 +30,24 @@ FIELDS = ["kind", "method", "survey_class", "destination", "subtask", "note"]
 KINDS = ("method", "facade")
 SURVEY_CLASSES = ("toolkit-free", "mixed", "ui-only", "attribute")
 
-# TP-2.3 interface: the 20 abstract Platform members.
-PLATFORM_MEMBERS = (
-    "get_wallpaper", "set_wallpaper", "resolve_hook", "run_hook", "set_lock_screen",
-    "acquire_instance", "ipc_serve", "ipc_send", "get_autostart", "set_autostart", "open_path",
-    "open_url", "edit_file", "trash", "known_folders", "tool_path", "subprocess_kwargs",
-    "display_geometry", "find_font_file", "capabilities",
-)
+PLATFORM_BASE = CLONE / "variety" / "platform" / "base.py"
+
+
+def platform_members(path=PLATFORM_BASE):
+    """TP-2.3 done criterion: the abstract methods of class `Platform` in base.py, by AST."""
+    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Platform")
+
+    def abstract(fn):
+        return any((isinstance(d, ast.Attribute) and d.attr == "abstractmethod")
+                   or (isinstance(d, ast.Name) and d.id == "abstractmethod")
+                   for d in fn.decorator_list)
+
+    return frozenset(n.name for n in cls.body
+                     if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and abstract(n))
+
+
+PLATFORM_MEMBERS = platform_members()
 
 # Gameplan sub-tasks (Steps table); a/b halves allowed.
 SUBTASKS = {"%d.%d" % (s, k) for s, n in

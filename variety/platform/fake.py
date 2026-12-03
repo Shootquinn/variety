@@ -1,0 +1,161 @@
+"""FakePlatform: the in-memory backend for tests and the characterization adapter (TP-2.3).
+
+All state is per instance; no module-level registry. `FakePlatform(root)`
+puts the known folders under `root` (nothing is created on disk). Test API
+(not Platform members): `calls` (ordered `(name, args_tuple)` log),
+`reset(root)`, `set_geometry`, `set_folder` (a callable is resolved at each
+`known_folders()` call), `set_tool`, `set_font`, `set_capabilities`.
+`run_hook` never spawns: it records the call and returns `HookResult(0, "", False)`.
+"""
+
+import dataclasses
+import os
+
+from variety.platform.base import Capabilities, DisplayGeometry, HookResult, NoInstance, Platform
+
+FOLDER_KEYS = ("config", "cache", "pictures", "system_wallpapers")
+
+
+class _Handle:
+    """A held instance lock or a running IPC server; `release()` / `close()` drop it."""
+
+    def __init__(self, table, key):
+        self._table, self._key = table, key
+
+    def release(self):
+        self._table.pop(self._key, None)
+
+    close = release
+
+
+class FakePlatform(Platform):
+    def __init__(self, root):
+        self.reset(root)
+
+    def reset(self, root):
+        """Drop all state and re-root the known folders at `root`."""
+        self.root = os.path.abspath(str(root))
+        self.calls = []
+        self._folders = {k: os.path.join(self.root, k) for k in FOLDER_KEYS}
+        self._geometry = DisplayGeometry(primary=(1920, 1080), virtual=(1920, 1080), scale=1.0)
+        self._caps = Capabilities(lock_screen=True, slideshow=False, fortune=False, trash=True)
+        self._tools = {}
+        self._fonts = {}
+        self._instances = {}
+        self._servers = {}
+        self._autostart = False
+        self._wallpaper = None
+        self._lock_screen = None
+
+    def _record(self, name, *args):
+        self.calls.append((name, args))
+
+    # ------------------------------------------------------------ test API
+
+    def set_geometry(self, geometry):
+        self._geometry = geometry
+
+    def set_folder(self, key, path_or_callable):
+        self._folders[key] = path_or_callable
+
+    def set_tool(self, name, path):
+        self._tools[name] = path
+
+    def set_font(self, family, weight, style, path):
+        self._fonts[(family, weight, style)] = path
+
+    def set_capabilities(self, **fields):
+        self._caps = dataclasses.replace(self._caps, **fields)
+
+    # ------------------------------------------------------------ wallpaper
+
+    def set_wallpaper(self, path, mode, *, auto="manual", original=None):
+        return super().set_wallpaper(path, mode, auto=auto, original=original)
+
+    def get_wallpaper(self):
+        return super().get_wallpaper()
+
+    def set_lock_screen(self, path, mode, *, auto="manual", original=None):
+        return super().set_lock_screen(path, mode, auto=auto, original=original)
+
+    def resolve_hook(self, name):
+        return super().resolve_hook(name)
+
+    def run_hook(self, path, args, *, timeout=10):
+        self._record("run_hook", path, list(args), timeout)
+        return HookResult(rc=0, stdout="", timed_out=False)
+
+    def _apply_wallpaper(self, path, mode):
+        self._record("_apply_wallpaper", path, mode)
+        self._wallpaper = path
+
+    def _read_wallpaper(self):
+        return self._wallpaper
+
+    def _apply_lock_screen(self, path, mode):
+        self._record("_apply_lock_screen", path, mode)
+        self._lock_screen = path
+
+    # ------------------------------------------------------------ instance, IPC
+
+    def acquire_instance(self, profile_id):
+        if profile_id in self._instances:
+            return None
+        lock = self._instances[profile_id] = _Handle(self._instances, profile_id)
+        return lock
+
+    def ipc_serve(self, profile_id, handler):
+        self._servers[profile_id] = handler
+        return _Handle(self._servers, profile_id)
+
+    def ipc_send(self, profile_id, argv):
+        handler = self._servers.get(profile_id)
+        if handler is None:
+            raise NoInstance("no instance serving profile %r" % (profile_id,))
+        reply = handler(list(argv))
+        return "" if reply is None else reply
+
+    # ------------------------------------------------------------ shell actions
+
+    def get_autostart(self):
+        return self._autostart
+
+    def set_autostart(self, enabled):
+        self._record("set_autostart", enabled)
+        self._autostart = bool(enabled)
+
+    def open_path(self, path):
+        self._record("open_path", path)
+
+    def open_url(self, url):
+        self._record("open_url", url)
+
+    def edit_file(self, path):
+        self._record("edit_file", path)
+
+    def trash(self, path):
+        self._record("trash", path)
+        if not os.path.isfile(path):
+            return False
+        os.remove(path)
+        return True
+
+    # ------------------------------------------------------------ locations, tools, geometry
+
+    def known_folders(self):
+        return {k: (v() if callable(v) else v) for k, v in self._folders.items()}
+
+    def tool_path(self, name):
+        return self._tools.get(name)
+
+    def subprocess_kwargs(self):
+        return {}
+
+    def display_geometry(self):
+        return self._geometry
+
+    def find_font_file(self, family, weight, style):
+        return self._fonts.get((family, weight, style))
+
+    def capabilities(self):
+        return self._caps
