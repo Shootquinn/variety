@@ -125,7 +125,7 @@ All are **RED-B**: before the stub and plugin exist they fail with the red reaso
 | H-14 | `test_collection.py::test_cwd_restored` | A module's chdir does not leak | pytester: module A chdirs in `setUpClass`; module B (collected after) asserts cwd == rootdir | 1 | fixture missing | `tests/TestUtil.py:27-32` |
 | H-15 | `test_network_guard.py::test_network_opt_in` | `--run-network` is a per-item opt-in (SE F-5) | pytester subprocess, inner tests read guard and env state and open no socket: `--run-network`, unmarked test → guard installed, `PIP_NO_INDEX=1` in `os.environ` and in a child process; `--run-network`, unmarked / `network`-marked / unmarked in that order → the marked one sees the guard off and `PIP_NO_INDEX` unset (child too), the one after sees both back; no flag, unmarked → `PIP_NO_INDEX=1` in a child | 3 | At `483efe3`: `--run-network` never installs the guard and nothing sets `PIP_NO_INDEX` (P8/P9 plants reproduce it) | SE F-5 |
 
-**Harness count:** 15 test functions, **39 cases at `[1.2]`** (gameplan said 10; 35 at S1, +4 at S5: H-04 zero, H-07 DNS, H-08 irreversible-only, H-11 unrelated failure); **41 after S7a FIX-1** (H-06 setup and teardown swallow; the 2 count in `N_fix`, not `P_1.2`); 43 in `tests/harness/` after `[1.2] chore: adapter core` (A-01 pair, `N_core`); **46 after the SE F-1/F-5 fix** (H-15, 3 cases, in `N_fix`; the SWE confirms at the integration review); **48 after `[1.4] chore: shared helpers to adapter core`** (A-02, 2 cases, `N_core`). F-1 repoints H-02, H-03, H-04 and H-10 `marker_set` without changing their case counts; H-01 stays the one upstream smoke (frozen to 3.2). Added because of what the source showed: H-05/H-06 (upstream's broad excepts would swallow the stub), H-11 (all upstream tests are unittest), H-13 (helper collection), H-14 (cwd leak), and H-02 (stops the stub drifting toward permissive).
+**Harness count:** 16 H test functions (H-15 added by `f495f65`) plus 2 adapter-core functions (A-01, A-02), **39 cases at `[1.2]`** (gameplan said 10; 35 at S1, +4 at S5: H-04 zero, H-07 DNS, H-08 irreversible-only, H-11 unrelated failure); **41 after S7a FIX-1** (H-06 setup and teardown swallow; the 2 count in `N_fix`, not `P_1.2`); 43 in `tests/harness/` after `[1.2] chore: adapter core` (A-01 pair, `N_core`); **46 after the SE F-1/F-5 fix** (H-15, 3 cases, in `N_fix`; the SWE confirms at the integration review); **48 after `[1.4] chore: shared helpers to adapter core`** (A-02, 2 cases, `N_core`). F-1 repoints H-02, H-03, H-04 and H-10 `marker_set` without changing their case counts; H-01 stays the one upstream smoke (frozen to 3.2). Added because of what the source showed: H-05/H-06 (upstream's broad excepts would swallow the stub), H-11 (all upstream tests are unittest), H-13 (helper collection), H-14 (cwd leak), and H-02 (stops the stub drifting toward permissive).
 
 ### Baseline classification (60 upstream tests)
 
@@ -282,7 +282,7 @@ Display patched to 1920×1080 (total 1920×1080 unless stated).
 
 **1.3 count: 124** (24 + 13 + 37 + 12 + 16 + 13 + 9). M-04 added at S7a. The gameplan said ~92. The difference comes from enumerating surfaces the gameplan sized loosely: 26 parser dests alone are 26 cases, 11 display IDs are 11, and 6 INV-DEFECT cases now record M4/M5 and profile-path behavior on this host. `display_modes.py` is dropped (dead).
 
-**Check command (gameplan):** `py -m pytest tests\characterization\test_util.py tests\characterization\test_options.py tests\characterization\test_option_parser.py tests\characterization\test_profile.py tests\characterization\test_display_modes.py tests\characterization\test_quotes_engine.py tests\characterization\test_misc.py`, then CORE at `P_1.2 + N_1.3`.
+**Check command (gameplan):** `py -m pytest tests\characterization\test_util.py tests\characterization\test_options.py tests\characterization\test_option_parser.py tests\characterization\test_profile.py tests\characterization\test_display_modes.py tests\characterization\test_quotes_engine.py tests\characterization\test_misc.py`, then CORE at the floor in force after `[1.3]` (header).
 **Zero:** upstream at `07dab4c` → 124 passed (all INV or INV-DEFECT).
 **Known-bad:** `tests\mutations\phase0\step1_3.diff`, one hunk per test file. The gameplan named 3; a test file with no firing mutation has no evidence it can fail.
 
@@ -321,7 +321,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | `patch_fonts(map)` | `Util.gtk_to_fcmatch_font` plus `resolve_font_path` with `cache_clear()` (`fc-match` is absent here) | 2.4 / 6.2 fontspec |
 | `patch_metadata(map)` (adapter core), `patch_rating(map)` | `Util.read_metadata`, `Util.get_rating` | 2.4 metadata backend |
 | `patch_colors(map)` | `DominantColors` in the VarietyWindow module | 3.2 |
-| `patch_time(t)` | `time.time`/`time.localtime` for the clock and `last_change_time` | — |
+| `patch_time(t)` (adapter core since `[1.4] chore`) | `time.time`/`time.localtime` for the clock and `last_change_time` | — |
 | `dispatch(argv, initial_run=False)` | `process_command` on a subject with every target recorded and `sync_timers()` on; returns `(return_value, calls)` with `calls` ordered | 3.2 → `commands` |
 
 ### TP-1.4a Behavior groups (`test_window_queues.py`, `test_adapter_boundary.py`)
@@ -358,7 +358,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 | B-02 | Known-bad fixtures in `fixtures/boundary/` (not named `test_*`): `import variety.VarietyWindow`; `from variety import VarietyWindow`; `import variety.core.engine`; `patch("variety.VarietyWindow.subprocess")`; `bad_patch_object.py` (`monkeypatch.setattr(Util, …)`, `mock.patch.object(Util, …)`, `monkeypatch.setattr(_subject.Util, …)`, exact finding list); `bad_expect_gi.py` → each flagged | 6 |
 
 **1.4a count: 70** (63 + 7: B-01 1, B-02 6), fixed at S9a. A-01 (2) moved to the adapter core (`N_core`, S7a).
-**Check (1.4a):** `py -m pytest tests\characterization\test_window_queues.py tests\characterization\test_adapter_boundary.py`, then CORE at `P_1.2 + N_1.3 + N_1.4a`.
+**Check (1.4a):** `py -m pytest tests\characterization\test_window_queues.py tests\characterization\test_adapter_boundary.py`, then CORE at the floor in force after `[1.4a]` (header).
 **Known-bad `tests\mutations\phase0\step1_4a.diff`:**
 
 | Hunk | Change | Must fail |
@@ -409,7 +409,7 @@ Subject: `_subject.make_engine_subject(**fields)` returns an instance of `_Subje
 
 **1.4b count: 72** (36 + 23 + 13), fixed at S9b (I-01[unquoted] added, F-2).
 
-**1.4b section-local adapter functions (merge items, built in parallel).** `patch_display_size_14b` (1.3 owns `patch_display_size`), `patch_image_size_14b` (1.3 `patch_image_size`), `set_display_modes_14b` (1.3 `display_modes`), `patch_localtime_14b` (1.4a `patch_time`); also `REFRESH_LEVEL` (`VarietyWindow.RefreshLevel`, rebinds in 3.1), `DISPATCH_TARGETS`. `patch_magick` gives `get_magick_cmd` a fresh `functools.cache` of the upstream function for the test (equivalent to `cache_clear` before and after). `patch_subprocess` also records `Popen` and `call` (no-spawn guard).
+**1.4b section-local adapter functions (merge items, built in parallel).** At `17a94d3` (deleted at `[1.4] chore`, `0475ca7`): `patch_display_size_14b` (1.3 owns `patch_display_size`), `patch_image_size_14b` (1.3 `patch_image_size`), `set_display_modes_14b` (1.3 `display_modes`), `patch_localtime_14b` (1.4a `patch_time`); `set_display_modes_14b` was renamed `set_display_modes`. Also `REFRESH_LEVEL` (`VarietyWindow.RefreshLevel`, rebinds in 3.1), `DISPATCH_TARGETS`. `patch_magick` gives `get_magick_cmd` a fresh `functools.cache` of the upstream function for the test (equivalent to `cache_clear` before and after). `patch_subprocess` also records `Popen` and `call` (no-spawn guard).
 **Check (1.4b):** `py -m pytest tests\characterization\test_window_imaging.py tests\characterization\test_window_commands.py tests\characterization\test_window_wallpaper.py`, then CORE at `FLOOR_P0`.
 **Known-bad `tests\mutations\phase0\step1_4b.diff`:**
 

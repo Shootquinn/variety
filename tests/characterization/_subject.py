@@ -22,7 +22,8 @@ branched from `[1.2] chore: adapter core`):
   Layering rule (S9b F-4): a helper that replaces a module object in the
   VarietyWindow module wraps the object currently there (real or an earlier
   `_Proxy`), never `._real`, so an earlier override in the same test stays in
-  force.
+  force. `seed_engine_random` replaces the module `random` with a
+  `random.Random(n)` by design; it carries no override to keep.
 - `# === 1.3 ===`, `# === 1.4a ===`, `# === 1.4b ===`: each section holds only
   functions used by its own sub-task. A sub-task adds code only between its
   own marker and the next one; it calls core names and does not redefine
@@ -396,7 +397,7 @@ def sync_timers(*, run=True):
     the caller. Every other `threading` name is the real one; every other
     `GObject` name is the stub (GiStubCalled). Returns the Timers log.
     """
-    vw = sys.modules[VarietyWindow.__module__]
+    vw = _vw_module()
     log = Timers(run)
 
     class _Timer:
@@ -798,10 +799,6 @@ from variety.plugins.IDisplayModesPlugin import DisplayModeData as _DisplayModeD
 REFRESH_LEVEL = VarietyWindow.RefreshLevel
 
 
-def _vw_module_14b():
-    return sys.modules[VarietyWindow.__module__]
-
-
 def patch_subprocess(rc=0, output=b"", raises=None):
     """`subprocess` in the VarietyWindow module → an argv recorder. Nothing is spawned.
 
@@ -812,9 +809,10 @@ def patch_subprocess(rc=0, output=b"", raises=None):
     `Popen` and `call` are recorded and spawn nothing (guard; no 1.4b path
     reaches them). Exception classes, PIPE etc. are the real ones.
     Returns the Recorder; Call.name is the subprocess function name.
+    Layers on the module's current `subprocess` (S9b F-4).
     Rebinds in 3.2 (FakePlatform / tool runner).
     """
-    vw = _vw_module_14b()
+    vw = _vw_module()
     rec = Recorder()
 
     def _log(name, args, kwargs):
@@ -853,7 +851,7 @@ def patch_subprocess(rc=0, output=b"", raises=None):
         def communicate(self, *a, **k):
             return output, b""
 
-    _patch(vw, "subprocess", _Proxy(_subprocess_14b, run=run, check_call=check_call,
+    _patch(vw, "subprocess", _Proxy(vw.subprocess, run=run, check_call=check_call,
                                     check_output=check_output, call=call, Popen=Popen))
     return rec
 
@@ -866,7 +864,7 @@ def patch_executable(paths):
     in place. Layers on the module's current `os` (real or an earlier proxy):
     earlier overrides stay in force (S9b F-4). Rebinds in 4.1 (script hooks).
     """
-    vw = _vw_module_14b()
+    vw = _vw_module()
     current = vw.os
     prior_access = current.access
     allowed = {_path_key(p) for p in paths}
@@ -889,7 +887,7 @@ def patch_magick(path_or_none):
     the module's current `shutil` (real or an earlier proxy): earlier
     overrides stay in force (S9b F-4). Rebinds in 3.2.
     """
-    vw = _vw_module_14b()
+    vw = _vw_module()
     current = vw.shutil
     prior_which = current.which
 
@@ -985,7 +983,7 @@ def dispatch(argv, initial_run=False, subject=None):
 
     _patch(Options, "set_options", staticmethod(set_options))
     sync_timers()
-    vw = _vw_module_14b()
+    vw = _vw_module()
     inner = vw.GObject.timeout_add
 
     def timeout_add(ms, function, *data):
