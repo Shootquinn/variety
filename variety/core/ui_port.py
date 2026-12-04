@@ -11,10 +11,41 @@ Sources (VarietyWindow.py at 07dab4c): see `tests/core/method_allocation.csv`,
 rows with destination `UIPort.<member>`.
 """
 
-from typing import Any, Optional, Protocol, Sequence
+import dataclasses
+from typing import Optional, Protocol, Sequence
 
-# TrayState: frozen dataclass written at 3.1a with the engine half of
-# `update_indicator` (24 fields, TP-2.1). Until then `refresh_tray` takes Any.
+
+@dataclasses.dataclass(frozen=True)
+class TrayState:
+    """What the tray shows (TP-2.1 S6; written at [3.1a1] with the engine half of
+    `update_indicator` :724-919 and `update_indicator_icon` :2570-2586). `icon` None
+    hides the tray. UI-side state stays in the UI: thumbs `is_showing` flags, the
+    rating submenu (built from `file` when `deleteable`), the 2 s re-enable timer."""
+
+    file: Optional[str] = None
+    auto_changed: bool = False
+    deleteable: bool = False
+    favs_op: Optional[str] = None
+    has_source: bool = False
+    origin_label: Optional[str] = None
+    origin_enabled: bool = False
+    author_label: Optional[str] = None
+    can_prev: bool = False
+    can_fast_forward: bool = False
+    has_downloaders: bool = False
+    has_downloads: bool = False
+    has_image_url: bool = False
+    change_enabled: bool = False
+    quotes_visible: bool = False
+    quote_has_author: bool = False
+    quote_source_name: Optional[str] = None
+    quote_can_prev: bool = False
+    quotes_change_enabled: bool = False
+    quote_in_favorites: bool = False
+    quote_favorites_exist: bool = False
+    no_effects_visible: bool = False
+    no_effects_active: bool = False
+    icon: Optional[str] = None
 
 
 class UIPort(Protocol):
@@ -23,10 +54,9 @@ class UIPort(Protocol):
         """Show a desktop notification (upstream `show_notification`, :1681)."""
         ...
 
-    def refresh_tray(self, state: Any) -> None:
+    def refresh_tray(self, state: TrayState) -> None:
         """Push the engine state the tray shows: icon, current file, menu sensitivity
-        (upstream `update_indicator` :724, `update_indicator_icon`). `state` is a
-        `TrayState` from 3.1a (TP-2.1, S6)."""
+        (upstream `update_indicator` :724, `update_indicator_icon`; TP-2.1, S6)."""
         ...
 
     def alert(self, title: str, message: str, *, warning: bool = False) -> None:

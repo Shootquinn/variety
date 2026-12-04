@@ -36,10 +36,12 @@ from PIL import Image as PILImage
 from jumble.Jumble import Jumble
 from variety import indicator
 from variety.AboutVarietyDialog import AboutVarietyDialog
+from variety.core.engine import RefreshLevel, VarietyEngine
 from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
+from variety.platform import get_platform
 from variety.plugins.downloaders.ConfigurableImageSource import ConfigurableImageSource
 from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.downloaders.ImageSource import ImageSource
@@ -85,6 +87,119 @@ DONATE_URL = "https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring
 OUTDATED_MSG = "This version of Variety is outdated and unsupported. Please upgrade. Quitting."
 
 
+class _GtkUIPort:
+    """UIPort of the frozen GTK shell (TP-3.1): the window halves of `show_notification`,
+    `update_indicator` and `update_indicator_icon`. Members the engine does not call yet
+    arrive with the halves that call them."""
+
+    def __init__(self, window):
+        self.window = window
+
+    def notify(self, title, message="", icon=None, important=False):
+        if not icon:
+            icon = varietyconfig.get_data_file("media", "variety.svg")
+
+        if not important:
+            try:
+                self.notification.update(title, message, icon)
+            except AttributeError:
+                self.notification = Notify.Notification.new(title, message, icon)
+            self.notification.set_urgency(Notify.Urgency.LOW)
+            self.notification.show()
+        else:
+            # use a separate notification that will not be updated with a non-important message
+            notification = Notify.Notification.new(title, message, icon)
+            notification.set_urgency(Notify.Urgency.NORMAL)
+            notification.show()
+
+    def refresh_tray(self, state):
+        w = self.window
+        if state.icon is None:
+            if w.ind is not None:
+                w.ind.set_visible(False)
+            return
+        if w.ind is None:
+            logger.info(lambda: "Creating indicator")
+            w.ind, w.indicator, w.status_icon = indicator.new_application_indicator(w)
+        else:
+            w.ind.set_visible(True)
+        w.ind.set_icon(state.icon)
+
+        ind, file = w.ind, state.file
+        rating_menu = ThumbsManager.create_rating_menu(file, w) if state.deleteable else None
+        for i in range(3):
+            # if only done once, the menu is not always updated for some reason
+            ind.prev.set_sensitive(state.can_prev)
+            if getattr(ind, "prev_main", None):
+                ind.prev_main.set_sensitive(state.can_prev)
+            ind.fast_forward.set_sensitive(state.can_fast_forward)
+            ind.file_label.set_visible(bool(file))
+            ind.file_label.set_sensitive(bool(file))
+            ind.file_label.set_label(
+                os.path.basename(file).replace("_", "__") if file else _("Unknown")
+            )
+            ind.focus.set_sensitive(state.has_source)
+            ind.trash.set_visible(bool(file))
+            ind.trash.set_sensitive(state.deleteable and not state.auto_changed)
+            w.update_favorites_menuitems(ind, state.auto_changed, state.favs_op)
+            ind.show_origin.set_visible(bool(state.origin_label))
+            ind.show_origin.set_sensitive(state.origin_enabled)
+            if state.origin_label:
+                ind.show_origin.set_label(state.origin_label)
+            ind.show_author.set_visible(bool(state.author_label))
+            ind.show_author.set_sensitive(bool(state.author_label))
+            if state.author_label:
+                ind.show_author.set_label(state.author_label)
+            ind.rating.set_sensitive(rating_menu is not None)
+            if rating_menu:
+                ind.rating.set_submenu(rating_menu)
+            for item, kind in ((ind.history, "history"), (ind.downloads, "downloads"),
+                               (ind.selector, "selector")):
+                handler = getattr(ind, kind + "_handler_id")
+                item.handler_block(handler)
+                item.set_active(w.thumbs_manager.is_showing(kind))
+                item.handler_unblock(handler)
+            ind.downloads.set_visible(state.has_downloaders)
+            ind.downloads.set_sensitive(state.has_downloads)
+            ind.google_image.set_sensitive(state.has_image_url)
+            ind.pause_resume.set_label(
+                _("Pause on current") if state.change_enabled else _("Resume regular changes")
+            )
+            ind.quotes.set_visible(state.quotes_visible)
+            if state.quotes_visible:
+                ind.google_quote_author.set_visible(state.quote_has_author)
+                ind.view_quote.set_visible(state.quote_source_name is not None)
+                if state.quote_source_name is not None:
+                    ind.view_quote.set_label(_("View at %s") % state.quote_source_name)
+                ind.prev_quote.set_sensitive(state.quote_can_prev)
+                ind.quotes_pause_resume.set_label(
+                    _("Pause on current")
+                    if state.quotes_change_enabled
+                    else _("Resume regular changes")
+                )
+                ind.quote_favorite.set_sensitive(not state.quote_in_favorites)
+                ind.quote_favorite.set_label(
+                    _("Already in Favorites") if state.quote_in_favorites else _("Save to Favorites")
+                )
+                ind.quote_view_favs.set_sensitive(state.quote_favorites_exist)
+                ind.quote_clipboard.set_sensitive(True)
+            ind.no_effects.set_visible(state.no_effects_visible)
+            ind.no_effects.handler_block(ind.no_effects_handler_id)
+            ind.no_effects.set_active(state.no_effects_active)
+            ind.no_effects.handler_unblock(ind.no_effects_handler_id)
+
+        # delay enabling Move/Copy operations after automatic changes - protect from inadvertent clicks
+        if state.auto_changed:
+
+            def update_file_operations():
+                for i in range(5):
+                    ind.trash.set_sensitive(state.deleteable)
+                    ind.copy_to_favorites.set_sensitive(state.favs_op in ("copy", "both"))
+                    ind.move_to_favorites.set_sensitive(state.favs_op in ("move", "both"))
+
+            current_scheduler().call_later(2000, update_file_operations)
+
+
 class VarietyWindow(Gtk.Window):
     __gtype_name__ = "VarietyWindow"
 
@@ -93,12 +208,32 @@ class VarietyWindow(Gtk.Window):
     # How many unseen_downloads max to for every downloader.
     MAX_UNSEEN_PER_DOWNLOADER = 10
 
-    @classmethod
-    def get_instance(cls):
-        return VarietyWindow.instance
-
     def __init__(self):
-        VarietyWindow.instance = self
+        self.engine = VarietyEngine(
+            None,
+            current_scheduler(),
+            _GtkUIPort(self),
+            get_platform(),
+            quote_renderer=QuoteWriter.write_quote,
+        )
+
+    # Engine state (TP-3.1): every field the window does not own lives on the engine.
+    _WINDOW_FIELDS = frozenset({
+        "engine", "about", "preferences_dialog", "ind", "indicator", "status_icon", "gsettings",
+        "dialogs", "thumbs_manager", "clipboard", "recent_scroll_actions",
+    })
+
+    def __getattr__(self, name):
+        engine = self.__dict__.get("engine")
+        if engine is None:
+            raise AttributeError(name)
+        return getattr(engine, name)
+
+    def __setattr__(self, name, value):
+        if name in VarietyWindow._WINDOW_FIELDS or name.startswith("_"):
+            super().__setattr__(name, value)
+        else:
+            setattr(self.engine, name, value)
 
     def start(self, cmdoptions):
         self.running = True
@@ -336,9 +471,7 @@ class VarietyWindow(Gtk.Window):
         self.clipboard.connect("owner-change", clipboard_changed)
 
     def log_options(self):
-        logger.info(lambda: "Loaded options:")
-        for k, v in sorted(self.options.__dict__.items()):
-            logger.info(lambda: "%s = %s" % (k, v))
+        return self.engine.log_options()
 
     def get_real_download_folder(self):
         subfolder = "Downloaded by Variety"
@@ -383,212 +516,19 @@ class VarietyWindow(Gtk.Window):
             image_source.set_variety(self)
 
     def reload_config(self, is_on_start=False, first_run_internet_enabled=None):
-        self.previous_options = self.options
-
-        self.options = Options()
-        self.options.read()
-
-        if first_run_internet_enabled is not None:
-            self.options.internet_enabled = first_run_internet_enabled
-            self.options.write()
-
-        # Make sure to turn on or off the global Internet Killswitch
-        Util.internet_enabled = self.options.internet_enabled
-        if not self.options.internet_enabled:
-            logging.warning("Internet access is disabled. Some features will not work.")
-
-        if is_on_start:
-            self.load_history()
-
-        self.update_indicator_icon()
-
-        self.prepare_download_folder()
-
-        Util.makedirs(self.options.favorites_folder)
-        Util.makedirs(self.options.fetched_folder)
-
-        self.individual_images = [
-            os.path.expanduser(s[2])
-            for s in self.options.sources
-            if s[0] and s[1] == Options.SourceType.IMAGE
-        ]
-
-        self.folders = [
-            os.path.expanduser(s[2])
-            for s in self.options.sources
-            if s[0] and s[1] == Options.SourceType.FOLDER
-        ]
-
-        if Options.SourceType.FAVORITES in [s[1] for s in self.options.sources if s[0]]:
-            self.folders.append(self.options.favorites_folder)
-
-        if Options.SourceType.FETCHED in [s[1] for s in self.options.sources if s[0]]:
-            self.folders.append(self.options.fetched_folder)
-
-        self.downloaders = []
-        self.download_folder_size = None
-
-        self.albums = []
-
-        if self.size_options_changed():
-            logger.info(lambda: "Size/landscape settings changed - purging downloaders cache")
-            self.create_downloaders_cache()
-
-        for s in self.options.sources:
-            enabled, type, location = s
-
-            if not enabled:
-                continue
-
-            # prepare a cache for albums to avoid walking those folders on every change
-            if type in (Options.SourceType.ALBUM_FILENAME, Options.SourceType.ALBUM_DATE):
-                images = Util.list_files(folders=(location,), filter_func=Util.is_image)
-                if type == Options.SourceType.ALBUM_FILENAME:
-                    images = sorted(images)
-                elif type == Options.SourceType.ALBUM_DATE:
-                    images = sorted(images, key=os.path.getmtime)
-                else:
-                    raise Exception("Unsupported album type")
-
-                if images:
-                    self.albums.append({"path": os.path.normpath(location), "images": images})
-
-                continue
-
-            if type not in self.options.get_downloader_source_types():
-                continue
-
-            if location in self.downloaders_cache[type]:
-                self.downloaders.append(self.downloaders_cache[type][location])
-            else:
-                try:
-                    logger.info(
-                        lambda: "Creating new downloader for type %s, location %s"
-                        % (type, location)
-                    )
-                    dlr = self.create_downloader(type, location)
-                    self.downloaders_cache[type][location] = dlr
-                    self.downloaders.append(dlr)
-                except Exception:
-                    logger.exception(
-                        lambda: "Could not create Downloader for type %s, location %s"
-                        % (type, location)
-                    )
-
-        for downloader in Options.SIMPLE_DOWNLOADERS:
-            downloader.update_download_folder(self.real_download_folder)
-
-        for downloader in self.downloaders:
-            downloader.update_download_folder(self.real_download_folder)
-            Util.makedirs(downloader.target_folder)
-            self.folders.append(downloader.target_folder)
-
-        self.filters = [f[2] for f in self.options.filters if f[0]]
-
-        self.min_width = 0
-        self.min_height = 0
-        if self.options.min_size_enabled:
-            self.min_width = Gdk.Screen.get_default().get_width() * self.options.min_size // 100
-            self.min_height = Gdk.Screen.get_default().get_height() * self.options.min_size // 100
-
-        self.log_options()
-
-        # clean prepared - they are outdated
-        if self.should_clear_prepared():
-            self.clear_prepared_queue()
-        else:
-            logger.info(lambda: "No need to clear prepared queue")
-
-        self.start_clock_thread()
-
-        if self.options.quotes_enabled:
-            if not self.quotes_engine:
-                self.quotes_engine = QuotesEngine(self)
-            self.quotes_engine.start()
-        else:
-            if self.quotes_engine:
-                self.quotes_engine.stop()
-
-        if self.quotes_engine:
-            self.reload_quote_favorites_contents()
-            clear_prepared = (
-                self.previous_options is None
-                or self.options.quotes_disabled_sources
-                != self.previous_options.quotes_disabled_sources
-                or self.options.quotes_tags != self.previous_options.quotes_tags
-                or self.options.quotes_authors != self.previous_options.quotes_authors
-            )
-            self.quotes_engine.on_options_updated(clear_prepared=clear_prepared)
-
-        if self.previous_options and (
-            self.options.filters != self.previous_options.filters
-            or self.options.quotes_enabled != self.previous_options.quotes_enabled
-            or self.options.clock_enabled != self.previous_options.clock_enabled
-        ):
-            self.no_effects_on = None
-
-        self.update_indicator(auto_changed=False)
-
-        if self.previous_options is None or self.options.filters != self.previous_options.filters:
-            threading.Timer(0.1, self.refresh_wallpaper).start()
-        else:
-            threading.Timer(0.1, self.refresh_texts).start()
-
-        if self.events:
-            for e in self.events:
-                e.set()
+        return self.engine.reload_config(is_on_start, first_run_internet_enabled)
 
     def clear_prepared_queue(self):
-        self.filters_warning_shown = False
-        logger.info(lambda: "Clearing prepared queue")
-        with self.prepared_lock:
-            self.prepared_cleared = True
-            self.prepared = []
-            self.prepare_event.set()
-        self.image_count = -1
+        return self.engine.clear_prepared_queue()
 
     def should_clear_prepared(self):
-        return self.previous_options and (
-            [s for s in self.previous_options.sources if s[0]]
-            != [s for s in self.options.sources if s[0]]
-            or self.filtering_options_changed()
-        )
+        return self.engine.should_clear_prepared()
 
     def filtering_options_changed(self):
-        if not self.previous_options:
-            return False
-        if self.size_options_changed():
-            return True
-        if self.previous_options.safe_mode != self.options.safe_mode:
-            return True
-        if (
-            self.previous_options.desired_color_enabled != self.options.desired_color_enabled
-            or self.previous_options.desired_color != self.options.desired_color
-        ):
-            return True
-        if (
-            self.previous_options.lightness_enabled != self.options.lightness_enabled
-            or self.previous_options.lightness_mode != self.options.lightness_mode
-        ):
-            return True
-        if (
-            self.previous_options.min_rating_enabled != self.options.min_rating_enabled
-            or self.previous_options.min_rating != self.options.min_rating
-        ):
-            return True
-        if (
-            self.previous_options.name_regex_enabled != self.options.name_regex_enabled
-            or self.previous_options.name_regex != self.options.name_regex
-        ):
-            return True
-        return False
+        return self.engine.filtering_options_changed()
 
     def size_options_changed(self):
-        return self.previous_options and (
-            self.previous_options.min_size_enabled != self.options.min_size_enabled
-            or self.previous_options.min_size != self.options.min_size
-            or self.previous_options.use_landscape_enabled != self.options.use_landscape_enabled
-        )
+        return self.engine.size_options_changed()
 
     def create_downloaders_cache(self):
         self.downloaders_cache = {}
@@ -606,21 +546,7 @@ class VarietyWindow(Gtk.Window):
         raise Exception("Unknown downloader type")
 
     def get_folder_of_source(self, source):
-        type = source[1]
-        location = source[2]
-
-        if type == Options.SourceType.IMAGE:
-            return None
-        elif type in Options.SourceType.LOCAL_PATH_TYPES:
-            return location
-        elif type == Options.SourceType.FAVORITES:
-            return self.options.favorites_folder
-        elif type == Options.SourceType.FETCHED:
-            return self.options.fetched_folder
-        else:
-            dlr = self.create_downloader(type, location)
-            dlr.update_download_folder(self.real_download_folder)
-            return dlr.target_folder
+        return self.engine.get_folder_of_source(source)
 
     def delete_files_of_source(self, source):
         folder = self.get_folder_of_source(source)
@@ -691,7 +617,7 @@ class VarietyWindow(Gtk.Window):
         return os.path.exists(os.path.join(self.options.favorites_folder, filename))
 
     def is_current_refreshable(self):
-        return "--refreshable" in self.current
+        return self.engine.is_current_refreshable()
 
     def update_favorites_menuitems(self, holder, auto_changed, favs_op):
         if auto_changed:
@@ -723,199 +649,7 @@ class VarietyWindow(Gtk.Window):
                 holder.move_to_favorites.set_visible(True)
 
     def update_indicator(self, file=None, auto_changed=None):
-        if not file:
-            file = self.current
-        if auto_changed is None:
-            auto_changed = self.auto_changed
-
-        logger.info(lambda: "Setting file info to: %s" % file)
-        try:
-            self.url = None
-            self.image_url = None
-            self.source_name = None
-
-            label = os.path.dirname(file).replace("_", "__") if file else None
-            info = Util.read_metadata(file) if file else None
-            if info and "sourceURL" in info and "sourceName" in info:
-                self.source_name = info["sourceName"]
-                if "Fetched" in self.source_name:
-                    self.source_name = None
-                    label = _("Fetched: Show Origin")
-                elif "noOriginPage" in info:
-                    label = _("Source: %s") % self.source_name
-                else:
-                    label = _("View at %s") % self.source_name
-
-                self.url = info["sourceURL"]
-                if self.url.startswith("//"):
-                    self.url = "https:" + self.url
-
-                if "imageURL" in info:
-                    self.image_url = info["imageURL"]
-                    if self.image_url.startswith("//"):
-                        self.image_url = self.url.split("//")[0] + self.image_url
-
-            if label and len(label) > 50:
-                label = label[:50] + "..."
-
-            author = None
-            if info and "author" in info and "authorURL" in info:
-                author = info["author"]
-                if len(author) > 50:
-                    author = author[:50] + "..."
-                self.author_url = info["authorURL"]
-            else:
-                self.author_url = None
-
-            if not self.ind:
-                return
-
-            deleteable = (
-                bool(file) and os.access(file, os.W_OK) and not self.is_current_refreshable()
-            )
-            favs_op = self.determine_favorites_operation(file)
-            image_source = self.get_source(file)
-
-            downloaded = list(
-                Util.list_files(
-                    files=[],
-                    folders=[self.real_download_folder],
-                    filter_func=Util.is_image,
-                    max_files=1,
-                    randomize=False,
-                )
-            )
-
-            def _gtk_update():
-                rating_menu = None
-                if deleteable:
-                    rating_menu = ThumbsManager.create_rating_menu(file, self)
-
-                quote_not_fav = True
-                if self.options.quotes_enabled and self.quote is not None:
-                    quote_not_fav = (
-                        self.quote is not None
-                        and self.quote_favorites_contents.find(self.current_quote_to_text()) == -1
-                    )
-
-                for i in range(3):
-                    # if only done once, the menu is not always updated for some reason
-                    self.ind.prev.set_sensitive(self.position < len(self.used) - 1)
-                    if getattr(self.ind, "prev_main", None):
-                        self.ind.prev_main.set_sensitive(self.position < len(self.used) - 1)
-                    self.ind.fast_forward.set_sensitive(self.position > 0)
-
-                    self.ind.file_label.set_visible(bool(file))
-                    self.ind.file_label.set_sensitive(bool(file))
-                    self.ind.file_label.set_label(
-                        os.path.basename(file).replace("_", "__") if file else _("Unknown")
-                    )
-
-                    self.ind.focus.set_sensitive(image_source is not None)
-
-                    # delay enabling Trash if auto_changed
-                    self.ind.trash.set_visible(bool(file))
-                    self.ind.trash.set_sensitive(deleteable and not auto_changed)
-
-                    self.update_favorites_menuitems(self.ind, auto_changed, favs_op)
-
-                    self.ind.show_origin.set_visible(bool(label))
-                    self.ind.show_origin.set_sensitive(bool(info and "noOriginPage" not in info))
-                    if label:
-                        self.ind.show_origin.set_label(label)
-
-                    if not author:
-                        self.ind.show_author.set_visible(False)
-                        self.ind.show_author.set_sensitive(False)
-                    else:
-                        self.ind.show_author.set_visible(True)
-                        self.ind.show_author.set_sensitive(True)
-                        self.ind.show_author.set_label(_("Author: %s") % author)
-
-                    self.ind.rating.set_sensitive(rating_menu is not None)
-                    if rating_menu:
-                        self.ind.rating.set_submenu(rating_menu)
-
-                    self.ind.history.handler_block(self.ind.history_handler_id)
-                    self.ind.history.set_active(self.thumbs_manager.is_showing("history"))
-                    self.ind.history.handler_unblock(self.ind.history_handler_id)
-
-                    self.ind.downloads.set_visible(len(self.downloaders) > 0)
-                    self.ind.downloads.set_sensitive(len(downloaded) > 0)
-                    self.ind.downloads.handler_block(self.ind.downloads_handler_id)
-                    self.ind.downloads.set_active(self.thumbs_manager.is_showing("downloads"))
-                    self.ind.downloads.handler_unblock(self.ind.downloads_handler_id)
-
-                    self.ind.selector.handler_block(self.ind.selector_handler_id)
-                    self.ind.selector.set_active(self.thumbs_manager.is_showing("selector"))
-                    self.ind.selector.handler_unblock(self.ind.selector_handler_id)
-
-                    self.ind.google_image.set_sensitive(self.image_url is not None)
-
-                    self.ind.pause_resume.set_label(
-                        _("Pause on current")
-                        if self.options.change_enabled
-                        else _("Resume regular changes")
-                    )
-
-                    if self.options.quotes_enabled and self.quote is not None:
-                        self.ind.quotes.set_visible(True)
-                        self.ind.google_quote_author.set_visible(
-                            self.quote.get("author", None) is not None
-                        )
-                        if "sourceName" in self.quote and "link" in self.quote:
-                            self.ind.view_quote.set_visible(True)
-                            self.ind.view_quote.set_label(
-                                _("View at %s") % self.quote["sourceName"]
-                            )
-                        else:
-                            self.ind.view_quote.set_visible(False)
-
-                        if self.quotes_engine:
-                            self.ind.prev_quote.set_sensitive(self.quotes_engine.has_previous())
-
-                        self.ind.quotes_pause_resume.set_label(
-                            _("Pause on current")
-                            if self.options.quotes_change_enabled
-                            else _("Resume regular changes")
-                        )
-
-                        self.ind.quote_favorite.set_sensitive(quote_not_fav)
-                        self.ind.quote_favorite.set_label(
-                            _("Save to Favorites") if quote_not_fav else _("Already in Favorites")
-                        )
-                        self.ind.quote_view_favs.set_sensitive(
-                            os.path.isfile(self.options.quotes_favorites_file)
-                        )
-
-                        self.ind.quote_clipboard.set_sensitive(self.quote is not None)
-
-                    else:
-                        self.ind.quotes.set_visible(False)
-
-                    no_effects_visible = (
-                        self.filters or self.options.quotes_enabled or self.options.clock_enabled
-                    )
-                    self.ind.no_effects.set_visible(no_effects_visible)
-                    self.ind.no_effects.handler_block(self.ind.no_effects_handler_id)
-                    self.ind.no_effects.set_active(self.no_effects_on == file)
-                    self.ind.no_effects.handler_unblock(self.ind.no_effects_handler_id)
-
-            current_scheduler().call_soon(_gtk_update)
-
-            # delay enabling Move/Copy operations after automatic changes - protect from inadvertent clicks
-            if auto_changed:
-
-                def update_file_operations():
-                    for i in range(5):
-                        self.ind.trash.set_sensitive(deleteable)
-                        self.ind.copy_to_favorites.set_sensitive(favs_op in ("copy", "both"))
-                        self.ind.move_to_favorites.set_sensitive(favs_op in ("move", "both"))
-
-                current_scheduler().call_later(2000, update_file_operations)
-
-        except Exception:
-            logger.exception(lambda: "Error updating file info")
+        return self.engine.update_indicator(file, auto_changed)
 
     def regular_change_thread(self):
         logger.info(lambda: "regular_change thread running")
@@ -1232,11 +966,7 @@ class VarietyWindow(Gtk.Window):
                 i += 1
             self.prepare_event.set()
 
-    class RefreshLevel:
-        ALL = 0
-        FILTERS_AND_TEXTS = 1
-        TEXTS = 2
-        CLOCK_ONLY = 3
+    RefreshLevel = RefreshLevel
 
     def set_wp_throttled(self, filename, refresh_level=RefreshLevel.ALL):
         if not filename:
@@ -1352,7 +1082,7 @@ class VarietyWindow(Gtk.Window):
         self.set_wp_throttled(self.current, refresh_level=VarietyWindow.RefreshLevel.CLOCK_ONLY)
 
     def refresh_texts(self):
-        self.set_wp_throttled(self.current, refresh_level=VarietyWindow.RefreshLevel.TEXTS)
+        return self.engine.refresh_texts()
 
     def write_filtered_wallpaper_origin(self, filename):
         if not filename:
@@ -1599,19 +1329,7 @@ class VarietyWindow(Gtk.Window):
                 logger.exception(lambda: "Error while setting wallpaper")
 
     def select_random_images(self, count):
-        all_images = list(
-            Util.list_files(self.individual_images, self.folders, Util.is_image, max_files=10000)
-        )
-        self.image_count = len(all_images)
-
-        # add just the first image of each album to the selection,
-        # otherwise albums will get an enormous part of the screentime, as they act as
-        # "black holes" - once we start them, we stay there until done
-        for album in self.albums:
-            all_images.append(album["images"][0])
-
-        random.shuffle(all_images)
-        return all_images[:count]
+        return self.engine.select_random_images(count)
 
     def on_indicator_scroll(self, indicator, steps, direction):
         if direction in (Gdk.ScrollDirection.DOWN, Gdk.ScrollDirection.UP):
@@ -1638,69 +1356,22 @@ class VarietyWindow(Gtk.Window):
             self.prev_wallpaper(widget=self)
 
     def prev_wallpaper(self, widget=None):
-        self.auto_changed = widget is None
-        if self.quotes_engine and self.options.quotes_enabled:
-            self.quote = self.quotes_engine.prev_quote()
-        if self.position >= len(self.used) - 1:
-            return
-        else:
-            self.position += 1
-            self.set_wp_throttled(self.used[self.position])
+        return self.engine.prev_wallpaper(manual=widget is not None)
 
     def next_wallpaper(self, widget=None, bypass_history=False):
-        self.auto_changed = widget is None
-        if self.position > 0 and not bypass_history:
-            if self.quotes_engine and self.options.quotes_enabled:
-                self.quote = self.quotes_engine.next_quote()
-            self.position -= 1
-            self.set_wp_throttled(self.used[self.position])
-        else:
-            if bypass_history:
-                self.position = 0
-                if self.quotes_engine and self.options.quotes_enabled:
-                    self.quotes_engine.bypass_history()
-            self.change_wallpaper()
+        return self.engine.next_wallpaper(bypass_history=bypass_history, manual=widget is not None)
 
     def next_image_same_quote(self, widget=None):
-        if self.position > 0:
-            self.position -= 1
-            self.set_wp_throttled(self.used[self.position])
-        else:
-            self.change_wallpaper(keep_quote=True)
+        return self.engine.next_image_same_quote()
 
     def move_to_history_position(self, position):
-        if 0 <= position < len(self.used):
-            self.auto_changed = False
-            self.position = position
-            self.set_wp_throttled(self.used[self.position])
-        else:
-            logger.warning(
-                lambda: "Invalid position passed to move_to_history_position, %d, used len is %d"
-                % (position, len(self.used))
-            )
+        return self.engine.move_to_history_position(position)
 
-    def show_notification(self, title, message="", icon=None, important=False):
-        if not icon:
-            icon = varietyconfig.get_data_file("media", "variety.svg")
-
-        if not important:
-            try:
-                self.notification.update(title, message, icon)
-            except AttributeError:
-                self.notification = Notify.Notification.new(title, message, icon)
-            self.notification.set_urgency(Notify.Urgency.LOW)
-            self.notification.show()
-        else:
-            # use a separate notification that will not be updated with a non-important message
-            notification = Notify.Notification.new(title, message, icon)
-            notification.set_urgency(Notify.Urgency.NORMAL)
-            notification.show()
+    def show_notification(self, title, message='', icon=None, important=False):
+        return self.engine.show_notification(title, message, icon, important)
 
     def _has_local_sources(self):
-        return (
-            sum(1 for s in self.options.sources if s[0] and s[1] in Options.SourceType.LOCAL_TYPES)
-            > 0
-        )
+        return self.engine._has_local_sources()
 
     def change_wallpaper(self, widget=None, keep_quote=False):
         try:
@@ -1852,95 +1523,13 @@ class VarietyWindow(Gtk.Window):
             add_timer.start()
 
     def on_rating_changed(self, file):
-        with self.prepared_lock:
-            self.prepared = [f for f in self.prepared if f != file]
-        self.prepare_event.set()
-        self.update_indicator(auto_changed=False)
+        return self.engine.on_rating_changed(file)
 
     def image_ok(self, img, fuzziness):
-        try:
-            if Util.is_animated_gif(img):
-                return False
-
-            if self.options.min_rating_enabled:
-                rating = Util.get_rating(img)
-                if rating is None or rating <= 0 or rating < self.options.min_rating:
-                    return False
-
-            if self.options.name_regex_enabled:
-                if re.fullmatch(self.options.name_regex, os.path.basename(img)) is None:
-                    return False
-
-            if self.options.use_landscape_enabled or self.options.min_size_enabled:
-                if img in self.image_colors_cache:
-                    width = self.image_colors_cache[img][3]
-                    height = self.image_colors_cache[img][4]
-                else:
-                    width, height = Util.get_size(img)
-
-                if not self.size_ok(width, height, fuzziness):
-                    return False
-
-            if self.options.desired_color_enabled or self.options.lightness_enabled:
-                if not img in self.image_colors_cache:
-                    dom = DominantColors(img, False)
-                    self.image_colors_cache[img] = dom.get_dominant_colors()
-                colors = self.image_colors_cache[img]
-
-                if self.options.lightness_enabled:
-                    lightness = colors[2]
-                    if self.options.lightness_mode == Options.LightnessMode.DARK:
-                        if lightness >= 75 + fuzziness * 6:
-                            return False
-                    elif self.options.lightness_mode == Options.LightnessMode.LIGHT:
-                        if lightness <= 180 - fuzziness * 6:
-                            return False
-                    else:
-                        logger.warning(
-                            lambda: "Unknown lightness mode: %d", self.options.lightness_mode
-                        )
-
-                if (
-                    self.options.desired_color_enabled
-                    and self.options.desired_color
-                    and not DominantColors.contains_color(
-                        colors, self.options.desired_color, fuzziness + 2
-                    )
-                ):
-                    return False
-
-            if self.options.safe_mode:
-                try:
-                    info = Util.read_metadata(img)
-                    if info.get("sfwRating", 100) < 100:
-                        return False
-
-                    blacklisted = (
-                        set(k.lower() for k in info.get("keywords", [])) & SAFE_MODE_BLACKLIST
-                    )
-                    if len(blacklisted) > 0:
-                        return False
-                except Exception:
-                    pass
-
-            return True
-
-        except Exception:
-            logger.warning(lambda: "Error in image_ok for file %s" % img)
-            logger.info(lambda: "Debug details:", exc_info=True)
-            return False
+        return self.engine.image_ok(img, fuzziness)
 
     def size_ok(self, width, height, fuzziness=0):
-        ok = True
-
-        if self.options.min_size_enabled:
-            ok = ok and width >= self.min_width - fuzziness * 100
-            ok = ok and height >= self.min_height - fuzziness * 70
-
-        if self.options.use_landscape_enabled:
-            ok = ok and width > height
-
-        return ok
+        return self.engine.size_ok(width, height, fuzziness)
 
     def open_folder(self, widget=None, file=None):
         if not file:
@@ -2127,21 +1716,10 @@ class VarietyWindow(Gtk.Window):
             logger.exception(lambda: "Could not ban URL")
 
     def remove_from_queues(self, file):
-        self.position = max(
-            0, self.position - sum(1 for f in self.used[: self.position] if f == file)
-        )
-        self.used = [f for f in self.used if f != file]
-        self._remove_from_unseen(file)
-        with self.prepared_lock:
-            self.prepared = [f for f in self.prepared if f != file]
+        return self.engine.remove_from_queues(file)
 
     def remove_folder_from_queues(self, folder):
-        self.position = max(
-            0, self.position - sum(1 for f in self.used[: self.position] if Util.file_in(f, folder))
-        )
-        self.used = [f for f in self.used if not Util.file_in(f, folder)]
-        with self.prepared_lock:
-            self.prepared = [f for f in self.prepared if not Util.file_in(f, folder)]
+        return self.engine.remove_folder_from_queues(folder)
 
     def copy_to_favorites(self, widget=None, file=None):
         try:
@@ -2567,24 +2145,8 @@ class VarietyWindow(Gtk.Window):
         except Exception:
             logger.exception(lambda: "Could not process passed command")
 
-    @on_owner
     def update_indicator_icon(self):
-        if self.options.icon != "None":
-            if self.ind is None:
-                logger.info(lambda: "Creating indicator")
-                self.ind, self.indicator, self.status_icon = indicator.new_application_indicator(
-                    self
-                )
-            else:
-                self.ind.set_visible(True)
-
-            if self.options.icon == "Current":
-                self.ind.set_icon(self.current)
-            else:
-                self.ind.set_icon(self.options.icon)
-        else:
-            if self.ind is not None:
-                self.ind.set_visible(False)
+        return self.engine.update_indicator_icon()
 
     def process_urls(self, urls, verbose=True):
         def fetch():
@@ -2848,8 +2410,7 @@ class VarietyWindow(Gtk.Window):
             threading.Timer(0, _go).start()
 
     def save_last_change_time(self):
-        with open(os.path.join(self.config_folder, ".last_change_time"), "w") as f:
-            f.write(str(self.last_change_time))
+        return self.engine.save_last_change_time()
 
     def load_last_change_time(self):
         now = time.time()
@@ -2950,16 +2511,10 @@ class VarietyWindow(Gtk.Window):
             self.quotes_engine.stop()
 
     def prev_quote(self, widget=None):
-        if self.quotes_engine and self.options.quotes_enabled:
-            self.quote = self.quotes_engine.prev_quote()
-            self.update_indicator()
-            self.refresh_texts()
+        return self.engine.prev_quote()
 
     def next_quote(self, widget=None, bypass_history=False):
-        if self.quotes_engine and self.options.quotes_enabled:
-            self.quote = self.quotes_engine.next_quote(bypass_history)
-            self.update_indicator()
-            self.refresh_texts()
+        return self.engine.next_quote(bypass_history=bypass_history)
 
     def quote_copy_to_clipboard(self, widget=None):
         if self.quote:
@@ -2969,26 +2524,10 @@ class VarietyWindow(Gtk.Window):
             clipboard.store()
 
     def reload_quote_favorites_contents(self):
-        self.quote_favorites_contents = ""
-        try:
-            if os.path.isfile(self.options.quotes_favorites_file):
-                with open(self.options.quotes_favorites_file, encoding="utf8") as f:
-                    self.quote_favorites_contents = f.read()
-        except Exception:
-            logger.exception(
-                lambda: "Could not load favorite quotes file %s"
-                % self.options.quotes_favorites_file
-            )
-            self.quote_favorites_contents = ""
+        return self.engine.reload_quote_favorites_contents()
 
     def current_quote_to_text(self):
-        return (
-            self.quote["quote"]
-            + ("\n-- " + self.quote["author"] if self.quote["author"] else "")
-            + "\n%\n"
-            if self.quote
-            else ""
-        )
+        return self.engine.current_quote_to_text()
 
     def quote_save_to_favorites(self, widget=None):
         if self.quote:
@@ -3058,8 +2597,7 @@ class VarietyWindow(Gtk.Window):
             webbrowser.open_new_tab(url)
 
     def toggle_no_effects(self, no_effects):
-        self.no_effects_on = self.current if no_effects else None
-        self.refresh_wallpaper()
+        return self.engine.toggle_no_effects(no_effects)
 
     def create_desktop_entry(self):
         """

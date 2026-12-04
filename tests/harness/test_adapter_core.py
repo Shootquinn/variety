@@ -90,11 +90,17 @@ def _vw():
     return sys.modules[_subject.VarietyWindow.__module__]
 
 
+def _timed():
+    # patch_time targets: VarietyWindow and variety.core.engine from [3.1a1].
+    return [_vw(), sys.modules["variety.core.engine"]]
+
+
 def _earlier(vw):
     # Overrides another helper (or a later author) put on the same module objects first.
     _subject._patch(vw, "os", _subject._Proxy(vw.os, getcwd=lambda: "EARLIER-OS"))
     _subject._patch(vw, "shutil", _subject._Proxy(vw.shutil, disk_usage=lambda *a: "EARLIER-SHUTIL"))
-    _subject._patch(vw, "time", _subject._Proxy(vw.time, monotonic=lambda: 7.0))
+    for m in _timed():
+        _subject._patch(m, "time", _subject._Proxy(m.time, monotonic=lambda: 7.0))
 
 
 def test_earlier_overrides_kept():
@@ -108,9 +114,10 @@ def test_earlier_overrides_kept():
     assert vw.os.access(r"C:\hooks\other", vw.os.X_OK) is False
     assert vw.shutil.disk_usage("C:\\") == "EARLIER-SHUTIL"
     assert vw.shutil.which("magick") == MAGICK
-    assert vw.time.monotonic() == 7.0
-    assert vw.time.time() == 1.8e9
-    assert vw.time.localtime() == time.localtime(1.8e9)
+    for m in _timed():
+        assert m.time.monotonic() == 7.0
+        assert m.time.time() == 1.8e9
+        assert m.time.localtime() == time.localtime(1.8e9)
 
 
 def test_stacked_twice_keeps_earlier():
@@ -120,9 +127,10 @@ def test_stacked_twice_keeps_earlier():
     _subject.patch_executable([r"C:\hooks\a"])
     _subject.patch_time(1.8e9)
     _subject.patch_executable([HOOK])
-    assert vw.time.monotonic() == 7.0
-    assert vw.time.time() == 1.8e9
-    assert vw.time.localtime() == time.localtime(1.8e9)
+    for m in _timed():
+        assert m.time.monotonic() == 7.0
+        assert m.time.time() == 1.8e9
+        assert m.time.localtime() == time.localtime(1.8e9)
     assert vw.os.getcwd() == "EARLIER-OS"
     assert vw.os.access(HOOK, vw.os.X_OK) is True
 '''

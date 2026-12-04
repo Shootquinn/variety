@@ -49,11 +49,11 @@ def platform_members(path=PLATFORM_BASE):
 
 PLATFORM_MEMBERS = platform_members()
 
-# Gameplan sub-tasks (Steps table); a/b halves allowed.
+# Gameplan sub-tasks (Steps table); a/b halves and their 1/2 parts (3.1a1, 3.1a2) allowed.
 SUBTASKS = {"%d.%d" % (s, k) for s, n in
             ((1, 4), (2, 4), (3, 3), (4, 3), (5, 4), (6, 4), (7, 3), (8, 4), (9, 3), (10, 6))
             for k in range(1, n + 1)}
-SUBTASK_RE = re.compile(r"^(\d+\.\d+)([ab])?$")
+SUBTASK_RE = re.compile(r"^(\d+\.\d+)([ab][12]?)?$")
 
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
 DEST_RES = (

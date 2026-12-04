@@ -12,6 +12,12 @@ Signatures follow VarietyWindow at 07dab4c (line numbers below) with the GTK
 signal argument `widget` dropped; the Qt shell connects through closures.
 Callbacks into the engine run on the Scheduler's owner thread.
 
+Thread partition (W2-SE F-3; Step 2 S14 ruling): the 17 `ANY_THREAD` members
+(the 10 attributes, `size_ok`, `show_notification`, `get_source`,
+`get_folder_of_source`, `determine_favorites_operation`,
+`get_actual_copyto_folder`, `get_display_modes`) may be read or called from
+any thread; the other 33 members are owner-only.
+
 Signatures frozen at S6 (TP-2.1): where upstream read `widget is None` as
 "automatic" (`next_wallpaper`, `prev_wallpaper`, `move_to_trash`) the method
 takes keyword `manual`; a shell user action passes `manual=True`, timers and
@@ -20,6 +26,13 @@ an SWE ruling logged in Process Learning, as a member addition does.
 """
 
 from typing import Any, Dict, List, Optional, Protocol, Set
+
+ANY_THREAD = frozenset({
+    "banned", "config_folder", "current", "jumble", "options", "quote",
+    "real_download_folder", "running", "server_options", "used",
+    "size_ok", "show_notification", "get_source", "get_folder_of_source",
+    "determine_favorites_operation", "get_actual_copyto_folder", "get_display_modes",
+})
 
 
 class EngineFacade(Protocol):

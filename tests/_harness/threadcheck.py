@@ -6,9 +6,11 @@ call on the scheduler's owner thread is recorded in `calls` as
 off the owner thread logs and raises `ThreadRuleViolation` (kind `thread`)
 before recording, so upstream code that swallows it still fails its test.
 
-`thread_checked(obj, scheduler)`: a proxy for an EngineFacade (or any object).
-A callable public attribute is wrapped and checked at call time; a
-non-callable public attribute is checked at access time.
+`thread_checked(obj, scheduler, *, any_thread=())`: a proxy for an
+EngineFacade (or any object). A callable public attribute is wrapped and
+checked at call time; a non-callable public attribute is checked at access
+time. Names in `any_thread` (`variety.core.facade.ANY_THREAD` for the engine)
+pass from any thread.
 
 A harness module: `tests/core/conftest.py` exposes both as fixtures, and
 `_subject.py` `ui` rebinds to `ThreadCheckingUIPort` at 3.1.
@@ -66,16 +68,17 @@ del _name
 
 
 class _ThreadChecked:
-    __slots__ = ("_obj", "_scheduler", "_label")
+    __slots__ = ("_obj", "_scheduler", "_label", "_any_thread")
 
-    def __init__(self, obj, scheduler):
+    def __init__(self, obj, scheduler, any_thread=()):
         object.__setattr__(self, "_obj", obj)
         object.__setattr__(self, "_scheduler", scheduler)
         object.__setattr__(self, "_label", type(obj).__name__)
+        object.__setattr__(self, "_any_thread", frozenset(any_thread))
 
     def __getattr__(self, name):
         value = getattr(self._obj, name)
-        if name.startswith("_"):
+        if name.startswith("_") or name in self._any_thread:
             return value
         what = "%s.%s" % (self._label, name)
         if callable(value):
@@ -99,6 +102,7 @@ class _ThreadChecked:
         return "<thread_checked %r>" % (self._obj,)
 
 
-def thread_checked(obj, scheduler):
-    """Proxy `obj`; its public members may be used only on `scheduler`'s owner thread."""
-    return _ThreadChecked(obj, scheduler)
+def thread_checked(obj, scheduler, *, any_thread=()):
+    """Proxy `obj`; its public members other than `any_thread` may be used only on
+    `scheduler`'s owner thread."""
+    return _ThreadChecked(obj, scheduler, any_thread)

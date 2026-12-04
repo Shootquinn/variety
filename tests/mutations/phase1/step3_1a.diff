@@ -1,0 +1,41 @@
+diff --git a/variety/VarietyWindow.py b/variety/VarietyWindow.py
+--- a/variety/VarietyWindow.py
++++ b/variety/VarietyWindow.py
+@@ -1459,7 +1459,6 @@
+             return
+         if os.access(img, os.R_OK):
+             at_front = self.position == 0
+-            self.used = self.used[self.position :]
+             if len(self.used) == 0 or self.used[0] != img:
+                 self.used.insert(0, img)
+                 self.refresh_thumbs_history(img, at_front)
+@@ -1802,7 +1801,7 @@
+                 op = pair[1].lower().strip()
+                 return op if op in ("copy", "move", "both") else "copy"
+ 
+-        return "copy"
++        return "move"
+ 
+     @on_owner
+     def on_quit(self, widget=None):
+diff --git a/variety/core/engine.py b/variety/core/engine.py
+--- a/variety/core/engine.py
++++ b/variety/core/engine.py
+@@ -511,7 +511,7 @@
+                 if self.options.lightness_enabled:
+                     lightness = colors[2]
+                     if self.options.lightness_mode == Options.LightnessMode.DARK:
+-                        if lightness >= 75 + fuzziness * 6:
++                        if lightness >= 76 + fuzziness * 6:
+                             return False
+                     elif self.options.lightness_mode == Options.LightnessMode.LIGHT:
+                         if lightness <= 180 - fuzziness * 6:
+@@ -559,7 +559,7 @@
+             ok = ok and height >= self.min_height - fuzziness * 70
+ 
+         if self.options.use_landscape_enabled:
+-            ok = ok and width > height
++            ok = ok and width >= height
+ 
+         return ok
+ 
