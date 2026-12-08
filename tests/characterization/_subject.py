@@ -570,13 +570,11 @@ class _Graft:
 
 
 # VarietyWindow names CHAR reaches on the subject that have not moved yet
-# (3.1a2, 3.1b, 3.2a, 3.2b rows and the qt/ UI handlers CHAR records).
+# (3.1b, 3.2a, 3.2b rows and the qt/ UI handlers CHAR records).
 # MEASURED at [3.1a1]: every VarietyWindow name the subject resolved through a graft in
-# one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt).
+# one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt). REBIND [3.1a2]: the 7
+# 3.1a2 names left (they resolve on VarietyEngine).
 _GRAFTED = (
-    # 3.1a2
-    "change_wallpaper", "load_banned", "load_last_change_time", "on_quit", "refresh_wallpaper",
-    "set_wallpaper", "set_wp_throttled",
     # 3.1b
     "_enabled_unseen_downloads", "_remove_from_unseen", "_unseen_downloads", "ban_url",
     "cleanup_old_wallpapers", "copy_to_favorites", "determine_favorites_operation",

@@ -88,6 +88,11 @@ class QuotesEngine:
         self.running = False
         self.prepare_event.set()
 
+    def _publish_quote(self, quote):
+        """Owner thread (TP-3.1 E-18): the engine's quote and the redraw."""
+        self.parent.quote = quote
+        self.parent.refresh_texts()
+
     def get_quote(self):
         return self.quote
 
@@ -187,8 +192,7 @@ class QuotesEngine:
                     continue
                 logger.info(lambda: "Quotes regular_change changes quote")
                 self.last_change_time = time.time()
-                self.parent.quote = self.change_quote()
-                self.parent.refresh_texts()
+                self.parent.scheduler.call_soon(self._publish_quote, self.change_quote())
             except Exception:
                 logger.exception(lambda: "Exception in regular_change_thread")
 
@@ -209,8 +213,7 @@ class QuotesEngine:
                         with self.prepared_lock:
                             self.prepared.append(quote)
                         if self.parent.options.quotes_enabled and self.parent.quote is None:
-                            self.parent.quote = self.change_quote()
-                            self.parent.refresh_texts()
+                            self.parent.scheduler.call_soon(self._publish_quote, self.change_quote())
 
                     time.sleep(2)
 

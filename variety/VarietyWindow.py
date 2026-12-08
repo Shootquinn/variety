@@ -22,7 +22,6 @@ import random
 import re
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import threading
@@ -33,10 +32,9 @@ from typing import List
 
 from PIL import Image as PILImage
 
-from jumble.Jumble import Jumble
 from variety import indicator
 from variety.AboutVarietyDialog import AboutVarietyDialog
-from variety.core.engine import RefreshLevel, VarietyEngine
+from variety.core.engine import DL_FOLDER_FILE, RefreshLevel, VarietyEngine
 from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
@@ -47,17 +45,12 @@ from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.downloaders.ImageSource import ImageSource
 from variety.plugins.downloaders.SimpleDownloader import SimpleDownloader
 from variety.plugins.IDisplayModesPlugin import DisplayMode, IDisplayModesPlugin
-from variety.plugins.IVarietyPlugin import IVarietyPlugin
 from variety.PreferencesVarietyDialog import DONATE_PAGE_INDEX, PreferencesVarietyDialog
 from variety.PrivacyNoticeDialog import PrivacyNoticeDialog
 from variety.profile import (
-    DEFAULT_PROFILE_PATH,
     get_autostart_file_path,
-    get_desktop_file_name,
     get_profile_path,
-    get_profile_short_name,
     get_profile_wm_class,
-    is_default_profile,
 )
 from variety.QuotesEngine import QuotesEngine
 from variety.QuoteWriter import QuoteWriter
@@ -79,8 +72,6 @@ Notify.init("Variety")
 random.seed()
 logger = logging.getLogger("variety")
 
-
-DL_FOLDER_FILE = ".variety_download_folder"
 
 DONATE_URL = "https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring=0&item_name=Variety+Wallpaper+Changer&currency_code=EUR"
 
@@ -199,6 +190,48 @@ class _GtkUIPort:
 
             current_scheduler().call_later(2000, update_file_operations)
 
+    def thumbs_mark_active(self, file, position=None):
+        self.window.thumbs_manager.mark_active(file=file, position=position)
+
+    def show_welcome(self):
+        w = self.window
+        dialog = WelcomeDialog()
+
+        def _on_continue(button):
+            dialog.destroy()
+            w.dialogs.remove(dialog)
+
+        dialog.ui.continue_button.connect("clicked", _on_continue)
+        w.dialogs.append(dialog)
+        dialog.run()
+        dialog.destroy()
+
+    def ask_privacy(self):
+        w = self.window
+        dialog = PrivacyNoticeDialog()
+
+        def _on_accept(*args):
+            dialog.destroy()
+            w.dialogs.remove(dialog)
+
+        def _on_close(*args):
+            # At this point we shouldn't have much to clean up yet!
+            sys.exit(1)
+
+        dialog.ui.accept_button.connect("clicked", _on_accept)
+        dialog.ui.reject_button.connect("clicked", _on_close)
+        dialog.connect("delete-event", _on_close)
+        dialog.ui.accept_button.grab_focus()
+        w.dialogs.append(dialog)
+        dialog.run()
+        return dialog.ui.internet_enabled.get_active()
+
+    def show_preferences(self):
+        self.window.on_mnu_preferences_activate()
+
+    def quit(self):
+        Gtk.main_quit()
+
 
 class VarietyWindow(Gtk.Window):
     __gtype_name__ = "VarietyWindow"
@@ -236,8 +269,7 @@ class VarietyWindow(Gtk.Window):
             setattr(self.engine, name, value)
 
     def start(self, cmdoptions):
-        self.running = True
-
+        """Window half (CSV row 5): UI collaborators, then the engine's start (row 4)."""
         self.about = None
         self.preferences_dialog = None
         self.ind = None
@@ -250,73 +282,13 @@ class VarietyWindow(Gtk.Window):
         except Exception:
             self.gsettings = None
 
-        self.prepare_config_folder()
         self.dialogs = []
-
-        fr_file = os.path.join(self.config_folder, ".firstrun")
-        first_run = not os.path.exists(fr_file)
-
-        first_run_internet_enabled = None
-        if first_run:  # Make setup dialogs block so that privacy notice appears
-            self.show_welcome_dialog()
-            first_run_internet_enabled = self.show_privacy_dialog()
-
         self.thumbs_manager = ThumbsManager(self)
-
-        self.quotes_engine = None
-        self.quote = None
-        self.quote_favorites_contents = ""
-        self.clock_thread = None
-
-        self.perform_upgrade()
-
-        self.events = []
-
-        self.prepared = []
-        self.prepared_cleared = False
-        self.prepared_lock = threading.Lock()
-
         self.register_clipboard()
 
-        self.do_set_wp_lock = threading.Lock()
-        self.auto_changed = True
+        self.engine.start(cmdoptions)
 
-        self.process_command(cmdoptions, initial_run=True)
-
-        # load config
-        self.options = None
-        self.server_options = {}
-        self.post_filter_filename = None
-
-        self.jumble = Jumble(
-            [os.path.join(os.path.dirname(__file__), "plugins", "builtin"), self.plugins_folder]
-        )
-
-        setattr(self.jumble, "parent", self)
-        self.jumble.load()
-
-        self.image_count = -1
-        self.image_colors_cache = {}
-
-        self.load_downloader_plugins()
-        self.create_downloaders_cache()
-        self.reload_config(is_on_start=True, first_run_internet_enabled=first_run_internet_enabled)
-        self.load_banned()
-        self.load_last_change_time()
-        self.update_indicator(auto_changed=False)
-
-        self.start_threads()
-
-        if first_run:
-            self.first_run(fr_file)
-
-        def _delayed():
-            self.create_preferences_dialog()
-
-            for plugin in self.jumble.get_plugins(clazz=IVarietyPlugin):
-                threading.Timer(0, plugin["plugin"].on_variety_start_complete).start()
-
-        current_scheduler().call_later(1000, _delayed)
+        current_scheduler().call_later(1000, self.create_preferences_dialog)
 
     def on_mnu_about_activate(self, widget, data=None):
         """Display the about box for variety."""
@@ -382,65 +354,10 @@ class VarietyWindow(Gtk.Window):
         self.preferences_dialog.present()
 
     def _maybe_copy_script(self, script):
-        """Copy a script, if missing, to the Variety profile path."""
-        if not os.path.exists(os.path.join(self.scripts_folder, script)):
-            logger.info(
-                lambda: "Missing %s file, copying it from %s"
-                % (script, varietyconfig.get_data_file("scripts", script))
-            )
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("scripts", script),
-                os.path.join(self.scripts_folder, script),
-                {DEFAULT_PROFILE_PATH.replace("~", "$HOME"): get_profile_path(expanded=True)},
-            )
+        return self.engine._maybe_copy_script(script)
 
     def prepare_config_folder(self):
-        self.config_folder = get_profile_path()
-        Util.makedirs(self.config_folder)
-
-        Util.copy_with_replace(
-            varietyconfig.get_data_file("config", "variety.conf"),
-            os.path.join(self.config_folder, "variety_latest_default.conf"),
-            {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
-        )
-
-        if not os.path.exists(os.path.join(self.config_folder, "variety.conf")):
-            logger.info(
-                lambda: "Missing config file, copying it from "
-                + varietyconfig.get_data_file("config", "variety.conf")
-            )
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("config", "variety.conf"),
-                os.path.join(self.config_folder, "variety.conf"),
-                {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
-            )
-
-        if not os.path.exists(os.path.join(self.config_folder, "ui.conf")):
-            logger.info(
-                lambda: "Missing ui.conf file, copying it from "
-                + varietyconfig.get_data_file("config", "ui.conf")
-            )
-            shutil.copy(varietyconfig.get_data_file("config", "ui.conf"), self.config_folder)
-
-        self.plugins_folder = os.path.join(self.config_folder, "plugins")
-        Util.makedirs(self.plugins_folder)
-
-        self.scripts_folder = os.path.join(self.config_folder, "scripts")
-        Util.makedirs(self.scripts_folder)
-
-        self._maybe_copy_script("set_wallpaper")
-        self._maybe_copy_script("get_wallpaper")
-        self._maybe_copy_script("set_lock_screen")
-
-        # make all scripts executable:
-        for f in os.listdir(self.scripts_folder):
-            path = os.path.join(self.scripts_folder, f)
-            os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
-
-        self.wallpaper_folder = os.path.join(self.config_folder, "wallpaper")
-        Util.makedirs(self.wallpaper_folder)
-
-        self.create_desktop_entry()
+        return self.engine.prepare_config_folder()
 
     def register_clipboard(self):
         def clipboard_changed(clipboard, event):
@@ -573,44 +490,13 @@ class VarietyWindow(Gtk.Window):
                 change_timer.start()
 
     def load_banned(self):
-        self.banned = set()
-        try:
-            banned = os.path.join(self.config_folder, "banned.txt")
-            with open(banned, encoding="utf8") as f:
-                for line in f:
-                    self.banned.add(line.strip())
-        except Exception:
-            logger.info(lambda: "Missing or invalid banned URLs list, no URLs will be banned")
+        return self.engine.load_banned()
 
     def start_clock_thread(self):
-        if not self.clock_thread and self.options.clock_enabled:
-            self.clock_event = threading.Event()
-            self.events.append(self.clock_event)
-            self.clock_thread = threading.Thread(target=self.clock_thread_method)
-            self.clock_thread.daemon = True
-            self.clock_thread.start()
+        return self.engine.start_clock_thread()
 
     def start_threads(self):
-        self.change_event = threading.Event()
-        change_thread = threading.Thread(target=self.regular_change_thread)
-        change_thread.daemon = True
-        change_thread.start()
-
-        self.prepare_event = threading.Event()
-        prep_thread = threading.Thread(target=self.prepare_thread)
-        prep_thread.daemon = True
-        prep_thread.start()
-
-        self.dl_event = threading.Event()
-        dl_thread = threading.Thread(target=self.download_thread)
-        dl_thread.daemon = True
-        dl_thread.start()
-
-        self.events.extend([self.change_event, self.prepare_event, self.dl_event])
-
-        server_options_thread = threading.Thread(target=self.server_options_thread)
-        server_options_thread.daemon = True
-        server_options_thread.start()
+        return self.engine.start_threads()
 
     def is_in_favorites(self, file):
         filename = os.path.basename(file)
@@ -652,150 +538,16 @@ class VarietyWindow(Gtk.Window):
         return self.engine.update_indicator(file, auto_changed)
 
     def regular_change_thread(self):
-        logger.info(lambda: "regular_change thread running")
-
-        if self.options.change_on_start:
-            self.change_event.wait(5)  # wait for prepare thread to prepare some images first
-            self.auto_changed = True
-            self.change_wallpaper()
-
-        while self.running:
-            try:
-                while (
-                    not self.options.change_enabled
-                    or (time.time() - self.last_change_time) < self.options.change_interval
-                ):
-                    if not self.running:
-                        return
-                    now = time.time()
-                    wait_more = self.options.change_interval - max(0.0, now - self.last_change_time)
-                    if self.options.change_enabled:
-                        self.change_event.wait(max(0, wait_more))
-                    else:
-                        logger.info(lambda: "regular_change: waiting till user resumes")
-                        self.change_event.wait()
-                    self.change_event.clear()
-                if not self.running:
-                    return
-                if not self.options.change_enabled:
-                    continue
-                logger.info(lambda: "regular_change changes wallpaper")
-                self.auto_changed = True
-                self.last_change_time = time.time()
-                self.change_wallpaper()
-            except Exception:
-                logger.exception(lambda: "Exception in regular_change_thread")
+        return self.engine.regular_change_thread()
 
     def clock_thread_method(self):
-        logger.info(lambda: "clock thread running")
-
-        last_minute = -1
-        while self.running:
-            try:
-                while not self.options.clock_enabled:
-                    self.clock_event.wait()
-                    self.clock_event.clear()
-
-                if not self.running:
-                    return
-                if not self.options.clock_enabled:
-                    continue
-
-                time.sleep(1)
-                minute = int(time.strftime("%M", time.localtime()))
-                if minute != last_minute:
-                    logger.info(lambda: "clock_thread updates wallpaper")
-                    self.auto_changed = False
-                    self.refresh_clock()
-                    last_minute = minute
-            except Exception:
-                logger.exception(lambda: "Exception in clock_thread")
+        return self.engine.clock_thread_method()
 
     def find_images(self):
-        self.prepared_cleared = False
-        images = self.select_random_images(100 if not self.options.safe_mode else 30)
-
-        found = set()
-        for fuzziness in range(0, 5):
-            if len(found) > 10 or len(found) >= len(images):
-                break
-            for img in images:
-                if not self.running or self.prepared_cleared:
-                    # abandon this search
-                    return
-
-                try:
-                    if not img in found and self.image_ok(img, fuzziness):
-                        # print "OK at fz %d: %s" % (fuzziness, img)
-                        found.add(img)
-                        if len(self.prepared) < 3 and not self.prepared_cleared:
-                            with self.prepared_lock:
-                                self.prepared.append(img)
-                except Exception:
-                    logger.exception(lambda: "Excepion while testing image_ok on file " + img)
-
-        with self.prepared_lock:
-            if self.prepared_cleared:
-                # abandon this search
-                return
-
-            self.prepared.extend(found)
-            if not self.prepared and images:
-                logger.info(
-                    lambda: "Prepared buffer still empty after search, appending some non-ok image"
-                )
-                self.prepared.append(images[random.randint(0, len(images) - 1)])
-
-            # remove duplicates
-            self.prepared = list(set(self.prepared))
-            random.shuffle(self.prepared)
-
-        if len(images) < 3 and self.has_real_downloaders():
-            self.trigger_download()
-
-        if (
-            len(found) <= 5
-            and len(images) >= max(20, 10 * len(found))
-            and found.issubset(set(self.used[:10]))
-        ):
-            logger.warning(
-                lambda: "Too few images found: %d out of %d. "
-                "Please check the settings in 'Filtering'." % (len(found), len(images))
-            )
-            if not hasattr(self, "filters_warning_shown") or not self.filters_warning_shown:
-                self.filters_warning_shown = True
-                self.show_notification(
-                    _("Filtering too strict?"),
-                    _(
-                        "Variety is finding too few images that match your image filtering "
-                        'criteria. Please check if the settings in "Filtering" are correct.'
-                    ),
-                )
+        return self.engine.find_images()
 
     def prepare_thread(self):
-        logger.info(lambda: "Prepare thread running")
-        while self.running:
-            try:
-                logger.info(lambda: "Prepared buffer contains %s images" % len(self.prepared))
-                if self.image_count < 0 or len(self.prepared) <= min(10, self.image_count // 2):
-                    logger.info(lambda: "Preparing some images")
-                    self.find_images()
-                    if not self.running:
-                        return
-                    logger.info(
-                        lambda: "After search prepared buffer contains %s images"
-                        % len(self.prepared)
-                    )
-
-                # trigger download after some interval to reduce resource usage while the wallpaper changes
-                delay_dl_timer = threading.Timer(2, self.trigger_download)
-                delay_dl_timer.daemon = True
-                delay_dl_timer.start()
-            except Exception:
-                logger.exception(lambda: "Error in prepare thread:")
-
-            self.prepare_event.wait()
-            self.prepare_event.clear()
+        return self.engine.prepare_thread()
 
     def server_options_thread(self):
         time.sleep(20)
@@ -969,16 +721,7 @@ class VarietyWindow(Gtk.Window):
     RefreshLevel = RefreshLevel
 
     def set_wp_throttled(self, filename, refresh_level=RefreshLevel.ALL):
-        if not filename:
-            logger.warning(lambda: "set_wp_throttled: No wallpaper to set")
-            return
-
-        self.thumbs_manager.mark_active(file=filename, position=self.position)
-
-        def _do_set_wp():
-            self.do_set_wp(filename, refresh_level)
-
-        threading.Timer(0, _do_set_wp).start()
+        return self.engine.set_wp_throttled(filename, refresh_level)
 
     @staticmethod
     @functools.cache
@@ -1074,12 +817,10 @@ class VarietyWindow(Gtk.Window):
         return filter
 
     def refresh_wallpaper(self):
-        self.set_wp_throttled(
-            self.current, refresh_level=VarietyWindow.RefreshLevel.FILTERS_AND_TEXTS
-        )
+        return self.engine.refresh_wallpaper()
 
     def refresh_clock(self):
-        self.set_wp_throttled(self.current, refresh_level=VarietyWindow.RefreshLevel.CLOCK_ONLY)
+        return self.engine.refresh_clock()
 
     def refresh_texts(self):
         return self.engine.refresh_texts()
@@ -1268,65 +1009,8 @@ class VarietyWindow(Gtk.Window):
         else:
             return os.path.normpath(option)
 
-    @throttle(seconds=1, trailing_call=True)
     def do_set_wp(self, filename, refresh_level=RefreshLevel.ALL):
-        logger.info(lambda: "Calling do_set_wp with %s, time: %s" % (filename, time.time()))
-        with self.do_set_wp_lock:
-            try:
-                if not os.access(filename, os.R_OK):
-                    logger.info(
-                        lambda: "Missing file or bad permissions, will not use it: " + filename
-                    )
-                    return
-
-                self.write_filtered_wallpaper_origin(filename)
-
-                if filename != self.no_effects_on:
-                    self.no_effects_on = None
-                    should_apply_effects = True
-                else:
-                    should_apply_effects = False
-
-                to_set = filename
-                to_set = self.apply_auto_rotate(to_set)
-
-                if should_apply_effects:
-                    to_set = self.apply_filters(to_set, refresh_level)
-
-                to_set, display_mode_param = self.apply_display_mode(to_set)
-
-                if should_apply_effects:
-                    to_set = self.apply_quote(to_set)
-                    to_set = self.apply_clock(to_set)
-
-                to_set = self.apply_copyto_operation(to_set)
-
-                self.cleanup_old_wallpapers(self.wallpaper_folder, "wallpaper-", to_set)
-
-                def _update_inidicator():
-                    self.update_indicator(filename)
-
-                current_scheduler().call_soon(_update_inidicator)
-
-                self.set_desktop_wallpaper(to_set, filename, refresh_level, display_mode_param)
-                if self.options.change_lock_screen:
-                    self.set_desktop_wallpaper(to_set, filename, refresh_level, display_mode_param, lock_screen=True)
-                self.current = filename
-
-                if self.options.icon == "Current" and self.current:
-
-                    def _set_icon_to_current():
-                        if self.ind:
-                            self.ind.set_icon(self.current)
-
-                    current_scheduler().call_soon(_set_icon_to_current)
-
-                if refresh_level == VarietyWindow.RefreshLevel.ALL:
-                    self.last_change_time = time.time()
-                    self.save_last_change_time()
-                    self.save_history()
-            except Exception:
-                logger.exception(lambda: "Error while setting wallpaper")
+        return self.engine.do_set_wp(filename, refresh_level)
 
     def select_random_images(self, count):
         return self.engine.select_random_images(count)
@@ -1374,62 +1058,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine._has_local_sources()
 
     def change_wallpaper(self, widget=None, keep_quote=False):
-        try:
-            img = None
-
-            # check if current is part of an album, and show next image in the album
-            if self.current:
-                for album in self.albums:
-                    if os.path.normpath(self.current).startswith(album["path"]):
-                        index = album["images"].index(self.current)
-                        if 0 <= index < len(album["images"]) - 1:
-                            img = album["images"][index + 1]
-                            break
-
-            if not img:
-                with self.prepared_lock:
-                    # with some big probability, use one of the unseen_downloads
-                    if random.random() < self.options.download_preference_ratio:
-                        enabled_unseen_downloads = self._enabled_unseen_downloads()
-                        if enabled_unseen_downloads:
-                            unseen = random.choice(list(enabled_unseen_downloads))
-                            self.prepared.insert(0, unseen)
-
-                    for prep in self.prepared:
-                        if prep != self.current and os.access(prep, os.R_OK):
-                            img = prep
-                            try:
-                                self.prepared.remove(img)
-                            except ValueError:
-                                pass
-                            self.prepare_event.set()
-                            break
-
-            if not img:
-                logger.info(lambda: "No images yet in prepared buffer, using some random image")
-                self.prepare_event.set()
-                rnd_images = self.select_random_images(3)
-                rnd_images = [
-                    f for f in rnd_images if f != self.current or self.is_current_refreshable()
-                ]
-                img = rnd_images[0] if rnd_images else None
-
-            if not img:
-                logger.info(lambda: "No images found")
-                if not self.auto_changed:
-                    if self.has_real_downloaders():
-                        msg = _("Please add more image sources or wait for some downloads")
-                    else:
-                        msg = _("Please add more image sources")
-                    self.show_notification(_("No more wallpapers"), msg)
-                return
-
-            if self.quotes_engine and self.options.quotes_enabled and not keep_quote:
-                self.quote = self.quotes_engine.change_quote()
-
-            self.set_wallpaper(img, auto_changed=self.auto_changed)
-        except Exception:
-            logger.exception(lambda: "Could not change wallpaper")
+        return self.engine.change_wallpaper(keep_quote)
 
     def _enabled_unseen_downloads(self):
         # collect the unseen_downloads from the currently enabled downloaders:
@@ -1454,38 +1083,7 @@ class VarietyWindow(Gtk.Window):
                 delay_dl_timer.start()
 
     def set_wallpaper(self, img, auto_changed=False):
-        logger.info(lambda: "Calling set_wallpaper with " + img)
-        if img == self.current and not self.is_current_refreshable():
-            return
-        if os.access(img, os.R_OK):
-            at_front = self.position == 0
-            self.used = self.used[self.position :]
-            if len(self.used) == 0 or self.used[0] != img:
-                self.used.insert(0, img)
-                self.refresh_thumbs_history(img, at_front)
-            self.position = 0
-            if len(self.used) > 1000:
-                self.used = self.used[:1000]
-
-            self._remove_from_unseen(img)
-
-            self.auto_changed = auto_changed
-            self.last_change_time = time.time()
-            self.set_wp_throttled(img)
-
-            # Unsplash API requires that we call their download endpoint
-            # when setting the wallpaper, not when queueing it:
-            meta = Util.read_metadata(img)
-            if meta and "sourceType" in meta:
-                for image_source in Options.IMAGE_SOURCES:
-                    if image_source.get_source_type() == meta["sourceType"]:
-
-                        def _do_hook():
-                            image_source.on_image_set_as_wallpaper(img, meta)
-
-                        threading.Timer(0, _do_hook).start()
-        else:
-            logger.warning(lambda: "set_wallpaper called with unaccessible image " + img)
+        return self.engine.set_wallpaper(img, auto_changed)
 
     def refresh_thumbs_history(self, added_image, at_front=False):
         if self.thumbs_manager.is_showing("history"):
@@ -1806,10 +1404,8 @@ class VarietyWindow(Gtk.Window):
 
     @on_owner
     def on_quit(self, widget=None):
-        logger.info(lambda: "Quitting")
+        """Window half (CSV row 127): destroy the dialogs, then the engine's on_quit."""
         if self.running:
-            self.running = False
-
             logger.debug(lambda: "Trying to destroy all dialogs")
             for d in self.dialogs + [self.preferences_dialog, self.about]:
                 logger.debug(lambda: "Trying to destroy dialog %s" % d)
@@ -1818,208 +1414,16 @@ class VarietyWindow(Gtk.Window):
                         d.destroy()
                 except Exception:
                     logger.exception(lambda: "Could not destroy dialog")
+        self.engine.on_quit()
 
-            for e in self.events:
-                e.set()
-
-            try:
-                if self.quotes_engine:
-                    logger.debug(lambda: "Trying to stop quotes engine")
-                    self.quotes_engine.quit()
-            except Exception:
-                logger.exception(lambda: "Could not stop quotes engine")
-
-            if self.options.clock_enabled or self.options.quotes_enabled:
-                self.options.clock_enabled = False
-                self.options.quotes_enabled = False
-                if self.current:
-                    logger.debug(lambda: "Cleaning up clock & quotes")
-                    self.do_set_wp(self.current, VarietyWindow.RefreshLevel.TEXTS)
-
-            Util.start_force_exit_thread(15)
-            logger.debug(lambda: "OK, waiting for other loops to finish")
-            logger.debug(lambda: "Remaining threads: ")
-            for t in threading.enumerate():
-                logger.debug(lambda: "%s, %s" % (t.name, getattr(t, "_Thread__target", None)))
-            current_scheduler().call_soon(Gtk.main_quit)
-
-    @on_owner
     def first_run(self, fr_file):
-        if not self.running:
-            return
-
-        with open(fr_file, "w") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()))
-
-        self.create_autostart_entry()
-        self.on_mnu_preferences_activate()
+        return self.engine.first_run(fr_file)
 
     def write_current_version(self):
-        current_version = varietyconfig.get_version()
-        logger.info(lambda: "Writing current version %s to .version" % current_version)
-        with open(os.path.join(self.config_folder, ".version"), "w") as f:
-            f.write(current_version)
+        return self.engine.write_current_version()
 
     def perform_upgrade(self):
-        try:
-            current_version = varietyconfig.get_version()
-
-            if not os.path.exists(os.path.join(self.config_folder, ".firstrun")):
-                # running for the first time
-                last_version = current_version
-                self.write_current_version()
-            else:
-                try:
-                    with open(os.path.join(self.config_folder, ".version")) as f:
-                        last_version = f.read().strip()
-                except Exception:
-                    last_version = (
-                        "0.4.12"  # this is the last release that did not have the .version file
-                    )
-
-            logger.info(
-                lambda: "Last run version was %s or earlier, current version is %s"
-                % (last_version, current_version)
-            )
-
-            if Util.compare_versions(last_version, "0.4.13") < 0:
-                logger.info(lambda: "Performing upgrade to 0.4.13")
-                try:
-                    # mark the current download folder as a valid download folder
-                    options = Options()
-                    options.read()
-                    logger.info(
-                        lambda: "Writing %s to current download folder %s"
-                        % (DL_FOLDER_FILE, options.download_folder)
-                    )
-                    Util.makedirs(options.download_folder)
-                    dl_folder_file = os.path.join(options.download_folder, DL_FOLDER_FILE)
-                    if not os.path.exists(dl_folder_file):
-                        with open(dl_folder_file, "w") as f:
-                            f.write(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()))
-                except Exception:
-                    logger.exception(
-                        lambda: "Could not create %s in download folder" % DL_FOLDER_FILE
-                    )
-
-            if Util.compare_versions(last_version, "0.4.14") < 0:
-                logger.info(lambda: "Performing upgrade to 0.4.14")
-
-                # Current wallpaper is now stored in wallpaper subfolder, remove old artefacts:
-                walltxt = os.path.join(self.config_folder, "wallpaper.jpg.txt")
-                if os.path.exists(walltxt):
-                    try:
-                        logger.info(lambda: "Moving %s to %s" % (walltxt, self.wallpaper_folder))
-                        shutil.move(walltxt, self.wallpaper_folder)
-                    except Exception:
-                        logger.exception(lambda: "Could not move wallpaper.jpg.txt")
-
-                for suffix in ("filter", "clock", "quote"):
-                    file = os.path.join(self.config_folder, "wallpaper-%s.jpg" % suffix)
-                    if os.path.exists(file):
-                        logger.info(lambda: "Deleting unneeded file " + file)
-                        Util.safe_unlink(file)
-
-            if Util.compare_versions(last_version, "0.8.0") < 0:
-                logger.info(lambda: "Performing upgrade to 0.8.0")
-                options = Options()
-                options.read()
-                for source in options.sources:
-                    source[2] = source[2].replace("alpha.wallhaven.cc", "wallhaven.cc")
-                options.write()
-
-            if Util.compare_versions(last_version, "0.8.2") < 0:
-                logger.info(lambda: "Performing upgrade to 0.8.2")
-                options = Options()
-                options.read()
-                if not "Urban Dictionary" in options.quotes_disabled_sources:
-                    options.quotes_disabled_sources.append("Urban Dictionary")
-                options.write()
-
-            if Util.compare_versions(last_version, "0.8.3") < 0:
-                logger.info(lambda: "Performing upgrade to 0.8.3")
-                options = Options()
-                options.read()
-                options.sources = [source for source in options.sources if source[1] != "earth"]
-                options.write()
-
-            # Perform on every upgrade to an newer version:
-            if Util.compare_versions(last_version, current_version) < 0:
-                self.write_current_version()
-
-                # Upgrade set and get_wallpaper scripts
-                def upgrade_script(script):
-                    try:
-                        script_file = os.path.join(self.scripts_folder, script)
-                        bundled_script_file = varietyconfig.get_data_file("scripts", script)
-                        logger.info(
-                            lambda: "Upgrading %s file, copying it from %s"
-                            % (script, bundled_script_file)
-                        )
-                        if os.path.exists(script_file):
-                            backup_script_file = os.path.join(
-                                self.scripts_folder,
-                                script + "_before_" + varietyconfig.get_version(),
-                            )
-                            logger.info(
-                                lambda: "Old script file is preserved as %s" % backup_script_file
-                            )
-                            shutil.copy(script_file, backup_script_file)
-                        shutil.copy(
-                            varietyconfig.get_data_file("scripts", script), self.scripts_folder
-                        )
-                    except Exception:
-                        logger.exception(lambda: "Could not upgrade script " + script)
-
-                upgrade_script("set_wallpaper")
-                upgrade_script("get_wallpaper")
-
-                self.show_notification(
-                    _("Upgraded scripts"),
-                    _(
-                        "If you had customized scripts for Variety, "
-                        "please see Preferences -> Changelog"
-                    ),
-                )
-
-                # Upgrade the autostart entry, if there is one
-                if os.path.exists(get_autostart_file_path()):
-                    logger.info(lambda: "Updating Variety autostart desktop entry")
-                    self.create_autostart_entry()
-
-        except Exception:
-            logger.exception(lambda: "Error during version upgrade. Continuing.")
-
-    def show_welcome_dialog(self):
-        dialog = WelcomeDialog()
-
-        def _on_continue(button):
-            dialog.destroy()
-            self.dialogs.remove(dialog)
-
-        dialog.ui.continue_button.connect("clicked", _on_continue)
-        self.dialogs.append(dialog)
-        dialog.run()
-        dialog.destroy()
-
-    def show_privacy_dialog(self):
-        dialog = PrivacyNoticeDialog()
-
-        def _on_accept(*args):
-            dialog.destroy()
-            self.dialogs.remove(dialog)
-
-        def _on_close(*args):
-            # At this point we shouldn't have much to clean up yet!
-            sys.exit(1)
-
-        dialog.ui.accept_button.connect("clicked", _on_accept)
-        dialog.ui.reject_button.connect("clicked", _on_close)
-        dialog.connect("delete-event", _on_close)
-        dialog.ui.accept_button.grab_focus()
-        self.dialogs.append(dialog)
-        dialog.run()
-        return dialog.ui.internet_enabled.get_active()
+        return self.engine.perform_upgrade()
 
     def edit_prefs_file(self, widget=None):
         dialog = Gtk.MessageDialog(
@@ -2413,38 +1817,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.save_last_change_time()
 
     def load_last_change_time(self):
-        now = time.time()
-        self.last_change_time = now
-
-        # take persisted last_change_time into consideration only if the change interval is more than 6 hours:
-        # thus users who change often won't have the wallpaper changed practically on every start,
-        # and users who change rarely will still have their wallpaper changed sometimes even if Variety or the computer
-        # does not run all the time
-        if self.options.change_interval >= 6 * 60 * 60:
-            try:
-                with open(os.path.join(self.config_folder, ".last_change_time")) as f:
-                    self.last_change_time = float(f.read().strip())
-                    if self.last_change_time > now:
-                        logger.warning(
-                            lambda: "Persisted last_change_time after current time, setting to current time"
-                        )
-                        self.last_change_time = now
-                logger.info(
-                    lambda: "Change interval >= 6 hours, using persisted last_change_time "
-                    + str(self.last_change_time)
-                )
-                logger.info(
-                    lambda: "Still to wait: %d seconds"
-                    % max(0, self.options.change_interval - (time.time() - self.last_change_time))
-                )
-            except Exception:
-                logger.info(lambda: "Could not read last change time, setting it to current time")
-                self.last_change_time = now
-        else:
-            logger.info(
-                lambda: "Change interval < 6 hours, ignore persisted last_change_time, "
-                "wait initially the whole interval: " + str(self.options.change_interval)
-            )
+        return self.engine.load_last_change_time()
 
     def save_history(self):
         try:
@@ -2598,45 +1971,6 @@ class VarietyWindow(Gtk.Window):
 
     def toggle_no_effects(self, no_effects):
         return self.engine.toggle_no_effects(no_effects)
-
-    def create_desktop_entry(self):
-        """
-        Creates a profile-specific desktop entry in ~/.local/share/applications
-        This ensures Variety's icon context menu is for the correct profile, and also that
-        application's windows will be correctly grouped by profile.
-        """
-        if is_default_profile():
-            return
-
-        try:
-            desktop_file_folder = os.path.expanduser("~/.local/share/applications")
-            profile_name = get_profile_short_name()
-            desktop_file_path = os.path.join(desktop_file_folder, get_desktop_file_name())
-
-            should_notify = not os.path.exists(desktop_file_path)
-
-            Util.makedirs(desktop_file_folder)
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("variety-profile.desktop.template"),
-                desktop_file_path,
-                {
-                    "{PROFILE_PATH}": get_profile_path(expanded=True),
-                    "{PROFILE_NAME}": (profile_name),
-                    "{VARIETY_PATH}": Util.get_exec_path(),
-                    "{WM_CLASS}": get_profile_wm_class(),
-                },
-            )
-
-            if should_notify:
-                self.show_notification(
-                    _("Variety: New desktop entry"),
-                    _(
-                        "We created a new desktop entry in ~/.local/share/applications "
-                        'to run Variety with profile "{}". Find it in the application launcher.'
-                    ).format(profile_name),
-                )
-        except Exception:
-            logger.exception(lambda: "Could not create desktop entry for a run with --profile")
 
     def create_autostart_entry(self):
         try:
