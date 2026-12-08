@@ -5,7 +5,7 @@ import pytest
 
 from tests._harness.threadcheck import ThreadCheckingUIPort, thread_checked as _thread_checked
 from variety.core import scheduler as _scheduler_module
-from variety.core.scheduler import ManualScheduler
+from variety.core.scheduler import ManualScheduler, ThreadScheduler
 
 
 @pytest.fixture
@@ -27,3 +27,12 @@ def ui(scheduler):
 def thread_checked(scheduler):
     """Factory `obj -> proxy` that checks every public use against `scheduler`'s owner."""
     return lambda obj: _thread_checked(obj, scheduler)
+
+
+@pytest.fixture
+def owner():
+    """Started ThreadScheduler: its loop thread is the owner; stopped in teardown (S6 F-13)."""
+    s = ThreadScheduler(name="engine-owner")
+    s.start()
+    yield s
+    s.stop(2.0)

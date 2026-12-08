@@ -1,7 +1,8 @@
 """Shared helpers for the engine tests (TP-3.1; S4 F-1, F-3).
 
-`tests/core/test_engine_state.py` ([3.1a1]) and `tests/core/test_engine_threads.py`
-([3.1a2]) import from here. Engine tests build the engine with the fields
+`tests/core/test_engine_state.py` ([3.1a1]), `tests/core/test_engine_threads.py`
+([3.1a2]) and `tests/core/test_engine_downloads.py` (3.1b) import from here; the
+`owner` fixture (started `ThreadScheduler`) is in `tests/core/conftest.py` (S6 F-13). Engine tests build the engine with the fields
 `start()` / `reload_config` would set (the field list of the adapter's
 `make_engine_subject`, UI fields left out), FakePlatform from `get_platform()`
 and a tmp profile.
@@ -15,6 +16,7 @@ Imports of `variety.core.engine` happen inside each helper, so the missing
 module fails each case on its own.
 """
 
+import ast
 import csv
 import importlib
 import inspect
@@ -53,6 +55,27 @@ def _engine_module():
 
 def _engine_cls():
     return _engine_module().VarietyEngine
+
+
+def _require_on_class(*names):
+    """S4b F-6: checked on the class; the F-1 no-ops sit on the instance."""
+    VE = _engine_cls()
+    for name in names:
+        assert hasattr(VE, name), "%s not on VarietyEngine" % name
+
+
+def _forwards(fn_node, name):
+    """True if the body (docstring dropped) is one `[return] self.engine.<name>(...)`."""
+    body = list(fn_node.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)             and isinstance(body[0].value.value, str):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], (ast.Expr, ast.Return)):
+        return False
+    call = body[0].value
+    return (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+            and call.func.attr == name and isinstance(call.func.value, ast.Attribute)
+            and call.func.value.attr == "engine" and isinstance(call.func.value.value, ast.Name)
+            and call.func.value.value.id == "self")
 
 
 def _thread_violations():

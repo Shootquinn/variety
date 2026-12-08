@@ -19,6 +19,7 @@ that draws a quote onto an image; the GTK window injects
 """
 
 import dataclasses
+import functools
 import logging
 import os
 import random
@@ -36,7 +37,7 @@ from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.IVarietyPlugin import IVarietyPlugin
 from variety.profile import DEFAULT_PROFILE_PATH, get_autostart_file_path, get_profile_path
 from variety.QuotesEngine import QuotesEngine
-from variety.Util import Util, _, throttle
+from variety.Util import Util, _
 from variety_lib import varietyconfig
 
 logger = logging.getLogger("variety")
@@ -50,6 +51,34 @@ STOP_JOIN_S = 4.0
 def _finished(thread):
     """Started and ended; a thread appended but not started yet counts as pending."""
     return thread.ident is not None and not thread.is_alive()
+
+
+def _throttled(seconds):
+    """`Util.throttle(seconds, trailing_call=True)` with its state on the engine instance
+    (W2-SE1 F-2, S6r): `_throttle_last[name]` and `_throttle_timer[name]`, set in
+    `__init__`. The trailing call starts through `self._timer`, so `stop()` cancels it."""
+
+    def decorator(fn):
+        name = fn.__name__
+
+        @functools.wraps(fn)
+        def wrapper(self, *args, **kwargs):
+            pending = self._throttle_timer.get(name)
+            if pending is not None:
+                pending.cancel()
+
+            def call_it():
+                self._throttle_last[name] = time.time()
+                return fn(self, *args, **kwargs)
+
+            seconds_since_last_call = time.time() - self._throttle_last.get(name, 0)
+            if seconds_since_last_call >= seconds:
+                return call_it()
+            self._throttle_timer[name] = self._timer(seconds - seconds_since_last_call, call_it)
+
+        return wrapper
+
+    return decorator
 
 
 class RefreshLevel:
@@ -84,6 +113,10 @@ class VarietyEngine:
         # Every thread and Timer the engine starts; stop() cancels and joins them (E-06).
         self._threads = []
         self._threads_lock = threading.Lock()
+
+        # Per-instance throttle state of `do_set_wp` (`_throttled`; W2-SE1 F-2).
+        self._throttle_last = {}
+        self._throttle_timer = {}
 
     def start(self, cmdoptions):
         """Engine half of the window's start (CSV row 4); the host calls it on the owner
@@ -150,7 +183,7 @@ class VarietyEngine:
 
         def _delayed():
             for plugin in self.jumble.get_plugins(clazz=IVarietyPlugin):
-                threading.Timer(0, plugin["plugin"].on_variety_start_complete).start()
+                self._timer(0, plugin["plugin"].on_variety_start_complete)
 
         self.scheduler.call_later(1000, _delayed)
 
@@ -159,6 +192,8 @@ class VarietyEngine:
         thread the engine started, within `timeout` seconds. Any thread; returns the names
         of threads still alive."""
         self.running = False
+        if self.quotes_engine:
+            self.quotes_engine.quit()
         for e in list(self.events):
             e.set()
         deadline = time.monotonic() + timeout
@@ -800,7 +835,7 @@ class VarietyEngine:
     def refresh_texts(self):
         self.set_wp_throttled(self.current, refresh_level=RefreshLevel.TEXTS)
 
-    @throttle(seconds=1, trailing_call=True)
+    @_throttled(seconds=1)
     def do_set_wp(self, filename, refresh_level=RefreshLevel.ALL):
         logger.info(lambda: "Calling do_set_wp with %s, time: %s" % (filename, time.time()))
         with self.do_set_wp_lock:

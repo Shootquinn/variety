@@ -80,7 +80,8 @@ def scan_no_window(paths):
 
 def scan_process_globals(paths):
     """E-16: calls of `current`/`current_scheduler`/`set_current`/`get_platform`, any use
-    of `on_owner`, and imports of those names."""
+    of `on_owner`, imports of those names under any alias (`... import get_platform as gp`),
+    and `global` statements (S6r, W2-SE1 F-1, F-5)."""
     hits = []
     for path in paths:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -98,6 +99,8 @@ def scan_process_globals(paths):
                 for a in node.names:
                     if a.name in GLOBAL_CALLS | {"on_owner"}:
                         hits.append((_rel(path), node.lineno, "import " + a.name))
+            elif isinstance(node, ast.Global):
+                hits.append((_rel(path), node.lineno, "global " + ", ".join(node.names)))
     return hits
 
 
@@ -166,17 +169,24 @@ def test_e16_no_process_globals_zero():
 
 
 def test_e16_planted_global_flagged():
-    """E-16 [planted] (known-bad): `current_scheduler().call_soon(f)` in a planted core
-    module is flagged by E-16's checker."""
+    """E-16 [planted] (known-bad): a planted core module with an aliased `current` import
+    and `current_scheduler().call_soon(f)`, an aliased `get_platform` import and a function
+    with `global _x` → each flagged by E-16's checker (S6r)."""
     bad = CORE / "_bad_global.py"
     assert not bad.exists(), "%s left over from an earlier run" % bad
     try:
         bad.write_text(
             "from variety.core.scheduler import current as current_scheduler\n"
+            "from variety.platform import get_platform as gp\n"
             "\n"
             "\n"
             "def f():\n"
-            "    current_scheduler().call_soon(f)\n",
+            "    current_scheduler().call_soon(f)\n"
+            "\n"
+            "\n"
+            "def g():\n"
+            "    global _x\n"
+            "    _x = gp\n",
             encoding="utf-8")
         paths = _core_modules(exclude=("scheduler.py",))
         hits = scan_process_globals(paths)
@@ -184,8 +194,10 @@ def test_e16_planted_global_flagged():
         bad.unlink(missing_ok=True)
     assert not bad.exists()
     _engine_scanned(paths)
-    assert ("variety/core/_bad_global.py", 5, "current_scheduler()") in hits, hits
+    assert ("variety/core/_bad_global.py", 6, "current_scheduler()") in hits, hits
     assert ("variety/core/_bad_global.py", 1, "import current") in hits, hits
+    assert ("variety/core/_bad_global.py", 2, "import get_platform") in hits, hits
+    assert ("variety/core/_bad_global.py", 10, "global _x") in hits, hits
 
 
 def test_e17_adapter_one_scheduler_one_platform(tmp_path):
