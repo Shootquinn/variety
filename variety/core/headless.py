@@ -3,13 +3,14 @@ W2-SE1 F-4, F-5, N-5).
 
 `py -m variety.core.headless [--profile <path>] [variety options...]`
 
-Order: `set_profile_path(p)` → `set_current(s)` (a `ThreadScheduler`) →
-`VarietyEngine(None, s, ui, get_platform())` with a logging UIPort and no quote renderer →
-`engine.start(argv)` on the owner thread. `--quit` (or Ctrl-C) → `engine.on_quit` on the
+Order: `platform = get_platform()` → `folders = platform.known_folders()` →
+`set_profile_path(p, default=folders["config"], profiles=folders["profiles"])` →
+`set_current(s)` (a `ThreadScheduler`) → `VarietyEngine(None, s, ui, platform)` with a logging
+UIPort and no quote renderer → `engine.start(argv)` on the owner thread. `--quit` (or Ctrl-C) → `engine.on_quit` on the
 owner → `UIPort.quit` ends the wait → `engine.stop()` → `scheduler.stop()`. The host logs the
 platform and scheduler classes and three identity lines (`current() is engine.scheduler`,
 `engine.platform is get_platform()`, `profile_key(engine.config_folder) ==
-profile_key(--profile)`). `Util.start_force_exit_thread(15)` in `on_quit` stays (upstream).
+profile_key(get_profile_path())`). `Util.start_force_exit_thread(15)` in `on_quit` stays (upstream).
 
 This is a host: it owns the process globals (W2-F1) that engine code takes by constructor.
 Importing the module has no side effect; the entry runs under `__main__` (S14 C-53).
