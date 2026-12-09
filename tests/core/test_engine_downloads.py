@@ -162,7 +162,6 @@ def test_e13_history_round_trip(tmp_path, monkeypatch, scheduler, ui):
     """E-13: save_history then load_history → same `used` and `position`."""
     _require_on_class("save_history", "load_history")
     engine = _make_engine(tmp_path, monkeypatch, scheduler, ui)
-    engine.get_desktop_wallpaper = lambda: None  # Platform.get_wallpaper row, 3.2
     used = [_image(tmp_path, "h%d.jpg" % i) for i in range(3)]
     engine.used, engine.position = list(used), 1
     engine.save_history()

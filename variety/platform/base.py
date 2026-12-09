@@ -15,7 +15,10 @@ script path is authoritative: no fallback to the default folder (S14, W2-SE
 F-2; upstream `VarietyWindow.py:2735, :2785`). `set_wallpaper` runs the `set_wallpaper` hook with upstream's argv
 `[path, auto, original, mode]` (`VarietyWindow.py:2797`; `original=None` →
 `path`), timeout 10 s, then applies through the backend unless the hook
-exited 3 ("handled"); rc 1 and a timeout still apply. `get_wallpaper`: a hook
+exited 3 ("handled"); rc 1 and a timeout still apply. The hook receives the
+display mode unchanged (upstream passed any plugin string to the script); the
+backend apply refuses a mode outside `MODES` with `ValueError`, raised after
+the hook ran (SWE S10 PM-1). `get_wallpaper`: a hook
 with exit 0 and non-empty stdout wins (stripped); otherwise the backend reads.
 `set_lock_screen` follows the set rule when `capabilities().lock_screen` is
 True; with it False the hook alone runs, and with no hook nothing runs and it
@@ -103,13 +106,13 @@ class Platform(abc.ABC):
     def set_wallpaper(self, path: str, mode: str, *, auto: str = "manual",
                       original: Optional[str] = None, script: Optional[str] = None) -> None:
         """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3."""
-        _check_mode(mode)
         hook = self.resolve_hook("set_wallpaper", script=script)
         if hook is not None:
             r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
                               timeout=HOOK_TIMEOUT)
             if not r.timed_out and r.rc == HOOK_HANDLED:
                 return None
+        _check_mode(mode)
         self._apply_wallpaper(path, mode)
         return None
 
@@ -128,7 +131,6 @@ class Platform(abc.ABC):
     def set_lock_screen(self, path: str, mode: str, *, auto: str = "manual",
                         original: Optional[str] = None, script: Optional[str] = None) -> bool:
         """The set rule gated on `capabilities().lock_screen` (`script` = the `set_lock_screen_script` option)."""
-        _check_mode(mode)
         can_apply = self.capabilities().lock_screen
         hook = self.resolve_hook("set_lock_screen", script=script)
         if hook is None and not can_apply:
@@ -138,6 +140,7 @@ class Platform(abc.ABC):
                               timeout=HOOK_TIMEOUT)
             if not can_apply or (not r.timed_out and r.rc == HOOK_HANDLED):
                 return True
+        _check_mode(mode)
         self._apply_lock_screen(path, mode)
         return True
 

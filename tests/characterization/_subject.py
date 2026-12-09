@@ -21,10 +21,13 @@ docstrings below.
 - engine: `_Subject`, `make_engine_subject`, `ui`, `record_engine`,
   `seed_engine_random`, `patch_time`, `REFRESH_LEVEL`, the quotes engine
   (rebound [3.1a1]: `_Subject(VarietyEngine)`; methods not moved yet are
-  grafted from VarietyWindow by name, `_GRAFTED`, until [3.2b]).
+  grafted from VarietyWindow by name, `_GRAFTED`, until [3.2b2]).
 - commands/imaging: `dispatch` (2.2b, 3.2), subprocess, executable, magick,
   colors, display modes (rebind 3.2; [3.2a]: magick and font files on
-  FakePlatform, the imaging half of `subprocess` in `variety.core.imaging`).
+  FakePlatform, the imaging half of `subprocess` in `variety.core.imaging`;
+  [3.2b1]: the hook half of `subprocess` and the executable bit as instance
+  stand-ins `run_hook` / `resolve_hook` on the FakePlatform, and a no-backend
+  apply/read standing in for upstream `gsettings = None`).
 
 Imports sit at the top of the file. One definition per name, no duplicate
 function bodies, no section markers and no section-suffixed names: AD-01..AD-04
@@ -46,7 +49,7 @@ VarietyWindow module wraps the object currently there (real or an earlier
 force. `seed_engine_random` replaces the module `random` with a
 `random.Random(n)` by design; it carries no override to keep. While methods
 are split between VarietyWindow and `variety.core.engine` ([3.1a1] to
-[3.2b]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
+[3.2b2]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
 patch both modules (`_engine_modules()`), each layered on its own object;
 from [3.2a] `seed_engine_random`, `patch_time` and `patch_subprocess` also
 patch `variety.core.imaging` (`_imaging_module`), which reads `random`, `time`
@@ -88,12 +91,14 @@ from variety.Util import Util
 from variety.VarietyWindow import VarietyWindow
 
 import variety.profile as _profile_module
+from variety.core import commands as _commands_module
 from variety.core import engine as _engine_module
 from variety.core import fontspec
 from variety.core import imaging as _imaging_module
 from variety.core import scheduler as _scheduler_module
 from variety.core.engine import VarietyEngine
-from variety.platform import DisplayGeometry, get_platform
+from variety.platform import DisplayGeometry, HookResult, get_platform
+from variety.platform.base import HOOK_TIMEOUT
 from jumble.Jumble import Jumble
 from variety.plugins.IQuoteSource import IQuoteSource
 from variety.QuotesEngine import QuotesEngine
@@ -175,7 +180,7 @@ def _vw_module():
 
 def _engine_modules():
     """Modules whose globals the subject's methods read: VarietyWindow (grafted methods)
-    and `variety.core.engine` (moved methods). VarietyWindow leaves at [3.2b]."""
+    and `variety.core.engine` (moved methods). VarietyWindow leaves at [3.2b2]."""
     return (_vw_module(), _engine_module)
 
 
@@ -554,7 +559,7 @@ class _Subject(VarietyEngine):
     moves it to the engine. It is looked up on VarietyWindow at each access
     (`_Graft`), so a patch on VarietyWindow still reaches it, and it runs
     with the subject as `self`. Each later
-    half deletes its names; the tuple is empty at [3.2b].
+    half deletes its names; the tuple is empty at [3.2b2].
     """
 
     def __getattr__(self, name):
@@ -581,10 +586,11 @@ class _Graft:
 # one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt). REBIND [3.1a2]: the 7
 # 3.1a2 names left (they resolve on VarietyEngine). REBIND [3.1b]: the 17 3.1b names left.
 # REBIND [3.2a]: the 12 3.2a names left (ImagingMixin, a base of VarietyEngine).
+# REBIND [3.2b1]: get_desktop_wallpaper, set_desktop_wallpaper, move_to_trash left
+# (CommandsMixin, a base of VarietyEngine).
 _GRAFTED = (
-    # 3.2b (core/commands; Platform-routed get/set_desktop_wallpaper)
-    "get_desktop_wallpaper", "move_to_trash", "on_pause_resume", "on_quotes_pause_resume",
-    "process_command", "process_urls", "set_desktop_wallpaper",
+    # 3.2b2 (core/commands)
+    "on_pause_resume", "on_quotes_pause_resume", "process_command", "process_urls",
     # qt/ UI handlers CHAR records through `ui` (never engine members)
     "on_mnu_preferences_activate", "show_hide_downloads", "show_hide_history",
     "show_hide_wallpaper_selector",
@@ -635,8 +641,16 @@ def make_engine_subject(**fields):
     REBIND [3.1a1]: built by `VarietyEngine.__init__` with a Scheduler that
     forwards to `current()`, a recording ThreadCheckingUIPort on it and
     `get_platform()` (E-17); no quote renderer (CHAR never draws a quote).
+    REBIND [3.2b1] (SWE S10 WP mapping): "no backend", standing in for
+    upstream `gsettings = None`: the FakePlatform's `_apply_wallpaper` and
+    `_apply_lock_screen` do nothing and `_read_wallpaper` returns None for
+    this test (instance stand-ins through `_patch`).
     """
     options = fields["options"] if "options" in fields else make_options()
+    platform = get_platform()
+    _patch(platform, "_apply_wallpaper", lambda path, mode: None)
+    _patch(platform, "_apply_lock_screen", lambda path, mode: None)
+    _patch(platform, "_read_wallpaper", lambda: None)
     scheduler = _CurrentScheduler()
     s = _Subject(options, scheduler, ThreadCheckingUIPort(scheduler), get_platform())
     _ensure_home()
@@ -960,9 +974,17 @@ def patch_subprocess(rc=0, output=b"", raises=None):
     Layers on the module's current `subprocess` (S9b F-4).
     REBIND [3.2a] (imaging half): the same recorder also replaces `subprocess`
     in `variety.core.imaging` (the four magick runs), layered on that module's
-    own object. Hook half (VarietyWindow): 3.2b.
+    own object. REBIND [3.2b1] (hook half; SWE S10 WP mapping): the FakePlatform's
+    `run_hook(path, args, *, timeout)` → an instance stand-in recording into the
+    same Recorder: `args == []` (get hook) as Call("check_output", (path,), {}),
+    else Call("check_call", ([path, *args],), {"timeout": timeout}); it returns
+    HookResult(None, "", True) for `raises` TimeoutExpired, HookResult(returncode,
+    "", False) for CalledProcessError, else HookResult(rc, output.decode(), False).
+    The hook argv is built by `Platform.set_wallpaper` / `set_lock_screen`.
+    [3.2b1] (C-37): the VarietyWindow half left with the move (VarietyWindow no
+    longer imports `subprocess`); `variety.core.commands` (slideshow `call` and
+    `Popen`) gets the same recorder as a guard.
     """
-    vw = _vw_module()
     rec = Recorder()
 
     def _log(name, args, kwargs):
@@ -1001,31 +1023,42 @@ def patch_subprocess(rc=0, output=b"", raises=None):
         def communicate(self, *a, **k):
             return output, b""
 
-    for module in (vw, _imaging_module):
+    for module in (_imaging_module, _commands_module):
         _patch(module, "subprocess", _Proxy(module.subprocess, run=run, check_call=check_call,
                                             check_output=check_output, call=call, Popen=Popen))
+
+    def run_hook(path, args, *, timeout=HOOK_TIMEOUT):
+        args = list(args)
+        if args:
+            rec.calls.append(Call("check_call", ([path, *args],), {"timeout": timeout}))
+        else:
+            rec.calls.append(Call("check_output", (path,), {}))
+        if isinstance(raises, subprocess.TimeoutExpired):
+            return HookResult(None, "", True)
+        if isinstance(raises, subprocess.CalledProcessError):
+            return HookResult(raises.returncode, "", False)
+        return HookResult(rc, output.decode(), False)
+
+    _patch(get_platform(), "run_hook", run_hook)
     return rec
 
 
 def patch_executable(paths):
-    """`os.access(p, os.X_OK)` in the VarietyWindow module is True only for `paths`.
+    """The hook scripts in `paths` are the ones that resolve (upstream: executable).
 
     On Windows X_OK is true for any existing file, so the scripts' executable
-    bit is the adapter's to state. Other modes go to the `os.access` already
-    in place. Layers on the module's current `os` (real or an earlier proxy):
-    earlier overrides stay in force (S9b F-4). Rebinds in 4.1 (script hooks).
+    bit is the adapter's to state. REBIND [3.2b1] (SWE S10 WP mapping; was
+    `os.access(p, os.X_OK)` in the VarietyWindow module): the FakePlatform's
+    `resolve_hook(name, *, script=None)` → an instance stand-in returning
+    `script` when `_path_key(script)` is in `paths`, else None. A later call
+    replaces the stand-in for the rest of the test.
     """
-    vw = _vw_module()
-    current = vw.os
-    prior_access = current.access
     allowed = {_path_key(p) for p in paths}
 
-    def access(path, mode, *args, **kwargs):
-        if mode == current.X_OK:
-            return _path_key(path) in allowed
-        return prior_access(path, mode, *args, **kwargs)
+    def resolve_hook(name, *, script=None):
+        return script if script is not None and _path_key(script) in allowed else None
 
-    _patch(vw, "os", _Proxy(current, access=access))
+    _patch(get_platform(), "resolve_hook", resolve_hook)
 
 
 def patch_magick(path_or_none):

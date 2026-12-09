@@ -21,6 +21,8 @@ import csv
 import importlib
 import inspect
 import os
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -39,8 +41,8 @@ CSV_PATH = CLONE / "tests" / "core" / "method_allocation.csv"
 TEST_JPG = CLONE / "tests" / "test.jpg"
 
 # Landed facade set (TP-3.1): the CSV `facade` rows whose sub-task has landed.
-# Widened in the commit of each later half (3.1a2, 3.1b, 3.2a, 3.2b); all 50 at [3.2b].
-LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a"}
+# Widened in the commit of each later half (3.1a2, 3.1b, 3.2a, 3.2b1, 3.2b2); all 50 at [3.2b2].
+LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a", "3.2b1"}
 
 WAIT_S = 10.0
 JOIN_S = 5.0
@@ -246,3 +248,113 @@ def _core_modules(exclude=()):
 
 def _rel(path):
     return path.relative_to(CLONE).as_posix()
+
+
+# ------------------------------------------------- commands helpers (3.2b; S10 F-16)
+# Shared by tests/core/test_platform_routing.py ([3.2b1]) and tests/core/test_commands.py
+# ([3.2b2]).
+
+ARGV_DELAY_MS = 1  # upstream call_later(3000 if initial_run else 1, ...)
+
+
+def _commands():
+    """The commands module, with CommandsMixin a base of VarietyEngine (S6r binding)."""
+    module = importlib.import_module("variety.core.commands")
+    assert hasattr(module, "CommandsMixin"), "variety.core.commands has no CommandsMixin"
+    assert module.CommandsMixin in _engine_cls().__mro__, "CommandsMixin is not a base of VarietyEngine"
+    return module
+
+
+class _Runs:
+    """Stands in for a module's `subprocess`: every call is recorded, nothing starts."""
+
+    def __init__(self):
+        self.calls = []
+
+    def _rec(self, name):
+        def call(*args, **kwargs):
+            self.calls.append((name, args, dict(kwargs)))
+            if name == "run":
+                return subprocess.CompletedProcess(args[0] if args else None, 0, "", "")
+            return 0
+        return call
+
+    def __getattr__(self, name):
+        if name in ("run", "call", "check_call", "check_output", "Popen"):
+            return self._rec(name)
+        return getattr(subprocess, name)
+
+
+def _images(tmp_path, n=2):
+    d = tmp_path / "images"
+    d.mkdir(exist_ok=True)
+    out = []
+    for i in range(n):
+        p = d / ("img%d.jpg" % i)
+        shutil.copyfile(TEST_JPG, p)
+        out.append(str(p))
+    return out
+
+
+def _engine(tmp_path, monkeypatch, scheduler, ui, **fields):
+    """Engine with the commands module present (named red reason first), no filters, no
+    display modes, no auto-rotate, no url, imaging and commands subprocess recorded.
+    Auto-rotate off (S11 C-36): with the recorder's rc 0 the set path would pass the
+    rotated copy, not the image, to Platform.set_wallpaper."""
+    module = _commands()
+    fields.setdefault("filters", [])
+    fields.setdefault("url", None)
+    engine = _make_engine(tmp_path, monkeypatch, scheduler, ui, **fields)
+    engine.display_modes_cache = []
+    engine.options.wallpaper_auto_rotate = False
+    runs = _Runs()
+    monkeypatch.setattr(importlib.import_module("variety.core.imaging"), "subprocess", runs)
+    monkeypatch.setattr(module, "subprocess", runs, raising=False)
+    return engine, runs
+
+
+def _record_set_wallpaper(monkeypatch):
+    """Recorder on the FakePlatform instance's `set_wallpaper`; calls through."""
+    platform = get_platform()
+    real = platform.set_wallpaper
+    calls = []
+
+    def set_wallpaper(path, mode, *, auto="manual", original=None, script=None):
+        calls.append(((path, mode), {"auto": auto, "original": original, "script": script}))
+        return real(path, mode, auto=auto, original=original, script=script)
+
+    monkeypatch.setattr(platform, "set_wallpaper", set_wallpaper)
+    return calls
+
+
+def _platform_names(name):
+    return [c for c in get_platform().calls if c[0] == name]
+
+
+def _drain(scheduler, pred):
+    """Run the owner queue (this thread) until `pred()` holds or the wait ends."""
+    return _wait_for(lambda: scheduler.advance(ARGV_DELAY_MS) >= 0 and pred())
+
+
+def _on_thread(fn):
+    """Run `fn` on a foreign `threading.Thread`; its result, or the assert names its error."""
+    out, err = [], []
+
+    def run():
+        try:
+            out.append(fn())
+        except BaseException as e:  # noqa: BLE001 - reported by the assert below
+            err.append(e)
+
+    t = threading.Thread(target=run, name="cm-foreign")
+    t.start()
+    t.join(10)
+    assert not t.is_alive(), "foreign thread still running"
+    assert err == [], err
+    return out[0]
+
+
+def _spy(engine, name, log):
+    def spy(*args, **kwargs):
+        log.append((name, threading.get_ident(), args, kwargs))
+    setattr(engine, name, spy)

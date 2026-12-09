@@ -18,7 +18,6 @@ import json
 import logging
 import os
 import random
-import subprocess
 import sys
 import threading
 import time
@@ -39,11 +38,6 @@ from variety.platform import get_platform
 from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.PreferencesVarietyDialog import DONATE_PAGE_INDEX, PreferencesVarietyDialog
 from variety.PrivacyNoticeDialog import PrivacyNoticeDialog
-from variety.profile import (
-    get_autostart_file_path,
-    get_profile_path,
-    get_profile_wm_class,
-)
 from variety.QuotesEngine import QuotesEngine
 from variety.QuoteWriter import QuoteWriter
 from variety.ThumbsManager import ThumbsManager
@@ -56,7 +50,7 @@ from variety_lib import varietyconfig
 import gi  # isort:skip
 
 gi.require_version("Notify", "0.7")
-from gi.repository import Gdk, Gio, GObject, Gtk, Notify  # isort:skip
+from gi.repository import Gdk, GObject, Gtk, Notify  # isort:skip
 Notify.init("Variety")
 # fmt: on
 
@@ -237,6 +231,9 @@ class _GtkUIPort:
         ):
             tm.add_image(file)
 
+    def thumbs_remove(self, file):
+        self.window.thumbs_manager.remove_image(file)
+
     def thumbs_repaint(self):
         tm = self.window.thumbs_manager
         if tm.is_showing("history") or tm.is_showing("downloads") or tm.get_folders() is not None:
@@ -279,7 +276,7 @@ class VarietyWindow(Gtk.Window):
 
     # Engine state (TP-3.1): every field the window does not own lives on the engine.
     _WINDOW_FIELDS = frozenset({
-        "engine", "about", "preferences_dialog", "ind", "indicator", "status_icon", "gsettings",
+        "engine", "about", "preferences_dialog", "ind", "indicator", "status_icon",
         "dialogs", "thumbs_manager", "clipboard", "recent_scroll_actions",
     })
 
@@ -300,14 +297,6 @@ class VarietyWindow(Gtk.Window):
         self.about = None
         self.preferences_dialog = None
         self.ind = None
-
-        try:
-            if Gio.SettingsSchemaSource.get_default().lookup("org.gnome.desktop.background", True):
-                self.gsettings = Gio.Settings.new("org.gnome.desktop.background")
-            else:
-                self.gsettings = None
-        except Exception:
-            self.gsettings = None
 
         self.dialogs = []
         self.thumbs_manager = ThumbsManager(self)
@@ -676,28 +665,16 @@ class VarietyWindow(Gtk.Window):
         return self.engine.size_ok(width, height, fuzziness)
 
     def open_folder(self, widget=None, file=None):
-        if not file:
-            file = self.current
-        if file:
-            subprocess.Popen(["xdg-open", os.path.dirname(file)])
+        return self.engine.open_folder(file)
 
     def open_file(self, widget=None, file=None):
-        if not file:
-            file = self.current
-        if file:
-            subprocess.Popen(["xdg-open", os.path.realpath(file)])
+        return self.engine.open_file(file)
 
     def on_show_origin(self, widget=None):
-        if self.url:
-            logger.info(lambda: "Opening url: " + self.url)
-            webbrowser.open_new_tab(self.url)
-        else:
-            self.open_folder()
+        return self.engine.on_show_origin()
 
     def on_show_author(self, widget=None):
-        if hasattr(self, "author_url") and self.author_url:
-            logger.info(lambda: "Opening url: " + self.author_url)
-            webbrowser.open_new_tab(self.author_url)
+        return self.engine.on_show_author()
 
     def get_source(self, file=None):
         return self.engine.get_source(file)
@@ -716,46 +693,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.move_or_copy_file(file, to, to_name, operation)
 
     def move_to_trash(self, widget=None, file=None):
-        try:
-            if not file:
-                file = self.current
-            if not file:
-                return
-            if self.url:
-                self.ban_url(self.url)
-
-            if not os.access(file, os.W_OK):
-                self.show_notification(
-                    _("Cannot delete"),
-                    _("You don't have permissions to delete %s to Trash.") % file,
-                )
-            else:
-                if self.current == file:
-                    self.next_wallpaper(widget)
-
-                self.remove_from_queues(file)
-                self.prepare_event.set()
-
-                self.thumbs_manager.remove_image(file)
-
-                def _go():
-                    try:
-                        gio_file = Gio.File.new_for_path(file)
-                        ok = gio_file.trash()
-                    except Exception:
-                        logger.exception("Gio.File.trash failed with exception")
-                        ok = False
-
-                    if not ok:
-                        logger.error("Gio.File.trash failed")
-                        self.show_notification(
-                            _("Cannot delete"),
-                            _("Deleting to trash failed, check variety.log for more information."),
-                        )
-
-                current_scheduler().call_soon(_go)
-        except Exception:
-            logger.exception(lambda: "Exception in move_to_trash")
+        return self.engine.move_to_trash(file, manual=widget is not None)
 
     def ban_url(self, url):
         return self.engine.ban_url(url)
@@ -802,22 +740,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.perform_upgrade()
 
     def edit_prefs_file(self, widget=None):
-        dialog = Gtk.MessageDialog(
-            self,
-            Gtk.DialogFlags.DESTROY_WITH_PARENT,
-            Gtk.MessageType.INFO,
-            Gtk.ButtonsType.OK,
-            _(
-                "I will open an editor with the config file and apply the changes after you save and close the editor."
-            ),
-        )
-        self.dialogs.append(dialog)
-        dialog.set_title("Edit config file")
-        dialog.run()
-        dialog.destroy()
-        self.dialogs.remove(dialog)
-        subprocess.call(["gedit", os.path.join(self.config_folder, "variety.conf")])
-        self.reload_config()
+        return self.engine.edit_prefs_file()
 
     def on_pause_resume(self, widget=None, change_enabled=None):
         if change_enabled is None:
@@ -1074,69 +997,13 @@ class VarietyWindow(Gtk.Window):
             logger.exception(lambda: "Exception in process_variety_url")
 
     def get_desktop_wallpaper(self):
-        try:
-            script = self.options.get_wallpaper_script
-
-            file = None
-
-            if os.access(script, os.X_OK):
-                logger.debug(lambda: "Running get_wallpaper script")
-                try:
-                    output = subprocess.check_output(script).decode().strip()
-                    if output:
-                        file = output
-                except subprocess.CalledProcessError:
-                    logger.exception(lambda: "Exception when calling get_wallpaper script")
-            else:
-                logger.warning(
-                    lambda: "get_wallpaper script is missing or not executable: " + script
-                )
-
-            if not file and self.gsettings:
-                file = self.gsettings.get_string("picture-uri")
-
-            if not file:
-                return None
-
-            if file[0] == file[-1] == "'" or file[0] == file[-1] == '"':
-                file = file[1:-1]
-
-            file = file.replace("file://", "")
-            return file
-        except Exception:
-            logger.exception(lambda: "Could not get current wallpaper")
-            return None
+        return self.engine.get_desktop_wallpaper()
 
     def cleanup_old_wallpapers(self, folder, prefix, new_wallpaper=None):
         return self.engine.cleanup_old_wallpapers(folder, prefix, new_wallpaper)
 
     def set_desktop_wallpaper(self, wallpaper, original_file, refresh_level, display_mode, lock_screen=False):
-        script = self.options.set_lock_screen_script if lock_screen else self.options.set_wallpaper_script
-        if os.access(script, os.X_OK):
-            auto = (
-                "manual"
-                if not self.auto_changed
-                else ("auto" if refresh_level == VarietyWindow.RefreshLevel.ALL else "refresh")
-            )
-            logger.debug(
-                lambda: "Running set_wallpaper script with parameters: %s, %s, %s, %s"
-                % (wallpaper, auto, original_file, display_mode)
-            )
-            try:
-                subprocess.check_call(
-                    [script, wallpaper, auto, original_file, display_mode], timeout=10
-                )
-            except subprocess.TimeoutExpired:
-                logger.error(lambda: "Timeout while running set_wallpaper script, killed")
-            except subprocess.CalledProcessError as e:
-                logger.exception(
-                    lambda: "Exception when calling set_wallpaper script: %d" % e.returncode
-                )
-        else:
-            logger.error(lambda: "set_wallpaper script is missing or not executable: " + script)
-            if self.gsettings:
-                self.gsettings.set_string("picture-uri", "file://" + wallpaper)
-                self.gsettings.apply()
+        return self.engine.set_desktop_wallpaper(wallpaper, original_file, refresh_level, display_mode, lock_screen)
 
     def show_hide_history(self, widget=None):
         if self.thumbs_manager.is_showing("history"):
@@ -1222,8 +1089,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.quote_save_to_favorites()
 
     def quote_view_favorites(self, widget=None):
-        if os.path.isfile(self.options.quotes_favorites_file):
-            subprocess.Popen(["xdg-open", self.options.quotes_favorites_file])
+        return self.engine.quote_view_favorites()
 
     def on_quotes_pause_resume(self, widget=None, change_enabled=None):
         if change_enabled is None:
@@ -1242,148 +1108,22 @@ class VarietyWindow(Gtk.Window):
             self.quotes_engine.on_options_updated(False)
 
     def view_quote(self, widget=None):
-        if self.quote and self.quote.get("link", None):
-            webbrowser.open_new_tab(self.quote["link"])
+        return self.engine.view_quote()
 
     def google_quote_text(self, widget=None):
-        if self.quote and self.quote["quote"]:
-            url = "https://google.com/search?q=" + urllib.parse.quote_plus(
-                self.quote["quote"].encode("utf8")
-            )
-            webbrowser.open_new_tab(url)
+        return self.engine.google_quote_text()
 
     def google_quote_author(self, widget=None):
-        if self.quote and self.quote["author"]:
-            url = "https://google.com/search?q=" + urllib.parse.quote_plus(
-                self.quote["author"].encode("utf8")
-            )
-            webbrowser.open_new_tab(url)
+        return self.engine.google_quote_author()
 
     def google_image_search(self, widget=None):
-        if self.image_url:
-            url = (
-                "https://www.google.com/searchbyimage?safe=off&image_url="
-                + urllib.parse.quote_plus(self.image_url.encode("utf8"))
-            )
-            webbrowser.open_new_tab(url)
+        return self.engine.google_image_search()
 
     def toggle_no_effects(self, no_effects):
         return self.engine.toggle_no_effects(no_effects)
 
     def create_autostart_entry(self):
-        try:
-            autostart_file_path = get_autostart_file_path()
-            Util.makedirs(os.path.dirname(autostart_file_path))
-            should_notify = not os.path.exists(autostart_file_path)
-
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("variety-autostart.desktop.template"),
-                autostart_file_path,
-                {
-                    "{PROFILE_PATH}": get_profile_path(expanded=True),
-                    "{VARIETY_PATH}": Util.get_exec_path(),
-                    "{WM_CLASS}": get_profile_wm_class(),
-                },
-            )
-
-            if should_notify:
-                self.show_notification(
-                    _("Variety: Created autostart desktop entry"),
-                    _(
-                        "We created a new desktop entry in ~/.config/autostart. "
-                        "Variety should start automatically on next login."
-                    ),
-                )
-        except Exception:
-            logger.exception(lambda: "Error while creating autostart desktop entry")
-            self.show_notification(
-                _("Could not create autostart entry"),
-                _(
-                    "An error occurred while creating the autostart desktop entry\n"
-                    "Please run from a terminal with the -v flag and try again."
-                ),
-            )
+        return self.engine.create_autostart_entry()
 
     def on_start_slideshow(self, widget=None):
-        def _go():
-            try:
-                if self.options.slideshow_mode.lower() != "window":
-                    subprocess.call(["killall", "-9", "variety-slideshow"])
-
-                args = ["variety-slideshow"]
-                args += ["--seconds", str(self.options.slideshow_seconds)]
-                args += ["--fade", str(self.options.slideshow_fade)]
-                args += ["--zoom", str(self.options.slideshow_zoom)]
-                args += ["--pan", str(self.options.slideshow_pan)]
-                if "," in self.options.slideshow_sort_order.lower():
-                    sort = self.options.slideshow_sort_order.lower().split(",")[0]
-                    order = self.options.slideshow_sort_order.lower().split(",")[1]
-                else:
-                    sort = self.options.slideshow_sort_order.lower()
-                    order = "asc"
-                args += ["--sort", sort]
-                args += ["--order", order]
-                args += ["--mode", self.options.slideshow_mode.lower()]
-
-                images = []
-                folders = []
-                if self.options.slideshow_sources_enabled:
-                    for source in self.options.sources:
-                        if source[0]:
-                            type = source[1]
-                            if type not in Options.get_all_supported_source_types():
-                                continue
-                            location = source[2]
-
-                            if type == Options.SourceType.IMAGE:
-                                images.append(location)
-                            else:
-                                folder = self.get_folder_of_source(source)
-                                if folder:
-                                    folders.append(folder)
-
-                if self.options.slideshow_favorites_enabled:
-                    folders.append(self.options.favorites_folder)
-                if self.options.slideshow_downloads_enabled:
-                    folders.append(self.options.download_folder)
-                if self.options.slideshow_custom_enabled and os.path.isdir(
-                    self.options.slideshow_custom_folder
-                ):
-                    folders.append(self.options.slideshow_custom_folder)
-
-                if not images and not folders:
-                    folders.append(self.options.favorites_folder)
-
-                if not list(
-                    Util.list_files(
-                        files=images,
-                        folders=folders,
-                        filter_func=Util.is_image,
-                        max_files=1,
-                        randomize=False,
-                    )
-                ):
-                    self.show_notification(
-                        _("No images"), _("There are no images in the slideshow folders")
-                    )
-                    return
-
-                args += images
-                args += folders
-
-                if self.options.slideshow_monitor.lower() != "all":
-                    try:
-                        args += ["--monitor", str(int(self.options.slideshow_monitor))]
-                    except Exception:
-                        pass
-                    subprocess.Popen(args)
-                else:
-                    screen = Gdk.Screen.get_default()
-                    for i in range(0, screen.get_n_monitors()):
-                        new_args = list(args)
-                        new_args += ["--monitor", str(i + 1)]
-                        subprocess.Popen(new_args)
-            except Exception:
-                logger.exception("Could not start slideshow:")
-
-        threading.Thread(target=_go).start()
+        return self.engine.on_start_slideshow()

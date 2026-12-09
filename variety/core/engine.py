@@ -7,7 +7,9 @@ config, queues, selection, tray state, quotes stepping; [3.1a2] lifecycle
 (`start`, first run, upgrade, config folder, thread loops, the set path,
 `on_quit`, `stop`); [3.1b] downloads, history, favorites ops, `move_or_copy_file`,
 `delete_files_of_source`, `server_options_thread`; [3.2a] imaging, inherited from
-`variety.core.imaging.ImagingMixin`. The window keeps one-line forwarders.
+`variety.core.imaging.ImagingMixin`; [3.2b1] the Platform-routed commands and
+`get`/`set_desktop_wallpaper`, inherited from `variety.core.commands.CommandsMixin`.
+The window keeps one-line forwarders.
 
 Threading (W2-SE F-3): `variety.core.facade.ANY_THREAD` members may be used
 from any thread; every other member, and every `ui_port` call, runs on the
@@ -32,6 +34,7 @@ import threading
 import time
 
 from jumble.Jumble import Jumble
+from variety.core.commands import CommandsMixin
 from variety.core.imaging import ImagingMixin
 from variety.core.ui_port import TrayState
 from variety.DominantColors import DominantColors
@@ -41,7 +44,7 @@ from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.downloaders.ImageSource import ImageSource
 from variety.plugins.downloaders.SimpleDownloader import SimpleDownloader
 from variety.plugins.IVarietyPlugin import IVarietyPlugin
-from variety.profile import DEFAULT_PROFILE_PATH, get_autostart_file_path, get_profile_path
+from variety.profile import DEFAULT_PROFILE_PATH, get_profile_path
 from variety.QuotesEngine import QuotesEngine
 from variety.Util import Util, _
 from variety_lib import varietyconfig
@@ -96,7 +99,7 @@ class RefreshLevel:
     CLOCK_ONLY = 3
 
 
-class VarietyEngine(ImagingMixin):
+class VarietyEngine(ImagingMixin, CommandsMixin):
     RefreshLevel = RefreshLevel
 
     SERVERSIDE_OPTIONS_URL = "https://raw.githubusercontent.com/varietywalls/variety/refs/heads/master/serverside/variety_server_options.json"
@@ -1810,7 +1813,7 @@ class VarietyEngine(ImagingMixin):
                 )
 
                 # Upgrade the autostart entry, if there is one
-                if os.path.exists(get_autostart_file_path()):
+                if self.platform.get_autostart(get_profile_path()):
                     logger.info(lambda: "Updating Variety autostart desktop entry")
                     self.create_autostart_entry()
 

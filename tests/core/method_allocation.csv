@@ -3,7 +3,7 @@ method,get_instance,toolkit-free,deleted: singleton accessor; no caller at 07dab
 method,__init__,toolkit-free,core/engine,3.1a1,"VarietyEngine(options, scheduler, ui_port, platform); class-level `instance` pointer dropped with get_instance"
 method,start,mixed,core/engine,3.1a2,"engine half: running flag, config folder, first-run detection, upgrade, plugins, queues, reload_config, threads; delayed start (:183 GObject.timeout_add 1000) via Scheduler.call_later from 2.2b"
 method,start,mixed,qt/app,6.3,"UI collaborators the shell creates: thumbs manager (8.3), preferences dialog (7.2), tray (6.4), clipboard (6.3); first-run dialogs through UIPort.show_welcome/ask_privacy. AL-08 path 5: variety/__init__.py:262 window.start"
-method,start,mixed,deleted: GNOME gsettings handle (:110-115); the Platform backend owns wallpaper get/set,3.2b,
+method,start,mixed,deleted: GNOME gsettings handle (:110-115); the Platform backend owns wallpaper get/set,3.2b1,
 method,on_mnu_about_activate,ui-only,qt/dialogs,7.1,About dialog
 method,on_mnu_donate_activate,ui-only,qt/tray,6.4,menu action: Preferences Donate tab + Platform.open_url(DONATE_URL)
 method,get_preferences_dialog,ui-only,qt/preferences,7.2,
@@ -99,22 +99,22 @@ method,refresh_thumbs_downloads,mixed,UIPort.refresh_tray,3.1b,update_indicator 
 method,on_rating_changed,toolkit-free,core/engine,3.1a1,called from ThumbsManager.create_rating_menu via main_window (:237); AL-08 path 4
 method,image_ok,toolkit-free,core/engine,3.1a1,
 method,size_ok,toolkit-free,core/engine,3.1a1,
-method,open_folder,mixed,core/commands,3.2b,
-method,open_folder,mixed,Platform.open_path,3.2b,xdg-open (:1948)
-method,open_file,mixed,core/commands,3.2b,
-method,open_file,mixed,Platform.open_path,3.2b,xdg-open (:1954)
-method,on_show_origin,mixed,core/commands,3.2b,
-method,on_show_origin,mixed,Platform.open_url,3.2b,webbrowser.open_new_tab (:1959); folder fallback via open_folder
-method,on_show_author,ui-only,core/commands,3.2b,survey ui-only by the webbrowser heuristic; body is state + open_url
-method,on_show_author,ui-only,Platform.open_url,3.2b,:1966
+method,open_folder,mixed,core/commands,3.2b1,
+method,open_folder,mixed,Platform.open_path,3.2b1,xdg-open (:1948)
+method,open_file,mixed,core/commands,3.2b1,
+method,open_file,mixed,Platform.open_path,3.2b1,xdg-open (:1954)
+method,on_show_origin,mixed,core/commands,3.2b1,
+method,on_show_origin,mixed,Platform.open_url,3.2b1,webbrowser.open_new_tab (:1959); folder fallback via open_folder
+method,on_show_author,ui-only,core/commands,3.2b1,survey ui-only by the webbrowser heuristic; body is state + open_url
+method,on_show_author,ui-only,Platform.open_url,3.2b1,:1966
 method,get_source,toolkit-free,core/engine,3.1b,
 method,focus_in_preferences,mixed,qt/preferences,7.2,"Qt side reads EngineFacade.current, get_source, show_notification (S4)"
 method,move_or_copy_file,mixed,core/engine,3.1b,
 method,move_or_copy_file,mixed,UIPort.alert,3.1b,Gtk.MessageDialog at :2068 (SE F-9); `warning=True` (S6)
-method,move_to_trash,mixed,core/commands,3.2b,"user command (tray, thumbs); `manual` keyword; :2094 -> `next_wallpaper(manual=manual)` (S6)"
-method,move_to_trash,mixed,Platform.trash,3.2b,Gio.File.trash (:2103)
-method,move_to_trash,mixed,UIPort.thumbs_remove,3.2b,:2099
-method,move_to_trash,mixed,UIPort.notify,3.2b,":2088, :2111"
+method,move_to_trash,mixed,core/commands,3.2b1,"user command (tray, thumbs); `manual` keyword; :2094 -> `next_wallpaper(manual=manual)` (S6)"
+method,move_to_trash,mixed,Platform.trash,3.2b1,Gio.File.trash (:2103)
+method,move_to_trash,mixed,UIPort.thumbs_remove,3.2b1,:2099
+method,move_to_trash,mixed,UIPort.notify,3.2b1,":2088, :2111"
 method,ban_url,toolkit-free,core/engine,3.1b,
 method,remove_from_queues,toolkit-free,core/engine,3.1a1,
 method,remove_folder_from_queues,toolkit-free,core/engine,3.1a1,
@@ -130,28 +130,31 @@ method,first_run,mixed,UIPort.show_preferences,3.1a2,on_mnu_preferences_activate
 method,write_current_version,toolkit-free,core/engine,3.1a2,
 method,perform_upgrade,mixed,core/engine,3.1a2,
 method,perform_upgrade,mixed,UIPort.notify,3.1a2,:2398
+method,perform_upgrade,mixed,Platform.get_autostart,3.2b1,upgrade autostart check (:2407 get_autostart_file_path) (S6r N-3)
 method,show_welcome_dialog,mixed,UIPort.show_welcome,3.1a2,blocking on first run (:125)
 method,show_welcome_dialog,mixed,qt/dialogs,7.1,Welcome dialog
 method,show_privacy_dialog,mixed,UIPort.ask_privacy,3.1a2,returns internet_enabled (:2443); blocking on first run (:126)
 method,show_privacy_dialog,mixed,qt/dialogs,7.1,Privacy Notice dialog
-method,edit_prefs_file,mixed,core/commands,3.2b,
-method,edit_prefs_file,mixed,UIPort.alert,3.2b,"Gtk.MessageDialog at :2446, INFO + OK only, so alert (SE F-9)"
-method,edit_prefs_file,mixed,Platform.edit_file,3.2b,gedit (:2460); notepad fallback at 5.2
-method,on_pause_resume,mixed,core/commands,3.2b,
-method,on_pause_resume,mixed,UIPort.options_changed,3.2b,preferences change_enabled checkbox (:2469-2470)
-method,process_command,mixed,core/commands,3.2b,"query/dispatch split (SE F-1); :2496, :2556 scheduling via Scheduler from 2.2b. AL-08 path 5: variety/__init__.py:99 variety_window.process_command (dbus service)"
+method,edit_prefs_file,mixed,core/commands,3.2b1,
+method,edit_prefs_file,mixed,UIPort.alert,3.2b1,"Gtk.MessageDialog at :2446, INFO + OK only, so alert (SE F-9)"
+method,edit_prefs_file,mixed,Platform.edit_file,3.2b1,gedit (:2460); notepad fallback at 5.2
+method,on_pause_resume,mixed,core/commands,3.2b2,
+method,on_pause_resume,mixed,UIPort.options_changed,3.2b2,preferences change_enabled checkbox (:2469-2470)
+method,process_command,mixed,core/commands,3.2b2,"query/dispatch split (SE F-1); :2496, :2556 scheduling via Scheduler from 2.2b. AL-08 path 5: variety/__init__.py:99 variety_window.process_command (dbus service)"
 method,update_indicator_icon,ui-only,UIPort.refresh_tray,3.1a1,icon mode / current-file icon; called from reload_config (:402)
 method,update_indicator_icon,ui-only,qt/tray,6.4,tray creation and visibility
-method,process_urls,mixed,core/commands,3.2b,
-method,process_urls,mixed,UIPort.notify,3.2b,":2605, :2610, :2619 progress_reporter, :2623"
-method,process_urls,mixed,UIPort.thumbs_mark_active,3.2b,:2644
-method,process_variety_url,mixed,core/commands,3.2b,
-method,process_variety_url,mixed,UIPort.add_sources,3.2b,"UIPort.add_sources(source_type, locations) -> int (newly added count); the UI applies (upstream delayed_apply :2685); commands call it inside the call_soon closure that replaces add_mainloop_task (:2690), on the owner thread (S4)"
-method,process_variety_url,mixed,UIPort.notify,3.2b,:2674-2727
-method,get_desktop_wallpaper,mixed,Platform.get_wallpaper,3.2b,hook script then gsettings (:2733-2765); precedence in Platform base (2.3)
+method,process_urls,mixed,core/commands,3.2b2,
+method,process_urls,mixed,UIPort.notify,3.2b2,":2605, :2610, :2619 progress_reporter, :2623"
+method,process_urls,mixed,UIPort.thumbs_mark_active,3.2b2,:2644
+method,process_variety_url,mixed,core/commands,3.2b2,
+method,process_variety_url,mixed,UIPort.add_sources,3.2b2,"UIPort.add_sources(source_type, locations) -> int (newly added count); the UI applies (upstream delayed_apply :2685); commands call it inside the call_soon closure that replaces add_mainloop_task (:2690), on the owner thread (S4)"
+method,process_variety_url,mixed,UIPort.notify,3.2b2,:2674-2727
+method,get_desktop_wallpaper,mixed,core/commands,3.2b1,CommandsMixin method (SWE S10); the hook and backend live in Platform
+method,get_desktop_wallpaper,mixed,Platform.get_wallpaper,3.2b1,hook script then gsettings (:2733-2765); precedence in Platform base (2.3)
 method,cleanup_old_wallpapers,toolkit-free,core/engine,3.1b,
-method,set_desktop_wallpaper,mixed,Platform.set_wallpaper,3.2b,"hook script then gsettings (:2784-2810); set_wallpaper(path, mode, *, auto, original)"
-method,set_desktop_wallpaper,mixed,Platform.set_lock_screen,3.2b,lock_screen=True path (:2785)
+method,set_desktop_wallpaper,mixed,core/commands,3.2b1,CommandsMixin method (SWE S10); the hook and backend live in Platform
+method,set_desktop_wallpaper,mixed,Platform.set_wallpaper,3.2b1,"hook script then gsettings (:2784-2810); set_wallpaper(path, mode, *, auto, original)"
+method,set_desktop_wallpaper,mixed,Platform.set_lock_screen,3.2b1,lock_screen=True path (:2785)
 method,show_hide_history,ui-only,qt/thumbs,8.3,"Qt side reads EngineFacade.used; position reaches the thumbs view through UIPort.thumbs_mark_active(file, position) (S4)"
 method,show_hide_downloads,mixed,qt/thumbs,8.3,Qt side reads EngineFacade.real_download_folder (S4)
 method,show_hide_wallpaper_selector,mixed,qt/thumbs,8.3,selector rows from the preferences sources table
@@ -160,8 +163,8 @@ method,load_last_change_time,toolkit-free,core/engine,3.1a2,
 method,save_history,toolkit-free,core/engine,3.1b,
 method,load_history,mixed,core/engine,3.1b,
 method,load_history,mixed,UIPort.thumbs_mark_active,3.1b,:2937
-method,disable_quotes,mixed,core/commands,3.2b,tray action
-method,disable_quotes,mixed,UIPort.options_changed,3.2b,preferences quotes_enabled checkbox (:2943-2944)
+method,disable_quotes,mixed,core/commands,3.2b2,tray action
+method,disable_quotes,mixed,UIPort.options_changed,3.2b2,preferences quotes_enabled checkbox (:2943-2944)
 method,prev_quote,toolkit-free,core/engine,3.1a1,
 method,next_quote,toolkit-free,core/engine,3.1a1,
 method,quote_copy_to_clipboard,mixed,qt/clipboard,6.3,QClipboard.setText(quote - author) (SE F-9); reads EngineFacade.quote
@@ -169,46 +172,46 @@ method,reload_quote_favorites_contents,toolkit-free,core/engine,3.1a1,
 method,current_quote_to_text,toolkit-free,core/engine,3.1a1,
 method,quote_save_to_favorites,mixed,core/engine,3.1b,favorites op on the quotes favorites file; also --quotes-save-favorite (:2554)
 method,quote_save_to_favorites,mixed,UIPort.notify,3.1b,:3002-3009
-method,quote_view_favorites,ui-only,core/commands,3.2b,
-method,quote_view_favorites,ui-only,Platform.open_path,3.2b,xdg-open (:3015)
-method,on_quotes_pause_resume,mixed,core/commands,3.2b,
-method,on_quotes_pause_resume,mixed,UIPort.options_changed,3.2b,preferences quotes_change_enabled checkbox (:3023-3026)
-method,view_quote,ui-only,core/commands,3.2b,
-method,view_quote,ui-only,Platform.open_url,3.2b,:3035
-method,google_quote_text,mixed,core/commands,3.2b,
-method,google_quote_text,mixed,Platform.open_url,3.2b,
-method,google_quote_author,mixed,core/commands,3.2b,
-method,google_quote_author,mixed,Platform.open_url,3.2b,
-method,google_image_search,mixed,core/commands,3.2b,
-method,google_image_search,mixed,Platform.open_url,3.2b,
+method,quote_view_favorites,ui-only,core/commands,3.2b1,
+method,quote_view_favorites,ui-only,Platform.open_path,3.2b1,xdg-open (:3015)
+method,on_quotes_pause_resume,mixed,core/commands,3.2b2,
+method,on_quotes_pause_resume,mixed,UIPort.options_changed,3.2b2,preferences quotes_change_enabled checkbox (:3023-3026)
+method,view_quote,ui-only,core/commands,3.2b1,
+method,view_quote,ui-only,Platform.open_url,3.2b1,:3035
+method,google_quote_text,mixed,core/commands,3.2b1,
+method,google_quote_text,mixed,Platform.open_url,3.2b1,
+method,google_quote_author,mixed,core/commands,3.2b1,
+method,google_quote_author,mixed,Platform.open_url,3.2b1,
+method,google_image_search,mixed,core/commands,3.2b1,
+method,google_image_search,mixed,Platform.open_url,3.2b1,
 method,toggle_no_effects,toolkit-free,core/engine,3.1a1,
 method,create_desktop_entry,mixed,deleted: Linux per-profile launcher in ~/.local/share/applications; NR-1,3.1a2,"called only from prepare_config_folder (:307), which moves to the engine at 3.1a. DELTAS row at Step 4 open (DL-1)"
-method,create_autostart_entry,mixed,core/commands,3.2b,
-method,create_autostart_entry,mixed,Platform.set_autostart,3.2b,Run key at 5.2
-method,create_autostart_entry,mixed,UIPort.notify,3.2b,":3119, :3128"
-method,on_start_slideshow,mixed,core/commands,3.2b,no Platform slideshow member (G-7)
-method,on_start_slideshow,mixed,Platform.tool_path,3.2b,"tool_path(""variety-slideshow"") + capabilities().slideshow; killall (:3140)"
-method,on_start_slideshow,mixed,Platform.display_geometry,3.2b,Gdk.Screen (:3210)
-method,on_start_slideshow,mixed,UIPort.notify,3.2b,:3195
+method,create_autostart_entry,mixed,core/commands,3.2b1,
+method,create_autostart_entry,mixed,Platform.set_autostart,3.2b1,Run key at 5.2
+method,create_autostart_entry,mixed,UIPort.notify,3.2b1,":3119, :3128"
+method,on_start_slideshow,mixed,core/commands,3.2b1,no Platform slideshow member (G-7)
+method,on_start_slideshow,mixed,Platform.tool_path,3.2b1,"tool_path(""variety-slideshow"") + capabilities().slideshow; killall (:3140)"
+method,on_start_slideshow,mixed,Platform.display_geometry,3.2b1,Gdk.Screen (:3210)
+method,on_start_slideshow,mixed,UIPort.notify,3.2b1,:3195
 facade,banned,attribute,EngineFacade.banned,3.1a1,
 facade,config_folder,attribute,EngineFacade.config_folder,3.1a1,
 facade,copy_to_favorites,toolkit-free,EngineFacade.copy_to_favorites,3.1b,
-facade,create_autostart_entry,mixed,EngineFacade.create_autostart_entry,3.2b,
+facade,create_autostart_entry,mixed,EngineFacade.create_autostart_entry,3.2b1,
 facade,delete_files_of_source,mixed,EngineFacade.delete_files_of_source,3.1b,
 facade,determine_favorites_operation,toolkit-free,EngineFacade.determine_favorites_operation,3.1b,
-facade,disable_quotes,mixed,EngineFacade.disable_quotes,3.2b,
+facade,disable_quotes,mixed,EngineFacade.disable_quotes,3.2b2,
 facade,focus_in_preferences,mixed,qt/preferences,7.2,UI-side: opens Preferences on the current image's source; Qt tray/thumbs call the Qt preferences window
 facade,get_actual_copyto_folder,toolkit-free,EngineFacade.get_actual_copyto_folder,3.2a,
 facade,get_display_modes,toolkit-free,EngineFacade.get_display_modes,3.2a,
 facade,get_folder_of_source,toolkit-free,EngineFacade.get_folder_of_source,3.1a1,
 facade,get_source,toolkit-free,EngineFacade.get_source,3.1b,
-facade,google_image_search,mixed,EngineFacade.google_image_search,3.2b,
-facade,google_quote_author,mixed,EngineFacade.google_quote_author,3.2b,
-facade,google_quote_text,mixed,EngineFacade.google_quote_text,3.2b,
+facade,google_image_search,mixed,EngineFacade.google_image_search,3.2b1,
+facade,google_quote_author,mixed,EngineFacade.google_quote_author,3.2b1,
+facade,google_quote_text,mixed,EngineFacade.google_quote_text,3.2b1,
 facade,jumble,attribute,EngineFacade.jumble,3.1a1,
 facade,move_to_favorites,toolkit-free,EngineFacade.move_to_favorites,3.1b,
 facade,move_to_history_position,toolkit-free,EngineFacade.move_to_history_position,3.1a1,
-facade,move_to_trash,mixed,EngineFacade.move_to_trash,3.2b,
+facade,move_to_trash,mixed,EngineFacade.move_to_trash,3.2b1,
 facade,next_image_same_quote,toolkit-free,EngineFacade.next_image_same_quote,3.1a1,
 facade,next_quote,toolkit-free,EngineFacade.next_quote,3.1a1,
 facade,next_wallpaper,toolkit-free,EngineFacade.next_wallpaper,3.1a1,
@@ -216,14 +219,14 @@ facade,on_indicator_scroll,ui-only,qt/tray,6.4,UI-side: tray wheel handler
 facade,on_mnu_about_activate,ui-only,qt/dialogs,7.1,UI-side: About menu handler
 facade,on_mnu_donate_activate,ui-only,qt/tray,6.4,UI-side: Donate menu handler
 facade,on_mnu_preferences_activate,ui-only,qt/preferences,7.2,UI-side: Preferences menu handler
-facade,on_pause_resume,mixed,EngineFacade.on_pause_resume,3.2b,
+facade,on_pause_resume,mixed,EngineFacade.on_pause_resume,3.2b2,
 facade,on_quit,mixed,EngineFacade.on_quit,3.1a2,
-facade,on_quotes_pause_resume,mixed,EngineFacade.on_quotes_pause_resume,3.2b,
-facade,on_show_author,ui-only,EngineFacade.on_show_author,3.2b,
-facade,on_show_origin,mixed,EngineFacade.on_show_origin,3.2b,
-facade,on_start_slideshow,mixed,EngineFacade.on_start_slideshow,3.2b,
-facade,open_file,mixed,EngineFacade.open_file,3.2b,
-facade,open_folder,mixed,EngineFacade.open_folder,3.2b,
+facade,on_quotes_pause_resume,mixed,EngineFacade.on_quotes_pause_resume,3.2b2,
+facade,on_show_author,ui-only,EngineFacade.on_show_author,3.2b1,
+facade,on_show_origin,mixed,EngineFacade.on_show_origin,3.2b1,
+facade,on_start_slideshow,mixed,EngineFacade.on_start_slideshow,3.2b1,
+facade,open_file,mixed,EngineFacade.open_file,3.2b1,
+facade,open_folder,mixed,EngineFacade.open_folder,3.2b1,
 facade,options,attribute,EngineFacade.options,3.1a1,
 facade,preferences_dialog,attribute,qt/preferences,7.2,UI-side: the tray reads the Preferences window object
 facade,prev_quote,toolkit-free,EngineFacade.prev_quote,3.1a1,
@@ -231,7 +234,7 @@ facade,prev_wallpaper,toolkit-free,EngineFacade.prev_wallpaper,3.1a1,
 facade,quote,attribute,EngineFacade.quote,3.1a1,
 facade,quote_copy_to_clipboard,mixed,qt/clipboard,6.3,UI-side: clipboard write (SE F-9)
 facade,quote_save_to_favorites,mixed,EngineFacade.quote_save_to_favorites,3.1b,
-facade,quote_view_favorites,ui-only,EngineFacade.quote_view_favorites,3.2b,
+facade,quote_view_favorites,ui-only,EngineFacade.quote_view_favorites,3.2b1,
 facade,refresh_texts,toolkit-free,EngineFacade.refresh_texts,3.1a1,
 facade,reload_config,mixed,EngineFacade.reload_config,3.1a1,
 facade,running,attribute,EngineFacade.running,3.1a1,
@@ -248,9 +251,9 @@ facade,toggle_no_effects,toolkit-free,EngineFacade.toggle_no_effects,3.1a1,
 facade,trigger_download,toolkit-free,EngineFacade.trigger_download,3.1b,
 facade,update_favorites_menuitems,ui-only,qt/thumbs,8.3,UI-side: ThumbsManager context menu sensitivity; same rule as the tray (6.4)
 facade,update_indicator,mixed,EngineFacade.update_indicator,3.1a1,
-facade,view_quote,ui-only,EngineFacade.view_quote,3.2b,
+facade,view_quote,ui-only,EngineFacade.view_quote,3.2b1,
 facade,on_rating_changed,toolkit-free,EngineFacade.on_rating_changed,3.1a1,"AL-08 path 4: ThumbsManager.py:237 main_window.on_rating_changed (create_rating_menu(file, main_window), :170 and VarietyWindow.py:791). The Qt thumbs rating menu calls it after Util.set_rating (S4)"
-facade,process_command,mixed,core/commands,3.2b,AL-08 path 5: variety/__init__.py:99 variety_window.process_command (dbus service). IPC server (Platform.ipc_serve) calls commands.query/dispatch; not a facade member
+facade,process_command,mixed,core/commands,3.2b2,AL-08 path 5: variety/__init__.py:99 variety_window.process_command (dbus service). IPC server (Platform.ipc_serve) calls commands.query/dispatch; not a facade member
 facade,start,mixed,core/engine,3.1a2,"AL-08 path 5: variety/__init__.py:262 window.start. Owner calls VarietyEngine.start (qt/app 6.3, core/headless 3.3); not a facade member"
 facade,current,attribute,EngineFacade.current,3.1a1,"read-only; read by qt/preferences focus_in_preferences (7.2), outside the AL-08 union (S4)"
 facade,used,attribute,EngineFacade.used,3.1b,"read-only; read by qt/thumbs show_hide_history (8.3), outside the AL-08 union (S4)"

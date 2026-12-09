@@ -99,7 +99,8 @@ def _timed():
 
 def _earlier(vw):
     # Overrides another helper (or a later author) put on the same module objects first.
-    _subject._patch(vw, "os", _subject._Proxy(vw.os, getcwd=lambda: "EARLIER-OS"))
+    # [3.2b1] (C-27): the `os` override left with patch_executable, which now sets a
+    # FakePlatform `resolve_hook` stand-in and replaces no module object.
     for m in _timed():
         _subject._patch(m, "time", _subject._Proxy(m.time, monotonic=lambda: 7.0))
 
@@ -110,9 +111,9 @@ def test_earlier_overrides_kept():
     _subject.patch_executable([HOOK])
     _subject.patch_magick(MAGICK)
     _subject.patch_time(1.8e9)
-    assert vw.os.getcwd() == "EARLIER-OS"
-    assert vw.os.access(HOOK, vw.os.X_OK) is True
-    assert vw.os.access(r"C:\hooks\other", vw.os.X_OK) is False
+    # [3.2b1]: patch_executable sets the FakePlatform resolve_hook stand-in.
+    assert get_platform().resolve_hook("set_wallpaper", script=HOOK) == HOOK
+    assert get_platform().resolve_hook("set_wallpaper", script=r"C:\hooks\other") is None
     # [3.2a]: patch_magick sets FakePlatform tool_path; it replaces no module object.
     assert get_platform().tool_path("magick") == MAGICK
     for m in _timed():
@@ -132,8 +133,8 @@ def test_stacked_twice_keeps_earlier():
         assert m.time.monotonic() == 7.0
         assert m.time.time() == 1.8e9
         assert m.time.localtime() == time.localtime(1.8e9)
-    assert vw.os.getcwd() == "EARLIER-OS"
-    assert vw.os.access(HOOK, vw.os.X_OK) is True
+    assert get_platform().resolve_hook("set_wallpaper", script=HOOK) == HOOK
+    assert get_platform().resolve_hook("set_wallpaper", script=r"C:\hooks\a") is None
 '''
 
 
