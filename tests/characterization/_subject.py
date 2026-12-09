@@ -23,7 +23,8 @@ docstrings below.
   (rebound [3.1a1]: `_Subject(VarietyEngine)`; methods not moved yet are
   grafted from VarietyWindow by name, `_GRAFTED`, until [3.2b]).
 - commands/imaging: `dispatch` (2.2b, 3.2), subprocess, executable, magick,
-  colors, display modes (rebind 3.2).
+  colors, display modes (rebind 3.2; [3.2a]: magick and font files on
+  FakePlatform, the imaging half of `subprocess` in `variety.core.imaging`).
 
 Imports sit at the top of the file. One definition per name, no duplicate
 function bodies, no section markers and no section-suffixed names: AD-01..AD-04
@@ -46,7 +47,10 @@ force. `seed_engine_random` replaces the module `random` with a
 `random.Random(n)` by design; it carries no override to keep. While methods
 are split between VarietyWindow and `variety.core.engine` ([3.1a1] to
 [3.2b]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
-patch both modules (`_engine_modules()`), each layered on its own object.
+patch both modules (`_engine_modules()`), each layered on its own object;
+from [3.2a] `seed_engine_random`, `patch_time` and `patch_subprocess` also
+patch `variety.core.imaging` (`_imaging_module`), which reads `random`, `time`
+and `subprocess` and has no `threading` or `DominantColors`.
 
 Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 (a module-level pytest.MonkeyPatch). tests/characterization/conftest.py calls
@@ -65,7 +69,6 @@ the test's `tmp_path`. A test that has not called `set_home` gets
 
 import contextlib
 import copy
-import functools
 import os
 import random
 import subprocess
@@ -86,6 +89,8 @@ from variety.VarietyWindow import VarietyWindow
 
 import variety.profile as _profile_module
 from variety.core import engine as _engine_module
+from variety.core import fontspec
+from variety.core import imaging as _imaging_module
 from variety.core import scheduler as _scheduler_module
 from variety.core.engine import VarietyEngine
 from variety.platform import DisplayGeometry, get_platform
@@ -499,22 +504,23 @@ def patch_fonts(mapping):
     """Font resolution without Pango or fc-match.
 
     mapping: gtk font name → (fcmatch_name, size, font_file).
-    `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size);
-    `VarietyWindow.resolve_font_path(fcmatch_name)` → font_file (uncached).
-    An unmapped name raises KeyError. Rebinds in 2.4 / 6.2 (fontspec).
+    `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size); an unmapped name
+    raises KeyError. File half (REBIND [3.2a]; was `VarietyWindow.resolve_font_path`
+    keyed by fcmatch_name): FakePlatform `find_font_file(family, weight, style)` →
+    font_file, keyed by `fontspec.parse(gtk)`, the key `ImagingMixin.resolve_font_path`
+    looks up (TP-3.2 named edits); an unmapped font returns None. Gtk half: 6.2.
     """
     by_gtk = dict(mapping)
-    by_fc = {v[0]: v[2] for v in mapping.values()}
 
     def gtk_to_fcmatch_font(gtk_font_name):
         name, size, _file = by_gtk[gtk_font_name]
         return name, size
 
-    def resolve_font_path(font_name):
-        return by_fc[font_name]
-
     _patch(Util, "gtk_to_fcmatch_font", staticmethod(gtk_to_fcmatch_font))
-    _patch(VarietyWindow, "resolve_font_path", staticmethod(resolve_font_path))
+    platform = get_platform()
+    for gtk_font_name, (_name, _size, font_file) in by_gtk.items():
+        spec = fontspec.parse(gtk_font_name)
+        platform.set_font(spec.family, spec.weight, spec.style, font_file)
 
 
 def patch_pixbuf_formats(formats):
@@ -546,8 +552,8 @@ class _Subject(VarietyEngine):
     Graft rule (TP-3.1 REBIND, S1): each name in `_GRAFTED` is a VarietyWindow
     method or class constant CHAR reaches on the subject before its half
     moves it to the engine. It is looked up on VarietyWindow at each access
-    (`_Graft`), so a patch on VarietyWindow (`patch_fonts`, `patch_magick`)
-    still reaches it, and it runs with the subject as `self`. Each later
+    (`_Graft`), so a patch on VarietyWindow still reaches it, and it runs
+    with the subject as `self`. Each later
     half deletes its names; the tuple is empty at [3.2b].
     """
 
@@ -570,16 +576,12 @@ class _Graft:
 
 
 # VarietyWindow names CHAR reaches on the subject that have not moved yet
-# (3.2a, 3.2b rows and the qt/ UI handlers CHAR records).
+# (3.2b rows and the qt/ UI handlers CHAR records).
 # MEASURED at [3.1a1]: every VarietyWindow name the subject resolved through a graft in
 # one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt). REBIND [3.1a2]: the 7
 # 3.1a2 names left (they resolve on VarietyEngine). REBIND [3.1b]: the 17 3.1b names left.
+# REBIND [3.2a]: the 12 3.2a names left (ImagingMixin, a base of VarietyEngine).
 _GRAFTED = (
-    # 3.2a
-    "apply_auto_rotate", "apply_clock", "apply_copyto_operation", "apply_display_mode",
-    "apply_filters", "build_imagemagick_clock_cmd", "build_imagemagick_filter_cmd",
-    "get_actual_copyto_folder", "get_display_modes", "get_magick_cmd",
-    "replace_clock_filter_fonts", "resolve_font_path",
     # 3.2b (core/commands; Platform-routed get/set_desktop_wallpaper)
     "get_desktop_wallpaper", "move_to_trash", "on_pause_resume", "on_quotes_pause_resume",
     "process_command", "process_urls", "set_desktop_wallpaper",
@@ -754,11 +756,12 @@ def seed_engine_random(n):
 
     Fixes `random.random()/choice()/shuffle()` draws (change_wallpaper :1717,
     select_random_images :1612) without touching the global generator. One
-    generator serves VarietyWindow and `variety.core.engine` ([3.1a1]), so the
-    draw sequence is the upstream one. Returns the generator.
+    generator serves VarietyWindow, `variety.core.engine` ([3.1a1]) and
+    `variety.core.imaging` ([3.2a]: the filter choice), so the draw sequence is
+    the upstream one. Returns the generator.
     """
     rng = random.Random(n)
-    for module in _engine_modules():
+    for module in _engine_modules() + (_imaging_module,):
         _patch(module, "random", rng)
     return rng
 
@@ -768,9 +771,10 @@ def patch_time(t):
 
     Every other `time` name goes to each module's current `time` (real or an
     earlier proxy): earlier overrides stay in force (S9b F-4). REBIND [3.1a1]:
-    VarietyWindow and `variety.core.engine`.
+    VarietyWindow and `variety.core.engine`; REBIND [3.2a]: also
+    `variety.core.imaging` (the clock's `strftime(..., localtime())`).
     """
-    for module in _engine_modules():
+    for module in _engine_modules() + (_imaging_module,):
         current = module.time
 
         def _localtime(secs=None, current=current):
@@ -954,7 +958,9 @@ def patch_subprocess(rc=0, output=b"", raises=None):
     reaches them). Exception classes, PIPE etc. are the real ones.
     Returns the Recorder; Call.name is the subprocess function name.
     Layers on the module's current `subprocess` (S9b F-4).
-    Rebinds in 3.2 (FakePlatform / tool runner).
+    REBIND [3.2a] (imaging half): the same recorder also replaces `subprocess`
+    in `variety.core.imaging` (the four magick runs), layered on that module's
+    own object. Hook half (VarietyWindow): 3.2b.
     """
     vw = _vw_module()
     rec = Recorder()
@@ -995,8 +1001,9 @@ def patch_subprocess(rc=0, output=b"", raises=None):
         def communicate(self, *a, **k):
             return output, b""
 
-    _patch(vw, "subprocess", _Proxy(vw.subprocess, run=run, check_call=check_call,
-                                    check_output=check_output, call=call, Popen=Popen))
+    for module in (vw, _imaging_module):
+        _patch(module, "subprocess", _Proxy(module.subprocess, run=run, check_call=check_call,
+                                            check_output=check_output, call=call, Popen=Popen))
     return rec
 
 
@@ -1022,27 +1029,15 @@ def patch_executable(paths):
 
 
 def patch_magick(path_or_none):
-    """`shutil.which("magick")` → path_or_none; `get_magick_cmd` gets a fresh cache.
+    """FakePlatform `tool_path("magick")` → path_or_none (`set_tool`).
 
-    The cached staticmethod is replaced for this test by functools.cache of
-    the same upstream function (`__wrapped__`), so no cached value leaks into
-    or out of the test (equivalent to cache_clear before and after).
-    Other `shutil.which` names go to the `which` already in place. Layers on
-    the module's current `shutil` (real or an earlier proxy): earlier
-    overrides stay in force (S9b F-4). Rebinds in 3.2.
+    REBIND [3.2a]: was `shutil.which("magick")` in the VarietyWindow module and a
+    fresh `functools.cache` of the static `get_magick_cmd`; `ImagingMixin.get_magick_cmd`
+    reads `self.platform.tool_path("magick")` with no cache and falls back to
+    "convert" on None (I-04). FakePlatform is reset per test (PS-09), so no value
+    outlives the test.
     """
-    vw = _vw_module()
-    current = vw.shutil
-    prior_which = current.which
-
-    def which(name, *args, **kwargs):
-        if name == "magick":
-            return os.fspath(path_or_none) if path_or_none is not None else None
-        return prior_which(name, *args, **kwargs)
-
-    _patch(vw, "shutil", _Proxy(current, which=which))
-    original = VarietyWindow.__dict__["get_magick_cmd"].__func__
-    _patch(VarietyWindow, "get_magick_cmd", staticmethod(functools.cache(original.__wrapped__)))
+    get_platform().set_tool("magick", os.fspath(path_or_none) if path_or_none is not None else None)
 
 
 # ------------------------------------------- imaging: colors, display modes
@@ -1082,8 +1077,8 @@ def display_modes():
     """The display modes of the builtin display-mode plugins, in upstream order.
 
     Jumble loads `variety/plugins/builtin/display_modes`; the list comes from
-    upstream `VarietyWindow.get_display_modes` on a strict subject holding only
-    that jumble. Rebinds in 3.2.
+    `get_display_modes` on a strict subject holding only that jumble (REBIND
+    [3.2a]: `ImagingMixin.get_display_modes`, reached through `_Subject(VarietyEngine)`).
     """
     jumble = Jumble([str(BUILTIN_PLUGINS / "display_modes")])
     jumble.load()

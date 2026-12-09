@@ -6,7 +6,8 @@ implements `EngineFacade`. Methods move here from the GTK window by
 config, queues, selection, tray state, quotes stepping; [3.1a2] lifecycle
 (`start`, first run, upgrade, config folder, thread loops, the set path,
 `on_quit`, `stop`); [3.1b] downloads, history, favorites ops, `move_or_copy_file`,
-`delete_files_of_source`, `server_options_thread`. The window keeps one-line forwarders.
+`delete_files_of_source`, `server_options_thread`; [3.2a] imaging, inherited from
+`variety.core.imaging.ImagingMixin`. The window keeps one-line forwarders.
 
 Threading (W2-SE F-3): `variety.core.facade.ANY_THREAD` members may be used
 from any thread; every other member, and every `ui_port` call, runs on the
@@ -16,7 +17,7 @@ Platform by constructor only (E-16): no process globals.
 
 `quote_renderer` (P-1): a callable `(quote, author, src, dst, options) -> None`
 that draws a quote onto an image; the GTK window injects
-`QuoteWriter.write_quote`, the headless host none. First used at [3.2a].
+`QuoteWriter.write_quote`, the headless host none. Used by `apply_quote` ([3.2a]).
 """
 
 import dataclasses
@@ -31,6 +32,7 @@ import threading
 import time
 
 from jumble.Jumble import Jumble
+from variety.core.imaging import ImagingMixin
 from variety.core.ui_port import TrayState
 from variety.DominantColors import DominantColors
 from variety.Options import Options
@@ -94,7 +96,7 @@ class RefreshLevel:
     CLOCK_ONLY = 3
 
 
-class VarietyEngine:
+class VarietyEngine(ImagingMixin):
     RefreshLevel = RefreshLevel
 
     SERVERSIDE_OPTIONS_URL = "https://raw.githubusercontent.com/varietywalls/variety/refs/heads/master/serverside/variety_server_options.json"
@@ -134,6 +136,9 @@ class VarietyEngine:
         # Per-instance throttle state of `do_set_wp` (`_throttled`; W2-SE1 F-2).
         self._throttle_last = {}
         self._throttle_timer = {}
+
+        # apply_quote's one WARNING per instance when quote_renderer is None (QW-01).
+        self._quote_renderer_warned = False
 
     def start(self, cmdoptions):
         """Engine half of the window's start (CSV row 4); the host calls it on the owner

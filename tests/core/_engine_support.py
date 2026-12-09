@@ -40,7 +40,7 @@ TEST_JPG = CLONE / "tests" / "test.jpg"
 
 # Landed facade set (TP-3.1): the CSV `facade` rows whose sub-task has landed.
 # Widened in the commit of each later half (3.1a2, 3.1b, 3.2a, 3.2b); all 50 at [3.2b].
-LANDED = {"3.1a1", "3.1a2", "3.1b"}
+LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a"}
 
 WAIT_S = 10.0
 JOIN_S = 5.0
@@ -76,6 +76,37 @@ def _forwards(fn_node, name):
             and call.func.attr == name and isinstance(call.func.value, ast.Attribute)
             and call.func.value.attr == "engine" and isinstance(call.func.value.value, ast.Name)
             and call.func.value.value.id == "self")
+
+
+def _init_targets():
+    """Names assigned as `self.<name> = …` in `VarietyEngine.__init__` (AST of engine.py)."""
+    tree = ast.parse(ENGINE_PY.read_text(encoding="utf-8"), filename=str(ENGINE_PY))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VarietyEngine")
+    init = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+    return {t.attr for n in ast.walk(init) if isinstance(n, (ast.Assign, ast.AnnAssign))
+            for tgt in (n.targets if isinstance(n, ast.Assign) else [n.target])
+            for t in ast.walk(tgt)
+            if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == "self"}
+
+
+def _call_closure_problems(module_path, class_name):
+    """S8 F-14 (MX-1: pylint skips no-member on `*Mixin`): every `self.<name>(…)` call in a
+    method body of `class_name` names a `VarietyEngine` class attribute or a `self.<name> =`
+    target in `VarietyEngine.__init__`. Returns [(method, callee)] for the others."""
+    VE = _engine_cls()
+    targets = _init_targets()
+    tree = ast.parse(Path(module_path).read_text(encoding="utf-8"), filename=str(module_path))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name)
+    problems = []
+    for fn in cls.body:
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for n in ast.walk(fn):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id == "self"
+                    and not hasattr(VE, n.func.attr) and n.func.attr not in targets):
+                problems.append((fn.name, n.func.attr))
+    return sorted(set(problems))
 
 
 def _thread_violations():

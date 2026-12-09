@@ -74,6 +74,7 @@ import time
 import pytest
 
 from tests.characterization import _subject
+from variety.platform import get_platform
 
 HOOK = r"C:\hooks\set_wallpaper"
 MAGICK = r"C:\im\magick.exe"
@@ -91,14 +92,14 @@ def _vw():
 
 
 def _timed():
-    # patch_time targets: VarietyWindow and variety.core.engine from [3.1a1].
-    return [_vw(), sys.modules["variety.core.engine"]]
+    # patch_time targets: VarietyWindow and variety.core.engine from [3.1a1];
+    # variety.core.imaging from [3.2a].
+    return [_vw(), sys.modules["variety.core.engine"], sys.modules["variety.core.imaging"]]
 
 
 def _earlier(vw):
     # Overrides another helper (or a later author) put on the same module objects first.
     _subject._patch(vw, "os", _subject._Proxy(vw.os, getcwd=lambda: "EARLIER-OS"))
-    _subject._patch(vw, "shutil", _subject._Proxy(vw.shutil, disk_usage=lambda *a: "EARLIER-SHUTIL"))
     for m in _timed():
         _subject._patch(m, "time", _subject._Proxy(m.time, monotonic=lambda: 7.0))
 
@@ -112,8 +113,8 @@ def test_earlier_overrides_kept():
     assert vw.os.getcwd() == "EARLIER-OS"
     assert vw.os.access(HOOK, vw.os.X_OK) is True
     assert vw.os.access(r"C:\hooks\other", vw.os.X_OK) is False
-    assert vw.shutil.disk_usage("C:\\") == "EARLIER-SHUTIL"
-    assert vw.shutil.which("magick") == MAGICK
+    # [3.2a]: patch_magick sets FakePlatform tool_path; it replaces no module object.
+    assert get_platform().tool_path("magick") == MAGICK
     for m in _timed():
         assert m.time.monotonic() == 7.0
         assert m.time.time() == 1.8e9

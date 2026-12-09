@@ -14,34 +14,29 @@
 # You should have received a copy of the GNU General Public License along
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
-import functools
 import json
 import logging
 import os
 import random
-import re
-import shlex
-import shutil
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
 import webbrowser
-from typing import List
 
 from PIL import Image as PILImage
 
 from variety import indicator
 from variety.AboutVarietyDialog import AboutVarietyDialog
 from variety.core.engine import RefreshLevel, VarietyEngine
+from variety.core.imaging import ImagingMixin
 from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
 from variety.platform import get_platform
 from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
-from variety.plugins.IDisplayModesPlugin import DisplayMode, IDisplayModesPlugin
 from variety.PreferencesVarietyDialog import DONATE_PAGE_INDEX, PreferencesVarietyDialog
 from variety.PrivacyNoticeDialog import PrivacyNoticeDialog
 from variety.profile import (
@@ -549,98 +544,24 @@ class VarietyWindow(Gtk.Window):
     def set_wp_throttled(self, filename, refresh_level=RefreshLevel.ALL):
         return self.engine.set_wp_throttled(filename, refresh_level)
 
-    @staticmethod
-    @functools.cache
-    def get_magick_cmd() -> str:
-        """Returns the path to the ImageMagick convert binary"""
-        if cmd := shutil.which("magick"):
-            return cmd
-        return "convert"
+    def get_magick_cmd(self):
+        return self.engine.get_magick_cmd()
 
     def build_imagemagick_filter_cmd(self, filename, target_file):
-        if not self.filters:
-            return None
-
-        filter_str = random.choice(self.filters).strip()
-        if not filter_str:
-            return None
-
-        w, h = Util.get_primary_display_size()
-        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
-
-        logger.info(lambda: f"Applying filter: {filter_str}")
-        # Replace placeholders BEFORE splitting into a list
-        filter_str = filter_str.replace("%FILEPATH%", filename)
-        filter_str = filter_str.replace("%FILENAME%", os.path.basename(filename))
-        args.extend(shlex.split(filter_str))
-
-        args.append(target_file)
-
-        logger.info(lambda: f"ImageMagick args: {args}")
-        return args
+        return self.engine.build_imagemagick_filter_cmd(filename, target_file)
 
     def build_imagemagick_clock_cmd(self, filename, target_file):
-        if not (self.options.clock_enabled and self.options.clock_filter.strip()):
-            return None
+        return self.engine.build_imagemagick_clock_cmd(filename, target_file)
 
-        w, h = Util.get_primary_display_size()
-
-        cmd = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
-
-        hoffset, voffset = Util.compute_trimmed_offsets(Util.get_size(filename), (w, h))
-        clock_filter = self.options.clock_filter
-        clock_filter = VarietyWindow.replace_clock_filter_offsets(clock_filter, hoffset, voffset)
-        clock_filter = self.replace_clock_filter_fonts(clock_filter)
-        # this should always be called last to keep the clock as close as possible to real time
-        clock_filter = time.strftime(clock_filter, time.localtime())
-
-        logger.info(lambda: f"Applying clock filter: {clock_filter}")
-        cmd.extend(shlex.split(clock_filter))
-        cmd.append(target_file)
-
-        logger.info(lambda: f"ImageMagick clock args: {cmd}")
-        return cmd
-
-    @staticmethod
-    @functools.cache
-    def resolve_font_path(font_name):
-        cmd = ['fc-match', '-f', '%{file[0]}', font_name]
-        result = subprocess.run(cmd, check=False, text=True, stdout=subprocess.PIPE)
-        font_file = ""
-        if result.returncode == 0:
-            font_file = result.stdout
-        else:
-            logger.warning(
-                lambda: f"Could not find font {font_name!r}. "
-                f"Exit code: {result.returncode}"
-            )
-        return font_file
+    def resolve_font_path(self, font_name):
+        return self.engine.resolve_font_path(font_name)
 
     def replace_clock_filter_fonts(self, clock_filter):
-        clock_font_name, clock_font_size = Util.gtk_to_fcmatch_font(self.options.clock_font)
-        clock_font_file = self.resolve_font_path(clock_font_name)
-        date_font_name, date_font_size = Util.gtk_to_fcmatch_font(self.options.clock_date_font)
-        date_font_file = self.resolve_font_path(date_font_name)
-        clock_filter = clock_filter.replace("%CLOCK_FONT_FILE", clock_font_file)
-        clock_filter = clock_filter.replace("%CLOCK_FONT_SIZE", clock_font_size)
-        clock_filter = clock_filter.replace("%DATE_FONT_FILE", date_font_file)
-        clock_filter = clock_filter.replace("%DATE_FONT_SIZE", date_font_size)
-        return clock_filter
+        return self.engine.replace_clock_filter_fonts(clock_filter)
 
     @staticmethod
     def replace_clock_filter_offsets(filter, hoffset, voffset):
-        def hrepl(m):
-            return str(hoffset + int(m.group(1)))
-
-        def vrepl(m):
-            return str(voffset + int(m.group(1)))
-
-        # Accept signed offsets ([%HOFFSET+58], [%HOFFSET-3]): anything left
-        # unmatched here reaches time.strftime(), which eats the "%H"/"%V" and
-        # silently corrupts the filter (e.g. "[15OFFSET-3]" at 15:00).
-        filter = re.sub(r"\[\%HOFFSET([+-]\d+)\]", hrepl, filter)
-        filter = re.sub(r"\[\%VOFFSET([+-]\d+)\]", vrepl, filter)
-        return filter
+        return ImagingMixin.replace_clock_filter_offsets(filter, hoffset, voffset)
 
     def refresh_wallpaper(self):
         return self.engine.refresh_wallpaper()
@@ -652,188 +573,31 @@ class VarietyWindow(Gtk.Window):
         return self.engine.refresh_texts()
 
     def write_filtered_wallpaper_origin(self, filename):
-        if not filename:
-            return
-        try:
-            with open(
-                os.path.join(self.wallpaper_folder, "wallpaper.jpg.txt"), "w", encoding="utf8"
-            ) as f:
-                f.write(filename)
-        except Exception:
-            logger.exception(lambda: "Cannot write wallpaper.jpg.txt")
+        return self.engine.write_filtered_wallpaper_origin(filename)
 
     def apply_filters(self, to_set, refresh_level):
-        try:
-            if self.filters:
-                # don't run the filter command when the refresh level is clock or quotes only,
-                # use the previous filtered image otherwise
-                if (
-                    refresh_level
-                    in [
-                        VarietyWindow.RefreshLevel.ALL,
-                        VarietyWindow.RefreshLevel.FILTERS_AND_TEXTS,
-                    ]
-                    or not self.post_filter_filename
-                ):
-                    self.post_filter_filename = to_set
-                    target_file = os.path.join(
-                        self.wallpaper_folder, f"wallpaper-filter-{Util.random_hash()}.jpg"
-                    )
-
-                    cmd = self.build_imagemagick_filter_cmd(to_set, target_file)
-                    if cmd:
-                        result = subprocess.run(cmd, check=False)
-                        if result.returncode == 0:
-                            to_set = target_file
-                            self.post_filter_filename = to_set
-                        else:
-                            logger.warning(
-                                lambda: "Could not execute filter magick command. "
-                                f"Missing ImageMagick or bad filter defined? Exit code: {result.returncode}"
-                            )
-
-                else:
-                    to_set = self.post_filter_filename
-            return to_set
-        except Exception:
-            logger.exception(lambda: "Could not apply filters:")
-            return to_set
+        return self.engine.apply_filters(to_set, refresh_level)
 
     def apply_auto_rotate(self, to_set):
-        try:
-            if self.options.wallpaper_auto_rotate:
-                target_file = os.path.join(
-                    self.wallpaper_folder, "wallpaper-auto-rotated-%s.jpg" % Util.random_hash()
-                )
-                cmd = [self.get_magick_cmd(), to_set, "-auto-orient", target_file]
-                logger.info(lambda: f"ImageMagick auto-rotate cmd: {cmd}")
+        return self.engine.apply_auto_rotate(to_set)
 
-                result = subprocess.run(cmd, check=False)
-                if result.returncode == 0:
-                    to_set = target_file
-                else:
-                    logger.warning(
-                        lambda: "Could not execute auto-orient magick command. "
-                        f"Missing ImageMagick? Exit code: {result.returncode}"
-                    )
-            return to_set
-        except Exception:
-            logger.exception(lambda: "Could not apply auto-orient:")
-            return to_set
-
-    def get_display_modes(self) -> List[DisplayMode]:
-        if not hasattr(self, "display_modes_cache"):
-            modes = []
-            for plugin in self.jumble.get_plugins(clazz=IDisplayModesPlugin):
-                for m in plugin["plugin"].display_modes():
-                    modes.append((m, plugin["plugin"].order()))
-            modes.sort(key=lambda m: m[1])
-            self.display_modes_cache = [m[0] for m in modes]
-        return getattr(self, "display_modes_cache")
+    def get_display_modes(self):
+        return self.engine.get_display_modes()
 
     def apply_display_mode(self, to_set):
-        try:
-            mode = "os"
-            modes = [
-                x for x in self.get_display_modes() if x.id == self.options.wallpaper_display_mode
-            ]
-            if modes:
-                mode_data = modes[0].fn(to_set)
-                if mode_data.fixed_image_path:
-                    return mode_data.fixed_image_path, mode_data.set_wallpaper_param
-                if not mode_data.imagemagick_cmd:
-                    return to_set, mode_data.set_wallpaper_param
-                target_file = os.path.join(
-                    self.wallpaper_folder, "wallpaper-zoomed-%s.jpg" % Util.random_hash()
-                )
-                cmd = [self.get_magick_cmd(), to_set, *shlex.split(mode_data.imagemagick_cmd), target_file]
-                logger.info(lambda: f"ImageMagick display mode cmd: {cmd}")
-
-                result = subprocess.run(cmd, check=False)
-                if result.returncode == 0:
-                    return target_file, mode
-                logger.warning(
-                    lambda: "Could not execute auto-orient magick command. "
-                    f"Missing ImageMagick? Exit code: {result.returncode}"
-                )
-                return to_set, "os"
-            return to_set, mode
-        except Exception:
-            logger.exception(lambda: "Could not apply display mode logic:")
-            return to_set
+        return self.engine.apply_display_mode(to_set)
 
     def apply_quote(self, to_set):
-        try:
-            if self.options.quotes_enabled and self.quote:
-                quote_outfile = os.path.join(
-                    self.wallpaper_folder, "wallpaper-quote-%s.jpg" % Util.random_hash()
-                )
-                QuoteWriter.write_quote(
-                    self.quote["quote"],
-                    self.quote.get("author", None),
-                    to_set,
-                    quote_outfile,
-                    self.options,
-                )
-                to_set = quote_outfile
-            return to_set
-        except Exception:
-            logger.exception(lambda: "Could not apply quote:")
-            return to_set
+        return self.engine.apply_quote(to_set)
 
     def apply_clock(self, to_set):
-        try:
-            if self.options.clock_enabled:
-                target_file = os.path.join(
-                    self.wallpaper_folder, "wallpaper-clock-%s.jpg" % Util.random_hash()
-                )
-                cmd = self.build_imagemagick_clock_cmd(to_set, target_file)
-                result = subprocess.run(cmd, check=False)
-                if result.returncode == 0:
-                    to_set = target_file
-                else:
-                    logger.warning(
-                        lambda: "Could not execute clock magick command. "
-                        f"Missing ImageMagick or bad filter defined? Exit code: {result.returncode}"
-                    )
-            return to_set
-        except Exception:
-            logger.exception(lambda: "Could not apply clock:")
-            return to_set
+        return self.engine.apply_clock(to_set)
 
     def apply_copyto_operation(self, to_set):
-        if self.options.copyto_enabled:
-            folder = self.get_actual_copyto_folder()
-            target_fname = "variety-copied-wallpaper-%s%s" % (
-                Util.random_hash(),
-                os.path.splitext(to_set)[1],
-            )
-            target_file = os.path.join(folder, target_fname)
-            self.cleanup_old_wallpapers(folder, "variety-copied-wallpaper")
-            try:
-                shutil.copy(to_set, target_file)
-                os.chmod(
-                    target_file, 0o644
-                )  # Read permissions for everyone, write - for the current user
-                to_set = target_file
-            except Exception:
-                logger.exception(
-                    lambda: "Could not copy file %s to copyto folder %s. "
-                    "Using it from original locations, so LightDM might not be able to use it."
-                    % (to_set, folder)
-                )
-        return to_set
+        return self.engine.apply_copyto_operation(to_set)
 
     def get_actual_copyto_folder(self, option=None):
-        option = option or self.options.copyto_folder
-        if option == "Default":
-            return (
-                Util.get_xdg_pictures_folder()
-                if not Util.is_home_encrypted()
-                else "/usr/share/backgrounds"
-            )
-        else:
-            return os.path.normpath(option)
+        return self.engine.get_actual_copyto_folder(option)
 
     def do_set_wp(self, filename, refresh_level=RefreshLevel.ALL):
         return self.engine.do_set_wp(filename, refresh_level)
