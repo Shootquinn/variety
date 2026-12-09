@@ -24,7 +24,8 @@ logger = logging.getLogger("variety.platform.windows.wallpaper")
 # FC §3.1 CONFIRMED.
 SPI_SETDESKWALLPAPER = 0x0014
 SPI_GETDESKWALLPAPER = 0x0073
-# fWinIni flags: WinUser.h (FC-29); UNVERIFIED until FC-4 reads the header.
+# fWinIni flags (FC-29): Learn names them without numbers; Wine include/winuser.h (secondary)
+# gives 1 and 2; Microsoft WinUser.h UNVERIFIED, no SDK on this host (FC4-2).
 SPIF_UPDATEINIFILE = 0x01
 SPIF_SENDCHANGE = 0x02
 # Learn "Maximum Path Length Limitation".

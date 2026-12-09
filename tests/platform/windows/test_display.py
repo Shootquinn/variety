@@ -4,7 +4,7 @@ geometry; FC-9; ER-4 §0 correction 1: every set reaches it through `IDisplayMod
 Interface fixed by this red stage (Win32 through `_win32`, read at call time; rule 11):
 - `_win32.user32().SetThreadDpiAwarenessContext(ctx)` → the previous context; called with
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4) first and with the returned previous
-  context in a `finally`.
+  context in a `finally`; a NULL return → OSError before enumeration (S12r, FC4-1).
 - `_win32.user32().EnumDisplayMonitors(None, None, callback, 0)`: `callback(hmon, hdc, lprect,
   lparam)` per monitor, nonzero to continue; a 0 return → OSError.
 - `_win32.user32().GetMonitorInfoW(hmon, byref(info))`: `info.rcMonitor.left/top/right/bottom`
@@ -37,16 +37,22 @@ def _signed(v):
 
 
 class FakeUser32:
-    def __init__(self, monitors, enum_ret=1):
+    def __init__(self, monitors, enum_ret=1, ctx_null=False):
         self.monitors = monitors  # [(hmon, (left, top, right, bottom), flags, dpi)]
         self.enum_ret = enum_ret
+        self.ctx_null = ctx_null
         self.ctx_calls = []
+        self.enum_calls = 0
 
     def SetThreadDpiAwarenessContext(self, ctx):
         self.ctx_calls.append(_signed(ctx))
+        if self.ctx_null:
+            ctypes.set_last_error(87)
+            return 0
         return PREVIOUS_CTX if len(self.ctx_calls) == 1 else DPI_PER_MONITOR_AWARE_V2
 
     def EnumDisplayMonitors(self, hdc, clip, callback, lparam):
+        self.enum_calls += 1
         if not self.enum_ret:
             ctypes.set_last_error(87)
             return 0
@@ -76,10 +82,10 @@ class FakeShcore:
         return 0
 
 
-def _install(monkeypatch, monitors, enum_ret=1):
+def _install(monkeypatch, monitors, enum_ret=1, ctx_null=False):
     from variety.platform.windows import _win32
 
-    user32 = FakeUser32(monitors, enum_ret)
+    user32 = FakeUser32(monitors, enum_ret, ctx_null)
     monkeypatch.setattr(_win32, "user32", lambda: user32, raising=False)
     monkeypatch.setattr(_win32, "shcore", lambda: FakeShcore(monitors), raising=False)
     return user32
@@ -109,12 +115,22 @@ def test_ge01_display_geometry_mocked(case, monkeypatch):
     assert user32.ctx_calls == [DPI_PER_MONITOR_AWARE_V2, PREVIOUS_CTX], user32.ctx_calls
 
 
-def test_ge02_api_failure_raises_and_restores(monkeypatch):
-    """GE-02 (RED-B): EnumDisplayMonitors returns 0 → OSError; the DPI context is restored."""
-    user32 = _install(monkeypatch, CASES["two_monitors"][0], enum_ret=0)
-    with pytest.raises(OSError):
-        _geometry()
-    assert user32.ctx_calls == [DPI_PER_MONITOR_AWARE_V2, PREVIOUS_CTX], user32.ctx_calls
+@pytest.mark.parametrize("case", ["enum_fails", "dpi_context_null"])
+def test_ge02_api_failure_raises_and_restores(case, monkeypatch):
+    """GE-02 (RED-B): [enum_fails] EnumDisplayMonitors returns 0 → OSError; the DPI context is
+    restored. [dpi_context_null] (S12r, FC4-1) SetThreadDpiAwarenessContext returns NULL →
+    OSError naming it before enumeration; one context call, nothing to restore."""
+    if case == "enum_fails":
+        user32 = _install(monkeypatch, CASES["two_monitors"][0], enum_ret=0)
+        with pytest.raises(OSError):
+            _geometry()
+        assert user32.ctx_calls == [DPI_PER_MONITOR_AWARE_V2, PREVIOUS_CTX], user32.ctx_calls
+    else:
+        user32 = _install(monkeypatch, CASES["two_monitors"][0], ctx_null=True)
+        with pytest.raises(OSError, match="SetThreadDpiAwarenessContext"):
+            _geometry()
+        assert (user32.ctx_calls, user32.enum_calls) == ([DPI_PER_MONITOR_AWARE_V2], 0), (
+            user32.ctx_calls, user32.enum_calls)
 
 
 def test_ge03_real_call_on_this_host(capsys):
