@@ -91,32 +91,28 @@ def test_config(pytestconfig, pytester, monkeypatch, check):
 _INNER_UNITTEST = """
 import unittest
 
-from tests._harness.violations import GiStubCalled
+from tests._harness.violations import NetworkBlocked
 
 
 class TestFake(unittest.TestCase):
     def test_passes(self):
         pass
 
-    def test_raises_stub(self):
-        raise GiStubCalled("Gtk.Label")
-
-    def test_other_failure(self):
-        assert 1 == 2, "unrelated failure"
+    def test_raises_violation(self):
+        raise NetworkBlocked("example.com")
 """
 
 _INNER_MAP = (
     "nodeid,class,evidence\n"
-    "tests/TestFake.py::TestFake::test_passes,gi_real,H-11 fixture\n"
-    "tests/TestFake.py::TestFake::test_raises_stub,gi_real,H-11 fixture\n"
-    "tests/TestFake.py::TestFake::test_other_failure,gi_real,H-11 fixture\n"
+    "tests/TestFake.py::TestFake::test_passes,posix_path,H-11 fixture\n"
+    "tests/TestFake.py::TestFake::test_raises_violation,posix_path,H-11 fixture\n"
 )
 
 
 @pytest.mark.parametrize(
-    "case", ["xpass_strict_fails", "stub_raise_xfails", "other_failure_fails"])
+    "case", ["xpass_strict_fails", "violation_raise_xfails"])
 def test_strict_xfail_unittest(pytester, monkeypatch, case):
-    """H-11: map-applied strict xfail works on unittest.TestCase items.
+    """H-11: map-applied strict xfail works on unittest.TestCase items (`posix_path` since TP-2.4b).
 
     --rootdir pins node ids to `tests/TestFake.py::...` (S5 FIX-6b): without
     it the rootdir is the common ancestor `tests/` and the map lookup misses.
@@ -131,9 +127,5 @@ def test_strict_xfail_unittest(pytester, monkeypatch, case):
     if case == "xpass_strict_fails":
         assert "FAILED tests/TestFake.py::TestFake::test_passes" in out, out
         assert "XPASS(strict)" in out, out
-    elif case == "stub_raise_xfails":
-        assert "XFAIL tests/TestFake.py::TestFake::test_raises_stub" in out, out
     else:
-        # raises=HarnessViolation: an unrelated failure is not hidden as xfail.
-        assert "FAILED tests/TestFake.py::TestFake::test_other_failure" in out, out
-        assert "XFAIL tests/TestFake.py::TestFake::test_other_failure" not in out, out
+        assert "XFAIL tests/TestFake.py::TestFake::test_raises_violation" in out, out

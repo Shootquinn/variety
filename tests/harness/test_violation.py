@@ -8,33 +8,28 @@ from tests.harness._support import PLUGIN, harness, pytester_env
 
 
 def test_escapes_except_exception(expect_violation):
-    """H-05: GiStubCalled / NetworkBlocked are not Exceptions."""
+    """H-05: NetworkBlocked is not an Exception."""
     violations = harness("violations")
     assert issubclass(violations.HarnessViolation, BaseException)
-    assert not issubclass(violations.GiStubCalled, Exception)
     assert not issubclass(violations.NetworkBlocked, Exception)
 
-    from gi.repository import Gtk
-
-    with expect_violation("gi"):
-        with pytest.raises(violations.GiStubCalled):
+    with expect_violation("network"):
+        with pytest.raises(violations.NetworkBlocked):
             try:
-                Gtk.Label()
-            except Exception:  # upstream's pattern; must not catch the stub
+                violations.raise_violation("network", violations.NetworkBlocked, "example.com")
+            except Exception:  # upstream's pattern; must not catch the violation
                 pass
 
 
 _INNER_SWALLOW = """
 import pytest
 
-from tests._stubs import gi_stub
-gi_stub.install()
-from gi.repository import Gtk
+from tests._harness.violations import NetworkBlocked, raise_violation
 
 
 def _swallow():
     try:
-        Gtk.Label()
+        raise_violation("network", NetworkBlocked, "example.com")
     except:  # noqa: E722  (Util.py:849 pattern)
         pass
 

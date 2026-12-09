@@ -1,19 +1,21 @@
-"""A-01: the strict characterization subject; A-02: patch layering (TP-1.4; adapter core).
+"""A-01: the strict characterization subject; A-02: patch layering (TP-1.4; adapter core);
+B-04: the adapter imports no gi, VarietyWindow or QuoteWriter ([3.2b2], S10 GR-2).
 
 Lives under tests/harness/, outside CHAR's frozen tree (SE F-2): it tests the
 adapter, which changes at each rebind.
 """
 
+import ast
 import re
+from pathlib import Path
 
 import pytest
 
 from tests.harness._support import PLUGIN, pytester_env
 
-_INNER_SUBJECT = """
-from tests._stubs import gi_stub
-gi_stub.install()
+CLONE = Path(__file__).resolve().parents[2]
 
+_INNER_SUBJECT = """
 import pytest
 
 from tests.characterization import _subject
@@ -65,15 +67,13 @@ def test_strict_subject(pytester, monkeypatch, case):
 
 
 _INNER_LAYERING = r'''
-from tests._stubs import gi_stub
-gi_stub.install()
-
 import sys
 import time
 
 import pytest
 
 from tests.characterization import _subject
+from variety.platform import get_platform
 
 HOOK = r"C:\hooks\set_wallpaper"
 MAGICK = r"C:\im\magick.exe"
@@ -86,45 +86,48 @@ def _bound(tmp_path):
     _subject.undo_patches()
 
 
-def _vw():
-    return sys.modules[_subject.VarietyWindow.__module__]
+def _timed():
+    # patch_time targets: variety.core.engine from [3.1a1]; variety.core.imaging from
+    # [3.2a]; VarietyWindow (from [3.1a1]) dropped at [3.2b2] with the import.
+    return [sys.modules["variety.core.engine"], sys.modules["variety.core.imaging"]]
 
 
-def _earlier(vw):
+def _earlier():
     # Overrides another helper (or a later author) put on the same module objects first.
-    _subject._patch(vw, "os", _subject._Proxy(vw.os, getcwd=lambda: "EARLIER-OS"))
-    _subject._patch(vw, "shutil", _subject._Proxy(vw.shutil, disk_usage=lambda *a: "EARLIER-SHUTIL"))
-    _subject._patch(vw, "time", _subject._Proxy(vw.time, monotonic=lambda: 7.0))
+    # [3.2b1] (C-27): the `os` override left with patch_executable, which now sets a
+    # FakePlatform `resolve_hook` stand-in and replaces no module object.
+    for m in _timed():
+        _subject._patch(m, "time", _subject._Proxy(m.time, monotonic=lambda: 7.0))
 
 
 def test_earlier_overrides_kept():
-    vw = _vw()
-    _earlier(vw)
+    _earlier()
     _subject.patch_executable([HOOK])
     _subject.patch_magick(MAGICK)
     _subject.patch_time(1.8e9)
-    assert vw.os.getcwd() == "EARLIER-OS"
-    assert vw.os.access(HOOK, vw.os.X_OK) is True
-    assert vw.os.access(r"C:\hooks\other", vw.os.X_OK) is False
-    assert vw.shutil.disk_usage("C:\\") == "EARLIER-SHUTIL"
-    assert vw.shutil.which("magick") == MAGICK
-    assert vw.time.monotonic() == 7.0
-    assert vw.time.time() == 1.8e9
-    assert vw.time.localtime() == time.localtime(1.8e9)
+    # [3.2b1]: patch_executable sets the FakePlatform resolve_hook stand-in.
+    assert get_platform().resolve_hook("set_wallpaper", script=HOOK) == HOOK
+    assert get_platform().resolve_hook("set_wallpaper", script=r"C:\hooks\other") is None
+    # [3.2a]: patch_magick sets FakePlatform tool_path; it replaces no module object.
+    assert get_platform().tool_path("magick") == MAGICK
+    for m in _timed():
+        assert m.time.monotonic() == 7.0
+        assert m.time.time() == 1.8e9
+        assert m.time.localtime() == time.localtime(1.8e9)
 
 
 def test_stacked_twice_keeps_earlier():
-    vw = _vw()
-    _earlier(vw)
+    _earlier()
     _subject.patch_time(1.0e9)
     _subject.patch_executable([r"C:\hooks\a"])
     _subject.patch_time(1.8e9)
     _subject.patch_executable([HOOK])
-    assert vw.time.monotonic() == 7.0
-    assert vw.time.time() == 1.8e9
-    assert vw.time.localtime() == time.localtime(1.8e9)
-    assert vw.os.getcwd() == "EARLIER-OS"
-    assert vw.os.access(HOOK, vw.os.X_OK) is True
+    for m in _timed():
+        assert m.time.monotonic() == 7.0
+        assert m.time.time() == 1.8e9
+        assert m.time.localtime() == time.localtime(1.8e9)
+    assert get_platform().resolve_hook("set_wallpaper", script=HOOK) == HOOK
+    assert get_platform().resolve_hook("set_wallpaper", script=r"C:\hooks\a") is None
 '''
 
 
@@ -138,3 +141,44 @@ def test_patch_layering(pytester, monkeypatch, case):
     r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", "-vv")
     out = r.stdout.str()
     assert _line(out, "PASSED", "test_" + case), out
+
+
+def test_b04_adapter_imports_no_toolkit():
+    """B-04 (TP-3.3 row, moved to [3.2b2] at S10, GR-2's evidence): the AST of
+    tests/characterization/_subject.py imports none of `gi`, `variety.VarietyWindow`,
+    `variety.QuoteWriter` (IG-01's checker forms: `import <m>`, `from <m> import ...`,
+    `from <parent> import <leaf>`; bodies included). `_GRAFTED` resolves names on
+    VarietyWindow, so no import means an empty graft list. S12 F-22: no string constant
+    equal to `variety.VarietyWindow` / `variety.QuoteWriter` (an `importlib` or
+    `sys.modules` route), and a `_GRAFTED` assignment, if present, is `()`."""
+    from tests.core.test_import_guard import _module_hit
+
+    path = CLONE / "tests" / "characterization" / "_subject.py"
+    banned_roots = ("gi",)
+    banned_modules = ("variety.VarietyWindow", "variety.QuoteWriter")
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    hits = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and node.value in banned_modules:
+            hits.append((node.lineno, "string %r" % node.value))
+            continue
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "_GRAFTED" for t in targets) and not (
+                    isinstance(node.value, ast.Tuple) and not node.value.elts):
+                hits.append((node.lineno, "_GRAFTED is not ()"))
+            continue
+        if isinstance(node, ast.Import):
+            names, leaves = [a.name for a in node.names], []
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names = [node.module]
+            leaves = [node.module + "." + a.name for a in node.names]
+        else:
+            continue
+        found = [n for n in names
+                 if n.split(".")[0] in banned_roots or _module_hit(n, banned_modules)]
+        if not found:
+            found = [n for n in leaves if _module_hit(n, banned_modules)]
+        hits += [(node.lineno, n) for n in found]
+    assert hits == [], hits

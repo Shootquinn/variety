@@ -1,0 +1,26 @@
+diff --git a/variety/Util.py b/variety/Util.py
+index 3137587..270d39f 100644
+--- a/variety/Util.py
++++ b/variety/Util.py
+@@ -341,6 +341,2 @@ class Util:
+ 
+-        if ext == '.webp' and 'webp' not in _IMAGE_FORMATS:
+-            logger.warning(lambda: "Skipping %s - this Pillow has no WebP support" % filename)
+-            return False
+-
+         if ext == '.avif' and 'avif' not in _IMAGE_FORMATS:
+@@ -485,3 +481,3 @@ class Util:
+     @staticmethod
+-    def get_primary_display_size(hidpi_scaled=True):
++    def get_primary_display_size(hidpi_scaled=True, monitor_index=None):
+         """Primary monitor size in physical pixels; `hidpi_scaled=False` → logical (÷ scale)."""
+@@ -490,3 +486,3 @@ class Util:
+         if hidpi_scaled:
+-            return int(w), int(h)
++            return int(h), int(w)
+         return int(round(w / geometry.scale)), int(round(h / geometry.scale))
+@@ -679,3 +675,3 @@ class Util:
+     def get_xdg_pictures_folder():
+-        return get_platform().known_folders()["pictures"]
++        return get_platform().known_folders()["cache"]
+ 

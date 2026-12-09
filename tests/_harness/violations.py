@@ -11,7 +11,7 @@ empty at the end of its call phase.
 
 import threading
 
-KINDS = ("gi", "network", "subject")
+KINDS = ("network", "subject", "thread", "scheduler")
 
 _lock = threading.Lock()
 _log = []  # list of (kind, detail)
@@ -21,16 +21,20 @@ class HarnessViolation(BaseException):
     """Base of every harness violation. Not an Exception on purpose."""
 
 
-class GiStubCalled(HarnessViolation):
-    """A gi/dbus/cairo name outside the import-time allowlist was used."""
-
-
 class NetworkBlocked(HarnessViolation):
     """A non-loopback connection or DNS lookup was attempted."""
 
 
 class SubjectFieldMissing(HarnessViolation):
     """A strict characterization subject field was read before it was set (TP-1.4)."""
+
+
+class ThreadRuleViolation(HarnessViolation):
+    """A UIPort or EngineFacade member was called off the Scheduler's owner thread (TP-2.1 rule 5)."""
+
+
+class SchedulerMissing(HarnessViolation):
+    """Work reached the session's guard scheduler: the test set no scheduler (TP-2.2b rule 8)."""
 
 
 def record(kind, detail):

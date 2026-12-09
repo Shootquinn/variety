@@ -16,7 +16,9 @@
 ### END LICENSE
 
 import subprocess
+import sys
 import unittest
+from pathlib import Path
 
 
 class TestPylint(unittest.TestCase):
@@ -25,9 +27,11 @@ class TestPylint(unittest.TestCase):
         
         your code may well work even with pylint errors
         but have some unusual code"""
-        return_code = subprocess.call(["pylint", "-E", "variety"])
-        # not needed because nosetests displays pylint console output
-        # self.assertEqual(return_code, 0)
+        return_code = subprocess.call(
+            [sys.executable, "-m", "pylint", "-E", "variety/core", "variety/platform"],
+            cwd=Path(__file__).resolve().parents[1],
+        )
+        self.assertEqual(return_code, 0)
 
     # un-comment the following for loads of diagnostics
     # ~ def test_project_full_report(self):

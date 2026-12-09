@@ -76,17 +76,25 @@ class QuotesEngine:
         self.last_change_time = time.time()
         self.last_error_notification_time = 0
 
+        # Started through the engine, so VarietyEngine.stop() joins them (S6 F-8, W2-SE1 F-2).
         prep_thread = threading.Thread(target=self.prepare_thread)
         prep_thread.daemon = True
-        prep_thread.start()
+        self.parent._start_thread(prep_thread)
 
         change_thread = threading.Thread(target=self.regular_change_thread)
         change_thread.daemon = True
-        change_thread.start()
+        self.parent._start_thread(change_thread)
 
     def quit(self):
         self.running = False
-        self.prepare_event.set()
+        for event in (getattr(self, "prepare_event", None), getattr(self, "change_event", None)):
+            if event is not None:
+                event.set()
+
+    def _publish_quote(self, quote):
+        """Owner thread (TP-3.1 E-18): the engine's quote and the redraw."""
+        self.parent.quote = quote
+        self.parent.refresh_texts()
 
     def get_quote(self):
         return self.quote
@@ -187,8 +195,7 @@ class QuotesEngine:
                     continue
                 logger.info(lambda: "Quotes regular_change changes quote")
                 self.last_change_time = time.time()
-                self.parent.quote = self.change_quote()
-                self.parent.refresh_texts()
+                self.parent.scheduler.call_soon(lambda: self._publish_quote(self.change_quote()))
             except Exception:
                 logger.exception(lambda: "Exception in regular_change_thread")
 
@@ -209,8 +216,7 @@ class QuotesEngine:
                         with self.prepared_lock:
                             self.prepared.append(quote)
                         if self.parent.options.quotes_enabled and self.parent.quote is None:
-                            self.parent.quote = self.change_quote()
-                            self.parent.refresh_texts()
+                            self.parent.scheduler.call_soon(lambda: self._publish_quote(self.change_quote()))
 
                     time.sleep(2)
 

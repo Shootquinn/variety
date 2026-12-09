@@ -1,0 +1,13 @@
+# Core runtime dependencies (TP-3.3 RQ-01; O-9): requirements-windows.txt minus
+# PySide6_Essentials. No toolkit: no pygobject, pycairo, dbus-python, PySide6*, shiboken6,
+# winrt*. Installed only by scripts/checks/check_clean_venv_import.py into a transient venv
+# from vendor\wheelhouse (--no-index). Unpinned; 9.1 pins.
+beautifulsoup4
+lxml
+configobj
+requests
+pillow
+httplib2
+packaging
+# Metadata backend (Q-3: pyexiv2, GPLv3), replaces GExiv2
+pyexiv2

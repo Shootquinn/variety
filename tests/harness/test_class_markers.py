@@ -1,0 +1,39 @@
+"""HX-01: a class marker in an upstream test's source must agree with the class map (TP-2.4b; SE N-2).
+
+Known-bad, inner pytester run: an upstream-named `tests/TestFake.py` whose test
+carries `@pytest.mark.network` in source, mapped to another class, fails
+collection with a `UsageError` naming the node id.
+"""
+
+import pytest
+
+from tests.harness._support import PLUGIN, pytester_env
+
+_INNER = """
+import unittest
+
+import pytest
+
+
+class TestFake(unittest.TestCase):
+    @pytest.mark.network
+    def test_marked(self):
+        pass
+"""
+
+NODE = "tests/TestFake.py::TestFake::test_marked"
+
+
+@pytest.mark.parametrize("mapped", ["posix_path", "offline"])
+def test_hx01_source_marker_conflicts_with_map(pytester, monkeypatch, mapped):
+    """HX-01: source `network`, map `posix_path` / `offline` → collection fails naming the node id."""
+    pytester_env(monkeypatch)
+    tests_dir = pytester.mkdir("tests")
+    (tests_dir / "TestFake.py").write_text(_INNER, encoding="utf-8")
+    (tests_dir / "upstream_classes.csv").write_text(
+        "nodeid,class,evidence\n%s,%s,HX-01 fixture\n" % (NODE, mapped), encoding="utf-8")
+    r = pytester.runpytest_subprocess(
+        "-p", PLUGIN, "-rA", "--rootdir", str(pytester.path), "tests/TestFake.py")
+    out = r.stdout.str() + r.stderr.str()
+    assert r.ret == pytest.ExitCode.USAGE_ERROR, out
+    assert NODE in out, out

@@ -1,0 +1,13 @@
+diff --git a/variety/Util.py b/variety/Util.py
+index 2beef2f..13ca990 100644
+--- a/variety/Util.py
++++ b/variety/Util.py
+@@ -472,7 +472,7 @@ class Util:
+         _metadata.set_rating(filename, rating)
+ 
+     @staticmethod
+-    def get_rating(filename):
++    def get_rating(filename, default=None):
+         return _metadata.get_rating(filename)
+ 
+     @staticmethod

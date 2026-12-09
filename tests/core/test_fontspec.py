@@ -1,0 +1,98 @@
+"""F-01..F-08: `variety.core.fontspec`, the Pango-free GTK font string parser (TP-2.4b; SE F-11).
+
+Declared API (frozen at S17): `FontSpec(family, weight, style, size,
+extra=())`, a frozen dataclass. `parse(s) -> FontSpec` reads Pango's grammar
+from the end: an optional size, then Pango option words (styles, variants,
+weights, stretches, gravities; case-insensitive); the rest, stripped of a
+trailing comma, is `family`. `weight` is the Pango weight word lowercased
+("regular"/"normal" → "normal"); `style` "normal" | "oblique" | "italic";
+`size` int when integral, float when fractional, None when absent; a `px`
+size raises `ValueError`; `extra` holds variant, stretch and gravity words as
+written. `ValueError` on an empty string. `format(spec) -> str`: family,
+weight and style (title case, omitted when normal), `extra`, size (`%g`).
+`windows_family(family) -> str`: generic names to installed Windows families.
+`Util.gtk_to_fcmatch_font` keeps its upstream signature and output (family
+from `parse`, the rest of the string verbatim).
+
+Imports are inside each test so a missing module fails each case.
+"""
+
+import pytest
+
+
+def _fs():
+    import importlib
+    return importlib.import_module("variety.core.fontspec")
+
+
+def test_f01_parse_default():
+    """F-01: "Serif 70" → Serif, normal weight and style, size 70."""
+    spec = _fs().parse("Serif 70")
+    assert (spec.family, spec.weight, spec.style, spec.size) == ("Serif", "normal", "normal", 70)
+
+
+def test_f02_style_words():
+    """F-02: "Bitstream Charter Bold Italic 10" → family "Bitstream Charter", bold, italic, 10."""
+    spec = _fs().parse("Bitstream Charter Bold Italic 10")
+    assert (spec.family, spec.weight, spec.style, spec.size) == (
+        "Bitstream Charter", "bold", "italic", 10)
+
+
+@pytest.mark.parametrize("s", ["Serif 70", "Serif 30", "Bitstream Charter Bold Italic 10",
+                               "Sans Bold 12"])
+def test_f03_round_trip(s):
+    """F-03: `format(parse(s)) == s`."""
+    fs = _fs()
+    assert fs.format(fs.parse(s)) == s
+
+
+@pytest.mark.parametrize("family, expected", [
+    ("Serif", "Times New Roman"), ("Sans", "Segoe UI"), ("Monospace", "Consolas"),
+    ("Arial", "Arial")])
+def test_f04_windows_family(family, expected):
+    """F-04: generic family map; a concrete family passes through."""
+    assert _fs().windows_family(family) == expected
+
+
+def test_f05_upstream_gtk_to_fcmatch_font():
+    """F-05: `Util.gtk_to_fcmatch_font` output unchanged."""
+    from variety.Util import Util
+    assert Util.gtk_to_fcmatch_font("Bitstream Charter Bold Italic 10") == (
+        "Bitstream Charter:Bold:Italic:10", "10")
+
+
+def test_f06_regular_no_size():
+    """F-06: "Monospace Regular" → Monospace, normal, size None; format "Monospace"; lower case parses the same."""
+    fs = _fs()
+    spec = fs.parse("Monospace Regular")
+    assert (spec.family, spec.weight, spec.style, spec.size) == (
+        "Monospace", "normal", "normal", None)
+    assert fs.format(spec) == "Monospace"
+    lower = fs.parse("monospace regular")
+    assert (lower.weight, lower.style, lower.size) == ("normal", "normal", None)
+    assert lower.family.lower() == "monospace"
+
+
+def test_f07_malformed():
+    """F-07: "" → ValueError."""
+    with pytest.raises(ValueError):
+        _fs().parse("")
+
+
+@pytest.mark.parametrize("case", ["light", "compat", "fractional"])
+def test_f08_option_words_and_fractional_size(case):
+    """F-08 (S17): Pango option words outside bold/italic; fractional size."""
+    if case == "compat":
+        from variety.Util import Util
+        assert Util.gtk_to_fcmatch_font("Sans Semi-Bold Condensed 12") == (
+            "Sans:Semi-Bold:Condensed:12", "12")
+        return
+    fs = _fs()
+    if case == "light":
+        spec = fs.parse("Sans Light 12")
+        assert (spec.family, spec.weight, spec.style, spec.size) == ("Sans", "light", "normal", 12)
+        assert fs.format(spec) == "Sans Light 12"
+    else:
+        spec = fs.parse("Serif 10.5")
+        assert spec.size == 10.5
+        assert fs.format(spec) == "Serif 10.5"
