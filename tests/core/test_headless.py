@@ -22,6 +22,12 @@ each non-loopback event as `[event, host]`, rewrites the report and raises
 `localhost`; host None allowed), runs the module as `__main__` and exits with its code
 (S14 C-53). The driver rewrites the member file on each new name. No test writes outside
 tmp_path.
+
+Backstop (S16 F-26, C-61): `tests/core/fixtures/net_backstop.py` `install()` adds an audit
+hook that writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked` on a
+non-loopback lookup or connect. The HL-01 driver installs it before `run_module` (HL-01 runs
+outside the guard); the HL-03 probe installs it behind the guard. Both tests assert
+`net backstop:` absent.
 """
 
 import json
@@ -42,6 +48,8 @@ import runpy, sys
 clone, out = sys.argv[1], sys.argv[2]
 sys.path.insert(0, clone)
 sys.argv = ["variety.core.headless"] + sys.argv[3:]
+from tests.core.fixtures.net_backstop import install
+install()
 from variety.platform import base, get_platform
 platform = get_platform()
 called = set()
@@ -114,6 +122,7 @@ def test_hl01_headless_host(tmp_path):
                        capture_output=True, text=True, cwd=tmp_path, env=_env(tmp_path),
                        timeout=TIMEOUT_S)
     log = r.stdout + r.stderr
+    assert "net backstop:" not in log, log
     assert r.returncode == 0, log
     for needle in ("FakePlatform", "ThreadScheduler", "current() is engine.scheduler True",
                    "engine.platform is get_platform() True",
@@ -148,10 +157,12 @@ def test_hl02_headless_no_network(tmp_path):
 def test_hl03_guard_reports_lookup(tmp_path):
     """HL-03 (known-bad for HL-02; S14 F-23): fixture module with `getaddrinfo("example.com",
     80)`, a direct-IP `connect(("192.0.2.1", 80))` and `getaddrinfo("127.0.0.1", 80)` through
-    run_guarded.py → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked; the
-    loopback lookup runs."""
+    run_guarded.py → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
+    guard; the loopback lookup runs; the backstop (S16 F-26) sees nothing."""
     r, rep = _guarded(tmp_path, "tests.core.fixtures.hl03_net_probe")
     assert rep["events"] == [["socket.getaddrinfo", "example.com"],
                              ["socket.connect", "192.0.2.1"]], (rep, r.stdout, r.stderr)
-    for needle in ("lookup blocked", "connect blocked", "loopback ran"):
+    for needle in ("lookup blocked: GuardBlocked", "connect blocked: GuardBlocked",
+                   "loopback ran"):
         assert needle in r.stdout, (needle, r.stdout + r.stderr)
+    assert "net backstop:" not in r.stderr, r.stdout + r.stderr

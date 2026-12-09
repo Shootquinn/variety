@@ -8,39 +8,21 @@ Writes `{"events": []}` to the report at start, installs a `sys.addaudithook` ho
 `[event, host]`, the report is rewritten (a force-exit kill skips `finally`), and the hook
 raises `GuardBlocked` (an OSError) before the lookup or connect runs, so the caller sees a
 network failure. Loopback: `ipaddress.ip_address(host).is_loopback` or `localhost`; a host of
-None is allowed. Exit code = the module's.
+None is allowed (`_host`, `_loopback` from `net_backstop.py`, one copy; S16 F-26). Exit code =
+the module's.
 """
 
-import ipaddress
 import json
 import runpy
 import sys
+
+from net_backstop import _host, _loopback  # script directory on sys.path
 
 EVENTS = ("socket.getaddrinfo", "socket.connect")
 
 
 class GuardBlocked(OSError):
     """A non-loopback lookup or connect under run_guarded.py."""
-
-
-def _host(event, args):
-    if event == "socket.getaddrinfo":
-        host = args[0]
-    else:
-        address = args[1]
-        host = address[0] if isinstance(address, tuple) else address
-    if isinstance(host, bytes):
-        host = host.decode("ascii", "replace")
-    return host
-
-
-def _loopback(host):
-    if host is None or host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(str(host).split("%", 1)[0]).is_loopback
-    except ValueError:
-        return False
 
 
 def main(argv):

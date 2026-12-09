@@ -34,8 +34,6 @@ from tests._harness.class_map import CLASSES, as_dict, load_map
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
 HELPER = ("tests.TestDownloader", "test_download_one_for")
 
-_VKEY = pytest.StashKey[list]()
-
 PIP_ENV = "PIP_NO_INDEX"
 _ENV_ABSENT = object()
 _PIPKEY = pytest.StashKey[object]()
@@ -226,10 +224,9 @@ def pytest_runtest_call(item):
             result = yield
     except BaseException:
         # The test already fails (or xfails on the raised violation); keep its exception.
-        item.stash[_VKEY] = _take()
+        _take()
         raise
     found = _take()
-    item.stash[_VKEY] = found
     if found:
         raise _violation("call", found)
     return result
