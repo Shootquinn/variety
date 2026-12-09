@@ -570,17 +570,11 @@ class _Graft:
 
 
 # VarietyWindow names CHAR reaches on the subject that have not moved yet
-# (3.1b, 3.2a, 3.2b rows and the qt/ UI handlers CHAR records).
+# (3.2a, 3.2b rows and the qt/ UI handlers CHAR records).
 # MEASURED at [3.1a1]: every VarietyWindow name the subject resolved through a graft in
 # one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt). REBIND [3.1a2]: the 7
-# 3.1a2 names left (they resolve on VarietyEngine).
+# 3.1a2 names left (they resolve on VarietyEngine). REBIND [3.1b]: the 17 3.1b names left.
 _GRAFTED = (
-    # 3.1b
-    "_enabled_unseen_downloads", "_remove_from_unseen", "_unseen_downloads", "ban_url",
-    "cleanup_old_wallpapers", "copy_to_favorites", "determine_favorites_operation",
-    "has_real_downloaders", "is_in_favorites", "move_or_copy_file", "move_to_favorites",
-    "quote_save_to_favorites", "refresh_thumbs_downloads", "refresh_thumbs_history",
-    "report_image_favorited", "save_history", "trigger_download",
     # 3.2a
     "apply_auto_rotate", "apply_clock", "apply_copyto_operation", "apply_display_mode",
     "apply_filters", "build_imagemagick_clock_cmd", "build_imagemagick_filter_cmd",

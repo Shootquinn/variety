@@ -34,16 +34,13 @@ from PIL import Image as PILImage
 
 from variety import indicator
 from variety.AboutVarietyDialog import AboutVarietyDialog
-from variety.core.engine import DL_FOLDER_FILE, RefreshLevel, VarietyEngine
+from variety.core.engine import RefreshLevel, VarietyEngine
 from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
 from variety.platform import get_platform
-from variety.plugins.downloaders.ConfigurableImageSource import ConfigurableImageSource
 from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
-from variety.plugins.downloaders.ImageSource import ImageSource
-from variety.plugins.downloaders.SimpleDownloader import SimpleDownloader
 from variety.plugins.IDisplayModesPlugin import DisplayMode, IDisplayModesPlugin
 from variety.PreferencesVarietyDialog import DONATE_PAGE_INDEX, PreferencesVarietyDialog
 from variety.PrivacyNoticeDialog import PrivacyNoticeDialog
@@ -75,12 +72,10 @@ logger = logging.getLogger("variety")
 
 DONATE_URL = "https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring=0&item_name=Variety+Wallpaper+Changer&currency_code=EUR"
 
-OUTDATED_MSG = "This version of Variety is outdated and unsupported. Please upgrade. Quitting."
-
-
 class _GtkUIPort:
     """UIPort of the frozen GTK shell (TP-3.1): the window halves of `show_notification`,
-    `update_indicator` and `update_indicator_icon`. Members the engine does not call yet
+    `update_indicator`, `update_indicator_icon` and, from [3.1b], the thumbs refresh,
+    `move_or_copy_file` dialog and server status. Members the engine does not call yet
     arrive with the halves that call them."""
 
     def __init__(self, window):
@@ -229,17 +224,54 @@ class _GtkUIPort:
     def show_preferences(self):
         self.window.on_mnu_preferences_activate()
 
+    def thumbs_add(self, kind, file, *, at_front=False):
+        tm = self.window.thumbs_manager
+        if kind == "history":
+            if tm.is_showing("history"):
+                if at_front:
+                    tm.add_image(file)
+                else:
+                    tm.show(self.window.used, type="history")
+                    tm.pin()
+        elif file not in tm.images and (
+            tm.is_showing("downloads")
+            or (
+                tm.get_folders() is not None
+                and sum(1 for f in tm.get_folders() if Util.file_in(file, f)) > 0
+            )
+        ):
+            tm.add_image(file)
+
+    def thumbs_repaint(self):
+        tm = self.window.thumbs_manager
+        if tm.is_showing("history") or tm.is_showing("downloads") or tm.get_folders() is not None:
+            tm.repaint()
+
+    def alert(self, title, message, *, warning=False):
+        w = self.window
+        dialog = Gtk.MessageDialog(
+            w,
+            Gtk.DialogFlags.MODAL,
+            Gtk.MessageType.WARNING if warning else Gtk.MessageType.INFO,
+            Gtk.ButtonsType.OK,
+            message,
+        )
+        w.dialogs.append(dialog)
+        dialog.set_title(title)
+        dialog.run()
+        dialog.destroy()
+        w.dialogs.remove(dialog)
+
+    def server_status_changed(self):
+        if self.window.preferences_dialog:
+            self.window.preferences_dialog.update_status_message()
+
     def quit(self):
         Gtk.main_quit()
 
 
 class VarietyWindow(Gtk.Window):
     __gtype_name__ = "VarietyWindow"
-
-    SERVERSIDE_OPTIONS_URL = "https://raw.githubusercontent.com/varietywalls/variety/refs/heads/master/serverside/variety_server_options.json"
-
-    # How many unseen_downloads max to for every downloader.
-    MAX_UNSEEN_PER_DOWNLOADER = 10
 
     def __init__(self):
         self.engine = VarietyEngine(
@@ -391,46 +423,13 @@ class VarietyWindow(Gtk.Window):
         return self.engine.log_options()
 
     def get_real_download_folder(self):
-        subfolder = "Downloaded by Variety"
-        dl = self.options.download_folder
-
-        # If chosen folder is within Variety's config folder, or folder's name is "Downloaded by Variety",
-        # or folder is missing or it is empty or it has already been used as a download folder, then use it:
-        if (
-            Util.file_in(dl, self.config_folder)
-            or dl.endswith("/%s" % subfolder)
-            or dl.endswith("/%s/" % subfolder)
-            or not os.path.exists(dl)
-            or not os.listdir(dl)
-            or os.path.exists(os.path.join(dl, DL_FOLDER_FILE))
-        ):
-            return dl
-        else:
-            # In all other cases (i.e. it is an existing user folder with files in it), use a subfolder inside it
-            return os.path.join(dl, subfolder)
+        return self.engine.get_real_download_folder()
 
     def prepare_download_folder(self):
-        self.real_download_folder = self.get_real_download_folder()
-        Util.makedirs(self.real_download_folder)
-        dl_folder_file = os.path.join(self.real_download_folder, DL_FOLDER_FILE)
-        if not os.path.exists(dl_folder_file):
-            with open(dl_folder_file, "w") as f:
-                f.write(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()))
+        return self.engine.prepare_download_folder()
 
     def load_downloader_plugins(self):
-        Options.IMAGE_SOURCES = [p["plugin"] for p in self.jumble.get_plugins(ImageSource)]
-        Options.CONFIGURABLE_IMAGE_SOURCES = [
-            p for p in Options.IMAGE_SOURCES if isinstance(p, ConfigurableImageSource)
-        ]
-        Options.CONFIGURABLE_IMAGE_SOURCES_MAP = {
-            s.get_source_type(): s for s in Options.CONFIGURABLE_IMAGE_SOURCES
-        }
-        Options.SIMPLE_DOWNLOADERS = [
-            p for p in Options.IMAGE_SOURCES if isinstance(p, SimpleDownloader)
-        ]
-        for image_source in Options.IMAGE_SOURCES:
-            image_source.activate()
-            image_source.set_variety(self)
+        return self.engine.load_downloader_plugins()
 
     def reload_config(self, is_on_start=False, first_run_internet_enabled=None):
         return self.engine.reload_config(is_on_start, first_run_internet_enabled)
@@ -448,46 +447,16 @@ class VarietyWindow(Gtk.Window):
         return self.engine.size_options_changed()
 
     def create_downloaders_cache(self):
-        self.downloaders_cache = {}
-        for type in Options.get_downloader_source_types():
-            self.downloaders_cache[type] = {}
+        return self.engine.create_downloaders_cache()
 
     def create_downloader(self, type, location):
-        for dl in Options.SIMPLE_DOWNLOADERS:
-            if dl.get_source_type() == type:
-                return dl
-        for source in Options.CONFIGURABLE_IMAGE_SOURCES:
-            if source.get_source_type() == type:
-                return source.create_downloader(location)
-
-        raise Exception("Unknown downloader type")
+        return self.engine.create_downloader(type, location)
 
     def get_folder_of_source(self, source):
         return self.engine.get_folder_of_source(source)
 
     def delete_files_of_source(self, source):
-        folder = self.get_folder_of_source(source)
-        if Util.file_in(folder, self.real_download_folder):
-            self.remove_folder_from_queues(folder)
-            should_repaint = (
-                self.thumbs_manager.is_showing("history")
-                or self.thumbs_manager.is_showing("downloads")
-                or (
-                    self.thumbs_manager.get_folders() is not None
-                    and folder in self.thumbs_manager.get_folders()
-                )
-            )
-
-            if should_repaint:
-                self.thumbs_manager.repaint()
-            try:
-                logger.info(lambda: "Deleting recursively folder " + folder)
-                shutil.rmtree(folder)
-            except Exception:
-                logger.exception(lambda: "Could not delete download folder contents " + folder)
-            if self.current and Util.file_in(self.current, folder):
-                change_timer = threading.Timer(0, self.next_wallpaper)
-                change_timer.start()
+        return self.engine.delete_files_of_source(source)
 
     def load_banned(self):
         return self.engine.load_banned()
@@ -499,8 +468,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.start_threads()
 
     def is_in_favorites(self, file):
-        filename = os.path.basename(file)
-        return os.path.exists(os.path.join(self.options.favorites_folder, filename))
+        return self.engine.is_in_favorites(file)
 
     def is_current_refreshable(self):
         return self.engine.is_current_refreshable()
@@ -550,173 +518,31 @@ class VarietyWindow(Gtk.Window):
         return self.engine.prepare_thread()
 
     def server_options_thread(self):
-        time.sleep(20)
-        attempts = 0
-        while self.running:
-            if not self.options.internet_enabled:
-                time.sleep(3600)
-                continue
-
-            try:
-                attempts += 1
-                logger.info(
-                    lambda: "Fetching server options from %s" % VarietyWindow.SERVERSIDE_OPTIONS_URL
-                )
-                self.server_options = Util.fetch_json(VarietyWindow.SERVERSIDE_OPTIONS_URL)
-                logger.info(lambda: "Fetched server options: %s" % str(self.server_options))
-                if self.preferences_dialog:
-                    self.preferences_dialog.update_status_message()
-
-                if varietyconfig.get_version() in self.server_options.get("outdated_versions", []):
-                    self.show_notification("Version unsupported", OUTDATED_MSG)
-                    self.on_quit()
-            except Exception:
-                logger.exception(lambda: "Could not fetch Variety serverside options")
-                if attempts < 5:
-                    # the first several attempts may easily fail if Variety is run on startup, try again soon:
-                    time.sleep(30)
-                    continue
-
-            time.sleep(3600 * 24)  # Update once daily
+        return self.engine.server_options_thread()
 
     def has_real_downloaders(self):
-        return sum(1 for d in self.downloaders if not d.is_refresher()) > 0
+        return self.engine.has_real_downloaders()
 
     def _unseen_downloads(self, state):
-        return [f for f in state.get("unseen_downloads", []) if os.path.exists(f)]
+        return self.engine._unseen_downloads(state)
 
     def download_thread(self):
-        while self.running:
-            try:
-                available_downloaders = self._available_downloaders()
-
-                if not available_downloaders:
-                    self.dl_event.wait(180)
-                    self.dl_event.clear()
-                    continue
-
-                # download from the downloader with the smallest unseen queue
-                downloader = sorted(
-                    available_downloaders, key=lambda dl: len(self._unseen_downloads(dl.state))
-                )[0]
-                self.download_one_from(downloader)
-
-                # Also refresh the images for all refreshers that haven't downloaded recently -
-                # these need to be updated regularly
-                for dl in available_downloaders:
-                    if dl.is_refresher() and dl != downloader:
-                        dl.download_one()
-
-                # give some breathing room between downloads
-                time.sleep(1)
-            except Exception:
-                logger.exception(lambda: "Exception in download_thread:")
+        return self.engine.download_thread()
 
     def _available_downloaders(self):
-        if not self.options.internet_enabled:
-            return []
-
-        now = time.time()
-        return [
-            dl
-            for dl in self.downloaders
-            if dl.state.get("last_download_failure", 0) < now - 60
-            and (not dl.is_refresher() or dl.state.get("last_download_success", 0) < now - 60)
-            and len(self._unseen_downloads(dl.state)) <= VarietyWindow.MAX_UNSEEN_PER_DOWNLOADER
-        ]
+        return self.engine._available_downloaders()
 
     def trigger_download(self):
-        logger.info(lambda: "Triggering download thread to check if download needed and possible")
-        if getattr(self, "dl_event"):
-            self.dl_event.set()
+        return self.engine.trigger_download()
 
     def register_downloaded_file(self, file):
-        self.refresh_thumbs_downloads(file)
-
-        if file.startswith(self.options.download_folder) and self.download_folder_size is not None:
-            self.download_folder_size += os.path.getsize(file)
-
-        # every once in a while, check the Downloaded folder against the allowed quota
-        if random.random() < 0.05:
-            self.purge_downloaded()
+        return self.engine.register_downloaded_file(file)
 
     def download_one_from(self, downloader):
-        try:
-            file = downloader.download_one()
-        except Exception:
-            logger.exception(lambda: "Could not download wallpaper:")
-            file = None
-
-        if file:
-            self.register_downloaded_file(file)
-            downloader.state["last_download_success"] = time.time()
-
-            if downloader.is_refresher() or self.image_ok(file, 0):
-                # give priority to newly-downloaded images - unseen_downloads are later
-                # used with priority over self.prepared
-                logger.info(lambda: "Adding downloaded file %s to unseen_downloads" % file)
-                with self.prepared_lock:
-                    unseen = set(downloader.state.get("unseen_downloads", []))
-                    unseen.add(file)
-                    downloader.state["unseen_downloads"] = [f for f in unseen if os.path.exists(f)]
-
-            else:
-                # image is not ok, but still notify prepare thread that there is a new image -
-                # it might be "desperate"
-                self.prepare_event.set()
-        else:
-            # register as download failure for this downloader
-            downloader.state["last_download_failure"] = time.time()
-
-        downloader.save_state()
+        return self.engine.download_one_from(downloader)
 
     def purge_downloaded(self):
-        if not self.options.quota_enabled:
-            return
-
-        # Check if we need to compute the download folder size - if it is uninitialized
-        # or also every now and then to make sure it is in line with actual filesystem state.
-        # This is a fast-enough operation.
-        if self.download_folder_size is None or random.random() < 0.05:
-            self.download_folder_size = Util.get_folder_size(self.real_download_folder)
-            logger.info(
-                lambda: "Refreshed download folder size: {} mb".format(
-                    self.download_folder_size / (1024.0 * 1024.0)
-                )
-            )
-
-        mb_quota = self.options.quota_size * 1024 * 1024
-        if self.download_folder_size > 0.95 * mb_quota:
-            logger.info(
-                lambda: "Purging oldest files from download folder {}, current size: {} mb".format(
-                    self.real_download_folder, int(self.download_folder_size / (1024.0 * 1024.0))
-                )
-            )
-            files = []
-            for dirpath, dirnames, filenames in os.walk(self.real_download_folder):
-                for f in filenames:
-                    if Util.is_image(f) or f.endswith(".partial"):
-                        fp = os.path.join(dirpath, f)
-                        files.append((fp, os.path.getsize(fp), os.path.getctime(fp)))
-            files = sorted(files, key=lambda x: x[2])
-            i = 0
-            while i < len(files) and self.download_folder_size > 0.80 * mb_quota:
-                file = files[i][0]
-                if file != self.current:
-                    try:
-                        logger.debug(lambda: "Deleting old file in downloaded: {}".format(file))
-                        self.remove_from_queues(file)
-                        Util.safe_unlink(file)
-                        self.download_folder_size -= files[i][1]
-                        Util.safe_unlink(file + ".metadata.json")
-                    except Exception:
-                        logger.exception(
-                            lambda: "Could not delete some file while purging download folder: {}".format(
-                                file
-                            )
-                        )
-                i += 1
-            self.prepare_event.set()
+        return self.engine.purge_downloaded()
 
     RefreshLevel = RefreshLevel
 
@@ -1062,63 +888,19 @@ class VarietyWindow(Gtk.Window):
 
     def _enabled_unseen_downloads(self):
         # collect the unseen_downloads from the currently enabled downloaders:
-        enabled_unseen_downloads = set()
-        for dl in self.downloaders:
-            for file in self._unseen_downloads(dl.state):
-                enabled_unseen_downloads.add(file)
-        return enabled_unseen_downloads
+        return self.engine._enabled_unseen_downloads()
 
     def _remove_from_unseen(self, file):
-        for dl in self.downloaders:
-            unseen = set(dl.state.get("unseen_downloads", []))
-            if file in unseen:
-                unseen.remove(file)
-                dl.state["unseen_downloads"] = [f for f in unseen if os.path.exists(f)]
-                dl.save_state()
-
-                # trigger download after some interval to reduce resource usage while
-                # the wallpaper changes
-                delay_dl_timer = threading.Timer(2, self.trigger_download)
-                delay_dl_timer.daemon = True
-                delay_dl_timer.start()
+        return self.engine._remove_from_unseen(file)
 
     def set_wallpaper(self, img, auto_changed=False):
         return self.engine.set_wallpaper(img, auto_changed)
 
     def refresh_thumbs_history(self, added_image, at_front=False):
-        if self.thumbs_manager.is_showing("history"):
-
-            def _add():
-                if at_front:
-                    self.thumbs_manager.add_image(added_image)
-                else:
-                    self.thumbs_manager.show(self.used, type="history")
-                    self.thumbs_manager.pin()
-
-            add_timer = threading.Timer(0, _add)
-            add_timer.start()
+        return self.engine.refresh_thumbs_history(added_image, at_front)
 
     def refresh_thumbs_downloads(self, added_image):
-        self.update_indicator(auto_changed=False)
-
-        should_show = added_image not in self.thumbs_manager.images and (
-            self.thumbs_manager.is_showing("downloads")
-            or (
-                self.thumbs_manager.get_folders() is not None
-                and sum(
-                    1 for f in self.thumbs_manager.get_folders() if Util.file_in(added_image, f)
-                )
-                > 0
-            )
-        )
-
-        if should_show:
-
-            def _add():
-                self.thumbs_manager.add_image(added_image)
-
-            add_timer = threading.Timer(0, _add)
-            add_timer.start()
+        return self.engine.refresh_thumbs_downloads(added_image)
 
     def on_rating_changed(self, file):
         return self.engine.on_rating_changed(file)
@@ -1154,55 +936,7 @@ class VarietyWindow(Gtk.Window):
             webbrowser.open_new_tab(self.author_url)
 
     def get_source(self, file=None):
-        if not file:
-            file = self.current
-        if not file:
-            return None
-
-        prioritized_sources = []
-        prioritized_sources.extend(
-            s for s in self.options.sources if s[0] and s[1] == Options.SourceType.IMAGE
-        )
-        prioritized_sources.extend(
-            s for s in self.options.sources if s[0] and s[1] == Options.SourceType.FOLDER
-        )
-        prioritized_sources.extend(
-            s
-            for s in self.options.sources
-            if s[0] and s[1] in Options.get_downloader_source_types()
-        )
-        prioritized_sources.extend(
-            s for s in self.options.sources if s[0] and s[1] == Options.SourceType.FETCHED
-        )
-        prioritized_sources.extend(
-            s for s in self.options.sources if s[0] and s[1] == Options.SourceType.FAVORITES
-        )
-        prioritized_sources.extend(s for s in self.options.sources if s not in prioritized_sources)
-
-        if len(prioritized_sources) != len(self.options.sources):
-            logger.error(
-                lambda: "len(prioritized_sources) != len(self.options.sources): %d, %d, %s, %s"
-                % (
-                    len(prioritized_sources),
-                    len(self.options.sources),
-                    prioritized_sources,
-                    self.options.sources,
-                )
-            )
-
-        file_normpath = os.path.normpath(file)
-        for s in prioritized_sources:
-            try:
-                if s[1] == Options.SourceType.IMAGE:
-                    if os.path.normpath(s[2]) == file_normpath:
-                        return s
-                elif file_normpath.startswith(Util.folderpath(self.get_folder_of_source(s))):
-                    return s
-            except Exception:
-                # probably exception while creating the downloader, ignore, continue searching
-                pass
-
-        return None
+        return self.engine.get_source(file)
 
     def focus_in_preferences(self, widget=None, file=None):
         if not file:
@@ -1215,53 +949,7 @@ class VarietyWindow(Gtk.Window):
             self.get_preferences_dialog().focus_source_and_image(source, file)
 
     def move_or_copy_file(self, file, to, to_name, operation):
-        is_move = operation == shutil.move
-        try:
-            if file != to:
-                operation(file, to)
-            try:
-                operation(file + ".metadata.json", to)
-            except Exception:
-                pass
-            logger.info(lambda: ("Moved %s to %s" if is_move else "Copied %s to %s") % (file, to))
-            # self.show_notification(("Moved %s to %s" if is_move else "Copied %s to %s") % (os.path.basename(file), to_name))
-            return True
-        except Exception as err:
-            if str(err).find("already exists") > 0:
-                if operation == shutil.move:
-                    try:
-                        os.unlink(file)
-                        # self.show_notification(op, op + " " + os.path.basename(file) + " to " + to_name)
-                        return True
-                    except Exception:
-                        logger.exception(lambda: "Cannot unlink " + file)
-                else:
-                    return True
-
-            logger.exception(lambda: "Could not move/copy to " + to)
-            if is_move:
-                msg = (
-                    _(
-                        "Could not move to %s. You probably don't have permissions to move this file."
-                    )
-                    % to
-                )
-            else:
-                msg = (
-                    _(
-                        "Could not copy to %s. You probably don't have permissions to copy this file."
-                    )
-                    % to
-                )
-            dialog = Gtk.MessageDialog(
-                self, Gtk.DialogFlags.MODAL, Gtk.MessageType.WARNING, Gtk.ButtonsType.OK, msg
-            )
-            self.dialogs.append(dialog)
-            dialog.set_title("Move failed" if is_move else "Copy failed")
-            dialog.run()
-            dialog.destroy()
-            self.dialogs.remove(dialog)
-            return False
+        return self.engine.move_or_copy_file(file, to, to_name, operation)
 
     def move_to_trash(self, widget=None, file=None):
         try:
@@ -1306,12 +994,7 @@ class VarietyWindow(Gtk.Window):
             logger.exception(lambda: "Exception in move_to_trash")
 
     def ban_url(self, url):
-        try:
-            self.banned.add(url)
-            with open(os.path.join(self.config_folder, "banned.txt"), "a", encoding="utf8") as f:
-                f.write(url + "\n")
-        except Exception:
-            logger.exception(lambda: "Could not ban URL")
+        return self.engine.ban_url(url)
 
     def remove_from_queues(self, file):
         return self.engine.remove_from_queues(file)
@@ -1320,87 +1003,16 @@ class VarietyWindow(Gtk.Window):
         return self.engine.remove_folder_from_queues(folder)
 
     def copy_to_favorites(self, widget=None, file=None):
-        try:
-            if not file:
-                file = self.current
-            if not file:
-                return
-            if os.access(file, os.R_OK) and not self.is_in_favorites(file):
-                self.move_or_copy_file(
-                    file, self.options.favorites_folder, "favorites", shutil.copy
-                )
-                self.update_indicator(auto_changed=False)
-                self.report_image_favorited(file)
-        except Exception:
-            logger.exception(lambda: "Exception in copy_to_favorites")
+        return self.engine.copy_to_favorites(file)
 
     def move_to_favorites(self, widget=None, file=None):
-        try:
-            if not file:
-                file = self.current
-            if not file:
-                return
-            if os.access(file, os.R_OK) and not self.is_in_favorites(file):
-                operation = shutil.move if os.access(file, os.W_OK) else shutil.copy
-                ok = self.move_or_copy_file(
-                    file, self.options.favorites_folder, "favorites", operation
-                )
-                if ok:
-                    new_file = os.path.join(self.options.favorites_folder, os.path.basename(file))
-                    self.used = [(new_file if f == file else f) for f in self.used]
-                    with self.prepared_lock:
-                        self.prepared = [(new_file if f == file else f) for f in self.prepared]
-                        self.prepare_event.set()
-                    if self.current == file:
-                        self.current = new_file
-                        if self.no_effects_on == file:
-                            self.no_effects_on = new_file
-                        self.set_wp_throttled(new_file)
-                    self.report_image_favorited(new_file)
-        except Exception:
-            logger.exception(lambda: "Exception in move_to_favorites")
+        return self.engine.move_to_favorites(file)
 
     def report_image_favorited(self, img):
-        meta = Util.read_metadata(img)
-        if meta and "sourceType" in meta:
-            for image_source in Options.IMAGE_SOURCES:
-                if image_source.get_source_type() == meta["sourceType"]:
-
-                    def _do_hook():
-                        image_source.on_image_favorited(img, meta)
-
-                    threading.Timer(0, _do_hook).start()
+        return self.engine.report_image_favorited(img)
 
     def determine_favorites_operation(self, file=None):
-        if not file:
-            file = self.current
-        if not file:
-            return None
-
-        if self.is_in_favorites(file):
-            return "favorite"
-
-        if not os.access(file, os.W_OK):
-            return "copy"
-
-        file_normpath = os.path.normpath(file)
-        for pair in self.options.favorites_operations:
-            folder = pair[0]
-            folder_lower = folder.lower().strip()
-            if folder_lower == "downloaded":
-                folder = self.real_download_folder
-            elif folder_lower == "fetched":
-                folder = self.options.fetched_folder
-            elif folder_lower == "others":
-                folder = "/"
-
-            folder = Util.folderpath(folder)
-
-            if file_normpath.startswith(folder):
-                op = pair[1].lower().strip()
-                return op if op in ("copy", "move", "both") else "copy"
-
-        return "copy"
+        return self.engine.determine_favorites_operation(file)
 
     @on_owner
     def on_quit(self, widget=None):
@@ -1732,21 +1344,7 @@ class VarietyWindow(Gtk.Window):
             return None
 
     def cleanup_old_wallpapers(self, folder, prefix, new_wallpaper=None):
-        try:
-            current_wallpaper = self.get_desktop_wallpaper()
-            for name in os.listdir(folder):
-                file = os.path.join(folder, name)
-                if (
-                    file != current_wallpaper
-                    and file != new_wallpaper
-                    and file != self.post_filter_filename
-                    and name.startswith(prefix)
-                    and Util.is_image(name)
-                ):
-                    logger.debug(lambda: "Removing old wallpaper %s" % file)
-                    Util.safe_unlink(file)
-        except Exception:
-            logger.exception(lambda: "Cannot remove all old wallpaper files from %s:" % folder)
+        return self.engine.cleanup_old_wallpapers(folder, prefix, new_wallpaper)
 
     def set_desktop_wallpaper(self, wallpaper, original_file, refresh_level, display_mode, lock_screen=False):
         script = self.options.set_lock_screen_script if lock_screen else self.options.set_wallpaper_script
@@ -1820,56 +1418,10 @@ class VarietyWindow(Gtk.Window):
         return self.engine.load_last_change_time()
 
     def save_history(self):
-        try:
-            start = max(0, self.position - 100)  # TODO do we want to remember forward history?
-            end = min(self.position + 100, len(self.used))
-            to_save = self.used[start:end]
-            with open(os.path.join(self.config_folder, "history.txt"), "w", encoding="utf8") as f:
-                f.write("%d\n" % (self.position - start))
-                for file in to_save:
-                    f.write(file + "\n")
-        except Exception:
-            logger.exception(lambda: "Could not save history")
+        return self.engine.save_history()
 
     def load_history(self):
-        self.used = []
-        self.position = 0
-        self.no_effects_on = None
-
-        try:
-            with open(os.path.join(self.config_folder, "history.txt"), "r", encoding="utf8") as f:
-                lines = list(f)
-            self.position = int(lines[0].strip())
-            for i, line in enumerate(lines[1:]):
-                if os.access(line.strip(), os.R_OK):
-                    self.used.append(line.strip())
-                elif i <= self.position:
-                    self.position = max(0, self.position - 1)
-        except Exception:
-            logger.warning(lambda: "Could not load history file, continuing without it, no worries")
-
-        current = self.get_desktop_wallpaper()
-        if current:
-            if os.path.normpath(os.path.dirname(current)) == os.path.normpath(
-                self.wallpaper_folder
-            ) or os.path.basename(current).startswith("variety-copied-wallpaper-"):
-                try:
-                    with open(
-                        os.path.join(self.wallpaper_folder, "wallpaper.jpg.txt"), encoding="utf8"
-                    ) as f:
-                        current = f.read().strip()
-                except Exception:
-                    logger.exception(lambda: "Cannot read wallpaper.jpg.txt")
-
-        self.current = current
-        if self.current and (
-            self.position >= len(self.used) or current != self.used[self.position]
-        ):
-            self.used.insert(0, self.current)
-            self.position = 0
-
-        if self.position < len(self.used):
-            self.thumbs_manager.mark_active(file=self.used[self.position], position=self.position)
+        return self.engine.load_history()
 
     def disable_quotes(self, widget=None):
         self.options.quotes_enabled = False
@@ -1903,25 +1455,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.current_quote_to_text()
 
     def quote_save_to_favorites(self, widget=None):
-        if self.quote:
-            try:
-                self.reload_quote_favorites_contents()
-                if self.quote_favorites_contents.find(self.current_quote_to_text()) == -1:
-                    with open(self.options.quotes_favorites_file, "a") as f:
-                        text = self.current_quote_to_text()
-                        f.write(text)
-                    self.reload_quote_favorites_contents()
-                    self.update_indicator()
-                    self.show_notification(
-                        "Saved", "Saved to %s" % self.options.quotes_favorites_file
-                    )
-                else:
-                    self.show_notification(_("Already in Favorites"))
-            except Exception:
-                logger.exception(lambda: "Could not save quote to favorites")
-                self.show_notification(
-                    "Oops, something went wrong when trying to save the quote to the favorites file"
-                )
+        return self.engine.quote_save_to_favorites()
 
     def quote_view_favorites(self, widget=None):
         if os.path.isfile(self.options.quotes_favorites_file):
