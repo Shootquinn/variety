@@ -162,8 +162,10 @@ def test_e07_no_global_window():
 
 def test_e16_no_process_globals_zero():
     """E-16 [zero]: no current()/current_scheduler()/set_current()/get_platform() call and
-    no on_owner in variety/core except scheduler.py; engine.py scanned."""
-    paths = _core_modules(exclude=("scheduler.py",))
+    no on_owner in variety/core except scheduler.py and headless.py (the headless host, [3.3b]:
+    a host builds the Scheduler and Platform and calls set_current/get_platform, W2-F1;
+    ER-3 C-54, SWE S16 rules); engine.py scanned."""
+    paths = _core_modules(exclude=("scheduler.py", "headless.py"))
     _engine_scanned(paths)
     assert scan_process_globals(paths) == []
 
