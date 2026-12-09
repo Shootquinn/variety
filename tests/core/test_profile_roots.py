@@ -1,4 +1,4 @@
-r"""PF-01..PF-03: profile roots (TP-4.1a; D-13-5; W2-SE2 F-3).
+r"""PF-01..PF-04, PK-01: profile roots (TP-4.1a; D-13-5; W2-SE2 F-3; W2-SE1 F-2).
 
 Behavior under test:
 - `set_profile_path(p, *, default=None, profiles=None)`: falsy `p` → `default` (None →
@@ -6,7 +6,9 @@ Behavior under test:
   `os.sep`; otherwise a name → `profiles.rstrip("/\\") + "/" + p` (None → upstream
   `~/.config/variety-profiles`). A trailing `/` is appended unless the value ends in `/` or
   `\`. Every call sets the profile path and both roots.
-- `is_default_profile()` compares `normpath` against the `default` of the last call.
+- `is_default_profile()` compares the profile path against the `default` of the last call
+  by key: `_profile_key(p)` = `normcase(abspath(expanduser(p)))`, the formula of
+  `variety.platform.base.profile_key` (S12r).
 - `variety/profile.py` imports nothing from `variety.platform`.
 
 The `profile_globals` fixture saves every module-level value of `variety.profile` that is
@@ -14,12 +16,14 @@ not a function, class or module, and puts each back after the test.
 """
 
 import ast
+import os
 import types
 from pathlib import Path
 
 import pytest
 
 from variety import profile
+from variety.platform import base
 
 CLONE = Path(__file__).resolve().parents[2]
 PROFILE_PY = CLONE / "variety" / "profile.py"
@@ -99,3 +103,32 @@ def test_pf03_profile_is_platform_free():
     """PF-03 (invariant; known-bad: a planted `from variety.platform import get_platform`
     in a scratch copy fails, control in ER-4): no import of variety.platform."""
     assert _platform_imports(PROFILE_PY.read_bytes()) == []
+
+
+# ---------------------------------------------------------------- PF-04, PK-01 ([4.1a] fix, S12r)
+
+
+@pytest.mark.parametrize("case", ["case", "relative", "trailing_sep"])
+def test_pf04_default_profile_by_key(case, tmp_path, monkeypatch):
+    """PF-04 (RED-B [case], [relative]; [trailing_sep] invariant): a path naming the default
+    folder is the default profile, whatever its letter case, relative form or trailing
+    separator (W2-SE1 F-2; upstream compared `normpath`, case-sensitive)."""
+    d = str(tmp_path / "variety") + os.sep
+    if case == "case":
+        p = d.upper()
+    elif case == "relative":
+        monkeypatch.chdir(tmp_path)
+        p = "variety" + os.sep
+    else:
+        p = d.rstrip(os.sep)
+    profile.set_profile_path(p, default=d, profiles=str(tmp_path / "variety-profiles"))
+    assert profile.is_default_profile(), (p, d)
+
+
+def test_pk01_one_key_formula():
+    """PK-01 (RED-B, `AttributeError` today): `profile._profile_key` equals
+    `platform.base.profile_key` over a table, so the two homes cannot drift."""
+    inputs = ["~/x", "C:/A/b/", r"c:\a\B", r"rel\p", r"C:\p\q/"]
+    differing = [(p, profile._profile_key(p), base.profile_key(p)) for p in inputs
+                 if profile._profile_key(p) != base.profile_key(p)]
+    assert differing == []

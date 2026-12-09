@@ -50,13 +50,17 @@ def get_profile_wm_class():
     return "Variety" + ("" if is_default_profile() else " (Profile: {})".format(get_profile_path()))
 
 
+def _profile_key(p):
+    # The formula of variety.platform.base.profile_key, held here because base.py cannot
+    # import this module (Util.py imports variety.platform); PK-01 pins the two equal (S12r)
+    return os.path.normcase(os.path.abspath(os.path.expanduser(p)))
+
+
 def is_default_profile():
     """
     Are we using the default profile or a custom profile?
     """
-    return os.path.normpath(get_profile_path()) == os.path.normpath(
-        os.path.expanduser(__default_path)
-    )
+    return _profile_key(get_profile_path()) == _profile_key(__default_path)
 
 
 def get_profile_id():
