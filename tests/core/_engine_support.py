@@ -42,7 +42,7 @@ TEST_JPG = CLONE / "tests" / "test.jpg"
 
 # Landed facade set (TP-3.1): the CSV `facade` rows whose sub-task has landed.
 # Widened in the commit of each later half (3.1a2, 3.1b, 3.2a, 3.2b1, 3.2b2); all 50 at [3.2b2].
-LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a", "3.2b1"}
+LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a", "3.2b1", "3.2b2"}
 
 WAIT_S = 10.0
 JOIN_S = 5.0

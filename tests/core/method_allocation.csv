@@ -141,6 +141,8 @@ method,edit_prefs_file,mixed,Platform.edit_file,3.2b1,gedit (:2460); notepad fal
 method,on_pause_resume,mixed,core/commands,3.2b2,
 method,on_pause_resume,mixed,UIPort.options_changed,3.2b2,preferences change_enabled checkbox (:2469-2470)
 method,process_command,mixed,core/commands,3.2b2,"query/dispatch split (SE F-1); :2496, :2556 scheduling via Scheduler from 2.2b. AL-08 path 5: variety/__init__.py:99 variety_window.process_command (dbus service)"
+method,process_command,mixed,UIPort.thumbs_toggle,3.2b2,"--history, --downloads, --selector -> show_hide_history / show_hide_downloads / show_hide_wallpaper_selector (SWE S4b UP-15; C-41)"
+method,process_command,mixed,UIPort.show_preferences,3.2b2,--preferences -> on_mnu_preferences_activate (SWE S4b UP-15; C-41)
 method,update_indicator_icon,ui-only,UIPort.refresh_tray,3.1a1,icon mode / current-file icon; called from reload_config (:402)
 method,update_indicator_icon,ui-only,qt/tray,6.4,tray creation and visibility
 method,process_urls,mixed,core/commands,3.2b2,

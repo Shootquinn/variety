@@ -13,7 +13,16 @@ to the owner (CM-08); the autostart desktop file → `self.platform.set_autostar
 the slideshow runs `tool_path("variety-slideshow")` only when it is found and
 `capabilities().slideshow` is True; the wallpaper hook and backend live in
 `Platform.set_wallpaper` / `get_wallpaper` / `set_lock_screen` (Design Notes,
-Hook precedence). [3.2b2] adds `query` / `dispatch`.
+Hook precedence). [3.2b2] splits `process_command` into `query` (read-only,
+any thread) and `dispatch` (mutations through the Scheduler; TP-3.2 split
+contract, S12) and moves `on_pause_resume`, `on_quotes_pause_resume`,
+`disable_quotes`, `process_urls`, `process_variety_url`. Named edits: the
+window toggles → `self.ui_port.thumbs_toggle(kind)` (S4b UP-15), Preferences →
+`self.ui_port.show_preferences()`, the Preferences checkboxes →
+`self.ui_port.options_changed()`, `preferences_dialog.add_sources` and
+`delayed_apply` → `self.ui_port.add_sources`, `thumbs_manager.mark_active` →
+`self.ui_port.thumbs_mark_active` posted to the owner; `current_scheduler()` →
+`self.scheduler`; the fetch thread through `self._start_thread`.
 
 Mixin bodies read engine fields (`options`, `platform`, `scheduler`, ...); the
 class name matches pylint's default `mixin-class-rgx` (MX-1), and CM-09
@@ -21,22 +30,32 @@ checks that each `self.<name>(...)` call names an engine member (S8 F-14).
 This module does not import `variety.core.engine`.
 """
 
+import json
 import logging
 import os
 import subprocess
 import threading
 import urllib.parse
 
+from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
 from variety.profile import get_profile_path
 from variety.Util import Util, _
+from variety.VarietyOptionParser import parse_options
 
 logger = logging.getLogger("variety")
 
 
 class CommandsMixin:
     """Command methods of `VarietyEngine`. Owner thread, except `set_desktop_wallpaper` and
-    `get_desktop_wallpaper`, which run on the set-path worker (and once on the start path)."""
+    `get_desktop_wallpaper`, which run on the set-path worker (and once on the start path),
+    and `query` / `dispatch`, which any thread may call (an `ipc_serve` handler)."""
+
+    # LINT-1 (S13 C-46): `process_urls` reads and `+=`s `self.position`; pylint infers the
+    # field on the mixin from that augmented assignment alone and reports E1101 on every
+    # use (the mixin exemption does not cover a field the class itself assigns). `start`
+    # (`load_history`) sets the instance value before any command runs, as upstream.
+    position = 0
 
     def open_folder(self, file=None):
         if not file:
@@ -296,3 +315,302 @@ class CommandsMixin:
                 logger.exception("Could not start slideshow:")
 
         self._start_thread(threading.Thread(target=_go))
+
+    def on_pause_resume(self, *, change_enabled=None):
+        if change_enabled is None:
+            self.options.change_enabled = not self.options.change_enabled
+        else:
+            self.options.change_enabled = change_enabled
+
+        self.ui_port.options_changed()
+
+        self.options.write()
+        self.update_indicator(auto_changed=False)
+        self.change_event.set()
+
+    def query(self, argv) -> str:
+        """Read-only half of upstream `process_command` (S6r; TP-3.2 split contract, S12).
+        Any thread: parses argv, writes nothing, calls no Scheduler or UIPort member.
+        `""` for `--quit`; JSON of the current image's metadata for `--meta` (`""` when the
+        read raises); `current` for `--get` / `--current`; else `""`."""
+        try:
+            arguments = [str(arg) for arg in argv]
+            options, args = parse_options(arguments, report_errors=False)
+
+            if options.quit:
+                return ""
+
+            if options.show_meta:
+                try:
+                    return json.dumps(Util.read_metadata(self.current))
+                except Exception:
+                    logger.exception(lambda: "Could not retrieve metadata for current wallpaper")
+                    return ""
+
+            return self.current if options.show_current else ""
+        except Exception:
+            logger.exception(lambda: "Could not process passed command")
+            return ""
+
+    def dispatch(self, argv, initial_run):
+        """Mutating half of upstream `process_command` (S6r; TP-3.2 split contract, S12).
+        Any thread. `--quit` posts `on_quit` and nothing else. With `initial_run` False
+        nothing runs on the calling thread except argv parsing: free args, `--set-option`
+        with `reload_config`, then the command closure (1 ms) reach the owner through the
+        Scheduler, in upstream order. With `initial_run` True (engine `start`, on the owner)
+        `--set-option` writes synchronously, free args at 5 s, the closure at 3 s."""
+        try:
+            arguments = [str(arg) for arg in argv]
+            logger.info(lambda: "Received command: " + str(arguments))
+
+            options, args = parse_options(arguments, report_errors=False)
+
+            if options.quit:
+                self.scheduler.call_soon(self.on_quit)
+                return
+
+            if args:
+                logger.info(lambda: "Treating free arguments as urls: " + str(args))
+
+                def _process_urls():
+                    self.process_urls(args)
+
+                if not initial_run:
+                    self.scheduler.call_soon(_process_urls)
+                else:
+                    self.scheduler.call_later(5000, _process_urls)
+
+            if options.set_options:
+
+                def _set_options():
+                    try:
+                        Options.set_options(options.set_options)
+                        if not initial_run:
+                            self.reload_config()
+                    except Exception:
+                        logger.exception(lambda: "Could not read/write configuration:")
+
+                if not initial_run:
+                    self.scheduler.call_soon(_set_options)
+                else:
+                    _set_options()
+
+            def _process_command():
+                if not initial_run:
+                    if options.trash:
+                        self.move_to_trash()
+                    elif options.favorite:
+                        self.copy_to_favorites()
+                    elif options.movefavorite:
+                        self.move_to_favorites()
+
+                if options.set_wallpaper:
+                    self.set_wallpaper(options.set_wallpaper)
+                elif options.fast_forward:
+                    self.next_wallpaper(bypass_history=True)
+                elif options.next:
+                    self.next_wallpaper()
+                elif options.previous:
+                    self.prev_wallpaper()
+
+                if options.pause:
+                    self.on_pause_resume(change_enabled=False)
+                elif options.resume:
+                    self.on_pause_resume(change_enabled=True)
+                elif options.toggle_pause:
+                    self.on_pause_resume()
+
+                if options.toggle_no_effects:
+                    self.toggle_no_effects(not bool(self.no_effects_on))
+
+                if options.history:
+                    self.ui_port.thumbs_toggle("history")
+                if options.downloads:
+                    self.ui_port.thumbs_toggle("downloads")
+                if options.selector:
+                    self.ui_port.thumbs_toggle("selector")
+                if options.preferences:
+                    self.ui_port.show_preferences()
+
+                if options.quotes_fast_forward:
+                    self.next_quote(bypass_history=True)
+                elif options.quotes_next:
+                    self.next_quote()
+                elif options.quotes_previous:
+                    self.prev_quote()
+
+                if options.quotes_toggle_pause:
+                    self.on_quotes_pause_resume()
+
+                if options.quotes_save_favorite:
+                    self.quote_save_to_favorites()
+
+            self.scheduler.call_later(3000 if initial_run else 1, _process_command)
+        except Exception:
+            logger.exception(lambda: "Could not process passed command")
+
+    def process_urls(self, urls, verbose=True):
+        def fetch():
+            try:
+                Util.makedirs(self.options.fetched_folder)
+
+                for url in urls:
+                    if not self.running:
+                        return
+
+                    if url.startswith(("variety://", "vrty://")):
+                        self.process_variety_url(url)
+                        continue
+
+                    is_local = os.path.exists(url)
+
+                    if is_local:
+                        if not (os.path.isfile(url) and Util.is_image(url)):
+                            self.show_notification(_("Not an image"), url)
+                            continue
+
+                        file = url
+                        local_name = os.path.basename(file)
+                        self.show_notification(
+                            _("Added to queue"),
+                            local_name + "\n" + _("Press Next to see it"),
+                            icon=file,
+                        )
+                    else:
+                        file = ImageFetcher.fetch(
+                            url,
+                            self.options.fetched_folder,
+                            progress_reporter=self.show_notification,
+                            verbose=verbose,
+                        )
+                        if file:
+                            self.show_notification(
+                                _("Fetched"),
+                                os.path.basename(file) + "\n" + _("Press Next to see it"),
+                                icon=file,
+                            )
+
+                    if file:
+                        self.register_downloaded_file(file)
+                        with self.prepared_lock:
+                            logger.info(
+                                lambda: "Adding fetched file %s to used queue immediately after current file"
+                                % file
+                            )
+
+                            try:
+                                if self.used[self.position] != file and (
+                                    self.position <= 0 or self.used[self.position - 1] != file
+                                ):
+                                    at_front = self.position == 0
+                                    self.used.insert(self.position, file)
+                                    self.position += 1
+                                    self.scheduler.call_soon(
+                                        self.ui_port.thumbs_mark_active,
+                                        self.used[self.position],
+                                        self.position,
+                                    )
+                                    self.refresh_thumbs_history(file, at_front)
+                            except IndexError:
+                                self.used.insert(self.position, file)
+                                self.position += 1
+
+            except Exception:
+                logger.exception(lambda: "Exception in process_urls")
+
+        self._start_thread(threading.Thread(target=fetch, daemon=True))
+
+    def process_variety_url(self, url):
+        try:
+            logger.info(lambda: "Processing variety url %s" % url)
+
+            # make the url urlparse-friendly:
+            url = url.replace("variety://", "http://")
+            url = url.replace("vrty://", "http://")
+
+            parts = urllib.parse.urlparse(url)
+            command = parts.netloc
+            args = urllib.parse.parse_qs(parts.query)
+
+            if command == "add-source":
+                source_type = args["type"][0].lower()
+                if not source_type in Options.get_all_supported_source_types():
+                    self.show_notification(
+                        _("Unsupported source type"),
+                        _("Are you running the most recent version of Variety?"),
+                    )
+                    return
+
+                def _add():
+                    newly_added = self.ui_port.add_sources(source_type, [args["location"][0]])
+                    if newly_added == 1:
+                        self.show_notification(_("New image source added"))
+                    else:
+                        self.show_notification(_("Image source already exists, enabling it"))
+
+                self.scheduler.call_soon(_add)
+
+            elif command == "set-wallpaper":
+                image_url = args["image_url"][0]
+                origin_url = args["origin_url"][0]
+                source_type = args.get("source_type", [None])[0]
+                source_location = args.get("source_location", [None])[0]
+                source_name = args.get("source_name", [None])[0]
+                extra_metadata = {}
+
+                image = ImageFetcher.fetch(
+                    image_url,
+                    self.options.fetched_folder,
+                    origin_url=origin_url,
+                    source_type=source_type,
+                    source_location=source_location,
+                    source_name=source_name,
+                    extra_metadata=extra_metadata,
+                    progress_reporter=self.show_notification,
+                    verbose=True,
+                )
+                if image:
+                    self.register_downloaded_file(image)
+                    self.show_notification(
+                        _("Fetched and applied"), os.path.basename(image), icon=image
+                    )
+                    self.set_wallpaper(image, False)
+
+            elif command == "test-variety-link":
+                self.show_notification(_("It works!"), _("Yay, Variety links work. Great!"))
+
+            else:
+                self.show_notification(
+                    _("Unsupported command"),
+                    _("Are you running the most recent version of Variety?"),
+                )
+        except Exception:
+            self.show_notification(
+                _("Could not process the given variety:// URL"),
+                _("Run with logging enabled to see details"),
+            )
+            logger.exception(lambda: "Exception in process_variety_url")
+
+    def disable_quotes(self):
+        self.options.quotes_enabled = False
+        self.quote = None
+
+        self.ui_port.options_changed()
+
+        self.options.write()
+        self.update_indicator(auto_changed=False)
+        if self.quotes_engine:
+            self.quotes_engine.stop()
+
+    def on_quotes_pause_resume(self, *, change_enabled=None):
+        if change_enabled is None:
+            self.options.quotes_change_enabled = not self.options.quotes_change_enabled
+        else:
+            self.options.quotes_change_enabled = change_enabled
+
+        self.ui_port.options_changed()
+
+        self.options.write()
+        self.update_indicator(auto_changed=False)
+        if self.quotes_engine:
+            self.quotes_engine.on_options_updated(False)

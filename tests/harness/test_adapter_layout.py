@@ -66,8 +66,8 @@ def _plant(kind, src):
     if kind == "dup_name":
         body = _function_source(src, "sync_timers")
         return src + "\n\n" + body, "dup_name", r"^dup_name: sync_timers \(lines \d+, \d+\)$"
-    body = _function_source(src, "_vw_module").replace("def _vw_module(", "def _x2(", 1)
-    return src + "\n\n" + body, "dup_body", r"^dup_body: _vw_module = _x2$"
+    body = _function_source(src, "_path_key").replace("def _path_key(", "def _x2(", 1)
+    return src + "\n\n" + body, "dup_body", r"^dup_body: _path_key = _x2$"
 
 
 @pytest.mark.parametrize("kind", ["marker", "suffix", "dup_name", "dup_body"])

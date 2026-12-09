@@ -21,13 +21,15 @@ docstrings below.
 - engine: `_Subject`, `make_engine_subject`, `ui`, `record_engine`,
   `seed_engine_random`, `patch_time`, `REFRESH_LEVEL`, the quotes engine
   (rebound [3.1a1]: `_Subject(VarietyEngine)`; methods not moved yet are
-  grafted from VarietyWindow by name, `_GRAFTED`, until [3.2b2]).
+  grafted from VarietyWindow by name, `_GRAFTED`, through [3.2b1]; from
+  [3.2b2] no VarietyWindow import, `_GRAFTED` empty, B-04).
 - commands/imaging: `dispatch` (2.2b, 3.2), subprocess, executable, magick,
   colors, display modes (rebind 3.2; [3.2a]: magick and font files on
   FakePlatform, the imaging half of `subprocess` in `variety.core.imaging`;
   [3.2b1]: the hook half of `subprocess` and the executable bit as instance
   stand-ins `run_hook` / `resolve_hook` on the FakePlatform, and a no-backend
-  apply/read standing in for upstream `gsettings = None`).
+  apply/read standing in for upstream `gsettings = None`; [3.2b2]: `dispatch`
+  → `engine.dispatch`/`query`, `ui` maps `thumbs_toggle`/`show_preferences`).
 
 Imports sit at the top of the file. One definition per name, no duplicate
 function bodies, no section markers and no section-suffixed names: AD-01..AD-04
@@ -43,14 +45,14 @@ passed with the CHAR diff clean outside this file; a Process Learning row.
 CHAR green alone does not pass a REBIND: an adapter that no longer reaches
 the moved code also stays green.
 
-Layering rule (S9b F-4): a helper that replaces a module object in the
-VarietyWindow module wraps the object currently there (real or an earlier
+Layering rule (S9b F-4): a helper that replaces a module object in an
+engine module wraps the object currently there (real or an earlier
 `_Proxy`), never `._real`, so an earlier override in the same test stays in
 force. `seed_engine_random` replaces the module `random` with a
 `random.Random(n)` by design; it carries no override to keep. While methods
-are split between VarietyWindow and `variety.core.engine` ([3.1a1] to
-[3.2b2]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
-patch both modules (`_engine_modules()`), each layered on its own object;
+were split between VarietyWindow and `variety.core.engine` ([3.1a1] to
+[3.2b1]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
+patched both modules; from [3.2b2] `_engine_modules()` is `variety.core.engine` alone;
 from [3.2a] `seed_engine_random`, `patch_time` and `patch_subprocess` also
 patch `variety.core.imaging` (`_imaging_module`), which reads `random`, `time`
 and `subprocess` and has no `threading` or `DominantColors`.
@@ -88,7 +90,7 @@ from tests._harness.threadcheck import ThreadCheckingUIPort
 from variety.Options import Options
 from variety.profile import get_profile_path
 from variety.Util import Util
-from variety.VarietyWindow import VarietyWindow
+from variety.VarietyOptionParser import parse_options
 
 import variety.profile as _profile_module
 from variety.core import commands as _commands_module
@@ -174,14 +176,11 @@ def _path_key(p):
     return os.path.normcase(os.path.normpath(os.fspath(p)))
 
 
-def _vw_module():
-    return sys.modules[VarietyWindow.__module__]
-
-
 def _engine_modules():
-    """Modules whose globals the subject's methods read: VarietyWindow (grafted methods)
-    and `variety.core.engine` (moved methods). VarietyWindow leaves at [3.2b2]."""
-    return (_vw_module(), _engine_module)
+    """Modules whose `threading`, `random`, `time` and `DominantColors` the subject's
+    methods read: `variety.core.engine`. REBIND [3.2b2]: VarietyWindow left with the
+    last graft (no VarietyWindow import, B-04)."""
+    return (_engine_module,)
 
 
 # ------------------------------- home, options, profile, registries, random
@@ -300,7 +299,7 @@ Scheduled = namedtuple("Scheduled", "kind delay func args")
 
 
 class Timers:
-    """Log of `threading.Timer(...).start()` in VarietyWindow and of the current Scheduler's calls."""
+    """Log of `threading.Timer(...).start()` in the engine module and of the current Scheduler's calls."""
 
     def __init__(self, run):
         self.run = run
@@ -369,7 +368,8 @@ def sync_timers(*, run=True):
     ("call_soon", 0, f, a) (upstream `Util.add_mainloop_task`, `@on_gtk`);
     each calls f(*a) once. An exception from f propagates to the caller.
     Every other `threading` name is the real one. Patched in VarietyWindow
-    and `variety.core.engine` ([3.1a1]). Returns the Timers log.
+    and `variety.core.engine` ([3.1a1]); `variety.core.engine` alone from
+    [3.2b2]. Returns the Timers log.
     """
     log = Timers(run)
 
@@ -554,12 +554,11 @@ class _Subject(VarietyEngine):
     the log). Kind `subject` is the only missing-field signal. Names in
     SUBJECT_MISS_ALLOWED and dunders raise plain AttributeError.
 
-    Graft rule (TP-3.1 REBIND, S1): each name in `_GRAFTED` is a VarietyWindow
-    method or class constant CHAR reaches on the subject before its half
-    moves it to the engine. It is looked up on VarietyWindow at each access
-    (`_Graft`), so a patch on VarietyWindow still reaches it, and it runs
-    with the subject as `self`. Each later
-    half deletes its names; the tuple is empty at [3.2b2].
+    Graft rule (TP-3.1 REBIND, S1; [3.1a1] to [3.2b1]): VarietyWindow methods
+    CHAR reached on the subject before their half moved them were grafted by
+    name (`_GRAFTED`). REBIND [3.2b2]: the 4 core/commands names moved to
+    `CommandsMixin`; the 4 qt/ UI handlers leave through the `ui` mapping of
+    `UIPort.thumbs_toggle` / `show_preferences` (GR-2). No graft remains.
     """
 
     def __getattr__(self, name):
@@ -569,40 +568,9 @@ class _Subject(VarietyEngine):
             "subject", violations.SubjectFieldMissing, "_Subject.%s read before it was set" % name)
 
 
-class _Graft:
-    """`_Subject.<name>` → `VarietyWindow.<name>` bound to the subject, resolved per access."""
-
-    def __init__(self, name):
-        self.name = name
-
-    def __get__(self, obj, owner=None):
-        value = VarietyWindow.__dict__[self.name]
-        return value.__get__(obj, owner) if hasattr(value, "__get__") else value
-
-
-# VarietyWindow names CHAR reaches on the subject that have not moved yet
-# (3.2b rows and the qt/ UI handlers CHAR records).
-# MEASURED at [3.1a1]: every VarietyWindow name the subject resolved through a graft in
-# one CHAR run (cr_scratch/step3_logs/S5_grafted_reach.txt). REBIND [3.1a2]: the 7
-# 3.1a2 names left (they resolve on VarietyEngine). REBIND [3.1b]: the 17 3.1b names left.
-# REBIND [3.2a]: the 12 3.2a names left (ImagingMixin, a base of VarietyEngine).
-# REBIND [3.2b1]: get_desktop_wallpaper, set_desktop_wallpaper, move_to_trash left
-# (CommandsMixin, a base of VarietyEngine).
-_GRAFTED = (
-    # 3.2b2 (core/commands)
-    "on_pause_resume", "on_quotes_pause_resume", "process_command", "process_urls",
-    # qt/ UI handlers CHAR records through `ui` (never engine members)
-    "on_mnu_preferences_activate", "show_hide_downloads", "show_hide_history",
-    "show_hide_wallpaper_selector",
-)
-
-def _graft(names):
-    for name in names:
-        assert not hasattr(VarietyEngine, name), "%s moved: drop it from _GRAFTED" % name
-        setattr(_Subject, name, _Graft(name))
-
-
-_graft(_GRAFTED)
+# Grafted VarietyWindow names. MEASURED 47 at [3.1a1] (S5_grafted_reach.txt), 40 at
+# [3.1a2], 23 at [3.1b], 11 at [3.2a], 8 at [3.2b1]; empty at [3.2b2] (B-04).
+_GRAFTED = ()
 
 
 class _CurrentScheduler:
@@ -728,14 +696,35 @@ UI_TARGETS = (
     "refresh_thumbs_history",
     "refresh_thumbs_downloads",
     "set_wp_throttled",
-    "show_hide_history",
-    "show_hide_downloads",
-    "show_hide_wallpaper_selector",
-    "on_mnu_preferences_activate",
     "on_quit",
     "reload_config",
     "process_urls",
 )
+
+# REBIND [3.2b2] (S4b GR-2): UIPort calls recorded under the qt/ handler names CHAR asserts.
+_THUMBS_TOGGLE = {
+    "history": "show_hide_history",
+    "downloads": "show_hide_downloads",
+    "selector": "show_hide_wallpaper_selector",
+}
+
+
+class _MappedUIPort(ThreadCheckingUIPort):
+    """Recording ThreadCheckingUIPort that also logs `thumbs_toggle(kind)` as
+    Call(_THUMBS_TOGGLE[kind], (), {}) and `show_preferences()` as
+    Call("on_mnu_preferences_activate", (), {}) into `recorder`, in call order."""
+
+    def __init__(self, scheduler, recorder):
+        super().__init__(scheduler)
+        self._recorder = recorder
+
+    def thumbs_toggle(self, kind):
+        ThreadCheckingUIPort.thumbs_toggle(self, kind)
+        self._recorder.calls.append(Call(_THUMBS_TOGGLE[kind], (), {}))
+
+    def show_preferences(self):
+        ThreadCheckingUIPort.show_preferences(self)
+        self._recorder.calls.append(Call("on_mnu_preferences_activate", (), {}))
 
 
 def ui(subject, recorder=None):
@@ -745,9 +734,14 @@ def ui(subject, recorder=None):
     REBIND [3.1a1]: the subject's `ui_port` becomes a fresh recording
     ThreadCheckingUIPort on its Scheduler (UIPort calls the engine makes
     off the owner thread fail the test); the UI_TARGETS hooks stay.
+    REBIND [3.2b2] (GR-2): the four qt/ handlers (`show_hide_history`,
+    `show_hide_downloads`, `show_hide_wallpaper_selector`,
+    `on_mnu_preferences_activate`) left UI_TARGETS; `ui_port.thumbs_toggle(kind)`
+    and `ui_port.show_preferences()` are logged under those names into the
+    same Recorder (`_MappedUIPort`).
     """
-    _patch(subject, "ui_port", ThreadCheckingUIPort(subject.scheduler))
     rec = recorder if recorder is not None else Recorder()
+    _patch(subject, "ui_port", _MappedUIPort(subject.scheduler, rec))
     for name in UI_TARGETS:
         rec.hook(subject, name)
     return rec
@@ -770,9 +764,9 @@ def seed_engine_random(n):
 
     Fixes `random.random()/choice()/shuffle()` draws (change_wallpaper :1717,
     select_random_images :1612) without touching the global generator. One
-    generator serves VarietyWindow, `variety.core.engine` ([3.1a1]) and
-    `variety.core.imaging` ([3.2a]: the filter choice), so the draw sequence is
-    the upstream one. Returns the generator.
+    generator serves `variety.core.engine` ([3.1a1]; VarietyWindow too until
+    [3.2b2]) and `variety.core.imaging` ([3.2a]: the filter choice), so the draw
+    sequence is the upstream one. Returns the generator.
     """
     rng = random.Random(n)
     for module in _engine_modules() + (_imaging_module,):
@@ -786,7 +780,8 @@ def patch_time(t):
     Every other `time` name goes to each module's current `time` (real or an
     earlier proxy): earlier overrides stay in force (S9b F-4). REBIND [3.1a1]:
     VarietyWindow and `variety.core.engine`; REBIND [3.2a]: also
-    `variety.core.imaging` (the clock's `strftime(..., localtime())`).
+    `variety.core.imaging` (the clock's `strftime(..., localtime())`); REBIND
+    [3.2b2]: VarietyWindow half dropped.
     """
     for module in _engine_modules() + (_imaging_module,):
         current = module.time
@@ -936,6 +931,14 @@ def dispatch(argv, initial_run=False, subject=None):
     `GObject.timeout_add`; as Call("timeout_add", (ms,), {}), logged before
     its callback runs) into one ordered log. subject: a make_engine_subject() result; None builds one.
     Returns (return_value, calls). Rebinds in 3.2 (commands).
+    REBIND [3.2b2] (TP-3.2 REBIND; S6r split): `engine.dispatch(argv, initial_run)`,
+    then the return value `engine.query(argv)` (upstream computed the reply after
+    scheduling; the sync scheduler has run the closure by then). CHAR ruling 2
+    (SWE S12): `None` when the argv parses to `quit` (the engine's `query` returns
+    `""`). S13 C-45: also `None` when the argv does not parse (upstream's swallowed
+    parser ValueError, C-07; `query` returns `""` there) and when a callback the
+    sync scheduler ran inside `dispatch` raised (upstream's one `try` returned None;
+    `step1_3.diff` parity, 49).
     """
     s = subject if subject is not None else make_engine_subject()
     rec = ui(s)
@@ -950,12 +953,35 @@ def dispatch(argv, initial_run=False, subject=None):
     sched = _scheduler_module.current()
     inner = sched.call_later
 
+    raised = []
+    inner_soon = sched.call_soon
+
     def call_later(ms, function, *data):
         rec.calls.append(Call("timeout_add", (ms,), {}))
-        return inner(ms, function, *data)
+        try:
+            return inner(ms, function, *data)
+        except Exception:
+            raised.append(function)
+            raise
+
+    def call_soon(function, *data):
+        try:
+            return inner_soon(function, *data)
+        except Exception:
+            raised.append(function)
+            raise
 
     _patch(sched, "call_later", call_later)
-    rv = s.process_command(list(argv), initial_run)
+    _patch(sched, "call_soon", call_soon)
+    argv = list(argv)
+    s.dispatch(argv, initial_run)
+    try:
+        parsed = parse_options([str(a) for a in argv], report_errors=False)[0]
+    except Exception:
+        parsed = None  # upstream swallowed the parser's ValueError and returned None (C-07)
+    # Upstream ran the closure inside process_command's one `try` (timers synchronous): a
+    # raise there returned None. The sync scheduler re-raises into dispatch, which logs it.
+    rv = None if parsed is None or parsed.quit or raised else s.query(argv)
     return rv, rec.calls
 
 
@@ -1084,7 +1110,8 @@ def patch_colors(mapping):
     An unmapped image logs a `subject` violation and raises
     SubjectFieldMissing at construction (S9a F-2). Returns the list of
     images constructed. Rebinds in 3.2. Patched in VarietyWindow and
-    `variety.core.engine` (`image_ok`, [3.1a1]).
+    `variety.core.engine` (`image_ok`, [3.1a1]); `variety.core.engine` alone
+    from [3.2b2].
     """
     table = {_path_key(k): v for k, v in mapping.items()}
     built = []

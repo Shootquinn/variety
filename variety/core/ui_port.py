@@ -1,4 +1,5 @@
-"""The UIPort seam: what the engine asks of the UI (TP-2.1; frozen at S4, 14 members).
+"""The UIPort seam: what the engine asks of the UI (TP-2.1; frozen at S4, 14 members;
+15 from [3.2b2] with `thumbs_toggle`, SWE seam ruling S4b UP-15).
 
 The engine calls these; the shell (Qt from Phase 3, the frozen GTK shell, the
 headless host) implements them. Every call happens on the Scheduler's owner
@@ -78,6 +79,13 @@ class UIPort(Protocol):
 
     def thumbs_remove(self, file: str) -> None:
         """A file left history/downloads (upstream `move_to_trash`, :2099)."""
+        ...
+
+    def thumbs_toggle(self, kind: str) -> None:
+        """Show or hide the thumbs view `kind`: `"history"`, `"downloads"` or `"selector"`
+        (upstream `process_command` `--history`, `--downloads`, `--selector` →
+        `show_hide_history`, `show_hide_downloads`, `show_hide_wallpaper_selector`;
+        S4b UP-15)."""
         ...
 
     def thumbs_repaint(self) -> None:

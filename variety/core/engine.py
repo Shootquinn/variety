@@ -8,7 +8,9 @@ config, queues, selection, tray state, quotes stepping; [3.1a2] lifecycle
 `on_quit`, `stop`); [3.1b] downloads, history, favorites ops, `move_or_copy_file`,
 `delete_files_of_source`, `server_options_thread`; [3.2a] imaging, inherited from
 `variety.core.imaging.ImagingMixin`; [3.2b1] the Platform-routed commands and
-`get`/`set_desktop_wallpaper`, inherited from `variety.core.commands.CommandsMixin`.
+`get`/`set_desktop_wallpaper`, inherited from `variety.core.commands.CommandsMixin`;
+[3.2b2] the command surface (`query`/`dispatch`, which `start` calls with
+`initial_run=True`) and the pause, quotes and URL commands, on the same mixin.
 The window keeps one-line forwarders.
 
 Threading (W2-SE F-3): `variety.core.facade.ANY_THREAD` members may be used
@@ -174,7 +176,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         self.do_set_wp_lock = threading.Lock()
         self.auto_changed = True
 
-        self.process_command(cmdoptions, initial_run=True)
+        self.dispatch(cmdoptions, initial_run=True)
 
         # load config
         self.options = None

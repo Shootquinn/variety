@@ -14,14 +14,12 @@
 # You should have received a copy of the GNU General Public License along
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
-import json
 import logging
 import os
 import random
 import sys
 import threading
 import time
-import urllib.parse
 import webbrowser
 
 from PIL import Image as PILImage
@@ -33,7 +31,6 @@ from variety.core.imaging import ImagingMixin
 from variety.core.scheduler import current as current_scheduler, on_owner
 from variety.DominantColors import DominantColors
 from variety.ImageFetcher import ImageFetcher
-from variety.Options import Options
 from variety.platform import get_platform
 from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.PreferencesVarietyDialog import DONATE_PAGE_INDEX, PreferencesVarietyDialog
@@ -42,7 +39,6 @@ from variety.QuotesEngine import QuotesEngine
 from variety.QuoteWriter import QuoteWriter
 from variety.ThumbsManager import ThumbsManager
 from variety.Util import Util, _, debounce, throttle
-from variety.VarietyOptionParser import parse_options
 from variety.WelcomeDialog import WelcomeDialog
 from variety_lib import varietyconfig
 
@@ -233,6 +229,26 @@ class _GtkUIPort:
 
     def thumbs_remove(self, file):
         self.window.thumbs_manager.remove_image(file)
+
+    def thumbs_toggle(self, kind):
+        w = self.window
+        {"history": w.show_hide_history, "downloads": w.show_hide_downloads,
+         "selector": w.show_hide_wallpaper_selector}[kind]()
+
+    def options_changed(self):
+        w = self.window
+        if w.preferences_dialog:
+            w.preferences_dialog.ui.change_enabled.set_active(w.options.change_enabled)
+            w.preferences_dialog.ui.quotes_enabled.set_active(w.options.quotes_enabled)
+            w.preferences_dialog.ui.quotes_change_enabled.set_active(
+                w.options.quotes_change_enabled
+            )
+
+    def add_sources(self, source_type, locations):
+        w = self.window
+        newly_added = w.preferences_dialog.add_sources(source_type, locations)
+        w.preferences_dialog.delayed_apply()
+        return newly_added
 
     def thumbs_repaint(self):
         tm = self.window.thumbs_manager
@@ -743,258 +759,21 @@ class VarietyWindow(Gtk.Window):
         return self.engine.edit_prefs_file()
 
     def on_pause_resume(self, widget=None, change_enabled=None):
-        if change_enabled is None:
-            self.options.change_enabled = not self.options.change_enabled
-        else:
-            self.options.change_enabled = change_enabled
-
-        if self.preferences_dialog:
-            self.preferences_dialog.ui.change_enabled.set_active(self.options.change_enabled)
-
-        self.options.write()
-        self.update_indicator(auto_changed=False)
-        self.change_event.set()
+        return self.engine.on_pause_resume(change_enabled=change_enabled)
 
     def process_command(self, arguments, initial_run):
-        try:
-            arguments = [str(arg) for arg in arguments]
-            logger.info(lambda: "Received command: " + str(arguments))
-
-            options, args = parse_options(arguments, report_errors=False)
-
-            if options.quit:
-                self.on_quit()
-                return
-
-            if args:
-                logger.info(lambda: "Treating free arguments as urls: " + str(args))
-                if not initial_run:
-                    self.process_urls(args)
-                else:
-
-                    def _process_urls():
-                        self.process_urls(args)
-
-                    current_scheduler().call_later(5000, _process_urls)
-
-            if options.set_options:
-                try:
-                    Options.set_options(options.set_options)
-                    if not initial_run:
-                        self.reload_config()
-                except Exception:
-                    logger.exception(lambda: "Could not read/write configuration:")
-
-            def _process_command():
-                if not initial_run:
-                    if options.trash:
-                        self.move_to_trash()
-                    elif options.favorite:
-                        self.copy_to_favorites()
-                    elif options.movefavorite:
-                        self.move_to_favorites()
-
-                if options.set_wallpaper:
-                    self.set_wallpaper(options.set_wallpaper)
-                elif options.fast_forward:
-                    self.next_wallpaper(bypass_history=True)
-                elif options.next:
-                    self.next_wallpaper()
-                elif options.previous:
-                    self.prev_wallpaper()
-
-                if options.pause:
-                    self.on_pause_resume(change_enabled=False)
-                elif options.resume:
-                    self.on_pause_resume(change_enabled=True)
-                elif options.toggle_pause:
-                    self.on_pause_resume()
-
-                if options.toggle_no_effects:
-                    self.toggle_no_effects(not bool(self.no_effects_on))
-
-                if options.history:
-                    self.show_hide_history()
-                if options.downloads:
-                    self.show_hide_downloads()
-                if options.selector:
-                    self.show_hide_wallpaper_selector()
-                if options.preferences:
-                    self.on_mnu_preferences_activate()
-
-                if options.quotes_fast_forward:
-                    self.next_quote(bypass_history=True)
-                elif options.quotes_next:
-                    self.next_quote()
-                elif options.quotes_previous:
-                    self.prev_quote()
-
-                if options.quotes_toggle_pause:
-                    self.on_quotes_pause_resume()
-
-                if options.quotes_save_favorite:
-                    self.quote_save_to_favorites()
-
-            current_scheduler().call_later(3000 if initial_run else 1, _process_command)
-
-            if options.show_meta:
-                try:
-                    return json.dumps(Util.read_metadata(self.current))
-                except Exception:
-                    logger.exception(lambda: "Could not retrieve metadata for current wallpaper")
-                    return ""
-
-            return self.current if options.show_current else ""
-        except Exception:
-            logger.exception(lambda: "Could not process passed command")
+        """dbus `process_command` (AL-08 path 5): the engine's two halves (S6r, C-32)."""
+        self.engine.dispatch(arguments, initial_run)
+        return self.engine.query(arguments)
 
     def update_indicator_icon(self):
         return self.engine.update_indicator_icon()
 
     def process_urls(self, urls, verbose=True):
-        def fetch():
-            try:
-                Util.makedirs(self.options.fetched_folder)
-
-                for url in urls:
-                    if not self.running:
-                        return
-
-                    if url.startswith(("variety://", "vrty://")):
-                        self.process_variety_url(url)
-                        continue
-
-                    is_local = os.path.exists(url)
-
-                    if is_local:
-                        if not (os.path.isfile(url) and Util.is_image(url)):
-                            self.show_notification(_("Not an image"), url)
-                            continue
-
-                        file = url
-                        local_name = os.path.basename(file)
-                        self.show_notification(
-                            _("Added to queue"),
-                            local_name + "\n" + _("Press Next to see it"),
-                            icon=file,
-                        )
-                    else:
-                        file = ImageFetcher.fetch(
-                            url,
-                            self.options.fetched_folder,
-                            progress_reporter=self.show_notification,
-                            verbose=verbose,
-                        )
-                        if file:
-                            self.show_notification(
-                                _("Fetched"),
-                                os.path.basename(file) + "\n" + _("Press Next to see it"),
-                                icon=file,
-                            )
-
-                    if file:
-                        self.register_downloaded_file(file)
-                        with self.prepared_lock:
-                            logger.info(
-                                lambda: "Adding fetched file %s to used queue immediately after current file"
-                                % file
-                            )
-
-                            try:
-                                if self.used[self.position] != file and (
-                                    self.position <= 0 or self.used[self.position - 1] != file
-                                ):
-                                    at_front = self.position == 0
-                                    self.used.insert(self.position, file)
-                                    self.position += 1
-                                    self.thumbs_manager.mark_active(
-                                        file=self.used[self.position], position=self.position
-                                    )
-                                    self.refresh_thumbs_history(file, at_front)
-                            except IndexError:
-                                self.used.insert(self.position, file)
-                                self.position += 1
-
-            except Exception:
-                logger.exception(lambda: "Exception in process_urls")
-
-        fetch_thread = threading.Thread(target=fetch)
-        fetch_thread.daemon = True
-        fetch_thread.start()
+        return self.engine.process_urls(urls, verbose)
 
     def process_variety_url(self, url):
-        try:
-            logger.info(lambda: "Processing variety url %s" % url)
-
-            # make the url urlparse-friendly:
-            url = url.replace("variety://", "http://")
-            url = url.replace("vrty://", "http://")
-
-            parts = urllib.parse.urlparse(url)
-            command = parts.netloc
-            args = urllib.parse.parse_qs(parts.query)
-
-            if command == "add-source":
-                source_type = args["type"][0].lower()
-                if not source_type in Options.get_all_supported_source_types():
-                    self.show_notification(
-                        _("Unsupported source type"),
-                        _("Are you running the most recent version of Variety?"),
-                    )
-                    return
-
-                def _add():
-                    newly_added = self.preferences_dialog.add_sources(
-                        source_type, [args["location"][0]]
-                    )
-                    self.preferences_dialog.delayed_apply()
-                    if newly_added == 1:
-                        self.show_notification(_("New image source added"))
-                    else:
-                        self.show_notification(_("Image source already exists, enabling it"))
-
-                current_scheduler().call_soon(_add)
-
-            elif command == "set-wallpaper":
-                image_url = args["image_url"][0]
-                origin_url = args["origin_url"][0]
-                source_type = args.get("source_type", [None])[0]
-                source_location = args.get("source_location", [None])[0]
-                source_name = args.get("source_name", [None])[0]
-                extra_metadata = {}
-
-                image = ImageFetcher.fetch(
-                    image_url,
-                    self.options.fetched_folder,
-                    origin_url=origin_url,
-                    source_type=source_type,
-                    source_location=source_location,
-                    source_name=source_name,
-                    extra_metadata=extra_metadata,
-                    progress_reporter=self.show_notification,
-                    verbose=True,
-                )
-                if image:
-                    self.register_downloaded_file(image)
-                    self.show_notification(
-                        _("Fetched and applied"), os.path.basename(image), icon=image
-                    )
-                    self.set_wallpaper(image, False)
-
-            elif command == "test-variety-link":
-                self.show_notification(_("It works!"), _("Yay, Variety links work. Great!"))
-
-            else:
-                self.show_notification(
-                    _("Unsupported command"),
-                    _("Are you running the most recent version of Variety?"),
-                )
-        except Exception:
-            self.show_notification(
-                _("Could not process the given variety:// URL"),
-                _("Run with logging enabled to see details"),
-            )
-            logger.exception(lambda: "Exception in process_variety_url")
+        return self.engine.process_variety_url(url)
 
     def get_desktop_wallpaper(self):
         return self.engine.get_desktop_wallpaper()
@@ -1055,16 +834,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.load_history()
 
     def disable_quotes(self, widget=None):
-        self.options.quotes_enabled = False
-        self.quote = None
-
-        if self.preferences_dialog:
-            self.preferences_dialog.ui.quotes_enabled.set_active(False)
-
-        self.options.write()
-        self.update_indicator(auto_changed=False)
-        if self.quotes_engine:
-            self.quotes_engine.stop()
+        return self.engine.disable_quotes()
 
     def prev_quote(self, widget=None):
         return self.engine.prev_quote()
@@ -1092,20 +862,7 @@ class VarietyWindow(Gtk.Window):
         return self.engine.quote_view_favorites()
 
     def on_quotes_pause_resume(self, widget=None, change_enabled=None):
-        if change_enabled is None:
-            self.options.quotes_change_enabled = not self.options.quotes_change_enabled
-        else:
-            self.options.quotes_change_enabled = change_enabled
-
-        if self.preferences_dialog:
-            self.preferences_dialog.ui.quotes_change_enabled.set_active(
-                self.options.quotes_change_enabled
-            )
-
-        self.options.write()
-        self.update_indicator(auto_changed=False)
-        if self.quotes_engine:
-            self.quotes_engine.on_options_updated(False)
+        return self.engine.on_quotes_pause_resume(change_enabled=change_enabled)
 
     def view_quote(self, widget=None):
         return self.engine.view_quote()
