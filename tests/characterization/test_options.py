@@ -189,23 +189,29 @@ def test_o11_set_options_writes_key_keeps_others():
 # ------------------------------------------------------------------ O-12 (1)
 
 
-def test_o12_write_with_native_home_writes_nothing(tmp_path, caplog):
-    """INV-DEFECT (M5): `collapseuser` raises `re.error` inside write()'s try (:766);
-    the except (:872) logs it and the file is left as it was."""
-    home = tmp_path / "Users" / "charuser"  # `\\U` in the regex: an invalid escape
+def test_o12_write_with_native_home_writes(tmp_path, caplog):
+    """INV (M5 fixed at [4.1a], DELTAS DL-8; was INV-DEFECT `..._writes_nothing`): with a
+    native home `collapseuser` no longer raises inside write()'s try (:766); the file is
+    rewritten holding the two changed values and the collapsed download folder, the native
+    home appears in neither form, and no ERROR is logged."""
+    home = tmp_path / "Users" / "charuser"  # `\\U` broke the unescaped regex before M5
     home.mkdir(parents=True)
     _subject.set_home(str(home))
     opts = _subject.make_options("change_interval = 600\n")
-    before = open(opts.configfile, "rb").read()
     opts.change_interval = 900
     opts.icon = "Dark"
     caplog.clear()
     with caplog.at_level(logging.DEBUG, logger="variety"):
         opts.write()
-    assert open(opts.configfile, "rb").read() == before == b"change_interval = 600\n"
+    data = open(opts.configfile, "rb").read()
+    lines = data.split(b"\n")
+    want = (b"change_interval = 900", b"icon = Dark", b"download_folder = ~/.config/variety/Downloaded")
+    assert [w in lines for w in want] == [True, True, True], data
+    native = str(home).encode("utf-8")
+    assert (native in data, native.replace(b"\\", b"/") in data) == (False, False), data
     # Upstream logs a lambda. SafeLogger (variety/__init__.py) resolves it only if the
     # "variety" logger was created after `import variety`; in a full run another module
     # may create it first, so the lambda is resolved here either way.
     records = [(r.name, r.msg() if callable(r.msg) else r.getMessage(), r.exc_info[0] if r.exc_info else None)
                for r in caplog.records if r.name == "variety" and r.levelno >= logging.ERROR]
-    assert records == [("variety", "Could not write configuration:", re.error)]
+    assert records == []

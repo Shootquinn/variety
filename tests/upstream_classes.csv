@@ -27,7 +27,7 @@ tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader:
 tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
 tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_fill_queue,network,no-run (static): TestUnsplashDownloader.py:32 target_folder /tmp/variety before fill_queue
 tests/TestUtil.py::TestUtil::test_cache,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_collapseuser,posix_path,classify rule 3: re.PatternError incomplete escape \U (C:\Users home fed to the ~/ regex; M5)
+tests/TestUtil.py::TestUtil::test_collapseuser,offline,M5 fixed at [4.1a] (S7 MEASURED: XPASS(strict) under posix_path); was rule 3 re.PatternError on the native home
 tests/TestUtil.py::TestUtil::test_compare_versions,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_convert_url,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_debounce,offline,"classify rule 5: passed, no violation"

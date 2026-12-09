@@ -631,8 +631,13 @@ class Util:
 
     @staticmethod
     def collapseuser(path):
-        home = os.path.expanduser("~") + "/"
-        return re.sub("^" + home, "~/", path)
+        # M5 (D-13-1/2): the home is escaped and matched with either separator; the
+        # separator after it is kept. A path equal to the home, or one whose prefix only
+        # resembles it, comes back unchanged (upstream requires the separator).
+        home = os.path.expanduser("~").rstrip("/\\")
+        parts = re.split(r"[\\/]", home)
+        pattern = "^" + r"[\\/]".join(re.escape(p) for p in parts) + r"([\\/])"
+        return re.sub(pattern, lambda m: "~" + m.group(1), path)
 
     @staticmethod
     def compare_versions(v1, v2):

@@ -144,11 +144,11 @@ def test_u07_collapseuser_non_home_unchanged():
     assert Util.collapseuser("D:/other/charuser/x") == "D:/other/charuser/x"
 
 
-def test_u07_collapseuser_backslash_home_raises():
-    """INV-DEFECT (M5, survey s12): a native home is fed to the regex unescaped."""
+def test_u07_collapseuser_backslash_home():
+    """INV (M5 fixed at [4.1a], DELTAS DL-7; was INV-DEFECT `..._raises`): a native home is
+    escaped and matched with its separator kept."""
     _subject.set_home("C:\\Users\\charuser")
-    with pytest.raises(re.error, match=r"incomplete escape \\U at position 3"):
-        Util.collapseuser("C:\\Users\\charuser\\.config\\variety")
+    assert Util.collapseuser("C:\\Users\\charuser\\.config\\variety") == "~\\.config\\variety"
 
 
 # ------------------------------------------------------------------ U-08 (1)
