@@ -30,7 +30,7 @@ SPIF_SENDCHANGE = 0x02
 # Learn "Maximum Path Length Limitation".
 MAX_PATH = 260
 
-DESKTOP_KEY = "Control Panel\Desktop"
+DESKTOP_KEY = "Control Panel\\Desktop"
 
 # Display mode → (WallpaperStyle, TileWallpaper), both REG_SZ (FC-2; probe 3b MEASURED).
 # Survey §6 DECLARED; Learn "Theme File Format" CONFIRMED for Fill, Fit, Stretch, Center, Tile
