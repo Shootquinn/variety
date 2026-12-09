@@ -2,8 +2,10 @@ r"""Capture-and-restore wrapper for live desktop tests (TP-4.1c; gameplan Step D
 "Capture-and-restore wrapper"; Design Notes "Live-test safety").
 
 `preserved_desktop_state(items)` refuses to start when a snapshot from an earlier run exists
-(`StaleSnapshot`), captures the desktop, writes the snapshot atomically to `snapshot_path()`,
-runs the body, then restores and verifies with types. Items:
+(`StaleSnapshot`), captures the desktop, refuses when `BackgroundType` is not 0 (a slideshow or
+Spotlight desktop, which a restore of the picture path would not give back;
+`DesktopStateMismatch`, nothing written; S12r, W2-SE1 N-5), writes the snapshot atomically to
+`snapshot_path()`, runs the body, then restores and verifies with types. Items:
 
 - `wallpaper`: the SPI_GETDESKWALLPAPER path;
 - `style`: `WallpaperStyle`, `TileWallpaper` under `HKCU\Control Panel\Desktop`;
@@ -309,14 +311,29 @@ def _is_pair(v):
     return isinstance(v, list) and len(v) == 2 and isinstance(v[1], int)
 
 
+def refuse_non_static(snap):
+    """Raise DesktopStateMismatch when the captured (or current) `BackgroundType` is not 0."""
+    if "history" in snap:
+        bt = snap["history"].get("BackgroundType")
+    else:
+        bt = _read_values(WALLPAPERS, ("BackgroundType",)).get("BackgroundType")
+    if bt is not None and bt[0] != 0:
+        raise DesktopStateMismatch(
+            "live run refused: BackgroundType is %s, not 0 (the desktop is not a static "
+            "picture); set Personalization > Background to Picture first. No snapshot "
+            "written, nothing changed" % _fmt(bt))
+
+
 @contextlib.contextmanager
 def preserved_desktop_state(items=ITEMS):
-    """Capture `items`, snapshot to disk, run the body, restore and verify (see module doc)."""
+    """Capture `items`, refuse a non-static background, snapshot to disk, run the body,
+    restore and verify (see module doc)."""
     path = snapshot_path()
     if path.exists():
         raise StaleSnapshot("snapshot from an earlier run exists: %s; restore it with %s "
                             "before any live run" % (path, RESTORE_CMD))
     snap = capture(items)
+    refuse_non_static(snap)
     write_snapshot(path, snap)
     body_exc = None
     try:

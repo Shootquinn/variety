@@ -199,9 +199,10 @@ def test_wm06_read(case, fakes, caplog):
 
 
 def test_wm08_style_table_integrity():
-    """WM-08 (RED-B; A.10.2; FC-1): keys == MODES − {os}; each entry has style, tile, type
-    REG_SZ and a non-empty source; spanned carries status UNVERIFIED with source FC-1, or
-    MEASURED with a q6_span.txt source."""
+    """WM-08 (RED-B; A.10.2; FC-1; S12r FC4-4): keys == MODES − {os}; each entry has style,
+    tile, type REG_SZ and a non-empty source; spanned carries status MEASURED, a source naming
+    q6_span.txt, and a source quoting `WallpaperStyle '<style>'` for its own style (a reverted
+    or mistyped entry fails)."""
     from variety.platform.base import MODES
 
     table = _styles()
@@ -211,8 +212,9 @@ def test_wm08_style_table_integrity():
                    and e.get("type") == "REG_SZ" and e.get("source"))]
     assert bad == [], bad
     spanned = table["spanned"]
-    assert (spanned.get("status"), "FC-1" in spanned["source"]) == ("UNVERIFIED", True) or (
-        spanned.get("status") == "MEASURED" and "q6_span.txt" in spanned["source"]), spanned
+    assert spanned.get("status") == "MEASURED", spanned
+    assert "q6_span.txt" in spanned["source"], spanned
+    assert "WallpaperStyle '%s'" % spanned["style"] in spanned["source"], spanned
 
 
 # ---------------------------------------------------------------- BO-01, BO-02

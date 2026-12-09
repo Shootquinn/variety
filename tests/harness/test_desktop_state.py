@@ -1,4 +1,4 @@
-r"""DS-01..DS-09, RB-01: capture-and-restore wrapper and restore script, mocked (TP-4.1c;
+r"""DS-01..DS-10, RB-01: capture-and-restore wrapper and restore script, mocked (TP-4.1c;
 gameplan Step Details "Capture-and-restore wrapper"; C-3; FC-2; S10 FIX-2..4).
 
 Interface fixed by the red stage (S9) and S10:
@@ -8,7 +8,8 @@ Interface fixed by the red stage (S9) and S10:
   = `%LOCALAPPDATA%\variety-test\desktop_state.json`, read at call time;
   `compare_readback(expected, found)` → None when equal under `normcase(normpath(...))`, else a
   message naming both paths; `RESTORE_ORDER` (restore steps in order; DS-08's fault reorders
-  it); `SETTLE_S` (Explorer settle time, 0 here).
+  it); `SETTLE_S` (Explorer settle time, 0 here). A captured `BackgroundType` other than 0
+  refuses entry with `DesktopStateMismatch` before the snapshot write (DS-10; S12r).
 - Snapshot JSON: `{"wallpaper": str, "WallpaperStyle": [value, type], "TileWallpaper": [value,
   type], "run": {name: [value, type]}, "history": {name: [value, type]}}` (`run` holds the
   `Variety*` values of `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; `history` holds
@@ -249,6 +250,23 @@ def test_ds09_restore_spi_fails_later_steps_run(desk, tmp_path):
     assert "BackgroundType" in later and "BackgroundHistoryPath0" in later, desk.ops
     assert desk.keys[DESKTOP]["WallpaperStyle"] == ("6", winreg.REG_SZ)
     assert _snapshot(tmp_path).is_file()
+
+
+def test_ds10_non_static_background_refused(desk, tmp_path):
+    """DS-10 (RED-B; S12r, W2-SE1 N-5): a captured `BackgroundType` 1 REG_DWORD (a background
+    that is not a static picture) → entry raises DesktopStateMismatch naming `BackgroundType`
+    and 1; no snapshot file; the fake records no write; the body never runs."""
+    ds = _ds()
+    _set(desk, WALLPAPERS, "BackgroundType", 1, winreg.REG_DWORD)
+    ran = []
+    with pytest.raises(ds.DesktopStateMismatch) as ei:
+        with ds.preserved_desktop_state():
+            ran.append(True)
+    msg = str(ei.value)
+    assert "BackgroundType" in msg and "1" in msg, msg
+    assert ran == [], "body ran"
+    assert not _snapshot(tmp_path).exists()
+    assert [op for op in desk.ops if op[0] in WRITE_OPS] == [], desk.ops
 
 
 @pytest.mark.parametrize("case", ["equal_normcase", "mismatch_wp_b"])
