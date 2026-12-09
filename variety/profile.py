@@ -11,12 +11,13 @@ def set_profile_path(profile_path):
     if not profile_path:
         profile_path = DEFAULT_PROFILE_PATH
 
-    # if just a name is passed instead of a full path, put it under ~/.config/variety-profiles
-    if not "/" in profile_path:
+    # D-13-5: a native absolute path, or one holding "/" or os.sep, is a path; anything
+    # else is a name, put under ~/.config/variety-profiles
+    if not (os.path.isabs(profile_path) or "/" in profile_path or os.sep in profile_path):
         profile_path = "~/.config/variety-profiles/{}".format(profile_path)
 
-    # make sure profile path has a trailing slash
-    if not profile_path.endswith("/"):
+    # make sure profile path has a trailing separator (native separators inside are kept)
+    if not profile_path.endswith(("/", "\\")):
         profile_path += "/"
 
     global __profile_path

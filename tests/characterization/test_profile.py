@@ -38,10 +38,11 @@ def test_pr03_path_with_slash_kept_trailing_slash_added():
     assert (first, profile.get_profile_path(expanded=False)) == ("C:/p/q/", "D:/r/s/")
 
 
-def test_pr04_backslash_path_treated_as_name():
-    """INV-DEFECT (survey s12, profile.py:14-20): no `/` in a native path, so it is a name."""
+def test_pr04_backslash_path_is_path():
+    """INV (D-13-5 fixed at [4.1a], DELTAS DL-9; was INV-DEFECT `..._treated_as_name`): a
+    native absolute path is a path; the trailing `/` rule is upstream's."""
     profile.set_profile_path("C:\\p\\q")
-    assert profile.get_profile_path(expanded=False) == "~/.config/variety-profiles/C:\\p\\q/"
+    assert profile.get_profile_path(expanded=False) == "C:\\p\\q/"
 
 
 # ------------------------------------------------------------------ PR-05..PR-10

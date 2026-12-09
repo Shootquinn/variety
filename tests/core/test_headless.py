@@ -38,10 +38,13 @@ stderr. HL-01..HL-03 assert the line absent.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 CLONE = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -60,6 +63,9 @@ from tests._harness import desktop_backstop
 desktop_backstop.install()
 from variety.platform import base, get_platform
 platform = get_platform()
+import json, os
+for key, path in json.loads(os.environ.get("HP01_FOLDERS", "{}")).items():
+    platform.set_folder(key, path)  # HP-01: FakePlatform roots under tmp_path
 called = set()
 
 
@@ -134,14 +140,77 @@ def test_hl01_headless_host(tmp_path):
     assert "desktop backstop:" not in r.stderr, log
     assert r.returncode == 0, log
     for needle in ("FakePlatform", "ThreadScheduler", "current() is engine.scheduler True",
-                   "engine.platform is get_platform() True",
-                   "profile_key(engine.config_folder) == profile_key(--profile) True"):
+                   "engine.platform is get_platform() True"):
         assert needle in log, (needle, log)
+    assert IDENTITY_NEEDLE in log, log
     assert members.is_file(), log
     names = members.read_text(encoding="utf-8").split()
     assert names, "empty member record"
     assert "set_autostart" not in names, names
     print("HL-01 platform members:", members)
+
+
+# The host's identity line, exact (TP-4.1a Host; S6 FIX-4). Its right-hand side reads
+# `profile_key(--profile)` through [4.1a] D-13-5 and `profile_key(get_profile_path())` from
+# [4.1a] Profile roots.
+IDENTITY_NEEDLE = "headless: profile_key(engine.config_folder) == profile_key(--profile) True"
+PROFILE_LINE = re.compile(r"headless: profile (.+?)'?\s*$", re.MULTILINE)  # log wraps in '
+
+
+def _profile_files(target):
+    """Profile files at `target` (created): variety.conf, `.firstrun`, `.version`."""
+    from variety_lib import varietyconfig
+
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(HEADLESS_CONF, target / "variety.conf")
+    (target / ".firstrun").write_text("", encoding="utf-8")
+    (target / ".version").write_text(varietyconfig.get_version(), encoding="utf-8")
+    return target
+
+
+@pytest.mark.parametrize("case", ["native_abs"])
+def test_hp01_host_profile_roots(case, tmp_path):
+    """HP-01 (TP-4.1a; W2-SE2 F-3; PP-1): the host resolves `--profile` against the
+    Platform's roots. The driver sets FakePlatform `config` and `profiles` under tmp_path.
+    [native_abs] `--profile <tmp>\\p` → `<tmp>\\p/` (passes today through `_profile_arg`:
+    the evidence that deleting it keeps the behavior; commit 2); [name] `--profile work` →
+    `<profiles>/work/`; [default] no `--profile` → `<config>/` (commit 3; RED-B: upstream
+    roots today). Exit 0 within 20 s; the logged profile, compared by `profile_key`, is the
+    expected one; identity line True; the profile directory exists. The tmp home also holds
+    both upstream-root profiles, so a run on the upstream roots stays offline and the red
+    reason is the logged path."""
+    from variety.platform.base import profile_key
+
+    _require_host()
+    config = tmp_path / "roots" / "config"
+    profiles = tmp_path / "roots" / "variety-profiles"
+    env = _env(tmp_path)
+    env["HP01_FOLDERS"] = json.dumps({"config": str(config), "profiles": str(profiles)})
+    home = Path(env["USERPROFILE"])
+    _profile_files(home / ".config" / "variety")
+    _profile_files(home / ".config" / "variety-profiles" / "work")
+    if case == "native_abs":
+        target = _profile_files(tmp_path / "p")
+        args = ["--profile", str(target)]
+        assert "\\" in args[1] and "/" not in args[1], args
+    elif case == "name":
+        target = _profile_files(profiles / "work")
+        args = ["--profile", "work"]
+    else:
+        target = _profile_files(config)
+        args = []
+    members = tmp_path / "hp01_platform_members.txt"
+    r = subprocess.run([sys.executable, "-c", _DRIVER, str(CLONE), str(members), *args,
+                        "--quit"], capture_output=True, text=True, cwd=tmp_path, env=env,
+                       timeout=TIMEOUT_S)
+    log = r.stdout + r.stderr
+    assert "net backstop:" not in log and "desktop backstop:" not in r.stderr, log
+    assert r.returncode == 0, log
+    logged = PROFILE_LINE.findall(log)
+    assert len(logged) == 1, log
+    assert profile_key(logged[0]) == profile_key(str(target)), (logged[0], str(target))
+    assert IDENTITY_NEEDLE in log, log
+    assert target.is_dir(), target
 
 
 def _guarded(tmp_path, module, *args):

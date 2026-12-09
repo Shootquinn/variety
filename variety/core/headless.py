@@ -16,7 +16,6 @@ Importing the module has no side effect; the entry runs under `__main__` (S14 C-
 """
 
 import logging
-import os
 import sys
 import threading
 
@@ -97,18 +96,10 @@ def _set_up_logging(verbose):
     logger.setLevel(logging.DEBUG if verbose >= 2 else logging.INFO)
 
 
-def _profile_arg(profile):
-    """`--profile` as `set_profile_path` reads it: an absolute path gets forward slashes
-    (a name without "/" is a profile name under ~/.config/variety-profiles)."""
-    if profile and (os.path.isabs(profile) or os.sep in profile):
-        return os.path.abspath(profile).replace(os.sep, "/")
-    return profile
-
-
 def main(argv):
     options, _args = parse_options(argv)
     requested = options.profile or DEFAULT_PROFILE_PATH
-    set_profile_path(_profile_arg(options.profile))
+    set_profile_path(options.profile)
     Util.makedirs(get_profile_path())
     _set_up_logging(options.verbose)
     logger.info("headless: profile %s", get_profile_path())
