@@ -191,7 +191,7 @@ method,create_autostart_entry,mixed,Platform.set_autostart,3.2b1,Run key at 5.2
 method,create_autostart_entry,mixed,UIPort.notify,3.2b1,":3119, :3128"
 method,on_start_slideshow,mixed,core/commands,3.2b1,no Platform slideshow member (G-7)
 method,on_start_slideshow,mixed,Platform.tool_path,3.2b1,"tool_path(""variety-slideshow"") + capabilities().slideshow; killall (:3140)"
-method,on_start_slideshow,mixed,Platform.display_geometry,3.2b1,Gdk.Screen (:3210)
+method,on_start_slideshow,mixed,"deleted: Gdk.Screen monitor loop; ""all"" starts one process without --monitor (SWE S12 C-38, DL-5)",3.2b1,Gdk.Screen (:3210)
 method,on_start_slideshow,mixed,UIPort.notify,3.2b1,:3195
 facade,banned,attribute,EngineFacade.banned,3.1a1,
 facade,config_folder,attribute,EngineFacade.config_folder,3.1a1,

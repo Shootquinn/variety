@@ -163,6 +163,43 @@ def _process_command_forwards(fn_node):
     return "dispatch" in called
 
 
+def _is_self_platform(node):
+    return (isinstance(node, ast.Attribute) and node.attr == "platform"
+            and isinstance(node.value, ast.Name) and node.value.id == "self")
+
+
+def _platform_clause_problems(module, landed, rows):
+    """S12 F-20: for each landed method, every CSV `Platform.<member>` row names a
+    `self.platform.<member>(…)` call in its CommandsMixin body (nested functions included);
+    every `self.platform.<name>` in a CommandsMixin body names a `Platform` attribute."""
+    from variety.platform.base import Platform
+
+    path = module.__file__
+    tree = ast.parse(open(path, encoding="utf-8").read(), filename=str(path))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "CommandsMixin")
+    defs = {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    problems = []
+    for fn in defs.values():
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Attribute) and _is_self_platform(n.value) \
+                    and not hasattr(Platform, n.attr):
+                problems.append((fn.name, "self.platform.%s is not a Platform attribute" % n.attr))
+    for r in rows:
+        if r["kind"] != "method" or r["method"] not in landed \
+                or not r["destination"].startswith("Platform."):
+            continue
+        member = r["destination"].split(".", 1)[1]
+        fn = defs.get(r["method"])
+        calls = set() if fn is None else {
+            n.func.attr for n in ast.walk(fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and _is_self_platform(n.func.value)}
+        if member not in calls:
+            problems.append((r["method"], "CSV row Platform.%s: no self.platform.%s(...) call"
+                             % (member, member)))
+    return sorted(set(problems))
+
+
 def test_cm09_delegation_commands():
     """CM-09 (S10 F-18): each CSV `core/commands` method row whose sub-task is in LANDED
     (`3.2b1` at [3.2b1], both halves at [3.2b2]): the method is on CommandsMixin and the
@@ -171,7 +208,9 @@ def test_cm09_delegation_commands():
     VarietyWindow.process_command forwards to `self.engine.dispatch` / `query`, and
     `process_command` is not an attribute of VarietyEngine. Call closure (S8 F-14): every
     `self.<name>(…)` in a CommandsMixin body names a VarietyEngine class attribute or a
-    `self.<name> =` target of `VarietyEngine.__init__`."""
+    `self.<name> =` target of `VarietyEngine.__init__`. Platform clause (S12 F-20): each CSV
+    `Platform.<member>` row of a landed method names a `self.platform.<member>(…)` call in
+    its CommandsMixin body; every `self.platform.<name>` names a `Platform` attribute."""
     module = _commands()
     VE = _engine_cls()
     rows = [r for r in _csv_rows()
@@ -202,6 +241,7 @@ def test_cm09_delegation_commands():
             problems.append((m, "VarietyWindow body is not a forwarder"))
     problems += [(m, "calls self.%s, not a VarietyEngine member" % callee)
                  for m, callee in _call_closure_problems(module.__file__, "CommandsMixin")]
+    problems += _platform_clause_problems(module, set(landed), _csv_rows())
     assert problems == [], problems
 
 
