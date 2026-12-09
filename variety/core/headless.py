@@ -23,7 +23,7 @@ from variety.core.engine import VarietyEngine
 from variety.core.scheduler import ThreadScheduler, current, set_current
 from variety.platform import get_platform
 from variety.platform.base import profile_key
-from variety.profile import DEFAULT_PROFILE_PATH, get_profile_path, set_profile_path
+from variety.profile import get_profile_path, set_profile_path
 from variety.Util import Util
 from variety.VarietyOptionParser import parse_options
 
@@ -98,8 +98,9 @@ def _set_up_logging(verbose):
 
 def main(argv):
     options, _args = parse_options(argv)
-    requested = options.profile or DEFAULT_PROFILE_PATH
-    set_profile_path(options.profile)
+    platform = get_platform()
+    folders = platform.known_folders()
+    set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])
     Util.makedirs(get_profile_path())
     _set_up_logging(options.verbose)
     logger.info("headless: profile %s", get_profile_path())
@@ -108,7 +109,7 @@ def main(argv):
     set_current(scheduler)
     scheduler.start()
     quit_event = threading.Event()
-    engine = VarietyEngine(None, scheduler, HeadlessUIPort(quit_event), get_platform())
+    engine = VarietyEngine(None, scheduler, HeadlessUIPort(quit_event), platform)
     logger.info("headless: platform %s", type(engine.platform).__name__)
     logger.info("headless: scheduler %s", type(engine.scheduler).__name__)
     logger.info("headless: current() is engine.scheduler %s", current() is engine.scheduler)
@@ -125,8 +126,8 @@ def main(argv):
             failed.append("start")
             quit_event.set()
             return
-        logger.info("headless: profile_key(engine.config_folder) == profile_key(--profile) %s",
-                    profile_key(engine.config_folder) == profile_key(requested))
+        logger.info("headless: profile_key(engine.config_folder) == profile_key(get_profile_path()) %s",
+                    profile_key(engine.config_folder) == profile_key(get_profile_path()))
 
     scheduler.call_soon(_start)
     try:

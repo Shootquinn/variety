@@ -6,6 +6,7 @@ implement `_apply_wallpaper`, `_read_wallpaper`, `_apply_lock_screen`.
 """
 
 from variety.platform.base import Platform
+from variety.platform.windows import folders
 
 
 def _todo(name):
@@ -56,7 +57,7 @@ class WindowsPlatform(Platform):
         _todo("trash")
 
     def known_folders(self):
-        _todo("known_folders")
+        return folders.known_folders()
 
     def tool_path(self, name):
         _todo("tool_path")

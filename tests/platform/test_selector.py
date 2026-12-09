@@ -93,8 +93,13 @@ def test_ps02_cached_until_reset(reselect):
     assert reselect.get_platform() is not a
 
 
+# Members whose Windows body has landed (Phase 2 owner table, TP-4.1b); the rest still raise.
+WINDOWS_BODIES = ("known_folders",)  # [4.1a] Profile roots and known_folders
+
+
 def test_ps03_windows_skeleton(reselect, monkeypatch):
-    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members raises NotImplementedError."""
+    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members without a
+    Phase 2 body (WINDOWS_BODIES) raises NotImplementedError, and each with one returns."""
     assert set(ARGS) == set(MEMBERS_20)
     monkeypatch.setenv("VARIETY_PLATFORM", "windows")
     reselect.reset_platform()
@@ -108,7 +113,7 @@ def test_ps03_windows_skeleton(reselect, monkeypatch):
         except NotImplementedError:
             continue
         not_raising.append(name)
-    assert not_raising == []
+    assert not_raising == [m for m in MEMBERS_20 if m in WINDOWS_BODIES]
 
 
 def test_ps04_non_windows_host(reselect, monkeypatch):

@@ -153,7 +153,8 @@ def test_hl01_headless_host(tmp_path):
 # The host's identity line, exact (TP-4.1a Host; S6 FIX-4). Its right-hand side reads
 # `profile_key(--profile)` through [4.1a] D-13-5 and `profile_key(get_profile_path())` from
 # [4.1a] Profile roots.
-IDENTITY_NEEDLE = "headless: profile_key(engine.config_folder) == profile_key(--profile) True"
+IDENTITY_NEEDLE = ("headless: profile_key(engine.config_folder) == "
+                   "profile_key(get_profile_path()) True")
 PROFILE_LINE = re.compile(r"headless: profile (.+?)'?\s*$", re.MULTILINE)  # log wraps in '
 
 
@@ -168,7 +169,7 @@ def _profile_files(target):
     return target
 
 
-@pytest.mark.parametrize("case", ["native_abs"])
+@pytest.mark.parametrize("case", ["native_abs", "name", "default"])
 def test_hp01_host_profile_roots(case, tmp_path):
     """HP-01 (TP-4.1a; W2-SE2 F-3; PP-1): the host resolves `--profile` against the
     Platform's roots. The driver sets FakePlatform `config` and `profiles` under tmp_path.
