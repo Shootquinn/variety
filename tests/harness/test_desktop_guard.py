@@ -241,9 +241,23 @@ def test_dg07_lift_scope(pytester, monkeypatch):
     """DG-07 (RED-B): under --run-live the guard is off for a live_windows item's setup,
     call and teardown, on for an unmarked item, and back on afterwards. No OS call."""
     pytester_env(monkeypatch)
+    pytester.makeini(_clone_markers_ini())
     pytester.makepyfile(test_inner=_INNER_LIFT)
-    r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", "--run-live", "test_inner.py")
+    r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", "--run-live",
+                                      "-W", "error::pytest.PytestUnknownMarkWarning",
+                                      "test_inner.py")
     r.assert_outcomes(passed=3)
+
+
+def _clone_markers_ini():
+    """An inner-run ini holding the clone's `markers` block, read from pytest.ini now (S6 FIX-2)."""
+    import configparser
+
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read(CLONE / "pytest.ini", encoding="utf-8")
+    markers = cp["pytest"]["markers"]
+    assert "live_windows:" in markers, markers
+    return "[pytest]\nmarkers =" + markers.replace("\n", "\n    ") + "\n"
 
 
 # ---------------------------------------------------------------- DG-08
