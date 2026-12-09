@@ -36,6 +36,7 @@ import os
 import subprocess
 import threading
 import urllib.parse
+import urllib.request
 
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
@@ -146,7 +147,8 @@ class CommandsMixin:
             if file[0] == file[-1] == "'" or file[0] == file[-1] == '"':
                 file = file[1:-1]
 
-            file = file.replace("file://", "")
+            if file.startswith("file:"):
+                file = urllib.request.url2pathname(file, require_scheme=True)
             return file
         except Exception:
             logger.exception(lambda: "Could not get current wallpaper")

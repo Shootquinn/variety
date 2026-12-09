@@ -96,13 +96,14 @@ def test_wp06_get_desktop_wallpaper(output, expected):
 
 
 def test_wp06_file_uri():
-    """WP-06[file] (INV-DEFECT, D-14b-5, ruled S9b): the `file://` substring is removed and the
-    URI is not parsed, so `file:///C:/wp/current.jpg` → `/C:/wp/current.jpg` (unusable on Windows)."""
+    """WP-06[file] (INV, D-14b-5 fixed at [4.1b], DELTAS DL-10; was INV-DEFECT, ruled S9b): a
+    `file:` URI is parsed with `url2pathname(..., require_scheme=True)`, so
+    `file:///C:/wp/current.jpg` → `C:\\wp\\current.jpg` (probe 3d, MEASURED)."""
     s = _subject.make_engine_subject()
     script = s.options.get_wallpaper_script
     _subject.patch_executable([script])
     rec = _subject.patch_subprocess(output=b"file:///C:/wp/current.jpg\n")
-    assert s.get_desktop_wallpaper() == "/C:/wp/current.jpg"
+    assert s.get_desktop_wallpaper() == "C:\\wp\\current.jpg"
     assert rec.calls == [("check_output", (script,), {})]
 
 

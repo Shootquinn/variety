@@ -6,7 +6,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 
 **Thesis.** Phase 2 proves the Windows backend behind the frozen Platform seam does what upstream's Linux paths did, on this host, without touching the user's desktop outside an opt-in live run that restores it. Step 4 proves five things: a bare `pytest` cannot write the registry, set the wallpaper or start PowerShell/reg/rundll32/convert (`[4.0]` desktop guard and its backstop); every CHAR body change after `characterization-dr2` has a `DELTAS.md` row (`[4.0]` `char_deltas.py`); profile identity has one root shared by `variety.profile` and `known_folders()` (4.1a); wallpaper set/get maps the seven display modes to `WallpaperStyle`/`TileWallpaper` REG_SZ and SPI, mocked and live (4.1b, 4.1c); and the lock screen is hidden with the hook precedence intact (4.3).
 
-**Scope.** Step 4: `[4.0]`, 4.1a, 4.1b (4.1b1 / 4.1b2), 4.1c, 4.3. 4.2 is not run (TP-4.2). Out of scope: any lock-screen API or `ContentDeliveryManager` write; `--run-irreversible`; `--run-network`; the host move (5.1, HG-1); `tool_path`, `subprocess_kwargs`, `find_font_file` bodies (6.1); `variety.conf` placeholders, sanitizer, M4, M6, M7 (5.4); push, tag, merge (R-7).
+**Scope.** Step 4: `[4.0]`, 4.1a, 4.1b (one commit, S8), 4.1c, 4.3. 4.2 is not run (TP-4.2). Out of scope: any lock-screen API or `ContentDeliveryManager` write; `--run-irreversible`; `--run-network`; the host move (5.1, HG-1); `tool_path`, `subprocess_kwargs`, `find_font_file` bodies (6.1); `variety.conf` placeholders, sanitizer, M4, M6, M7 (5.4); push, tag, merge (R-7).
 
 **Paths.** As Phase 1: relative to the clone `variety/` unless they start with `cr_scratch/`. `py` = `.venv\Scripts\python.exe`. Commands run from `variety\` in PowerShell.
 
@@ -32,7 +32,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 
 **Mutation protocol (Phase 2).** Phase 1's five steps with `cr_scratch\step4_logs\` for the snapshots and sets; new and regenerated diffs in `tests/mutations/phase2/`. Never commit with a mutation applied. A control diff targets tracked files only; the snapshot hashes of untracked files are taken after CRLF → LF (`git apply` under `core.autocrlf=true` rewrites an untracked file with CRLF, ER-4 §P S5 correction 2); a difference left after that stops the run (S6).
 
-**Mutation parity.** After every commit that edits a CHAR-covered production module (4.1a: `Util.py`, `profile.py`; 4.1b1: `core/commands.py`), apply each live copy to HEAD over all of CHAR. Live copies at open (ER-4 §0, MEASURED): `tests/mutations/phase0/step1_3.diff` **49**, `tests/mutations/phase1/step3_1b.diff` **8**, `tests/mutations/phase1/step3_2b2.diff` **13**. `[4.1b1]` changes `commands.py`'s `file://` line, which `step3_2b2.diff` hunk 2 deletes (`@@ -127,7 +127,6 @@`; Phase 1 H34 named the same hunk in `step3_2b1.diff`, the copy `step3_2b2.diff` replaced): the whole diff is copied to `tests/mutations/phase2/step4_1b1_2b2.diff` with hunk 2 retargeted to delete the new `file:` URI parse; the copy fires its set (MEASURED, saved) and is the live copy from then on. A reference count changes only where a flipped INV-DEFECT case changes a fired set; each change is MEASURED and logged with the case's `DELTAS.md` row.
+**Mutation parity.** After every commit that edits a CHAR-covered production module (4.1a: `Util.py`, `profile.py`; 4.1b: `core/commands.py`), apply each live copy to HEAD over all of CHAR. Live copies at open (ER-4 §0, MEASURED): `tests/mutations/phase0/step1_3.diff` **49**, `tests/mutations/phase1/step3_1b.diff` **8**, `tests/mutations/phase1/step3_2b2.diff` **13**. `[4.1a] D-13-5` rewrote the `set_profile_path` lines `step1_3.diff`'s last hunk deletes, so `[4.1a] Profile roots` carries `tests/mutations/phase2/step4_1a_step1_3.diff` (that hunk retargeted, the other seven unchanged; fired 49, the set differing from the reference only by the PR-04 rename, DL-9; ER-4 §1a S7, MEASURED); it is the live copy from then on. `[4.1b]` changes `commands.py`'s `file://` line, which `step3_2b2.diff` hunk 2 deletes (`@@ -127,7 +127,6 @@`; Phase 1 H34 named the same hunk in `step3_2b1.diff`, the copy `step3_2b2.diff` replaced): the whole diff is copied to `tests/mutations/phase2/step4_1b_2b2.diff` with hunk 2 retargeted to delete the new `file:` URI parse; the copy fires its set (MEASURED, saved) and is the live copy from then on. A reference count changes only where a flipped INV-DEFECT case changes a fired set; each change is MEASURED and logged with the case's `DELTAS.md` row.
 
 **REBIND.** Unchanged from Phase 1: every `_subject.py` edit is the edit, its retargeted hunk in `tests/mutations/phase2/` applied and fired (set MEASURED, saved to `cr_scratch\step4_logs\<id>_set.txt`), reversed, and a Process Learning row in ER-4. None planned in Step 4 (TP-4.1a "REBIND").
 
@@ -44,27 +44,27 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 |---|---|---|---|
 | `FLOOR_P1` | Phase 1 final | **601** (MEASURED on `win/phase2-platform` at `ce1fff1`, S2: 601 passed, 602 exits 1) | fixed |
 | `N_4.0` | `[4.0]` (`[4.0a]` + `[4.0b]` if split) | **23** (S4; MEASURED at `[4.0]` `2fb609a`: CORE 624, 625 exits 1) = DG-01..DG-09 9 + BW-01 2 + CD-01..CD-07 12; one commit, no split (S4) | fixed (S6) |
-| `N_4.1a` | `[4.1a] M5` + `[4.1a] D-13-5` + `[4.1a] Profile roots` | **20** planned = 5 + 2 + 13 (S6 added PF-02 [no_keywords], KF-02 [lookup_raises]) | S8 review |
-| `N_4.1b` | `[4.1b1]` + `[4.1b2]` | **25** planned = 17 + 8 | S8 suite review |
+| `N_4.1a` | `[4.1a] M5` + `[4.1a] D-13-5` + `[4.1a] Profile roots` | **20** = 5 + 2 + 13 (S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; MEASURED at `d718101` / `87eddcb` / `89551f6`) | fixed (S8) |
+| `N_up` | upstream cases that change class in Phase 2 | **1**: `TestUtil::test_collapseuser` passes after M5 (XPASS(strict) under `posix_path`), reclassified `offline` in `tests/upstream_classes.csv` in `[4.1a] M5` (ER-4 §1a S7 correction 1, MEASURED: CORE 630, xfailed 3 → 2) | fixed (S8) |
+| `N_4.1b` | `[4.1b]` (one commit; S8 confirmed the no-split call on the MEASURED red stage: 703 test lines, ≈ 1,150 once-counted) | **25** planned = b1 rows 17 + b2 rows 8 | S10 review |
 | `N_4.1c` | `[4.1c]` CORE (mocked wrapper, restore script, read-back) | **10** planned | S10 suite review |
 | `L_4.1c` | `live_windows`, not in CORE | **8** (WL-01 7 + WL-02 1) | S10 suite review |
 | `N_4.3` | `[4.3]` | **3** planned | S12 suite review |
-| `N_5`, `N_6` | Steps 5-6 CORE | **153** planned (DERIVED: gameplan check lines 5.1 ~42 + 5.2 ~18 + 5.3 ~24 + 5.4 ~44 + 6.1 ~16 − 3 (`display_geometry` body rows moved to 4.1b2) + 6.2 ~12; 6.3, 6.4 are `qt`) | Steps 5, 6 open |
+| `N_5`, `N_6` | Steps 5-6 CORE | **153** planned (DERIVED: gameplan check lines 5.1 ~42 + 5.2 ~18 + 5.3 ~24 + 5.4 ~44 + 6.1 ~16 − 3 (`display_geometry` body rows moved to 4.1b) + 6.2 ~12; 6.3, 6.4 are `qt`) | Steps 5, 6 open |
 | `N_fix` | review-fix additions | 0 | each review |
 
-**Step 4 new CORE cases 81** (23 + 20 + 25 + 10 + 3; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 81 = 682** (planned). **`FLOOR_P2` = 682 + 153 = 835** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
+**Step 4 new CORE cases 81** (23 + 20 + 25 + 10 + 3; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 81 + `N_up` 1 = 683** (planned; S8). **`FLOOR_P2` = 683 + 153 = 836** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
 
 | Commit | Adds | Floor |
 |---|---|---|
 | `[4.0]` (one commit, S4) | 23 | **624** |
-| `[4.1a] M5: …` | 5 | **629** |
-| `[4.1a] D-13-5: …` | 2 | **631** |
-| `[4.1a] Profile roots and known_folders` | 13 | **644** |
-| `[4.1b1] …` | 17 | **661** |
-| `[4.1b2] …` | 8 | **669** |
-| `[4.1c] …` | 10 | **679** |
-| `[4.1c] Q-6: …` (if run) | 0 | 679 |
-| `[4.3] …` | 3 | **682** |
+| `[4.1a] M5: …` | 5 + `N_up` 1 | **630** (MEASURED) |
+| `[4.1a] D-13-5: …` | 2 | **632** (MEASURED) |
+| `[4.1a] Profile roots and known_folders` | 13 | **645** (MEASURED) |
+| `[4.1b] Wallpaper backend: …` (one commit, S8) | 25 | **670** |
+| `[4.1c] …` | 10 | **680** |
+| `[4.1c] Q-6: …` (if run) | 0 | 680 |
+| `[4.3] …` | 3 | **683** |
 
 Each floor run also runs `<floor>+1` and expects exit 1. A review fix that adds cases raises every later floor by the same amount. Forecast: Step 3 grew 20 % over its open contract; a measured Step 4 near 85-90 is not chased.
 
@@ -168,23 +168,22 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 **Known-bad:** CU-01 red run; PF-03 planted import; PF-02 [no_keywords] against a scratch `profile.py` whose roots stick (control, ER-4); KF-02; a scratch `folders.py` with a mistyped Pictures GUID → KF-03 fails (control, ER-4).
 **CHAR:** three bodies change (U-07[backslash], O-12, PR-04) with rows DL-7..DL-9; 266.
 **REBIND:** none planned. `_subject.profile_state` saves and restores `__profile_path` only; CHAR calls `set_profile_path` without keywords, which resets the roots. If the red run shows a CHAR case reading a root left by another test, `profile_state` gains the two roots as a REBIND (adapter table row `profile_state`, rebinding 5.4 → 4.1a) with its hunk and Process Learning row.
-**Parity:** after each of the three commits (Util.py; profile.py), all of CHAR, live copies 49 / 8 / 13. The three live copies leave `collapseuser` and `profile.py` alone (DERIVED); the Engineer measures and logs any changed set.
+**Parity:** after each of the three commits (Util.py; profile.py), all of CHAR, live copies 49 / 8 / 13. The DERIVED claim that the three live copies leave `profile.py` alone was wrong: `step1_3.diff`'s last hunk stopped applying after D-13-5; the retargeted copy `tests/mutations/phase2/step4_1a_step1_3.diff` fires 49 (ER-4 §1a S7, MEASURED; header "Mutation parity").
 **Count:** **20** = commit 1 5 + commit 2 2 + commit 3 13 (S6). **Size:** ≈ 800 once-counted planned; red stage ≈ 605 (ER-4 §1a); no split point.
 **Fixed later:** `N_4.1a` at S8 (review of 4.1a).
 
 ---
 
-## TP-4.1b Wallpaper backend (mocked), precedence overrides, `capabilities`, `display_geometry`, member record (`[4.1b1]` / `[4.1b2]`)
+## TP-4.1b Wallpaper backend (mocked), precedence overrides, `capabilities`, `display_geometry`, member record (`[4.1b]`, one commit)
 
-**Pre-declared split point** (Manager §4 item 8): `[4.1b1]` SPI set/get, style mapping and `win_style_values.json`, precedence overrides, skeleton `resolve_hook` deleted, `file:` URI parse (D-14b-5) / `[4.1b2]` `capabilities`, `display_geometry`, member record, `live_variety.conf`, live profile helper. Trigger for a further split: the red-stage estimate over 1,500 on MEASURED test lines.
+**Split ruling (S8).** No split: the red stage MEASURED 703 test lines, ≈ 1,150 once-counted, under 1,500 (ER-4 §1b). One commit `[4.1b] Wallpaper backend: SPI, style mapping, precedence overrides`; the b1 / b2 labels below name row groups only. If S9's MEASURED size passes 1,500 the seam below applies and S9 stops after `[4.1b1]`. **Pre-declared split point** (Manager §4 item 8): `[4.1b1]` SPI set/get, style mapping and `win_style_values.json`, precedence overrides, skeleton `resolve_hook` deleted, `file:` URI parse (D-14b-5) / `[4.1b2]` `capabilities`, `display_geometry`, member record, `live_variety.conf`, live profile helper. Trigger for a further split: the red-stage estimate over 1,500 on MEASURED test lines.
 
 **Owner table** (W2-SE2 F-4 (a), amended by ER-4 §0 corrections 1-2 and the S1 rulings; 20 members + protected hooks):
 
 | Owner | Members |
 |---|---|
 | 4.1a | `known_folders` |
-| 4.1b1 | `set_wallpaper`, `get_wallpaper`, `set_lock_screen` (each `return super().<name>(...)`); `resolve_hook` (skeleton override deleted, base body runs); `_apply_wallpaper`, `_read_wallpaper` |
-| 4.1b2 | `capabilities` (every field False); `display_geometry` (moved from 6.1: every set reaches it through `IDisplayModesPlugin.py:74`, ER-4 §0 correction 1, MEASURED) |
+| 4.1b | `set_wallpaper`, `get_wallpaper`, `set_lock_screen` (each `return super().<name>(...)`); `resolve_hook` (skeleton override deleted, base body runs); `_apply_wallpaper`, `_read_wallpaper`; `capabilities` (every field False); `display_geometry` (moved from 6.1: every set reaches it through `IDisplayModesPlugin.py:74`, ER-4 §0 correction 1, MEASURED) |
 | 4.3 | `_apply_lock_screen`: never defined (hide path) |
 | 5.1 | `acquire_instance`, `ipc_serve`, `ipc_send` |
 | 5.2 | `get_autostart`, `set_autostart`, `open_path`, `open_url`, `edit_file`, `trash` |
@@ -204,7 +203,7 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
-| WM-01 | mapping per mode (`tests/platform/windows/test_wallpaper_mapping.py`) | `winreg.OpenKey`/`SetValueEx` and `_win32` SPI faked with a recorder; `_apply_wallpaper("C:/wp/a.jpg", mode)` records, in order, `SetValueEx(…, "WallpaperStyle", 0, REG_SZ, <json style>)`, `SetValueEx(…, "TileWallpaper", 0, REG_SZ, <json tile>)`, `SPI(0x0014, 0, "C:\\wp\\a.jpg", 0x03)`: [zoom] [scaled] [stretched] [centered] [wallpaper] [spanned] | 6 | node | DR-4; survey §6; FC-1, FC-2, FC-29 | RED-B |
+| WM-01 | mapping per mode (`tests/platform/windows/test_wallpaper_mapping.py`) | `winreg.OpenKey`/`SetValueEx` and `_win32` SPI faked with a recorder; `_apply_wallpaper("C:/wp/a.jpg", mode)` records, in order, `SetValueEx(…, "WallpaperStyle", 0, REG_SZ, <json style>)`, `SetValueEx(…, "TileWallpaper", 0, REG_SZ, <json tile>)`, `SPI(0x0014, 0, "C:\\wp\\a.jpg", 0x03)`; one `CloseKey` recorded after the `TileWallpaper` write (S8: a leaked HKCU handle per change otherwise): [zoom] [scaled] [stretched] [centered] [wallpaper] [spanned] | 6 | node | DR-4; survey §6; FC-1, FC-2, FC-29 | RED-B |
 | WM-02 | mode `os` | No registry call; one SPI set call | 1 | node | survey §6 | RED-B |
 | WM-04 | SPI set failure | SPI fake returns 0 with last error 2 → `OSError` naming the path with `winerror` 2; the two style writes are recorded before it | 1 | node | Learn SPI ("returns TRUE unless there is an error") | RED-B |
 | WM-06 | read | [path] buffer filled with `C:\x\a.jpg`, return 1 → `"C:\\x\\a.jpg"`; [empty] return 1, empty buffer → `None`; [fail] return 0 → `None`, one WARNING; each call records `SPI(0x0073, 260, <buffer>, 0)` | 3 | node | DR-5; FC §3.1 | RED-B |
@@ -213,11 +212,11 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 | BO-02 | the base rule reached through the overrides | `WindowsPlatform()` with `run_hook` and `_apply_wallpaper` patched on the instance: [hook_handled] `script=<tmp>\h.bat` (file exists), `run_hook` → `HookResult(3, "", False)` → no apply; [no_hook] `script=<tmp>\none` (absent) → `_apply_wallpaper` once, `run_hook` never | 2 | node | Hook precedence; gameplan 4.1 ("fake hook runner") | RED-B (skeleton raises) |
 | UR-01 | core `file:` URI parse (`tests/core/test_wallpaper_uri.py`; FakePlatform `_read_wallpaper` value set) | [percent_encoded] `file:///C:/wp/a%20b.jpg` → `C:\wp\a b.jpg`; [unc] `file://server/share/a.jpg` → `\\server\share\a.jpg` (DERIVED from `nturl2path`; UNVERIFIED until the red run, then MEASURED in the row) | 2 | node | D-14b-5; probe 3d | RED-B |
 
-**CHAR flip** (`[4.1b1]`): `test_window_wallpaper.py::test_wp06_file_uri` expects `"C:\\wp\\current.jpg"` (probe 3d, MEASURED); docstring rewritten.
+**CHAR flip** (`[4.1b]`): `test_window_wallpaper.py::test_wp06_file_uri` expects `"C:\\wp\\current.jpg"` (probe 3d, MEASURED); docstring rewritten.
 
 | ID | Test id(s) | Old invariant | New invariant | DR or M-item | Sub-task | Commit |
 |---|---|---|---|---|---|---|
-| DL-10 | `test_window_wallpaper.py::test_wp06_file_uri` | `file:///C:/wp/current.jpg` → `/C:/wp/current.jpg` (substring removed, unusable on Windows) | → `C:\wp\current.jpg` (`url2pathname`, `require_scheme=True`) | D-14b-5 (DR-5) | 4.1b | `[4.1b1] …` |
+| DL-10 | `test_window_wallpaper.py::test_wp06_file_uri` | `file:///C:/wp/current.jpg` → `/C:/wp/current.jpg` (substring removed, unusable on Windows) | → `C:\wp\current.jpg` (`url2pathname`, `require_scheme=True`) | D-14b-5 (DR-5) | 4.1b | `[4.1b] Wallpaper backend: SPI, style mapping, precedence overrides` |
 
 **`[4.1b2]` rows.**
 
@@ -227,17 +226,18 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 | GE-01 | `display_geometry`, mocked (`tests/platform/windows/test_display.py`) | `_win32` fakes for the DPI context, `EnumDisplayMonitors` callback, `GetMonitorInfoW`, `GetDpiForMonitor`: [two_monitors] primary `(0,0,1920,1080)` 96 dpi, second `(1920,0,4800,1620)` → primary `(1920, 1080)`, virtual `(4800, 1620)`, scale 1.0, previous DPI context restored; [single_scaled] one monitor `(0,0,1920,1080)` at 144 dpi → `(1920, 1080)`, `(1920, 1080)`, 1.5 | 2 | node | Design Notes, Display geometry; FC-9 | RED-B |
 | GE-02 | API failure | `EnumDisplayMonitors` returns 0 → `OSError`; the DPI context is still restored | 1 | node | Design Notes | RED-B |
 | GE-03 | real call on this host (read-only) | `WindowsPlatform().display_geometry()` returns ints ≥ 1, `virtual` ≥ `primary` component-wise, `scale` ≥ 1.0; values logged and recorded in ER-4 (MEASURED; S2 3b read 1280 × 720 from a DPI-unaware process, so physical values may be larger) | 1 | node | probe 3b | RED-B |
-| LC-01 | `live_variety.conf` and the live profile helper (`tests/core/test_live_profile.py`; helper `tests/live/_profile.py::make_live_profile(tmp_path, images)`) | The helper copies `tests/live/fixtures/live_variety.conf`, appends `[sources]` with one folder source at `images`, writes `.firstrun` and `.version` (= `varietyconfig.get_version()`). Loaded through `Options`: `wallpaper_display_mode` `os`; `wallpaper_auto_rotate` False; every filter disabled; clock off; `min_size_enabled` False; `change_lock_screen` False; quotes off; downloads off; `change_on_start` False; `change_interval` 86400; exactly one enabled source, the folder. Option names as `Options.py` spells them (the Engineer cites each line) | 1 | node | W2-SE2 F-4 (c); FC-17; ER-4 §0 correction 2 | RED-B |
-| MR-01 | member record (`tests/core/test_member_record.py`; HL-01 driver pattern) | Subprocess, FakePlatform, `VARIETY_PLATFORM=fake`, profile from `make_live_profile` with a `tmp_path` copy of `tests/fixtures/wp_a.jpg`; the driver installs `net_backstop` and `desktop_backstop`, wraps every public Platform member, and wraps `VarietyEngine.start` to schedule `next_wallpaper(manual=True)` after start, wait ≤ 15 s for FakePlatform `_apply_wallpaper`, then post `on_quit` (engine calls; no IPC). Exit 0 ≤ 30 s; record (wrapped names plus `FakePlatform.calls` names) ⊇ `{known_folders, get_wallpaper, resolve_hook, set_wallpaper, display_geometry, _apply_wallpaper}` (S2 3e variant B, DERIVED preview) and holds none of `tool_path`, `subprocess_kwargs`, `run_hook`, `set_lock_screen`; no `desktop backstop:` or `net backstop:` in stderr. Record written to `tmp_path`; the evidence run (`-rP`) copies it to `cr_scratch\step4_logs\member_record_4_1b.txt` | 1 | subprocess | W2-SE2 F-4 (b); ER-4 §0 3e | RED-B |
+| LC-01 | `live_variety.conf` and the live profile helper (`tests/core/test_live_profile.py`; helper `tests/live/_profile.py::make_live_profile(tmp_path, images)`) | The helper copies `tests/live/fixtures/live_variety.conf`, appends `[sources]` with one folder source at `images`, writes `.firstrun` and `.version` (= `varietyconfig.get_version()`). Loaded through `Options`: `wallpaper_display_mode` `os`; `wallpaper_auto_rotate` False; every filter disabled; clock off; `min_size_enabled` False; `change_lock_screen` False; quotes off; `change_on_start` False; `change_interval` 86400; exactly one enabled source, the folder (this is "downloads off": `Options` has no `download_enabled` key, `Options.read` ignores `headless.conf`'s line, and `Options.py:531-537` appends downloader sources disabled; `live_variety.conf` carries no `download_enabled` line; ER-4 §1b correction 3, S8). Option names as `Options.py` spells them (the Engineer cites each line) | 1 | node | W2-SE2 F-4 (c); FC-17; ER-4 §0 correction 2 | RED-B |
+| MR-01 | member record (`tests/core/test_member_record.py`; HL-01 driver pattern) | Subprocess, FakePlatform, `VARIETY_PLATFORM=fake`, profile from `make_live_profile` with a `tmp_path` copy of `tests/fixtures/wp_a.jpg`; the driver installs `net_backstop` and `desktop_backstop`, wraps every public Platform member, and wraps `VarietyEngine.start` to schedule `next_wallpaper(manual=True)` after start, wait ≤ 15 s for FakePlatform `_apply_wallpaper`, then post `on_quit` (engine calls; no IPC). Exit 0 ≤ 30 s; record (wrapped names plus `FakePlatform.calls` names) ⊇ `{known_folders, get_wallpaper, resolve_hook, set_wallpaper, display_geometry, _apply_wallpaper}` (S2 3e variant B, DERIVED preview) and holds none of `tool_path`, `subprocess_kwargs`, `run_hook`, `set_lock_screen`; no `desktop backstop:` or `net backstop:` in stderr; the log holds `engine.platform is get_platform() True` (one cached instance, so the `Util` delegates `Util.py:488, :496, :685` reach the wrapped object and land in the record; S8). Record written to `tmp_path`; the evidence run (`-rP`) copies it to `cr_scratch\step4_logs\member_record_4_1b.txt` | 1 | subprocess | W2-SE2 F-4 (b); ER-4 §0 3e | RED-B |
 | MR-02 | every recorded member has a Windows body | For each name in MR-01's record: `WindowsPlatform` resolves it to a function whose body is not a sole `_todo(...)` call (AST over `backend.py`; an inherited base body counts, as for `resolve_hook`) | 1 | node | W2-SE2 F-4 (b) | RED-B (`display_geometry`, `_apply_wallpaper`, … skeleton or absent) |
 
-**Check:** `[4.1b1]` `py -m pytest tests\platform\windows\test_wallpaper_mapping.py tests\core\test_wallpaper_uri.py`; `[4.1b2]` adds `tests\platform\test_capabilities.py tests\platform\windows\test_display.py tests\core\test_live_profile.py tests\core\test_member_record.py`; `py -m pylint -E variety/core variety/platform` 0 messages (LINT-1); CORE, CHAR, parity.
+**Check:** `py -m pytest tests\platform\windows\test_wallpaper_mapping.py tests\core\test_wallpaper_uri.py tests\platform\test_capabilities.py tests\platform\windows\test_display.py tests\core\test_live_profile.py tests\core\test_member_record.py`; `py -m pylint -E variety/core variety/platform` 0 messages (LINT-1); CORE, CHAR, parity.
 **Zero:** WM-02; BO-02 [no_hook]; CP-01; CHAR WP-06 [stdout], [quoted], [empty] unchanged.
 **Known-bad:** controls recorded in ER-4 (not cases): mocked write with `REG_DWORD` → WM-01 fails on type (gameplan 4.1); the mapping table with `scaled` → 10 → WM-01[scaled] fails; `live_variety.conf` without `wallpaper_auto_rotate = False` → MR-01 records `tool_path` and fails, and MR-02 fails on the skeleton; a skeleton `display_geometry` restored in a scratch copy → MR-02 fails naming it.
 **CHAR:** WP-06[file] body with DL-10; 266.
-**REBIND:** none. **Parity:** at `[4.1b1]` (`commands.py`): `step3_2b2.diff` no longer applies (hunk 2) → `tests/mutations/phase2/step4_1b1_2b2.diff` regenerated by the protocol, fired set MEASURED (expected 13 with WP-06[file] still in it; any change logged with DL-10); `step1_3.diff` 49 and `step3_1b.diff` 8 unchanged.
-**Count:** **25** = `[4.1b1]` 17 (WM-01 6, WM-02 1, WM-04 1, WM-06 3, WM-08 1, BO-01 1, BO-02 2, UR-01 2) + `[4.1b2]` 8 (CP-01 1, GE-01 2, GE-02 1, GE-03 1, LC-01 1, MR-01 1, MR-02 1). **Size:** ≈ 1,340 once-counted; split pre-declared.
-**Fixed later:** `N_4.1b` at S10 (review). The member record decides the owner table at S10; a member the record adds beyond the table gets a `[4.1b2]` body or an SWE ruling.
+**REBIND:** none. **Parity:** at `[4.1b]` (`commands.py`): `step3_2b2.diff` no longer applies (hunk 2) → `tests/mutations/phase2/step4_1b_2b2.diff` regenerated by the protocol, fired set MEASURED (expected 13 with WP-06[file] still in it; any change logged with DL-10); `step4_1a_step1_3.diff` 49 and `step3_1b.diff` 8 unchanged.
+**Count:** **25** = b1 rows 17 (WM-01 6, WM-02 1, WM-04 1, WM-06 3, WM-08 1, BO-01 1, BO-02 2, UR-01 2) + b2 rows 8 (CP-01 1, GE-01 2, GE-02 1, GE-03 1, LC-01 1, MR-01 1, MR-02 1). **Size:** ≈ 1,340 once-counted planned; red stage 703 test lines MEASURED, ≈ 1,150 once-counted (ER-4 §1b); no split (S8).
+**PS-03 (Phase 1 row, S8).** From `[4.1b]` PS-03 calls only the members outside `WINDOWS_BODIES` and expects `NotImplementedError` from each; it asserts that `WindowsPlatform` defines or inherits a body for each name in `WINDOWS_BODIES` (the MR-02 rule) and calls none of them (a real `set_wallpaper("C:/w.jpg", "zoom")` would reach `winreg.SetValueEx` and the desktop guard; the bodies have their own rows). `[4.1b]` sets `WINDOWS_BODIES` to `known_folders`, `get_wallpaper`, `set_wallpaper`, `resolve_hook`, `set_lock_screen`, `display_geometry`, `capabilities`. No new case.
+**Fixed later:** `N_4.1b` at S10 (review). The member record decides the owner table at S10; a member the record adds beyond the table gets a body in a `[4.1b] fix: …` commit or an SWE ruling.
 
 ---
 
@@ -288,7 +288,7 @@ Not run (Quinn, 2026-12-09; [Q-7] declined): lock screen not implemented on Wind
 
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
-| (a) | capability False | CP-01 (`[4.1b2]`) | — | — | — | — |
+| (a) | capability False | CP-01 (`[4.1b]`) | — | — | — | — |
 | HS-01 | no Windows lock-screen apply | AST over every module in `variety/platform/windows/`: no `def _apply_lock_screen`; `WindowsPlatform._apply_lock_screen is Platform._apply_lock_screen` (the base body raises); `set_lock_screen` is `return super()…` (BO-01) | 1 | node | P-1; gameplan 4.3 hide | **invariant** |
 | HS-02 | engine path (`tests/platform/test_capabilities.py`) | Engine on FakePlatform through `do_set_wp` (the only `lock_screen=True` caller) with `change_lock_screen` on and no `set_lock_screen` hook, imaging steps as in the existing engine tests: [false] `set_capabilities(lock_screen=False)` → `set_lock_screen` called once and returns False, `_apply_wallpaper` recorded once, `_apply_lock_screen` never; [true] (the known-bad as a standing control) `lock_screen=True` → `_apply_lock_screen` recorded once | 2 | node | P-1; Hook precedence | **invariant** ([false]); [true] is its known-bad |
 
@@ -306,8 +306,8 @@ A configured `set_lock_screen` hook still runs with the capability False (Hook p
 
 | # | Command | Pass |
 |---|---|---|
-| G4-1 | Rerun the `[4.0]`, 4.1a, 4.1b, 4.1c (mocked) and 4.3 checks; parity with the live copies (`step1_3.diff`, `step3_1b.diff`, `step4_1b1_2b2.diff`) | all pass; sets identical to reference |
-| G4-2 | CORE `--min-passed 682`; `--min-passed 683` | exit 0; exit 1 |
+| G4-1 | Rerun the `[4.0]`, 4.1a, 4.1b, 4.1c (mocked) and 4.3 checks; parity with the live copies (`step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff`) | all pass; sets identical to reference |
+| G4-2 | CORE `--min-passed 683`; `--min-passed 684` | exit 0; exit 1 |
 | G4-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed; exit 0, rows DL-1..DL-10 |
 | G4-4 | LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 8 passed inside the wrapper; snapshot file absent after |
 | G4-5 | `git -C variety status --porcelain --untracked-files=no` after G4-1..G4-4; `git -C variety log --oneline ce1fff1..HEAD` | only intended edits, empty at the gate; only `[4.k…]` subjects |
@@ -325,7 +325,7 @@ No gate passes `--run-network` or `--run-irreversible`. No lock-screen API call;
 | P-5 | SPI guard mechanism | SWE | **Settled S1: option (a)**, in-process `ctypes.call_function` audit hook gated by `lifted`, on probe 3a MEASURED; registry and Popen by patch; `_win32.py` accessor as the mock seam (rules 9, 11) |
 | CD-S | `_subject.py` in `char_deltas.py`; orphan rows | SWE | **Settled S1:** `_subject.py` excluded (REBIND governs; a `REBIND:` line printed); orphan row → exit 1 |
 | DL-6 | owner of the pyexiv2 section-decode delta | SWE | **Settled S1:** standing delta for DD-1; no AC or e2e check depends on it |
-| DG-OWN | `display_geometry` owner | SWE | **Settled S1 on ER-4 §0 correction 1 (MEASURED):** 4.1b2 (GE-01..GE-03); MR-02 confirms at S10. 6.1 keeps the imaging-side work (W2-SE2 F-2) and its live pipeline checks |
+| DG-OWN | `display_geometry` owner | SWE | **Settled S1 on ER-4 §0 correction 1 (MEASURED):** 4.1b (GE-01..GE-03); MR-02 confirms at S10. 6.1 keeps the imaging-side work (W2-SE2 F-2) and its live pipeline checks |
 | AR-1 | `wallpaper_auto_rotate` on the live path | SWE | **Settled S1:** `live_variety.conf` pins it False; `tool_path`, `subprocess_kwargs` stay 6.1 (MR-01 asserts both absent) |
 | CV-1 | bare `convert` fallback (`imaging.py:43`) | SWE | **Settled S1:** `convert` on the guard's blocked list at `[4.0]`; the production fail-closed (D-14b-1, CHAR INV-DEFECT) stays at 6.1 and lands with the `tool_path` body; until then `WindowsPlatform.tool_path` raises, so the fallback is unreachable on Windows |
 | Q-6 | spanned `WallpaperStyle` | Quinn (S11b) | Inside 4.1c; fallback 22 UNVERIFIED |

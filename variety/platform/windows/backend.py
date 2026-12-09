@@ -1,12 +1,14 @@
-"""WindowsPlatform skeleton (TP-2.3 PS-03): every one of the 20 members raises NotImplementedError until Phase 2.
+"""WindowsPlatform (TP-2.3 PS-03; Phase 2 owner table, TP-4.1b).
 
-Phase 2 bodies override `set_wallpaper`, `get_wallpaper`, `set_lock_screen`
-with `return super().<name>(...)` (hook precedence lives in `Platform`) and
-implement `_apply_wallpaper`, `_read_wallpaper`, `_apply_lock_screen`.
+Bodies landed: `known_folders` (4.1a); `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` as
+`return super().<name>(...)` (hook precedence and hook lookup live in `Platform`; the base
+marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b).
+`_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
+Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
 """
 
-from variety.platform.base import Platform
-from variety.platform.windows import folders
+from variety.platform.base import Capabilities, Platform
+from variety.platform.windows import display, folders, wallpaper
 
 
 def _todo(name):
@@ -15,19 +17,25 @@ def _todo(name):
 
 class WindowsPlatform(Platform):
     def get_wallpaper(self, *, script=None):
-        _todo("get_wallpaper")
+        return super().get_wallpaper(script=script)
 
     def set_wallpaper(self, path, mode, *, auto="manual", original=None, script=None):
-        _todo("set_wallpaper")
+        return super().set_wallpaper(path, mode, auto=auto, original=original, script=script)
 
     def resolve_hook(self, name, *, script=None):
-        _todo("resolve_hook")
+        return super().resolve_hook(name, script=script)
+
+    def _apply_wallpaper(self, path, mode):
+        wallpaper.apply_wallpaper(path, mode)
+
+    def _read_wallpaper(self):
+        return wallpaper.read_wallpaper()
 
     def run_hook(self, path, args, *, timeout=10):
         _todo("run_hook")
 
     def set_lock_screen(self, path, mode, *, auto="manual", original=None, script=None):
-        _todo("set_lock_screen")
+        return super().set_lock_screen(path, mode, auto=auto, original=original, script=script)
 
     def acquire_instance(self, profile):
         _todo("acquire_instance")
@@ -66,10 +74,10 @@ class WindowsPlatform(Platform):
         _todo("subprocess_kwargs")
 
     def display_geometry(self):
-        _todo("display_geometry")
+        return display.display_geometry()
 
     def find_font_file(self, family, weight, style):
         _todo("find_font_file")
 
     def capabilities(self):
-        _todo("capabilities")
+        return Capabilities(lock_screen=False, slideshow=False, fortune=False, trash=False)
