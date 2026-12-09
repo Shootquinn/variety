@@ -46,14 +46,14 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `N_4.0` | `[4.0]` (`[4.0a]` + `[4.0b]` if split) | **23** (S4; MEASURED at `[4.0]` `2fb609a`: CORE 624, 625 exits 1) = DG-01..DG-09 9 + BW-01 2 + CD-01..CD-07 12; one commit, no split (S4) | fixed (S6) |
 | `N_4.1a` | `[4.1a] M5` + `[4.1a] D-13-5` + `[4.1a] Profile roots` | **20** = 5 + 2 + 13 (S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; MEASURED at `d718101` / `87eddcb` / `89551f6`) | fixed (S8) |
 | `N_up` | upstream cases that change class in Phase 2 | **1**: `TestUtil::test_collapseuser` passes after M5 (XPASS(strict) under `posix_path`), reclassified `offline` in `tests/upstream_classes.csv` in `[4.1a] M5` (ER-4 §1a S7 correction 1, MEASURED: CORE 630, xfailed 3 → 2) | fixed (S8) |
-| `N_4.1b` | `[4.1b]` (one commit; S8 confirmed the no-split call on the MEASURED red stage: 703 test lines, ≈ 1,150 once-counted) | **25** planned = b1 rows 17 + b2 rows 8 | S10 review |
-| `N_4.1c` | `[4.1c]` CORE (mocked wrapper, restore script, read-back) | **10** planned | S10 suite review |
+| `N_4.1b` | `[4.1b]` (one commit, `7eae83d`; 1,099 / 23 once-counted MEASURED) | **25** = b1 rows 17 + b2 rows 8 (MEASURED at `7eae83d`: CORE 670, 671 exits 1) | fixed (S10) |
+| `N_4.1c` | `[4.1c]` CORE (mocked wrapper, restore script, read-back) | **14** planned = red stage 10 + S10 FIX 4 (DS-05 [corrupt], [standalone], DS-08, DS-09) | S12 review |
 | `L_4.1c` | `live_windows`, not in CORE | **8** (WL-01 7 + WL-02 1) | S10 suite review |
 | `N_4.3` | `[4.3]` | **3** planned | S12 suite review |
 | `N_5`, `N_6` | Steps 5-6 CORE | **153** planned (DERIVED: gameplan check lines 5.1 ~42 + 5.2 ~18 + 5.3 ~24 + 5.4 ~44 + 6.1 ~16 − 3 (`display_geometry` body rows moved to 4.1b) + 6.2 ~12; 6.3, 6.4 are `qt`) | Steps 5, 6 open |
 | `N_fix` | review-fix additions | 0 | each review |
 
-**Step 4 new CORE cases 81** (23 + 20 + 25 + 10 + 3; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 81 + `N_up` 1 = 683** (planned; S8). **`FLOOR_P2` = 683 + 153 = 836** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
+**Step 4 new CORE cases 85** (23 + 20 + 25 + 14 + 3; S10 added DS-05 [corrupt], [standalone], DS-08, DS-09; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 85 + `N_up` 1 = 687** (planned; S10). **`FLOOR_P2` = 687 + 153 = 840** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
 
 | Commit | Adds | Floor |
 |---|---|---|
@@ -61,10 +61,11 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[4.1a] M5: …` | 5 + `N_up` 1 | **630** (MEASURED) |
 | `[4.1a] D-13-5: …` | 2 | **632** (MEASURED) |
 | `[4.1a] Profile roots and known_folders` | 13 | **645** (MEASURED) |
-| `[4.1b] Wallpaper backend: …` (one commit, S8) | 25 | **670** |
-| `[4.1c] …` | 10 | **680** |
-| `[4.1c] Q-6: …` (if run) | 0 | 680 |
-| `[4.3] …` | 3 | **683** |
+| `[4.1b] Wallpaper backend: …` (one commit, S8) | 25 | **670** (MEASURED) |
+| `[4.1b] fix: …` (S10 FIX-1) | 0 | 670 |
+| `[4.1c] …` | 14 | **684** |
+| `[4.1c] Q-6: …` (if run) | 0 | 684 |
+| `[4.3] …` | 3 | **687** |
 
 Each floor run also runs `<floor>+1` and expects exit 1. A review fix that adds cases raises every later floor by the same amount. Forecast: Step 3 grew 20 % over its open contract; a measured Step 4 near 85-90 is not chased.
 
@@ -176,14 +177,14 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 
 ## TP-4.1b Wallpaper backend (mocked), precedence overrides, `capabilities`, `display_geometry`, member record (`[4.1b]`, one commit)
 
-**Split ruling (S8).** No split: the red stage MEASURED 703 test lines, ≈ 1,150 once-counted, under 1,500 (ER-4 §1b). One commit `[4.1b] Wallpaper backend: SPI, style mapping, precedence overrides`; the b1 / b2 labels below name row groups only. If S9's MEASURED size passes 1,500 the seam below applies and S9 stops after `[4.1b1]`. **Pre-declared split point** (Manager §4 item 8): `[4.1b1]` SPI set/get, style mapping and `win_style_values.json`, precedence overrides, skeleton `resolve_hook` deleted, `file:` URI parse (D-14b-5) / `[4.1b2]` `capabilities`, `display_geometry`, member record, `live_variety.conf`, live profile helper. Trigger for a further split: the red-stage estimate over 1,500 on MEASURED test lines.
+**Split ruling (S8).** No split: the red stage MEASURED 703 test lines, ≈ 1,150 once-counted, under 1,500 (ER-4 §1b). One commit `[4.1b] Wallpaper backend: SPI, style mapping, precedence overrides`; the b1 / b2 labels below name row groups only. If S9's MEASURED size passes 1,500 the seam below applies and S9 stops after `[4.1b1]`. **Pre-declared split point** (Manager §4 item 8): `[4.1b1]` SPI set/get, style mapping and `win_style_values.json`, precedence overrides, skeleton `resolve_hook` replaced by a super-return (S10 ruling RH-1), `file:` URI parse (D-14b-5) / `[4.1b2]` `capabilities`, `display_geometry`, member record, `live_variety.conf`, live profile helper. Trigger for a further split: the red-stage estimate over 1,500 on MEASURED test lines.
 
 **Owner table** (W2-SE2 F-4 (a), amended by ER-4 §0 corrections 1-2 and the S1 rulings; 20 members + protected hooks):
 
 | Owner | Members |
 |---|---|
 | 4.1a | `known_folders` |
-| 4.1b | `set_wallpaper`, `get_wallpaper`, `set_lock_screen` (each `return super().<name>(...)`); `resolve_hook` (skeleton override deleted, base body runs); `_apply_wallpaper`, `_read_wallpaper`; `capabilities` (every field False); `display_geometry` (moved from 6.1: every set reaches it through `IDisplayModesPlugin.py:74`, ER-4 §0 correction 1, MEASURED) |
+| 4.1b | `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` (each `return super().<name>(...)`; `Platform.resolve_hook` is abstract, `base.py:149-150`, so the override stays and the base body runs; S10 ruling RH-1); `_apply_wallpaper`, `_read_wallpaper`; `capabilities` (every field False); `display_geometry` (moved from 6.1: every set reaches it through `IDisplayModesPlugin.py:74`, ER-4 §0 correction 1, MEASURED) |
 | 4.3 | `_apply_lock_screen`: never defined (hide path) |
 | 5.1 | `acquire_instance`, `ipc_serve`, `ipc_send` |
 | 5.2 | `get_autostart`, `set_autostart`, `open_path`, `open_url`, `edit_file`, `trash` |
@@ -208,7 +209,7 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 | WM-04 | SPI set failure | SPI fake returns 0 with last error 2 → `OSError` naming the path with `winerror` 2; the two style writes are recorded before it | 1 | node | Learn SPI ("returns TRUE unless there is an error") | RED-B |
 | WM-06 | read | [path] buffer filled with `C:\x\a.jpg`, return 1 → `"C:\\x\\a.jpg"`; [empty] return 1, empty buffer → `None`; [fail] return 0 → `None`, one WARNING; each call records `SPI(0x0073, 260, <buffer>, 0)` | 3 | node | DR-5; FC §3.1 | RED-B |
 | WM-08 | style table integrity | `win_style_values.json` keys == `MODES − {"os"}`; each entry has `style`, `tile`, `type == "REG_SZ"`, non-empty `source`; `spanned` carries `status` `UNVERIFIED` with source FC-1, or `MEASURED` with a `q6_span.txt` source after Q-6 | 1 | node | A.10.2; FC-1 | RED-B |
-| BO-01 | precedence overrides (AST of `backend.py`) | `set_wallpaper`, `get_wallpaper`, `set_lock_screen` each have one statement `return super().<same name>(<same arguments>)`; `resolve_hook` not in `WindowsPlatform.__dict__` | 1 | node | Design Notes, Hook precedence; W2-SE2 F-4 | RED-B |
+| BO-01 | precedence overrides (AST of `backend.py`) | `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` each have one statement `return super().<same name>(<same arguments>)` (S10 RH-1: the base marks `resolve_hook` abstract, ER-4 §1b correction 1, MEASURED) | 1 | node | Design Notes, Hook precedence; W2-SE2 F-4 | RED-B |
 | BO-02 | the base rule reached through the overrides | `WindowsPlatform()` with `run_hook` and `_apply_wallpaper` patched on the instance: [hook_handled] `script=<tmp>\h.bat` (file exists), `run_hook` → `HookResult(3, "", False)` → no apply; [no_hook] `script=<tmp>\none` (absent) → `_apply_wallpaper` once, `run_hook` never | 2 | node | Hook precedence; gameplan 4.1 ("fake hook runner") | RED-B (skeleton raises) |
 | UR-01 | core `file:` URI parse (`tests/core/test_wallpaper_uri.py`; FakePlatform `_read_wallpaper` value set) | [percent_encoded] `file:///C:/wp/a%20b.jpg` → `C:\wp\a b.jpg`; [unc] `file://server/share/a.jpg` → `\\server\share\a.jpg` (DERIVED from `nturl2path`; UNVERIFIED until the red run, then MEASURED in the row) | 2 | node | D-14b-5; probe 3d | RED-B |
 
@@ -237,15 +238,15 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 **REBIND:** none. **Parity:** at `[4.1b]` (`commands.py`): `step3_2b2.diff` no longer applies (hunk 2) → `tests/mutations/phase2/step4_1b_2b2.diff` regenerated by the protocol, fired set MEASURED (expected 13 with WP-06[file] still in it; any change logged with DL-10); `step4_1a_step1_3.diff` 49 and `step3_1b.diff` 8 unchanged.
 **Count:** **25** = b1 rows 17 (WM-01 6, WM-02 1, WM-04 1, WM-06 3, WM-08 1, BO-01 1, BO-02 2, UR-01 2) + b2 rows 8 (CP-01 1, GE-01 2, GE-02 1, GE-03 1, LC-01 1, MR-01 1, MR-02 1). **Size:** ≈ 1,340 once-counted planned; red stage 703 test lines MEASURED, ≈ 1,150 once-counted (ER-4 §1b); no split (S8).
 **PS-03 (Phase 1 row, S8).** From `[4.1b]` PS-03 calls only the members outside `WINDOWS_BODIES` and expects `NotImplementedError` from each; it asserts that `WindowsPlatform` defines or inherits a body for each name in `WINDOWS_BODIES` (the MR-02 rule) and calls none of them (a real `set_wallpaper("C:/w.jpg", "zoom")` would reach `winreg.SetValueEx` and the desktop guard; the bodies have their own rows). `[4.1b]` sets `WINDOWS_BODIES` to `known_folders`, `get_wallpaper`, `set_wallpaper`, `resolve_hook`, `set_lock_screen`, `display_geometry`, `capabilities`. No new case.
-**Fixed later:** `N_4.1b` at S10 (review). The member record decides the owner table at S10; a member the record adds beyond the table gets a body in a `[4.1b] fix: …` commit or an SWE ruling.
+**Fixed (S10):** `N_4.1b` 25. **Owner table ruling (S10, on `member_record_4_1b.txt`, MEASURED):** the record is exactly `_apply_wallpaper`, `display_geometry`, `get_wallpaper`, `known_folders`, `resolve_hook`, `set_wallpaper`; `known_folders` 4.1a, the other five 4.1b; each has a Windows body (MR-02); no 4.1b2 body and no reassignment. The table above stands; DG-OWN closed.
 
 ---
 
 ## TP-4.1c Capture-and-restore wrapper, restore script, live read-back, [Q-6]
 
-**Files.** `tests/live/__init__.py`; `tests/live/_desktop_state.py` (`preserved_desktop_state(items=("wallpaper", "style", "run"))`, `compare_readback`); `tests/live/conftest.py` (autouse fixture `desktop_state`); `scripts/win/restore_desktop_state.py`; `tests/harness/_fake_desktop.py` (in-memory registry with types, SPI fake); `tests/harness/test_desktop_state.py`; `tests/live/test_wallpaper_live.py`; `tests/fixtures/wp_a.jpg`, `wp_b.jpg` (small JPEGs made with Pillow, committed). The lock-screen items are not built (4.2 not run).
+**Files.** `tests/live/__init__.py`; `tests/live/_desktop_state.py` (`preserved_desktop_state(items=("wallpaper", "style", "run", "history"))`, `compare_readback`, `StaleSnapshot`, `DesktopStateMismatch(AssertionError)`, `snapshot_path()`); `tests/live/conftest.py` (autouse fixture `desktop_state`); `scripts/win/restore_desktop_state.py`; `tests/harness/_fake_desktop.py` (in-memory registry with types, SPI fake); `tests/harness/test_desktop_state.py`; `tests/live/test_wallpaper_live.py`; `tests/fixtures/wp_a.jpg`, `wp_b.jpg` (small JPEGs made with Pillow, committed). The lock-screen items are not built (4.2 not run).
 
-**Wrapper behavior.** Snapshot path `%LOCALAPPDATA%\variety-test\desktop_state.json` (tests redirect `LOCALAPPDATA` to `tmp_path`). On entry: if the snapshot file exists, raise `StaleSnapshot` naming it and `py scripts\win\restore_desktop_state.py` and touch nothing (a killed run left the only record of the original state). Capture: SPI_GETDESKWALLPAPER path; `WallpaperStyle`, `TileWallpaper` values with types; every `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value whose name starts with `Variety`, with type. Write the snapshot, then run the body. In `finally`: restore style and tile with their captured types, delete `Variety*` Run values absent at capture and rewrite captured ones, then SPI set the captured path with `0x03`; re-read every item; any difference (value or type) fails with a message naming item, captured and found. **Snapshot deleted after a verified restore; kept when the verify fails** (S1 ruling; stop point 3). `restore_desktop_state.py [--snapshot PATH]`: restores from the file, verifies, deletes it on success; exit 0 restored, 1 verify failed (file kept), 2 no snapshot. Writes go through `winreg` and `_win32` by attribute (rule 11), so the mocked tests fake both.
+**Wrapper behavior.** Snapshot path `%LOCALAPPDATA%\variety-test\desktop_state.json` (tests redirect `LOCALAPPDATA` to `tmp_path`). On entry: if the snapshot file exists, raise `StaleSnapshot` naming it and `py scripts\win\restore_desktop_state.py` and touch nothing (a killed run left the only record of the original state). Capture: SPI_GETDESKWALLPAPER path; `WallpaperStyle`, `TileWallpaper` values with types; every `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value whose name starts with `Variety`, with type. Capture also reads `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers` `BackgroundType` and `BackgroundHistoryPath0`..`4` with types (item `history`; S10 FIX-3: Explorer keeps the Settings recent-images list there, and on this host it holds five entries, `BackgroundType` 0, MEASURED read-only at S10). Write the snapshot atomically before the body: exclusive create of `desktop_state.json.tmp`, write, flush, `os.replace` onto `desktop_state.json`; a crash before the replace leaves no snapshot and no mutation. In `finally`, each step attempted whatever an earlier step raised: restore style and tile with their captured types, delete `Variety*` Run values absent at capture and rewrite captured ones, SPI set the captured path with `0x03`, then write the captured `history` values (after the SPI set, which may rewrite them); re-read every item; any difference (value or type) or any step error fails with `DesktopStateMismatch` naming item, captured and found, chained to a body exception when there is one. **Snapshot deleted after a verified restore; kept when a step or the verify fails** (S1 ruling; stop point 3). Snapshot JSON (red stage, S10 FIX-3 adds `history`): `{"wallpaper": str, "WallpaperStyle": [value, type], "TileWallpaper": [value, type], "run": {name: [value, type]}, "history": {name: [value, type]}}`. `restore_desktop_state.py [--snapshot PATH]`: runs as `py scripts\win\restore_desktop_state.py` from any working directory with no `PYTHONPATH` (it puts the clone root on `sys.path` itself); restores from the file, verifies, deletes it on success; exit 0 restored, 1 verify failed or snapshot unreadable (file kept, nothing written), 2 no snapshot. Writes go through `winreg` and `_win32` by attribute (rule 11), so the mocked tests fake both.
 
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
@@ -253,9 +254,11 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 | DS-02 | known-bad 1 | Body changes style and raises mid-way → restore runs, verify passes, the exception propagates | 1 | node | Step Details | RED-B |
 | DS-03 | known-bad 2 | Restore patched to skip `TileWallpaper`, body changes it → verify fails naming `TileWallpaper`; snapshot kept | 1 | node | Step Details | RED-B |
 | DS-04 | known-bad 3 | Restore patched to write `WallpaperStyle` as `REG_DWORD` → verify fails on type; snapshot kept | 1 | node | FC-2 | RED-B |
-| DS-05 | restore script | [restore] snapshot on disk, fake desktop changed → exit 0, state equal to the snapshot, file deleted; [no_snapshot] → exit 2 with `no snapshot:` message | 2 | subprocess-free (`main(argv)` on the fakes) | C-3 | RED-B |
+| DS-05 | restore script | [restore] snapshot on disk, fake desktop changed → exit 0, state equal to the snapshot, file deleted; [no_snapshot] → exit 2 with `no snapshot:` message; [corrupt] snapshot holding truncated JSON → exit 1, file kept, the fake records no write (S10 FIX-4); [standalone] subprocess `py -I` of a fixture runner that installs `desktop_backstop`, sets `sys.path` as a plain script run would (script directory first, clone root absent) and runs the script with `--snapshot <tmp>\absent.json` from `tmp_path` → exit 2, `no snapshot:` in stderr, no `desktop backstop:` line (S10 FIX-4: the crash-recovery path is a plain command line) | 4 | `main(argv)` on the fakes; [standalone] subprocess | C-3 | RED-B |
 | DS-06 | Run values | Captured `Variety` value modified and `Variety-test` added by the body → `Variety` restored with its type, `Variety-test` deleted, verify passes | 1 | node | Step Details | RED-B |
 | DS-07 | stale snapshot | Snapshot file present at entry → `StaleSnapshot`; the fake records no read or write | 1 | node | S1 ruling | RED-B |
+| DS-08 | history | The fake emulates Explorer: an SPI set pushes the path onto `BackgroundHistoryPath0` and shifts 0-3 down. Body SPI-sets `C:\b.jpg` → after exit `history` equals the captured values and types, `BackgroundType` unchanged, verify passes; a restore that writes `history` before the SPI set (fault flag) → `DesktopStateMismatch` naming `BackgroundHistoryPath` | 1 | node | S10 FIX-3 | RED-B |
+| DS-09 | restore step fails | The fake SPI set returns 0 during restore → `DesktopStateMismatch` naming `wallpaper`; style, tile and `history` writes still recorded after the failure; snapshot kept | 1 | node | S10 FIX-3 | RED-B |
 | RB-01 | read-back comparator | `compare_readback(expected, found)`: [equal_normcase] `C:\X\wp_a.jpg` vs `c:/x/WP_A.JPG` → equal; [mismatch_wp_b] `…\wp_a.jpg` vs `…\wp_b.jpg` → mismatch naming both paths | 2 | node | FC-26; gameplan 4.1 known-bad | RED-B |
 
 **Live rows** (`tests/live/test_wallpaper_live.py`, `live_windows`, `--run-live`, inside `desktop_state`).
@@ -268,10 +271,11 @@ DL-6 is a standing delta for DD-1 with no fix owner: no AC check and no 9.3 e2e 
 **[Q-6]** (Manager §6). S11 writes `cr_scratch\step4_logs\probes\q6_span_probe.py` (a probe, not a shipped test): enters `preserved_desktop_state` from the clone, records `WallpaperStyle` and `TileWallpaper` with types, writes `Q-6 WAITING` to the heartbeat, polls both once a second for ≤ 20 minutes, records the first changed pair with types to `cr_scratch\step4_logs\q6_span.txt`, then lets the wrapper restore and verify. Dry run in S11 (10 s, no change) → "no change", verify passes. S11b on Quinn's go: the MEASURED value replaces `spanned` in `win_style_values.json` and the production table (source `MEASURED Q-6 2026-12-xx, q6_span.txt`, `status` MEASURED), LIVE rerun, commit `[4.1c] Q-6: spanned WallpaperStyle MEASURED`. A MEASURED value other than 22 also changes WM-01[spanned] (same commit). Fallback: "Q-6 not run"; 22 stays UNVERIFIED (DD-1 row; AC-9 check).
 
 **Check:** `py -m pytest tests\harness\test_desktop_state.py`; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live tests\live\test_wallpaper_live.py` (only after `test_desktop_state.py` passes and `restore_desktop_state.py` exists; the orchestrator tells Quinn before S11 and S13 run LIVE); CORE, CHAR.
+**Live preflight (S11, read-only, before the first `--run-live`; ER-4):** the captured wallpaper file's attributes (this host at S10: `Archive, ReparsePoint`, a OneDrive file present locally, MEASURED); `Offline` or `RecallOnDataAccess` set → stop and report (the restore SPI set would need OneDrive to download it). Dump `Control Panel\Desktop`, `Explorer\Wallpapers` and `Themes` `CurrentTheme` before and after the LIVE run to `cr_scratch\step4_logs\S11_live_reg_before.txt` / `_after.txt` and diff; a difference the wrapper does not restore is stop point 3.
 **Zero:** DS-01; WL-02; every live test ends with the wrapper's verify.
-**Known-bad:** DS-02..DS-04, DS-07, RB-01 [mismatch_wp_b]; live control recorded in ER-4: WL-01[zoom] with the expected path swapped to `wp_b.jpg` in a scratch copy → mismatch reported, wrapper verify still passes.
+**Known-bad:** DS-02..DS-04, DS-05 [corrupt], DS-07, DS-08 (fault flag), DS-09, RB-01 [mismatch_wp_b]; live control recorded in ER-4: WL-01[zoom] with the expected path swapped to `wp_b.jpg` in a scratch copy → mismatch reported, wrapper verify still passes.
 **CHAR:** no change. **REBIND:** none. **Parity:** not required (no CHAR-covered production module).
-**Count:** CORE **10**; live **8**. **Size:** ≈ 880 once-counted; no split point.
+**Count:** CORE **14** (red stage 10 + S10 FIX 4); live **8**. **Size:** ≈ 880 once-counted; no split point.
 **Fixed later:** `N_4.1c`, `L_4.1c` at S12 (review); spanned row at Q-6.
 
 ---
@@ -307,7 +311,7 @@ A configured `set_lock_screen` hook still runs with the capability False (Hook p
 | # | Command | Pass |
 |---|---|---|
 | G4-1 | Rerun the `[4.0]`, 4.1a, 4.1b, 4.1c (mocked) and 4.3 checks; parity with the live copies (`step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff`) | all pass; sets identical to reference |
-| G4-2 | CORE `--min-passed 683`; `--min-passed 684` | exit 0; exit 1 |
+| G4-2 | CORE `--min-passed 687`; `--min-passed 688` | exit 0; exit 1 |
 | G4-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed; exit 0, rows DL-1..DL-10 |
 | G4-4 | LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 8 passed inside the wrapper; snapshot file absent after |
 | G4-5 | `git -C variety status --porcelain --untracked-files=no` after G4-1..G4-4; `git -C variety log --oneline ce1fff1..HEAD` | only intended edits, empty at the gate; only `[4.k…]` subjects |
@@ -325,8 +329,11 @@ No gate passes `--run-network` or `--run-irreversible`. No lock-screen API call;
 | P-5 | SPI guard mechanism | SWE | **Settled S1: option (a)**, in-process `ctypes.call_function` audit hook gated by `lifted`, on probe 3a MEASURED; registry and Popen by patch; `_win32.py` accessor as the mock seam (rules 9, 11) |
 | CD-S | `_subject.py` in `char_deltas.py`; orphan rows | SWE | **Settled S1:** `_subject.py` excluded (REBIND governs; a `REBIND:` line printed); orphan row → exit 1 |
 | DL-6 | owner of the pyexiv2 section-decode delta | SWE | **Settled S1:** standing delta for DD-1; no AC or e2e check depends on it |
-| DG-OWN | `display_geometry` owner | SWE | **Settled S1 on ER-4 §0 correction 1 (MEASURED):** 4.1b (GE-01..GE-03); MR-02 confirms at S10. 6.1 keeps the imaging-side work (W2-SE2 F-2) and its live pipeline checks |
-| AR-1 | `wallpaper_auto_rotate` on the live path | SWE | **Settled S1:** `live_variety.conf` pins it False; `tool_path`, `subprocess_kwargs` stay 6.1 (MR-01 asserts both absent) |
+| DG-OWN | `display_geometry` owner | SWE | **Settled S1 on ER-4 §0 correction 1 (MEASURED):** 4.1b (GE-01..GE-03); **closed S10**: MR-01 recorded it and MR-02 found its body. 6.1 keeps the imaging-side work (W2-SE2 F-2) and its live pipeline checks |
+| AR-1 | `wallpaper_auto_rotate` on the live path | SWE | **Settled S1:** `live_variety.conf` pins it False; `tool_path`, `subprocess_kwargs` stay 6.1 (MR-01 asserts both absent). **S10:** with the pin removed the record reaches the `imaging.py:43` bare `convert` fallback and the backstop blocks it (ER-4 §1b correction 3, MEASURED); the pin is the live path's only protection until 6.1 lands D-14b-1 |
+| RH-1 | `resolve_hook` override | SWE | **Ruled S10:** `Platform.resolve_hook` is abstract (`base.py:149-150`), so `WindowsPlatform.resolve_hook` is `return super().resolve_hook(name, script=script)`; BO-01 checks four super-returns. A seam change to drop the abstract marker was not needed |
+| LV-1 | Explorer `Wallpapers` history on the live path | SWE | **Ruled S10:** the wrapper captures and restores `BackgroundType`, `BackgroundHistoryPath0..4` (FIX-3); whether an SPI set rewrites them is MEASURED by S11's registry diff |
+| OD-1 | Captured wallpaper on OneDrive | SWE | **Ruled S10:** S11 preflight reads its attributes and stops on `Offline` / `RecallOnDataAccess` |
 | CV-1 | bare `convert` fallback (`imaging.py:43`) | SWE | **Settled S1:** `convert` on the guard's blocked list at `[4.0]`; the production fail-closed (D-14b-1, CHAR INV-DEFECT) stays at 6.1 and lands with the `tool_path` body; until then `WindowsPlatform.tool_path` raises, so the fallback is unreachable on Windows |
 | Q-6 | spanned `WallpaperStyle` | Quinn (S11b) | Inside 4.1c; fallback 22 UNVERIFIED |
 | PO-1 | Popen guard misses an early-bound `from subprocess import Popen` outside `variety/platform/windows/` (patch layer); the backstop sees it in controls only | SWE | Accepted at S1: rule 11 covers the Windows backend; 5.3's runners call `subprocess` by attribute (TP-5.3 row) |
