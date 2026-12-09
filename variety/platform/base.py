@@ -7,7 +7,10 @@ bindings (TP-2.3 PS-08; Design Notes, Core boundary).
 
 Hook precedence (DR-12, DR-4, DR-5; SE F-2; Design Notes). The hook base is
 the configured script path (the `*_script` option, passed as `script=`) or,
-when none is given, `<known_folders()["config"]>/scripts/<name>`.
+when none is given, `<known_folders()["config"]>/scripts/<name>`. The core
+passes the option on every call, and its default is `<current profile>/scripts/<name>`
+(`Options.set_defaults`); `script=None` resolves under the default profile, for
+callers without options (S12r, W2-SE1 F-4).
 `resolve_hook` returns the base itself when its extension is one of `.bat`,
 `.cmd`, `.ps1`, `.py`, else the first of base + those extensions that exists;
 an extensionless file (upstream's bash script) is never a hook. A configured
@@ -107,7 +110,9 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def set_wallpaper(self, path: str, mode: str, *, auto: str = "manual",
                       original: Optional[str] = None, script: Optional[str] = None) -> None:
-        """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3."""
+        """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3.
+
+        Raises ValueError for a mode outside `MODES` (after the hook ran), OSError when the backend apply fails; an exception from `run_hook` propagates."""
         hook = self.resolve_hook("set_wallpaper", script=script)
         if hook is not None:
             r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
@@ -120,7 +125,9 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def get_wallpaper(self, *, script: Optional[str] = None) -> Optional[str]:
-        """The hook's stripped stdout on rc 0 (`script` = the `get_wallpaper_script` option), else the backend's read."""
+        """The hook's stripped stdout on rc 0 (`script` = the `get_wallpaper_script` option), else the backend's read.
+
+        Never raises for a failed read: the backend returns None. An exception from `run_hook` propagates."""
         hook = self.resolve_hook("get_wallpaper", script=script)
         if hook is not None:
             r = self.run_hook(hook, [], timeout=HOOK_TIMEOUT)
@@ -232,7 +239,9 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def known_folders(self) -> Dict[str, str]:
         """Absolute paths for `config` (the default profile directory), `cache`, `pictures`,
-        `system_wallpapers` and `profiles` (the parent of named profiles)."""
+        `system_wallpapers` and `profiles` (the parent of named profiles).
+
+        Never raises: a failed lookup falls back (`Options.set_defaults` reads it on every load)."""
 
     @abc.abstractmethod
     def tool_path(self, name: str) -> Optional[str]:
@@ -243,10 +252,12 @@ class Platform(abc.ABC):
         """Extra keyword arguments for every subprocess the core starts."""
 
     @abc.abstractmethod
-    def display_geometry(self) -> DisplayGeometry: ...
+    def display_geometry(self) -> DisplayGeometry:
+        """Primary and virtual sizes in physical pixels. Raises OSError on any API failure."""
 
     @abc.abstractmethod
     def find_font_file(self, family: str, weight: str, style: str) -> Optional[str]: ...
 
     @abc.abstractmethod
-    def capabilities(self) -> Capabilities: ...
+    def capabilities(self) -> Capabilities:
+        """What this backend can do. Never raises."""
