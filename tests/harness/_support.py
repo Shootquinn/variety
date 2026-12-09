@@ -20,9 +20,8 @@ UPSTREAM_GLOBS = ("Test*.py", "test_lint.py")
 
 
 def harness(name):
-    """Import tests._harness.<name> (or tests._stubs.<name> for gi_stub)."""
-    pkg = "tests._stubs" if name == "gi_stub" else "tests._harness"
-    return importlib.import_module("%s.%s" % (pkg, name))
+    """Import tests._harness.<name>."""
+    return importlib.import_module("tests._harness.%s" % name)
 
 
 def upstream_files():

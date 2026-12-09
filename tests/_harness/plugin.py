@@ -18,13 +18,10 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the fixture expect_violation(kind);
 - class-map application for upstream items (tests/upstream_classes.csv);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
-- exclusion of the helper tests.TestDownloader.test_download_one_for;
-- --classify / --classify-log: the baseline classification run (suspends
-  class-map markers and flag skips; never disables the guard).
+- exclusion of the helper tests.TestDownloader.test_download_one_for.
 """
 
 import contextlib
-import json
 import os
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -57,10 +54,6 @@ def pytest_addoption(parser):
                 help="with --run-live, run `live_irreversible` tests")
     g.addoption("--min-passed", type=int, default=None, metavar="N",
                 help="fail the run when fewer than N tests pass")
-    g.addoption("--classify", action="store_true", default=False,
-                help="baseline classification run: no class-map markers, no flag skips")
-    g.addoption("--classify-log", default=None, metavar="PATH",
-                help="with --classify, write per-test outcome and violations as JSON")
 
 
 def _flags(config):
@@ -142,8 +135,6 @@ def pytest_pycollect_makeitem(collector, name, obj):
 
 
 def pytest_collection_modifyitems(session, config, items):
-    if config.getoption("--classify"):
-        return
     rootpath = config.rootpath
     upstream = [it for it in items if is_upstream(it.path, rootpath)]
     if not upstream:
@@ -184,8 +175,6 @@ def pytest_collection_modifyitems(session, config, items):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_setup(item):
-    if item.config.getoption("--classify"):
-        return
     reason = skip_reason({m.name for m in item.iter_markers()}, _flags(item.config))
     if reason:
         pytest.skip(reason)
@@ -261,7 +250,7 @@ class _PhaseGuard:
 
 @pytest.fixture
 def expect_violation():
-    """Context manager factory: `with expect_violation("gi"): ...`.
+    """Context manager factory: `with expect_violation("network"): ...`.
 
     Consumes only the entries of `kind` logged inside the block and fails if
     there are none. It does not catch the exception; nest pytest.raises.
@@ -298,34 +287,15 @@ def harness_cwd_restore():
 
 
 class _Recorder:
-    """Counts call-phase passes (--min-passed) and keeps the --classify record."""
+    """Counts call-phase passes (--min-passed)."""
 
     def __init__(self, config):
         self.config = config
         self.passed = 0
-        self.classify = {}
 
     def pytest_runtest_logreport(self, report):
         if report.when == "call" and report.passed and not hasattr(report, "wasxfail"):
             self.passed += 1
-        if not self.config.getoption("--classify"):
-            return
-        if report.when == "call" or (report.when == "setup" and not report.passed):
-            rec = self.classify.setdefault(report.nodeid, {})
-            rec["outcome"] = "xfailed" if hasattr(report, "wasxfail") else report.outcome
-            rec["when"] = report.when
-            rec["duration"] = round(report.duration, 3)
-            if report.failed:
-                rec["longrepr_tail"] = str(report.longrepr)[-3000:]
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(item, call):
-    report = yield
-    if call.when == "call" and item.config.getoption("--classify"):
-        rec = _recorder(item.config).classify.setdefault(item.nodeid, {})
-        rec["violations"] = [list(e) for e in item.stash.get(_VKEY, [])]
-    return report
 
 
 def _recorder(config):
@@ -346,11 +316,6 @@ def pytest_sessionfinish(session, exitstatus):
             print(msg)
         if session.exitstatus == 0:
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
-    log = config.getoption("--classify-log")
-    if config.getoption("--classify") and log:
-        Path(log).parent.mkdir(parents=True, exist_ok=True)
-        with open(log, "w", encoding="utf-8") as f:
-            json.dump(rec.classify, f, indent=1, sort_keys=True)
     floor = config.getoption("--min-passed")
     if floor is None:
         return

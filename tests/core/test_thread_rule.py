@@ -69,12 +69,6 @@ def test_tr01_owner_thread_call_no_violation(scheduler, ui):
 _INNER_SWALLOWED_THREAD = """
 import threading
 
-try:
-    from tests._stubs import gi_stub
-    gi_stub.install()
-except ImportError:  # the stub is deleted at 3.3
-    pass
-
 from tests._harness.threadcheck import ThreadCheckingUIPort
 from variety.core.scheduler import ManualScheduler
 

@@ -56,11 +56,6 @@ def test_il02_entry_point_intact_and_lazy():
 
 _SUBMODULE_FIRST = """
 import json, logging
-try:
-    from tests._stubs import gi_stub
-    gi_stub.install()  # Util imports gi until 2.4; the line goes at 3.3 (stub deleted)
-except ImportError:
-    pass
 import variety.Options
 print(json.dumps({"cls": type(logging.getLogger("variety")).__name__}))
 """

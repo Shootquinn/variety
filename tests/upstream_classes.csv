@@ -58,4 +58,4 @@ tests/TestVarietyWindow.py::TestVarietyWindow::test_replace_clock_filter_offsets
 tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
 tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
 tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_legacy_fallback_download_one,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
-tests/test_lint.py::TestPylint::test_project_errors_only,legacy_gtk,classify rule 4 (ruling g); fails at baseline: FileNotFoundError [WinError 2] launching pylint (venv Scripts not on PATH)
+tests/test_lint.py::TestPylint::test_project_errors_only,offline,TP-3.3 lint row ([3.3a]; S14 C-52): sys.executable -m pylint -E variety/core variety/platform; LINT-1 0 messages

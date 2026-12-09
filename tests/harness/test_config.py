@@ -91,26 +91,26 @@ def test_config(pytestconfig, pytester, monkeypatch, check):
 _INNER_UNITTEST = """
 import unittest
 
-from tests._harness.violations import GiStubCalled
+from tests._harness.violations import NetworkBlocked
 
 
 class TestFake(unittest.TestCase):
     def test_passes(self):
         pass
 
-    def test_raises_stub(self):
-        raise GiStubCalled("Gtk.Label")
+    def test_raises_violation(self):
+        raise NetworkBlocked("example.com")
 """
 
 _INNER_MAP = (
     "nodeid,class,evidence\n"
     "tests/TestFake.py::TestFake::test_passes,posix_path,H-11 fixture\n"
-    "tests/TestFake.py::TestFake::test_raises_stub,posix_path,H-11 fixture\n"
+    "tests/TestFake.py::TestFake::test_raises_violation,posix_path,H-11 fixture\n"
 )
 
 
 @pytest.mark.parametrize(
-    "case", ["xpass_strict_fails", "stub_raise_xfails"])
+    "case", ["xpass_strict_fails", "violation_raise_xfails"])
 def test_strict_xfail_unittest(pytester, monkeypatch, case):
     """H-11: map-applied strict xfail works on unittest.TestCase items (`posix_path` since TP-2.4b).
 
@@ -128,4 +128,4 @@ def test_strict_xfail_unittest(pytester, monkeypatch, case):
         assert "FAILED tests/TestFake.py::TestFake::test_passes" in out, out
         assert "XPASS(strict)" in out, out
     else:
-        assert "XFAIL tests/TestFake.py::TestFake::test_raises_stub" in out, out
+        assert "XFAIL tests/TestFake.py::TestFake::test_raises_violation" in out, out

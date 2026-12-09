@@ -16,9 +16,6 @@ from tests.harness._support import PLUGIN, pytester_env
 CLONE = Path(__file__).resolve().parents[2]
 
 _INNER_SUBJECT = """
-from tests._stubs import gi_stub
-gi_stub.install()
-
 import pytest
 
 from tests.characterization import _subject
@@ -70,9 +67,6 @@ def test_strict_subject(pytester, monkeypatch, case):
 
 
 _INNER_LAYERING = r'''
-from tests._stubs import gi_stub
-gi_stub.install()
-
 import sys
 import time
 

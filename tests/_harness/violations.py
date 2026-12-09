@@ -11,7 +11,7 @@ empty at the end of its call phase.
 
 import threading
 
-KINDS = ("gi", "network", "subject", "thread", "scheduler")
+KINDS = ("network", "subject", "thread", "scheduler")
 
 _lock = threading.Lock()
 _log = []  # list of (kind, detail)
@@ -19,10 +19,6 @@ _log = []  # list of (kind, detail)
 
 class HarnessViolation(BaseException):
     """Base of every harness violation. Not an Exception on purpose."""
-
-
-class GiStubCalled(HarnessViolation):
-    """A gi/dbus/cairo name outside the import-time allowlist was used."""
 
 
 class NetworkBlocked(HarnessViolation):
