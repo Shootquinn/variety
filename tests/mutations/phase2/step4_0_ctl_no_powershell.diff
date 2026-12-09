@@ -1,0 +1,19 @@
+--- a/tests/_harness/desktopguard.py
++++ b/tests/_harness/desktopguard.py
+@@ -23,7 +23,15 @@
+ import winreg
+
+ from tests._harness import violations as _v
+-from tests._harness.desktop_backstop import blocked_command, spi_action, spi_address, spi_set
++from tests._harness.desktop_backstop import _first_token, spi_action, spi_address, spi_set
++from tests._harness.desktop_backstop import blocked_command as _backstop_blocked_command
++import ntpath
++
++
++def blocked_command(args):  # CONTROL: the guard's blocked list without powershell
++    base = ntpath.basename(_first_token(args).strip().strip('"')).lower()
++    return _backstop_blocked_command(args) and base not in ("powershell", "powershell.exe")
++
+
+ REGISTRY_NAMES = ("SetValueEx", "SetValue", "CreateKey", "CreateKeyEx", "DeleteValue",
+                   "DeleteKey", "DeleteKeyEx")

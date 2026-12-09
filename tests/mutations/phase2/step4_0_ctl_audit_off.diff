@@ -1,0 +1,11 @@
+--- a/tests/_harness/desktopguard.py
++++ b/tests/_harness/desktopguard.py
+@@ -63,7 +63,7 @@
+ 
+ 
+ def _audit(event, args):
+-    if event != "ctypes.call_function" or not _state["armed"] or lifted:
++    if True or event != "ctypes.call_function" or not _state["armed"] or lifted:  # CONTROL: audit layer gated off
+         return
+     if spi_set(args[0], args[1]):
+         _block("ctypes.call_function SystemParametersInfoW action 0x%04X"

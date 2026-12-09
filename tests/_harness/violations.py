@@ -11,7 +11,7 @@ empty at the end of its call phase.
 
 import threading
 
-KINDS = ("network", "subject", "thread", "scheduler")
+KINDS = ("network", "subject", "thread", "scheduler", "live")
 
 _lock = threading.Lock()
 _log = []  # list of (kind, detail)
@@ -35,6 +35,10 @@ class ThreadRuleViolation(HarnessViolation):
 
 class SchedulerMissing(HarnessViolation):
     """Work reached the session's guard scheduler: the test set no scheduler (TP-2.2b rule 8)."""
+
+
+class LiveBlocked(HarnessViolation):
+    """A registry write, desktop-changing process or SPI set outside a lifted live item (TP-4.0 rule 9)."""
 
 
 def record(kind, detail):

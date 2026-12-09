@@ -8,8 +8,9 @@ Writes `{"events": []}` to the report at start, installs a `sys.addaudithook` ho
 `[event, host]`, the report is rewritten (a force-exit kill skips `finally`), and the hook
 raises `GuardBlocked` (an OSError) before the lookup or connect runs, so the caller sees a
 network failure. Loopback: `ipaddress.ip_address(host).is_loopback` or `localhost`; a host of
-None is allowed (`_host`, `_loopback` from `net_backstop.py`, one copy; S16 F-26). Exit code =
-the module's.
+None is allowed (`_host`, `_loopback` from `net_backstop.py`, one copy; S16 F-26). After the
+network hook it installs the desktop backstop (`tests._harness.desktop_backstop`, TP-4.0 rule
+10, S4 FIX-5; the caller puts the clone on PYTHONPATH). Exit code = the module's.
 """
 
 import json
@@ -48,6 +49,8 @@ def main(argv):
 
     write()
     sys.addaudithook(hook)
+    from tests._harness import desktop_backstop
+    desktop_backstop.install()
     sys.argv = [module, *args]
     try:
         runpy.run_module(module, run_name="__main__", alter_sys=True)

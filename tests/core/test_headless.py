@@ -28,6 +28,12 @@ hook that writes `net backstop: <event> <host>` to stderr and raises `BackstopBl
 non-loopback lookup or connect. The HL-01 driver installs it before `run_module` (HL-01 runs
 outside the guard); the HL-03 probe installs it behind the guard. Both tests assert
 `net backstop:` absent.
+
+Desktop backstop (TP-4.0 rule 10, S4 FIX-5): the HL-01 driver and `run_guarded.py` call
+`tests._harness.desktop_backstop.install()` after their network hook, so a host child that
+reaches a registry write, an SPI set or a blocked process (System32 `convert.exe` through
+the bare `convert` fallback, ER-4 §0 correction 3) stops and writes `desktop backstop:` to
+stderr. HL-01..HL-03 assert the line absent.
 """
 
 import json
@@ -50,6 +56,8 @@ sys.path.insert(0, clone)
 sys.argv = ["variety.core.headless"] + sys.argv[3:]
 from tests.core.fixtures.net_backstop import install
 install()
+from tests._harness import desktop_backstop
+desktop_backstop.install()
 from variety.platform import base, get_platform
 platform = get_platform()
 called = set()
@@ -123,6 +131,7 @@ def test_hl01_headless_host(tmp_path):
                        timeout=TIMEOUT_S)
     log = r.stdout + r.stderr
     assert "net backstop:" not in log, log
+    assert "desktop backstop:" not in r.stderr, log
     assert r.returncode == 0, log
     for needle in ("FakePlatform", "ThreadScheduler", "current() is engine.scheduler True",
                    "engine.platform is get_platform() True",
@@ -151,6 +160,7 @@ def test_hl02_headless_no_network(tmp_path):
     profile = _profile(tmp_path)
     r, rep = _guarded(tmp_path, "variety.core.headless", "--profile", str(profile), "--quit")
     assert r.returncode == 0, r.stdout + r.stderr
+    assert "desktop backstop:" not in r.stderr, r.stdout + r.stderr
     assert rep["events"] == [], rep
 
 
@@ -166,3 +176,4 @@ def test_hl03_guard_reports_lookup(tmp_path):
                    "loopback ran"):
         assert needle in r.stdout, (needle, r.stdout + r.stderr)
     assert "net backstop:" not in r.stderr, r.stdout + r.stderr
+    assert "desktop backstop:" not in r.stderr, r.stdout + r.stderr

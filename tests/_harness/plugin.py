@@ -6,6 +6,9 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the network guard, installed at configure time for every run; under
   --run-network it is lifted only for the call phase of items marked
   `network` (SE F-5);
+- the desktop guard (TP-4.0 rule 9), installed at configure time for every
+  run; under --run-live it is lifted for an item marked `live_windows` across
+  its setup, call and teardown (`desktopguard.desktop_allowed`);
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
   cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
@@ -28,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._harness import netguard, violations
+from tests._harness import desktopguard, netguard, violations
 from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
@@ -37,6 +40,7 @@ HELPER = ("tests.TestDownloader", "test_download_one_for")
 PIP_ENV = "PIP_NO_INDEX"
 _ENV_ABSENT = object()
 _PIPKEY = pytest.StashKey[object]()
+_DESKTOPKEY = pytest.StashKey[bool]()
 
 
 # ------------------------------------------------------------------ options
@@ -76,6 +80,9 @@ def skip_reason(markers, flags):
 
 def pytest_configure(config):
     netguard.install()
+    # An in-process inner run (pytester) finds the guard installed and leaves it to the outer run.
+    config.stash[_DESKTOPKEY] = not desktopguard.installed()
+    desktopguard.install()
     config.stash[_PIPKEY] = os.environ.get(PIP_ENV, _ENV_ABSENT)
     os.environ[PIP_ENV] = "1"
     config.pluginmanager.register(_Recorder(config), "variety-recorder")
@@ -86,6 +93,8 @@ def pytest_unconfigure(config):
     # Leave the socket module and environment as found (matters only for
     # in-process runs).
     netguard.uninstall()
+    if config.stash.get(_DESKTOPKEY, False):
+        desktopguard.uninstall()
     if _PIPKEY in config.stash:
         prev = config.stash[_PIPKEY]
         if prev is _ENV_ABSENT:
@@ -169,6 +178,21 @@ def pytest_collection_modifyitems(session, config, items):
         if cls == "posix_path":
             it.add_marker(pytest.mark.xfail(
                 strict=True, reason="posix_path: assumes POSIX paths (5.4)"))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """Desktop guard lift (rule 9): setup, call and teardown of a `live_windows` item under
+    --run-live; the wrapper under test restores the desktop in teardown."""
+    allowed = desktopguard.desktop_allowed({m.name for m in item.iter_markers()},
+                                           _flags(item.config))
+    if allowed:
+        desktopguard.lift()
+    try:
+        return (yield)
+    finally:
+        if allowed:
+            desktopguard.restore()
 
 
 @pytest.hookimpl(tryfirst=True)
