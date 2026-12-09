@@ -34,7 +34,7 @@ DESKTOP_KEY = "Control Panel\\Desktop"
 
 # Display mode → (WallpaperStyle, TileWallpaper), both REG_SZ (FC-2; probe 3b MEASURED).
 # Survey §6 DECLARED; Learn "Theme File Format" CONFIRMED for Fill, Fit, Stretch, Center, Tile
-# (FC §3.1). `spanned` 22 is UNVERIFIED (FC-1) until [Q-6] measures it.
+# (FC §3.1). `spanned` 22/0 REG_SZ MEASURED by [Q-6] 2026-12-09 (Settings Span; q6_span.txt).
 # Mirror: tests/fixtures/win_style_values.json (WM-01, WM-08).
 STYLES = {
     "zoom": ("10", "0"),       # Fill
@@ -42,7 +42,7 @@ STYLES = {
     "stretched": ("2", "0"),   # Stretch
     "centered": ("0", "0"),    # Center
     "wallpaper": ("0", "1"),   # Tile
-    "spanned": ("22", "0"),    # Span, UNVERIFIED (FC-1)
+    "spanned": ("22", "0"),    # Span, MEASURED [Q-6]
 }
 
 

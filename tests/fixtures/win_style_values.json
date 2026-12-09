@@ -39,7 +39,7 @@
     "tile": "0",
     "type": "REG_SZ",
     "name": "Span",
-    "status": "UNVERIFIED",
-    "source": "survey §6 (DECLARED); FC-1 UNVERIFIED; [Q-6] settles"
+    "status": "MEASURED",
+    "source": "MEASURED Q-6 2026-12-09, cr_scratch/step4_logs/q6_span.txt (Settings > Background > Span: WallpaperStyle '22' REG_SZ, TileWallpaper '0' REG_SZ); survey §6 DECLARED; FC-1"
   }
 }
