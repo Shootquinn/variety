@@ -1,16 +1,5 @@
-diff --git a/variety/core/imaging.py b/variety/core/imaging.py
---- a/variety/core/imaging.py
-+++ b/variety/core/imaging.py
-@@ -51,7 +51,7 @@
-             return None
- 
-         w, h = Util.get_primary_display_size()
--        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
-+        args = [self.get_magick_cmd(), filename, f"{w}x{h}^"]
- 
-         logger.info(lambda: f"Applying filter: {filter_str}")
-         # Replace placeholders BEFORE splitting into a list
 diff --git a/variety/core/commands.py b/variety/core/commands.py
+index 0d6ccde..1d40ac0 100644
 --- a/variety/core/commands.py
 +++ b/variety/core/commands.py
 @@ -147,8 +147,6 @@ class CommandsMixin:
@@ -22,7 +11,7 @@ diff --git a/variety/core/commands.py b/variety/core/commands.py
              return file
          except Exception:
              logger.exception(lambda: "Could not get current wallpaper")
-@@ -409,9 +409,9 @@ class CommandsMixin:
+@@ -411,9 +409,9 @@ class CommandsMixin:
                  elif options.fast_forward:
                      self.next_wallpaper(bypass_history=True)
                  elif options.next:
@@ -34,11 +23,25 @@ diff --git a/variety/core/commands.py b/variety/core/commands.py
  
                  if options.pause:
                      self.on_pause_resume(change_enabled=False)
+diff --git a/variety/core/imaging.py b/variety/core/imaging.py
+index b7cdad7..a46f60a 100644
+--- a/variety/core/imaging.py
++++ b/variety/core/imaging.py
+@@ -51,7 +51,7 @@ class ImagingMixin:
+             return None
+ 
+         w, h = Util.get_primary_display_size()
+-        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
++        args = [self.get_magick_cmd(), filename, f"{w}x{h}^"]
+ 
+         logger.info(lambda: f"Applying filter: {filter_str}")
+         # Replace placeholders BEFORE splitting into a list
 diff --git a/variety/platform/base.py b/variety/platform/base.py
+index 142f0d0..042f662 100644
 --- a/variety/platform/base.py
 +++ b/variety/platform/base.py
-@@ -108,7 +108,7 @@ class Platform(abc.ABC):
-         """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3."""
+@@ -115,7 +115,7 @@ class Platform(abc.ABC):
+         Raises ValueError for a mode outside `MODES` (after the hook ran), OSError when the backend apply fails; an exception from `run_hook` propagates."""
          hook = self.resolve_hook("set_wallpaper", script=script)
          if hook is not None:
 -            r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
@@ -46,7 +49,7 @@ diff --git a/variety/platform/base.py b/variety/platform/base.py
                                timeout=HOOK_TIMEOUT)
              if not r.timed_out and r.rc == HOOK_HANDLED:
                  return None
-@@ -136,7 +136,7 @@ class Platform(abc.ABC):
+@@ -145,7 +145,7 @@ class Platform(abc.ABC):
          if hook is None and not can_apply:
              return False
          if hook is not None:
