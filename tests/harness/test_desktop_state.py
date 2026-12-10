@@ -64,7 +64,8 @@ def _set(desk, sub, name, value, typ=winreg.REG_SZ):
 
 def test_ds01_zero_noop_body(desk, tmp_path):
     """DS-01 (RED-B; zero): no-op body → verify passes; the snapshot existed during the body
-    with every item; deleted after; state unchanged."""
+    with every item; deleted after, and its directory `variety-test` absent (S14 FIX-1);
+    state unchanged."""
     before = desk.state()
     snap = _snapshot(tmp_path)
     with _ds().preserved_desktop_state() as captured:
@@ -81,6 +82,7 @@ def test_ds01_zero_noop_body(desk, tmp_path):
                                                        winreg.REG_SZ]}}, data
         assert captured == data, captured
     assert not snap.exists(), snap
+    assert not snap.parent.exists(), snap.parent
     assert desk.state() == before
 
 
@@ -131,7 +133,8 @@ def _restore_main():
 @pytest.mark.parametrize("case", ["restore", "no_snapshot", "corrupt", "standalone"])
 def test_ds05_restore_script(case, desk, tmp_path, capsys):
     """DS-05 (RED-B; C-3; S10 FIX-4): [restore] snapshot on disk, desktop changed → exit 0,
-    state equal to the snapshot, file deleted; [no_snapshot] → exit 2 with `no snapshot:`;
+    state equal to the snapshot, file deleted, its directory absent (S14 FIX-1);
+    [no_snapshot] → exit 2 with `no snapshot:`;
     [corrupt] truncated JSON → exit 1, file kept, no write recorded; [standalone] the script
     run as a plain command line (`py -I` fixture runner, backstop installed, clone root off
     `sys.path`) with an absent snapshot from `tmp_path` → exit 2, `no snapshot:`, no backstop
@@ -162,6 +165,8 @@ def test_ds05_restore_script(case, desk, tmp_path, capsys):
         assert [op for op in desk.ops if op[0] in WRITE_OPS] == [], desk.ops
         assert desk.state() == before
         return
+    snap = _snapshot(tmp_path)
+    snap.parent.mkdir()
     history = {"BackgroundType": [0, winreg.REG_DWORD],
                "BackgroundHistoryPath0": ["C:\\orig\\a.jpg", winreg.REG_SZ]}
     snap.write_text(json.dumps({"wallpaper": "C:\\orig\\a.jpg",
@@ -180,6 +185,7 @@ def test_ds05_restore_script(case, desk, tmp_path, capsys):
                               "OneDrive": ("C:\\od.exe /background", winreg.REG_SZ)}
     assert desk.keys[WALLPAPERS] == {k: tuple(v) for k, v in history.items()}
     assert not snap.exists()
+    assert not snap.parent.exists(), snap.parent
 
 
 def test_ds06_run_values_restored(desk, tmp_path):

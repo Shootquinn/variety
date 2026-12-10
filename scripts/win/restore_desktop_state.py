@@ -9,9 +9,9 @@ puts the clone root on `sys.path` itself.
 
 Restores the items the snapshot holds (style and tile with their types, `Variety*` Run values,
 the wallpaper by SPI set, then Explorer's `Wallpapers` history), re-reads them and compares
-with types. Exit 0: restored and verified, snapshot deleted. Exit 1: a restore step failed,
-the verify found a difference, or the snapshot is unreadable (nothing written); the snapshot is
-kept. Exit 2: no snapshot (`no snapshot: <path>` on stderr).
+with types. Exit 0: restored and verified, snapshot deleted, its directory too when empty
+(S14 FIX-1). Exit 1: a restore step failed, the verify found a difference, or the snapshot is
+unreadable (nothing written); the snapshot is kept. Exit 2: no snapshot (`no snapshot: <path>` on stderr).
 """
 
 import argparse
@@ -45,7 +45,7 @@ def main(argv=None):
     if errors or diffs:
         print(ds.mismatch_message(errors, diffs), file=sys.stderr)
         return 1
-    path.unlink()
+    ds.delete_snapshot(path)
     print("restored and verified from %s; snapshot deleted" % path)
     return 0
 

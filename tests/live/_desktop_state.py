@@ -18,7 +18,8 @@ type], "run": {name: [value, type]}, "history": {name: [value, type]}}`. A `run`
 name absent at capture is deleted at restore. Restore steps run in `RESTORE_ORDER`, each
 attempted whatever an earlier one raised; any step error or verify difference raises
 `DesktopStateMismatch` (chained to a body exception) and keeps the snapshot for
-`scripts\win\restore_desktop_state.py`. A verified restore deletes the snapshot.
+`scripts\win\restore_desktop_state.py`. A verified restore deletes the snapshot, then its
+directory when empty.
 
 Reads and writes go through `winreg.<name>` and `_win32.user32()` at call time (Phase 2 harness
 rule 11): the mocked tests fake both, and the desktop guard sees every real call.
@@ -290,6 +291,15 @@ def write_snapshot(path, snap):
     os.replace(tmp, path)
 
 
+def delete_snapshot(path):
+    """Delete the snapshot, then its directory when it holds nothing; a directory holding
+    anything (an SN-1 `.tmp`) stays, with no error (S14 FIX-1)."""
+    path.unlink()
+    parent = path.parent
+    if not any(parent.iterdir()):
+        parent.rmdir()
+
+
 def read_snapshot(path):
     """The snapshot dict; ValueError when it is not one."""
     snap = json.loads(path.read_text(encoding="utf-8"))
@@ -346,4 +356,4 @@ def preserved_desktop_state(items=ITEMS):
         diffs = verify(snap)
         if errors or diffs:
             raise DesktopStateMismatch(mismatch_message(errors, diffs)) from body_exc
-        path.unlink()
+        delete_snapshot(path)
