@@ -12,7 +12,8 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the child lift token (TP-5.1a, rule 13 (d)): for that same lifted item the plugin writes a
   fresh `secrets.token_hex(16)` to `<session base temp>/lift/<uuid>.tok` at the start of its
   setup and sets `VARIETY_TEST_LIFT=<file>|<token>`; at the end of its teardown it deletes the
-  file and the variable (`tests/_harness/child.py` lifts only on a live file);
+  file and the variable (`tests/_harness/child.py` lifts only on a live file); a
+  `VARIETY_TEST_LIFT` inherited at configure is removed (S6 FIX-1);
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
   cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
@@ -84,7 +85,13 @@ def skip_reason(markers, flags):
     return None
 
 
+LIFT_ENV = "VARIETY_TEST_LIFT"
+
+
 def pytest_configure(config):
+    # Rule 13 (d), S6 FIX-1: a lift token is valid only as issued by this session's plugin for
+    # a live item; one inherited from a parent session or a shell is dropped.
+    os.environ.pop(LIFT_ENV, None)
     netguard.install()
     # An in-process inner run (pytester) finds the guard installed and leaves it to the outer run.
     config.stash[_DESKTOPKEY] = not desktopguard.installed()
@@ -203,8 +210,6 @@ def pytest_runtest_protocol(item, nextitem):
             _clear_lift_token(token_file)
             desktopguard.restore()
 
-
-LIFT_ENV = "VARIETY_TEST_LIFT"
 
 
 def _issue_lift_token(config):

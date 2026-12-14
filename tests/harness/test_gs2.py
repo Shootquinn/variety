@@ -213,6 +213,10 @@ def rec(request):
     seen[request.node.name].append(("teardown", _snap()))
 
 
+def test_0_first(rec):
+    seen["test_0_first"].append(("call", _snap()))
+
+
 @pytest.mark.live_windows
 def test_a_live(rec):
     seen["test_a_live"].append(("call", _snap()))
@@ -228,9 +232,11 @@ def test_z_write():
 '''
 
 
-def _inner_token_run(pytester, monkeypatch, tmp_path, *flags):
+def _inner_token_run(pytester, monkeypatch, tmp_path, *flags, inherited=None):
     pytester_env(monkeypatch)
     monkeypatch.delenv(LIFT_ENV, raising=False)
+    if inherited is not None:
+        monkeypatch.setenv(LIFT_ENV, inherited)
     out = tmp_path / ("seen%s.json" % ("_live" if flags else ""))
     monkeypatch.setenv("GS05_OUT", str(out))
     pytester.makepyfile(test_inner=_INNER_TOKEN)
@@ -254,14 +260,22 @@ def test_gs05_issue_and_clear(pytester, monkeypatch, tmp_path):
     """GS-05 [issue_and_clear] (RED-B): under --run-live the plugin sets VARIETY_TEST_LIFT
     for a live_windows item from setup to teardown with a file holding the token (32 hex,
     no newline); after teardown both are gone; an unmarked item and a run without
-    --run-live see neither."""
-    live = _inner_token_run(pytester, monkeypatch, tmp_path, "--run-live")
+    --run-live see neither. The --run-live session starts with a valid inherited value (a
+    live token file of its own): the plugin drops it at configure, so the unmarked item and
+    the after-session snapshot see None (S6 FIX-1)."""
+    inherited_file = tmp_path / "inherited.tok"
+    inherited_file.write_text("d" * 32, encoding="ascii")
+    inherited = "%s|%s" % (inherited_file, "d" * 32)
+    live = _inner_token_run(pytester, monkeypatch, tmp_path, "--run-live", inherited=inherited)
     phases = live["test_a_live"]
     assert [p for p, _ in phases] == ["setup", "call", "teardown"], phases
     for phase, s in phases:
         assert s["var"] and s["file"] is True, (phase, s)
         assert s["content"] == s["token"] and len(s["token"]) == 32, (phase, s)
         int(s["token"], 16)
+    assert all(s["var"] != inherited for _, s in phases), phases
+    # The unmarked item that runs before any live item would see an inherited value.
+    assert all(s["var"] is None for _, s in live["test_0_first"]), live["test_0_first"]
     assert all(s["var"] is None for _, s in live["test_b_unmarked"]), live["test_b_unmarked"]
     assert live["after"]["var"] is None, live["after"]
     stale = phases[0][1]["var"]
