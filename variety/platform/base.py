@@ -193,18 +193,25 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def acquire_instance(self, profile: str):
-        """A lock object with `release()`, or None when another instance holds the profile."""
+        """A lock object with `release()`, or None when another instance holds the profile.
+
+        Raises OSError when the mutex cannot be created.
+        """
 
     @abc.abstractmethod
     def ipc_serve(self, profile: str, handler: Callable[[List[str]], Optional[str]]):
         """Serve `handler(argv) -> str | None` for the profile; returns an object with `close()`.
 
         `handler` runs on a backend thread and calls only `engine.query`/`engine.dispatch`.
+        Raises OSError or ValueError (key file).
         """
 
     @abc.abstractmethod
     def ipc_send(self, profile: str, argv: List[str]) -> str:
-        """Send argv to the running instance; its reply, "" for None. Raises NoInstance."""
+        """Send argv to the running instance; its reply, "" for None.
+
+        Raises NoInstance; ValueError (key file).
+        """
 
     # ------------------------------------------------------------ shell actions
 

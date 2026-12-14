@@ -1,0 +1,463 @@
+r"""NM-01, SID-01, MX-01, PP-01, PP-02, AK-01, CR-01, QD-01, SV-01, ER-01 (`[5.1c1]`) and DP-01
+(`[5.1c2]`; appended at that commit): single instance and IPC on Windows (TP-5.1c;
+gameplan 5.1; FC-3, FC-4, FC-18, FC-30; probes 5b-5e).
+
+Win32 goes through `_win32` accessors read at call time (rule 11), so the mocked rows replace
+`_win32.kernel32` / `_win32.advapi32` with fakes (`monkeypatch.setattr(..., raising=False)`:
+the accessors land at [5.1c1]). Pipe rows use real `AF_PIPE` listeners in-process (pipes are not
+blocked, rule 14) with the SID replaced by `S-1-5-21-1-2-3-1001`, a per-test profile under
+`tmp_path` and `VARIETY_IPC_KEY_DIR` = `tmp_path`, so nothing is written under
+`%LOCALAPPDATA%`. Round trips that need the instance mutex replace `instance.mutex_exists`.
+
+Interfaces this suite fixes (S7, for the SWE suite review):
+- `variety.platform.windows.instance`: `user_sid() -> str` (`OpenProcessToken`,
+  `GetTokenInformation(TokenUser)` size query then fill, `ConvertSidToStringSidW`, `LocalFree`,
+  `CloseHandle`; `ctypes.get_last_error()`), `profile_id(profile) -> 16 hex`,
+  `names(profile) -> (mutex, pipe)`, `acquire(profile) -> lock | None` (behind
+  `WindowsPlatform.acquire_instance`), `mutex_exists(profile) -> bool` (`OpenMutexW`).
+- `variety.platform.windows.ipc`: `KEY_ENV = "VARIETY_IPC_KEY_DIR"`, `key_dir(cache_dir) -> str`,
+  `read_key(key_dir) -> bytes`, module names `Listener` and `Client` (from
+  `multiprocessing.connection`), `_monotonic` and `_sleep` (the retry clock), a server with
+  `close()` and `thread`.
+- `variety.host.make_ipc_handler(engine) -> handler(argv) -> str`.
+"""
+
+import ast
+import ctypes
+import hashlib
+import re
+import time
+from multiprocessing.connection import AuthenticationError, Client as RealClient
+from pathlib import Path
+
+import pytest
+
+CLONE = Path(__file__).resolve().parents[3]
+SID = "S-1-5-21-1-2-3-1001"
+ERROR_ALREADY_EXISTS = 183
+ERROR_INSUFFICIENT_BUFFER = 122
+ERROR_PIPE_BUSY = 231
+
+
+def _instance():
+    from variety.platform.windows import instance
+    return instance
+
+
+def _ipc():
+    from variety.platform.windows import ipc
+    return ipc
+
+
+def _platform():
+    from variety.platform.windows import WindowsPlatform
+    return WindowsPlatform()
+
+
+def _target(ref):
+    if hasattr(ref, "_obj"):
+        return ref._obj
+    if hasattr(ref, "contents"):
+        return ref.contents
+    return ref
+
+
+def _pid(profile):
+    from variety.platform.base import profile_key
+    return hashlib.sha256(profile_key(profile).encode("utf-8")).hexdigest()[:16]
+
+
+@pytest.fixture
+def sid(monkeypatch):
+    monkeypatch.setattr(_instance(), "user_sid", lambda: SID)
+
+
+@pytest.fixture
+def keydir(tmp_path, monkeypatch):
+    d = tmp_path / "keys"
+    d.mkdir()
+    monkeypatch.setenv("VARIETY_IPC_KEY_DIR", str(d))
+    return d
+
+
+@pytest.fixture
+def mutex_present(monkeypatch):
+    monkeypatch.setattr(_instance(), "mutex_exists", lambda profile: True)
+
+
+def _profile(tmp_path, name="p"):
+    p = tmp_path / name
+    p.mkdir(exist_ok=True)
+    return str(p)
+
+
+# ---------------------------------------------------------------- NM-01
+
+
+@pytest.mark.parametrize("case", ["mutex", "pipe", "pid", "case_sep", "backslash"])
+def test_nm01_names(case, sid, tmp_path):
+    """NM-01: [mutex] `Local\\Variety-<sid>-<16 hex>`; [pipe] `\\\\.\\pipe\\variety-<sid>-<16 hex>`;
+    [pid] <pid> = first 16 hex of SHA-256 of profile_key; [case_sep] `C:\\P\\Q` and `c:/p/q/` →
+    one <pid>; [backslash] a path with `\\` and spaces → no `\\` after the prefix, charset."""
+    inst = _instance()
+    if case == "case_sep":
+        assert inst.profile_id("C:\\P\\Q") == inst.profile_id("c:/p/q/")
+        return
+    profile = str(tmp_path / "my profile" / "sub dir")
+    mutex, pipe = inst.names(profile)
+    pid = _pid(profile)
+    if case == "mutex":
+        assert re.fullmatch(r"Local\\Variety-%s-[0-9a-f]{16}" % re.escape(SID), mutex), mutex
+    elif case == "pipe":
+        assert re.fullmatch(r"\\\\\.\\pipe\\variety-%s-[0-9a-f]{16}" % re.escape(SID), pipe), pipe
+    elif case == "pid":
+        assert inst.profile_id(profile) == pid
+        assert mutex.endswith("-" + pid) and pipe.endswith("-" + pid), (mutex, pipe)
+    else:
+        assert "\\" not in mutex[len("Local\\"):], mutex
+        assert "\\" not in pipe[len("\\\\.\\pipe\\"):], pipe
+        for name in (mutex, pipe):
+            assert re.fullmatch(r"[A-Za-z0-9\\.\-:]+", name), name
+
+
+# ---------------------------------------------------------------- SID-01
+
+
+class _FakeKernel32:
+    def __init__(self):
+        self.calls = []
+        self.create_result = (7, 0)
+        self.open_result = 0
+
+    def GetCurrentProcess(self):
+        return -1
+
+    def CloseHandle(self, h):
+        self.calls.append(("CloseHandle", h))
+        return 1
+
+    def LocalFree(self, p):
+        self.calls.append(("LocalFree", p))
+        return None
+
+    def CreateMutexW(self, attrs, owner, name):
+        handle, err = self.create_result
+        self.calls.append(("CreateMutexW", name))
+        ctypes.set_last_error(err)
+        return handle
+
+    def OpenMutexW(self, access, inherit, name):
+        self.calls.append(("OpenMutexW", name))
+        return self.open_result
+
+
+class _FakeAdvapi32:
+    def __init__(self, open_ok=True):
+        self.open_ok = open_ok
+        self.calls = []
+
+    def OpenProcessToken(self, process, access, token):
+        self.calls.append("OpenProcessToken")
+        if not self.open_ok:
+            ctypes.set_last_error(5)
+            return 0
+        _target(token).value = 0x55
+        return 1
+
+    def GetTokenInformation(self, token, klass, buf, size, ret):
+        self.calls.append(("GetTokenInformation", size))
+        if not size:
+            _target(ret).value = 64
+            ctypes.set_last_error(ERROR_INSUFFICIENT_BUFFER)
+            return 0
+        return 1
+
+    def ConvertSidToStringSidW(self, psid, out):
+        self.calls.append("ConvertSidToStringSidW")
+        self._keep = ctypes.c_wchar_p(SID)
+        _target(out).value = SID
+        return 1
+
+
+@pytest.mark.parametrize("case", ["ok", "fail"])
+def test_sid01_user_sid(case, monkeypatch):
+    """SID-01: [ok] token calls mocked → the SID string, `LocalFree` once; [fail]
+    `OpenProcessToken` returns 0 → OSError naming the call."""
+    from variety.platform.windows import _win32
+
+    k32, adv = _FakeKernel32(), _FakeAdvapi32(open_ok=(case == "ok"))
+    monkeypatch.setattr(_win32, "kernel32", lambda: k32, raising=False)
+    monkeypatch.setattr(_win32, "advapi32", lambda: adv, raising=False)
+    inst = _instance()
+    if case == "ok":
+        assert inst.user_sid() == SID
+        assert [c for c in k32.calls if c[0] == "LocalFree"].__len__() == 1, k32.calls
+    else:
+        with pytest.raises(OSError, match="OpenProcessToken"):
+            inst.user_sid()
+
+
+# ---------------------------------------------------------------- MX-01
+
+
+@pytest.mark.parametrize("case", ["first", "exists", "release", "release_twice", "null"])
+def test_mx01_acquire_instance(case, sid, tmp_path, monkeypatch):
+    """MX-01 (mocked kernel32): [first] handle 7, error 0 → lock; [exists] error 183 → None and
+    CloseHandle(7); [release] → CloseHandle(7) once; [release_twice] no second call; [null]
+    NULL → OSError carrying the last error."""
+    from variety.platform.windows import _win32
+
+    k32 = _FakeKernel32()
+    monkeypatch.setattr(_win32, "kernel32", lambda: k32, raising=False)
+    p = _platform()
+    profile = _profile(tmp_path)
+    closes = lambda: [c for c in k32.calls if c[0] == "CloseHandle"]  # noqa: E731
+    if case == "exists":
+        k32.create_result = (7, ERROR_ALREADY_EXISTS)
+        assert p.acquire_instance(profile) is None
+        assert closes() == [("CloseHandle", 7)], k32.calls
+        return
+    if case == "null":
+        k32.create_result = (0, 5)
+        with pytest.raises(OSError) as e:
+            p.acquire_instance(profile)
+        assert 5 in (getattr(e.value, "winerror", None), e.value.errno), e.value
+        return
+    lock = p.acquire_instance(profile)
+    assert lock is not None and closes() == [], k32.calls
+    assert ("CreateMutexW", _instance().names(profile)[0]) in k32.calls, k32.calls
+    if case in ("release", "release_twice"):
+        lock.release()
+        assert closes() == [("CloseHandle", 7)], k32.calls
+    if case == "release_twice":
+        lock.release()
+        assert closes() == [("CloseHandle", 7)], k32.calls
+
+
+# ---------------------------------------------------------------- PP-01, PP-02
+
+
+@pytest.mark.parametrize("case", ["args", "second_listener"])
+def test_pp01_listener(case, sid, keydir, tmp_path, monkeypatch):
+    """PP-01: [args] the Listener gets address `names()[1]`, family AF_PIPE, authkey = the key
+    bytes; [second_listener] a second `ipc_serve` on the profile while the first is open →
+    PermissionError (winerror 5)."""
+    ipc = _ipc()
+    profile = _profile(tmp_path)
+    seen = []
+    real = ipc.Listener
+
+    def recorder(*args, **kwargs):
+        seen.append((args, kwargs))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ipc, "Listener", recorder)
+    p = _platform()
+    server = p.ipc_serve(profile, lambda argv: "")
+    try:
+        if case == "args":
+            (args, kwargs), = seen
+            address = args[0] if args else kwargs.get("address")
+            assert address == _instance().names(profile)[1], seen
+            assert kwargs.get("family") == "AF_PIPE", seen
+            assert kwargs.get("authkey") == ipc.read_key(str(keydir)), seen
+        else:
+            with pytest.raises(PermissionError) as e:
+                p.ipc_serve(profile, lambda argv: "")
+            assert getattr(e.value, "winerror", None) == 5, e.value
+    finally:
+        server.close()
+
+
+def test_pp02_wrong_key(sid, keydir, mutex_present, tmp_path):
+    """PP-02: a client with a different 32-byte key → AuthenticationError at the client; the
+    next client with the right key gets its reply."""
+    profile = _profile(tmp_path)
+    p = _platform()
+    server = p.ipc_serve(profile, lambda argv: "pong")
+    try:
+        with pytest.raises(AuthenticationError):
+            RealClient(_instance().names(profile)[1], family="AF_PIPE", authkey=b"x" * 32)
+        assert p.ipc_send(profile, ["--get"]) == "pong"
+    finally:
+        server.close()
+
+
+# ---------------------------------------------------------------- AK-01
+
+
+@pytest.mark.parametrize("case", ["create", "reuse", "short", "relative"])
+def test_ak01_key_file(case, sid, keydir, tmp_path, monkeypatch):
+    """AK-01: [create] empty key dir → `ipc.key` of 32 bytes; [reuse] the same bytes on a
+    second call; [short] a 16-byte file → ValueError naming 16 from `ipc_serve` and
+    `ipc_send`; [relative] a relative variable is ignored for the cache folder."""
+    ipc = _ipc()
+    if case == "create":
+        key = ipc.read_key(str(keydir))
+        assert len(key) == 32 and (keydir / "ipc.key").read_bytes() == key
+    elif case == "reuse":
+        assert ipc.read_key(str(keydir)) == ipc.read_key(str(keydir))
+    elif case == "short":
+        (keydir / "ipc.key").write_bytes(b"k" * 16)
+        monkeypatch.setattr(_instance(), "mutex_exists", lambda profile: True)
+        p = _platform()
+        profile = _profile(tmp_path)
+        with pytest.raises(ValueError, match="16"):
+            p.ipc_serve(profile, lambda argv: "")
+        with pytest.raises(ValueError, match="16"):
+            p.ipc_send(profile, ["--get"])
+    else:
+        from variety.platform.fake import FakePlatform
+
+        cache = FakePlatform(tmp_path / "fake").known_folders()["cache"]
+        monkeypatch.setenv("VARIETY_IPC_KEY_DIR", "rel\\dir")
+        assert ipc.key_dir(cache) == cache
+
+
+# ---------------------------------------------------------------- CR-01
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def monotonic(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t = round(self.t + s, 6)  # 50 × 0.1 lands on 5.0, not 4.999… (S9)
+
+
+class _Conn:
+    def send(self, obj):
+        self.sent = obj
+
+    def recv(self):
+        return "ok"
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("case", ["no_mutex", "late_pipe", "never", "busy"])
+def test_cr01_client_retry(case, sid, keydir, tmp_path, monkeypatch):
+    """CR-01 (clock and Client mocked): [no_mutex] → NoInstance, 0 Client calls, < 0.5 s;
+    [late_pipe] FileNotFoundError for 1.0 s then success → reply; [never] → NoInstance after
+    ≥ 5.0 s mock time, ≤ 51 attempts; [busy] ERROR_PIPE_BUSY from the stdlib is not caught."""
+    from variety.platform.base import NoInstance
+
+    ipc = _ipc()
+    clock = _Clock()
+    calls = []
+    monkeypatch.setattr(ipc, "_monotonic", clock.monotonic)
+    monkeypatch.setattr(ipc, "_sleep", clock.sleep)
+    monkeypatch.setattr(_instance(), "mutex_exists", lambda profile: case != "no_mutex")
+
+    def client(*args, **kwargs):
+        calls.append(clock.t)
+        if case == "busy":
+            e = OSError("pipe busy")
+            e.winerror = ERROR_PIPE_BUSY
+            raise e
+        if case == "late_pipe" and clock.t >= 1.0:
+            return _Conn()
+        raise FileNotFoundError(2, "no pipe")
+
+    monkeypatch.setattr(ipc, "Client", client)
+    p = _platform()
+    profile = _profile(tmp_path)
+    start = time.monotonic()
+    if case == "no_mutex":
+        with pytest.raises(NoInstance):
+            p.ipc_send(profile, ["--next"])
+        assert calls == [] and time.monotonic() - start < 0.5
+    elif case == "late_pipe":
+        assert p.ipc_send(profile, ["--next"]) == "ok"
+        assert 1.0 <= clock.t < 5.0, clock.t
+    elif case == "never":
+        with pytest.raises(NoInstance):
+            p.ipc_send(profile, ["--next"])
+        assert clock.t >= 5.0 and len(calls) <= 51, (clock.t, len(calls))
+    else:
+        with pytest.raises(OSError) as e:
+            p.ipc_send(profile, ["--next"])
+        assert not isinstance(e.value, NoInstance) and len(calls) == 1, (e.value, calls)
+
+
+# ---------------------------------------------------------------- QD-01
+
+
+class _FakeEngine:
+    def __init__(self, query_result="", query_exc=None):
+        self.calls = []
+        self.query_result, self.query_exc = query_result, query_exc
+        self.scheduler = self
+
+    def call_soon(self, fn, *args):
+        fn(*args)
+
+    def query(self, argv):
+        self.calls.append(("query", list(argv)))
+        if self.query_exc is not None:
+            raise self.query_exc
+        return self.query_result
+
+    def dispatch(self, argv, initial_run):
+        self.calls.append(("dispatch", list(argv), initial_run))
+
+
+@pytest.mark.parametrize("case", ["order", "get_empty", "systemexit"])
+def test_qd01_handler(case, sid, keydir, mutex_present, tmp_path):
+    """QD-01: [order] `["--next"]` → query then dispatch(["--next"], False), reply ""; [get_empty]
+    query None → ""; [systemexit] query raises SystemExit(0) → "", no dispatch, server alive."""
+    from variety import host
+
+    if case == "order":
+        eng = _FakeEngine()
+        assert host.make_ipc_handler(eng)(["--next"]) == ""
+        assert eng.calls == [("query", ["--next"]), ("dispatch", ["--next"], False)], eng.calls
+    elif case == "get_empty":
+        eng = _FakeEngine(query_result=None)
+        assert host.make_ipc_handler(eng)(["--get"]) == ""
+    else:
+        eng = _FakeEngine(query_exc=SystemExit(0))
+        profile = _profile(tmp_path)
+        p = _platform()
+        server = p.ipc_serve(profile, host.make_ipc_handler(eng))
+        try:
+            assert p.ipc_send(profile, ["--help"]) == ""
+            assert all(c[0] != "dispatch" for c in eng.calls), eng.calls
+            assert server.thread.is_alive()
+            assert p.ipc_send(profile, ["--help"]) == ""  # served again
+        finally:
+            server.close()
+
+
+# ---------------------------------------------------------------- SV-01
+
+
+def test_sv01_close_wakes_accept(sid, keydir, tmp_path):
+    """SV-01: real pipe, no client: `close()` returns in ≤ 2.0 s and the thread is dead."""
+    p = _platform()
+    server = p.ipc_serve(_profile(tmp_path), lambda argv: "")
+    time.sleep(0.1)
+    start = time.monotonic()
+    server.close()
+    assert time.monotonic() - start <= 2.0
+    assert not server.thread.is_alive()
+
+
+# ---------------------------------------------------------------- ER-01
+
+
+def test_er01_raises_lines():
+    """ER-01: `base.py` docstrings of acquire_instance, ipc_serve, ipc_send each hold a line
+    starting `Raises` or `Never raises`."""
+    tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))
+    docs = {n.name: ast.get_docstring(n) or "" for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef)
+            and n.name in ("acquire_instance", "ipc_serve", "ipc_send")}
+    assert set(docs) == {"acquire_instance", "ipc_serve", "ipc_send"}, docs
+    bad = [k for k, d in docs.items()
+           if not any(ln.strip().startswith(("Raises", "Never raises")) for ln in d.splitlines())]
+    assert bad == [], docs

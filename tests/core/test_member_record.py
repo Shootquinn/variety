@@ -35,8 +35,6 @@ TIMEOUT_S = 30
 REQUIRED = {"known_folders", "get_wallpaper", "resolve_hook", "set_wallpaper",
             "display_geometry", "_apply_wallpaper"}
 FORBIDDEN = {"tool_path", "subprocess_kwargs", "run_hook", "set_lock_screen"}
-# Members the host calls from [5.1b] whose Windows bodies land at [5.1c1] (MR-02).
-PENDING_5_1C1 = frozenset({"acquire_instance", "ipc_serve", "ipc_send"})
 
 _DRIVER = r'''
 import runpy, sys, threading, time
@@ -151,10 +149,4 @@ def test_mr02_recorded_members_have_windows_bodies(member_run):
         fn = getattr(WindowsPlatform, name, None)
         if fn is None or not callable(fn) or not has_body(fn):
             missing.append(name)
-    # [5.1b] wires the instance check and the IPC server into variety.host.run; their Windows
-    # bodies land at [5.1c1] (TP-5.1c). Each pending name must still lack a body, so [5.1c1]
-    # has to empty this set (ER-5 §1b, S7 correction).
-    pending = [n for n in missing if n in PENDING_5_1C1]
-    assert missing == pending, missing
-    stale = [n for n in PENDING_5_1C1 if has_body(getattr(WindowsPlatform, n))]
-    assert stale == [], "PENDING_5_1C1 names with a body (drop them): %s" % stale
+    assert missing == [], missing

@@ -95,7 +95,8 @@ def test_ps02_cached_until_reset(reselect):
 
 # Members whose Windows body has landed (Phase 2 owner table, TP-4.1b); the rest still raise.
 WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_hook",
-                  "set_lock_screen", "display_geometry", "capabilities")  # [4.1b]
+                  "set_lock_screen", "display_geometry", "capabilities",  # [4.1b]
+                  "acquire_instance", "ipc_serve", "ipc_send")  # [5.1c1]
 
 
 def test_ps03_windows_skeleton(reselect, monkeypatch):

@@ -2,7 +2,8 @@
 
 The one module under `variety/platform/windows/` that loads DLLs. Each accessor returns a
 lazily created `ctypes.WinDLL(name, use_last_error=True)` with `argtypes`/`restype` set.
-Backend modules call `_win32.shell32()`, `ole32()`, `user32()` and `shcore()` at call time, so
+Backend modules call `_win32.shell32()`, `ole32()`, `user32()`, `shcore()`, `kernel32()` and
+`advapi32()` at call time, so
 tests replace the accessor with a fake and the desktop guard's audit hook sees every real call.
 """
 
@@ -123,3 +124,51 @@ def user32():
 
 def shcore():
     return _load("shcore", _setup_shcore)
+
+
+def _setup_kernel32(dll):
+    # HANDLE CreateMutexW(LPSECURITY_ATTRIBUTES, BOOL, LPCWSTR) (synchapi.h).
+    f = dll.CreateMutexW
+    f.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+    f.restype = wintypes.HANDLE
+    # HANDLE OpenMutexW(DWORD, BOOL, LPCWSTR) (synchapi.h).
+    f = dll.OpenMutexW
+    f.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+    f.restype = wintypes.HANDLE
+    # BOOL CloseHandle(HANDLE) (handleapi.h).
+    f = dll.CloseHandle
+    f.argtypes = [wintypes.HANDLE]
+    f.restype = wintypes.BOOL
+    # HANDLE GetCurrentProcess(void) (processthreadsapi.h): the pseudo-handle -1.
+    f = dll.GetCurrentProcess
+    f.argtypes = []
+    f.restype = wintypes.HANDLE
+    # HLOCAL LocalFree(HLOCAL) (winbase.h).
+    f = dll.LocalFree
+    f.argtypes = [ctypes.c_void_p]
+    f.restype = ctypes.c_void_p
+
+
+def _setup_advapi32(dll):
+    # BOOL OpenProcessToken(HANDLE, DWORD, PHANDLE) (processthreadsapi.h).
+    f = dll.OpenProcessToken
+    f.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    f.restype = wintypes.BOOL
+    # BOOL GetTokenInformation(HANDLE, TOKEN_INFORMATION_CLASS, LPVOID, DWORD, PDWORD)
+    # (securitybaseapi.h).
+    f = dll.GetTokenInformation
+    f.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                  ctypes.POINTER(wintypes.DWORD)]
+    f.restype = wintypes.BOOL
+    # BOOL ConvertSidToStringSidW(PSID, LPWSTR*) (sddl.h); the string is freed with LocalFree.
+    f = dll.ConvertSidToStringSidW
+    f.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    f.restype = wintypes.BOOL
+
+
+def kernel32():
+    return _load("kernel32", _setup_kernel32)
+
+
+def advapi32():
+    return _load("advapi32", _setup_advapi32)

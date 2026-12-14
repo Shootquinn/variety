@@ -2,13 +2,14 @@
 
 Bodies landed: `known_folders` (4.1a); `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` as
 `return super().<name>(...)` (hook precedence and hook lookup live in `Platform`; the base
-marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b).
+marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b); `acquire_instance`, `ipc_serve`,
+`ipc_send` (5.1c1: `instance.py`, `ipc.py`).
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
 Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
 """
 
-from variety.platform.base import Capabilities, Platform
-from variety.platform.windows import display, folders, wallpaper
+from variety.platform.base import Capabilities, NoInstance, Platform
+from variety.platform.windows import display, folders, instance, ipc, wallpaper
 
 
 def _todo(name):
@@ -38,13 +39,21 @@ class WindowsPlatform(Platform):
         return super().set_lock_screen(path, mode, auto=auto, original=original, script=script)
 
     def acquire_instance(self, profile):
-        _todo("acquire_instance")
+        return instance.acquire(profile)
+
+    def _ipc_key(self):
+        directory = ipc.key_dir(None)
+        return ipc.read_key(directory if directory else self.known_folders()["cache"])
 
     def ipc_serve(self, profile, handler):
-        _todo("ipc_serve")
+        key = self._ipc_key()
+        return ipc.serve(instance.names(profile)[1], key, handler)
 
     def ipc_send(self, profile, argv):
-        _todo("ipc_send")
+        if not instance.mutex_exists(profile):
+            raise NoInstance("no instance holds profile %r" % (profile,))
+        key = self._ipc_key()
+        return ipc.send(instance.names(profile)[1], key, argv)
 
     def get_autostart(self, profile):
         _todo("get_autostart")

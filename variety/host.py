@@ -49,6 +49,24 @@ def _ipc_handler(argv):
     return ""
 
 
+def make_ipc_handler(engine):
+    """The IPC request handler (TP-5.1c): logs the argv at INFO, `engine.query(argv)` for the
+    reply, then `engine.dispatch(argv, False)` on the scheduler; reply `r or ""`. A SystemExit
+    (`--help`, `--version`) → ""; any other exception is logged → ""."""
+    def handler(argv):
+        logger.info("host: ipc request %r", argv)
+        try:
+            reply = engine.query(argv)
+            engine.scheduler.call_soon(engine.dispatch, list(argv), False)
+        except SystemExit:
+            return ""
+        except Exception:
+            logger.exception("host: ipc request %r failed", argv)
+            return ""
+        return reply or ""
+    return handler
+
+
 def run(argv, *, scheduler, make_ui, run_loop):
     argv = list(argv)
     options, _args = parse_options(argv)
