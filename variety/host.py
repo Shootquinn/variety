@@ -4,12 +4,15 @@
 shell at 6.3) builds and starts its scheduler, then calls `run`. Order:
 `parse_options(argv)` → `get_platform()` → `known_folders()` →
 `set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])` →
-the profile directory → logging → `set_current(scheduler)` (never `scheduler.start()`; S6) →
+the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S6) →
 `acquire_instance(profile)`:
-- None → `ipc_send(profile, argv)`; its reply printed, return 0. `NoInstance` →
-  `acquire_instance` once more; a lock → the host runs as primary (upstream: a second Variety
-  with no first one starts); None again → stderr `no running instance`, return 2.
-- a lock → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform)` → the Step 4
+- None → `ipc_send(profile, argv)`, with argv `["--preferences"]` when it is empty or holds
+  only `--profile` (upstream `gtk_main.py:261-262`; S21 HM-06); its reply printed, return 0.
+  `NoInstance` → `acquire_instance` once more; a lock → the host runs as primary (upstream: a
+  second Variety with no first one starts); None again → stderr `no running instance`, return 2.
+  A forwarding run sets up no logging.
+- a lock → logging (stream handler at INFO, DEBUG with `-vv`; `<profile>/variety.log`, mode
+  "w", closed at teardown; S21 HM-07) → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform)` → the Step 4
   identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
   exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
   `server.close()` → `engine.stop()`.
@@ -36,11 +39,37 @@ logger = logging.getLogger("variety")
 STOP_SCHEDULER_S = 5
 
 
-def _set_up_logging(verbose):
+def _set_up_logging(verbose, profile):
+    """Stream handler (INFO; the headless host keeps INFO on the stream, HL-01..HL-03 and LI-01
+    read it) and `<profile>/variety.log` (upstream `gtk_main.py:187-192`). Returns the file
+    handler or None."""
+    formatter = logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'")
     handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'"))
+    handler.setFormatter(formatter)
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG if verbose >= 2 else logging.INFO)
+    try:
+        file_handler = logging.FileHandler(os.path.join(profile, "variety.log"), "w",
+                                           encoding="utf-8")
+    except OSError:
+        logger.exception("Could not create file logger")
+        return None
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    return file_handler
+
+
+def _close_file_log(file_handler):
+    if file_handler is not None:
+        logger.removeHandler(file_handler)
+        file_handler.close()
+
+
+def _forwarded_argv(argv, options):
+    """Upstream `gtk_main.py:261-262`: no arguments, or `--profile` alone → `--preferences`."""
+    if not argv or (options.profile and len(argv) <= 2):
+        return ["--preferences"]
+    return argv
 
 
 def make_ipc_handler(engine):
@@ -69,16 +98,15 @@ def run(argv, *, scheduler, make_ui, run_loop):
     set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])
     profile = get_profile_path(expanded=True)
     os.makedirs(profile, exist_ok=True)
-    _set_up_logging(options.verbose)
-    logger.info("headless: profile %s", get_profile_path())
 
     set_current(scheduler)
     lock = None
+    file_log = None
     try:
         lock = platform.acquire_instance(profile)
         if lock is None:
             try:
-                reply = platform.ipc_send(profile, argv)
+                reply = platform.ipc_send(profile, _forwarded_argv(argv, options))
             except NoInstance:
                 lock = platform.acquire_instance(profile)
                 if lock is None:
@@ -88,6 +116,8 @@ def run(argv, *, scheduler, make_ui, run_loop):
                 if reply:
                     print(reply)
                 return 0
+        file_log = _set_up_logging(options.verbose, profile)
+        logger.info("headless: profile %s", get_profile_path())
         return _run_primary(argv, platform, profile, scheduler, make_ui, run_loop)
     finally:
         try:
@@ -96,8 +126,11 @@ def run(argv, *, scheduler, make_ui, run_loop):
             try:
                 set_current(None)
             finally:
-                if lock is not None:
-                    lock.release()
+                try:
+                    if lock is not None:
+                        lock.release()
+                finally:
+                    _close_file_log(file_log)
 
 
 def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):

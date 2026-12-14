@@ -103,9 +103,10 @@ class _Scheduler:
         self._rec.append("scheduler.stop")
 
 
-def _rec_platform(rec, root, acquire=("lock",), send=None, serve_error=None):
+def _rec_platform(rec, root, acquire=("lock",), send=None, serve_error=None, seen=None):
     """FakePlatform recorder. `acquire`: results of successive `acquire_instance` calls,
-    "lock" or None (the last repeats). `send`: `ipc_send` reply, or an exception to raise."""
+    "lock" or None (the last repeats). `send`: `ipc_send` reply, or an exception to raise.
+    `seen` (dict): `ipc_send` stores its argv and the `variety` logger's handler count there."""
     from variety.platform.fake import FakePlatform
 
     results = list(acquire)
@@ -128,6 +129,9 @@ def _rec_platform(rec, root, acquire=("lock",), send=None, serve_error=None):
 
         def ipc_send(self, profile, argv):
             rec.append("ipc_send")
+            if seen is not None:
+                seen["argv"] = list(argv)
+                seen["handlers"] = len(logging.getLogger("variety").handlers)
             if isinstance(send, BaseException):
                 raise send
             return send
@@ -137,8 +141,8 @@ def _rec_platform(rec, root, acquire=("lock",), send=None, serve_error=None):
 
 @pytest.fixture
 def host_rig(tmp_path, monkeypatch):
-    """(run, rec): `run(**platform_kw)` calls `host.run` on the recorders and returns its
-    result; `rec` is the shared call record."""
+    """(run, rec): `run(argv=None, **platform_kw)` calls `host.run` on the recorders and returns
+    its result (argv default `["--profile", <tmp>/p]`); `rec` is the shared call record."""
     import variety.platform as platform_pkg
     from variety import profile as profile_mod
     from variety.core import scheduler as scheduler_mod
@@ -151,7 +155,7 @@ def host_rig(tmp_path, monkeypatch):
     monkeypatch.setattr(log, "level", log.level)
     rec = []
 
-    def run(**platform_kw):
+    def run(argv=None, **platform_kw):
         platform = _rec_platform(rec, tmp_path / "fake", **platform_kw)
 
         def get_platform():
@@ -194,7 +198,9 @@ def host_rig(tmp_path, monkeypatch):
         def run_loop(engine):
             rec.append("run_loop")
 
-        return host.run(["--profile", str(tmp_path / "p")], scheduler=_Scheduler(rec),
+        if argv is None:
+            argv = ["--profile", str(tmp_path / "p")]
+        return host.run(argv, scheduler=_Scheduler(rec),
                         make_ui=make_ui, run_loop=run_loop)
 
     return run, rec
@@ -346,6 +352,47 @@ def test_hm05_ipc_serve_failure(host_rig, caplog):
     for step in ("engine.stop", "scheduler.stop", "set_current(None)", "release"):
         assert step in rec, (step, rec)
     assert rec.index("run_loop") < rec.index("engine.stop"), rec
+
+
+# ---------------------------------------------------------------- HM-06, HM-07 (S21, W2-SE1 F-2)
+
+
+@pytest.mark.parametrize("case", ["empty", "profile_only"])
+def test_hm06_second_instance_default_argv(case, host_rig, tmp_path):
+    """HM-06 (S21 1; W2-SE1 F-2 a): with the instance held elsewhere, [empty] argv `[]` and
+    [profile_only] argv `["--profile", <p>]` forward `["--preferences"]` (upstream
+    `gtk_main.py:261-262`)."""
+    run, rec = host_rig
+    seen = {}
+    argv = [] if case == "empty" else ["--profile", str(tmp_path / "p")]
+    assert run(argv=argv, acquire=(None,), send="", seen=seen) == 0, rec
+    assert seen["argv"] == ["--preferences"], seen
+
+
+@pytest.mark.parametrize("case", ["primary", "secondary"])
+def test_hm07_logging_after_instance_check(case, host_rig, tmp_path):
+    """HM-07 (S21 1; W2-SE1 F-2 b, modified at S20r): [primary] the host writes
+    `<profile>/variety.log` holding the `headless: profile` line, and its stream handler passes
+    INFO (HL-01..HL-03, LI-01 read INFO from stderr); [secondary] a forwarding run creates no
+    `variety.log` and the `variety` logger has no added handler when `ipc_send` runs."""
+    run, rec = host_rig
+    log = logging.getLogger("variety")
+    before = list(log.handlers)
+    profile = tmp_path / "p"
+    if case == "primary":
+        assert run() == 0, rec
+        text = (profile / "variety.log").read_text(encoding="utf-8")
+        assert "headless: profile" in text, text
+        added = [h for h in log.handlers if h not in before]
+        streams = [h for h in added if type(h) is logging.StreamHandler]
+        assert len(streams) == 1, added
+        assert streams[0].level <= logging.INFO, streams[0].level
+        assert log.getEffectiveLevel() == logging.INFO, log.getEffectiveLevel()
+    else:
+        seen = {}
+        assert run(acquire=(None,), send="x", seen=seen) == 0, rec
+        assert not (profile / "variety.log").exists(), list(profile.iterdir())
+        assert seen["handlers"] == len(before), (seen, before)
 
 
 # ---------------------------------------------------------------- CB-01

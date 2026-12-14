@@ -72,7 +72,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `N_5.4b` | `[5.4b]` | **15** (SN-01 1, SN-02 5, SN-03 2, FL-01 4, FL-02 3; S16 FIX-16 adds FL-02 [fetcher_dup]) | **fixed (S16)** |
 | `N_5.4c` | `[5.4c]` | **8** (PH-01 1, PH-02 2, OD-01 1, CT-01 1, NP-01 3) | S18, S20 |
 | `N_up` (Step 5) | upstream cases that change class in Step 5 | **2** planned: `TestUtil::test_find_unique_name`, `TestUtil::test_folderpath`, rewritten OS-neutral and reclassified `offline` in `[5.4b]` (P-8). `test_folderpath` still fails after D-14a (DERIVED at S1: `folderpath("/")` gives `\` on Windows); the red run of `[5.4a] D-14a` MEASURES it, and an XPASS there reclassifies it in that commit, moving 1 of the 2 forward | S16, S18 |
-| `N_fix` (Step 5) | review-fix additions in Step 5 | **4** at S8b (GS-10) | S9b, S10 |
+| `N_fix` (Step 5) | review-fix additions in Step 5 | **14** = 4 at S8b (GS-10) + 10 at S20r (S21 fix rows: HM-06 2, HM-07 2, PP-02 [host] 1, PP-03 1, ER-04 1, AS-01 [no_sid] 1, AS-02 [relative] 1, NL-02 1) | S20r; MEASURED at S21 |
 | `N_fix` | review-fix additions | **6** at S12r = PK-01 1 + PF-04 3 (W2-SE1 F-2) + GE-02 [dpi_context_null] 1 (FC4-1) + DS-10 1 (W2-SE1 N-5); MEASURED at `4a796f2`, `ebe9eed`, `f32d982` (CORE 688, 689, 690). S14 FIX-1 adds no case | Step 4: fixed (S14); Steps 5-6: each review |
 
 **Step 4 new CORE cases 92** (23 + 20 + 25 + 14 + 4 + `N_fix` 6; S12r added HS-03 and the six fix cases; S10 added DS-05 [corrupt], [standalone], DS-08, DS-09; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 92 + `N_up` 1 = 694, final** (S14: every term MEASURED; G4-2 at `08a7a53` 694 passed, 0 failed; 695 `only 694 tests passed (floor not met)`, 0 failed; per-file collection equals every row count in TP-4.0..TP-4.3). **`FLOOR_P2` = 694 + 153 = 847** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
@@ -95,7 +95,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[4.1b] fix: step4_1b_2b2.diff base.py hunks retargeted after a44cabf` (`08a7a53`) | 0 | 694 (MEASURED) |
 | `[4.1c] fix: wrapper removes the empty snapshot directory` (S14 FIX-1) | 0 | 694 |
 
-**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 24 + 15 + 15 + 8 + 2 + `N_fix` 4 (GS-10, S8b) = **857** planned (S16). Live rows at the Step 5 gate: 8 + 4 + 2 + 5 = **19**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 857 + `N_6` 25 = 882** planned (S16). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
+**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 24 + 15 + 15 + 8 + 2 + `N_fix` 14 (GS-10 4, S8b; S21 fix rows 10, S20r) = **867** planned (S20r; 857 MEASURED at `fddd851` before the S21 fixes). Live rows at the Step 5 gate: 8 + 4 + 2 + 5 = **19**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 867 + `N_6` 25 = 892** planned (S20r). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
 
 | Commit | Adds | Floor |
 |---|---|---|
@@ -115,7 +115,11 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[5.4a] D-13-6/7: quote plugins import gettext from gettext` | 1 | **832** |
 | `[5.4a] fix: step3_1b.diff hunk 4 retargeted to the in-loop default` (S16 FIX-15) | 0 | **832** |
 | `[5.4b] Filename sanitizer and path length` | 15 + `N_up` 2 | **849** |
-| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` | 8 | **857** |
+| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` (`fddd851`) | 8 | **857** (MEASURED) |
+| `[5.1b] fix` (S21 1: F-2) | 4 | **861** |
+| `[5.1c] fix` (S21 2: F-3, N-1) | 3 | **864** |
+| `[5.2a] fix` (S21 3: N-4, N-5) | 2 | **866** |
+| `[5.3] fix` (S21 4: N-6) | 1 | **867** |
 
 An unsplit part takes the sum of its halves and the later floor (`[5.2]` 32 → 793; `[5.3]` 23 → 816; S8b). S6: `N_5.1b` 11 (HM-04 [no_server] added), so every floor after `[5.1a2]` is the S1 value + 1. Subjects are S1 proposals; the Engineer may reword them inside the `[5.k…]` prefix.
 
@@ -675,11 +679,30 @@ Rewritten upstream cases (`N_up` 2, no row ID): `TestUtil::test_find_unique_name
 **Check:** `py -m pytest tests\checks\test_no_posix_paths.py tests\checks\test_no_windows_literals.py tests\core\test_paths.py`; `py scripts\checks\no_posix_paths.py`; CORE, CHAR, char_deltas, full parity.
 **Zero:** NP-01 [zero]; `test_no_windows_literals.py` (Phase 1) still 0 (no Windows literal enters core: the tokens resolve through the platform).
 **Known-bad:** NP-01 [fixture], [baseline]; a CHAR edit with no row → `char_deltas.py` fails (CD-02 standing; the 5.4c red run records one control with I-08 edited and its row withheld).
-**CHAR and DELTAS:** `test_window_imaging.py::test_i08_copyto_default` (`/usr/share/backgrounds` → FakePlatform pictures) → **DL-15** (next free number: `[5.4b]` added no row; S17 correction 2, ruled S18); the red run lists no other CHAR case.
+**CHAR and DELTAS:** `test_window_imaging.py::test_i08_copyto_default` (`/usr/share/backgrounds` → FakePlatform pictures) → **DL-15** (next free number: `[5.4b]` added no row; S17 correction 2, ruled S18); the red run lists no other CHAR case. **DL-16** (S19, ruled S20): `test_options.py::_shipped_text` maps the `${profile}` and `${system_wallpapers}` tokens back to the upstream values, so O-01/O-02 and the snapshot stay unchanged. A red stage cannot show a CHAR case broken by a data-file edit (the file changes only in production); the S1 text "red run lists them" named the wrong source. CHAR readers of a shipped data file come from `grep get_data_file tests/characterization` at the suite review.
 **REBIND:** none.
 **PX-1:** `engine.py` (273-313; hunks 1302+), `Options.py` (:747; hunk @784, 37 lines away), `imaging.py` (:308; hunk @51) → apply checks, full parity; `variety.conf` is in no copy.
-**Count:** **8** (MEASURED S17 red stage; fixed S18). **Size:** red stage 195 once-counted, ≈ 300 with production DECLARED. **Fixed later:** exclusion list at S20.
+**Count:** **8** (MEASURED S17 red stage; fixed S18). **Size:** red stage 195 once-counted, ≈ 300 with production DECLARED. **Exclusions (ruled S20):** the 10 entries in `no_posix_paths.EXCLUSIONS` stand, keyed by (path, exact value): `profile.py` `DEFAULT_PROFILE_PATH`, `DEFAULT_PROFILES_ROOT`, `~/.config/autostart` (callers `PreferencesVarietyDialog.py:36, 133, 1156` only); `Util.py:719` `/home/`, `/home/.ecryptfs/` (`is_home_encrypted`, caller `PreferencesVarietyDialog.py:1258` only); user-facing text in `LegacyDisplayModesPlugin.py:23`, `Texts.py:82`, `VarietyOptionParser.py:69`, `:260`; `variety.conf:213` commented example. The four user-facing strings name upstream Linux paths on Windows (S20 N-1, owner outside Step 5).
 **UNVERIFIED (TP-5.4c):** none.
+
+---
+
+## S21 fix rows (S20r)
+
+One commit per line, in this order; each commit's gate is CORE at its floor (floor + 1 exits 1), CHAR, `char_deltas`, apply checks, and full parity where it edits a live-copy file.
+
+| ID | Commit | What is tested | Pass criterion | Cases | Source | Baseline |
+|---|---|---|---|---|---|---|
+| HM-06 | `[5.1b] fix` | second-instance argv (`tests/core/test_host.py`) | FakePlatform with the mutex held: [empty] argv `[]` → `ipc_send` receives `["--preferences"]`; [profile_only] argv `["--profile", <p>]` → `["--preferences"]` (upstream `gtk_main.py:261-262`) | 2 | W2-SE1 F-2 a | RED-B |
+| HM-07 | `[5.1b] fix` | logging after the instance check | [primary] the host writes `<profile>\variety.log` and the stream handler stays at INFO (HL-01..HL-03, LI-01 read it); [secondary] a forwarding run creates no `variety.log` and adds no handler before `ipc_send` | 2 | W2-SE1 F-2 b (modified: stream level unchanged) | RED-B |
+| PP-02 [host] | `[5.1c] fix` | wrong key through the host (`tests/platform/windows/test_ipc.py`) | primary key A, client key B → `ipc_send` raises `OSError` naming the refusal; `host.run` writes one stderr line and returns 2 | 1 | W2-SE1 F-3 | RED-B (AuthenticationError traceback) |
+| PP-03 | `[5.1c] fix` | no reply | a listener that accepts with the right key and closes (the `_loop` stop path) → `ipc_send` raises `OSError` naming "no reply" | 1 | W2-SE1 F-3 (modified: the handler cannot raise, `host.make_ipc_handler` catches all; the stop path closes without a reply) | RED-B (EOFError) |
+| ER-04 | `[5.1c] fix` | ERR-1 lines (`base.py`) | `ipc_send` line names `OSError`; `set_lock_screen` and `resolve_hook` each hold a `Raises` or `Never raises` line | 1 | W2-SE1 F-3; ERR-1 | RED-B |
+| AS-01 [no_sid] | `[5.2a] fix` | value name without SID (`tests/platform/windows/test_autostart.py`) | `instance.user_sid` raising `OSError` → named-profile value `Variety-<profile_id(profile)>` written | 1 | W2-SE1 N-5 | RED-B |
+| AS-02 [relative] | `[5.2a] fix` | absolute profile in Run data | profile `.\p` with cwd `C:\w` → suffix ` --profile "C:\w\p"` | 1 | W2-SE1 N-4 | RED-B |
+| NL-02 | `[5.3] fix` | no platform branch in core (`tests/checks/`) | AST over `variety/core/**`: no `os.name` or `sys.platform` reference outside the named exception `core/engine.py` `_maybe_copy_script` (hook example suffix, `[5.3]`; reason in the check); known-bad: a planted `if sys.platform == "win32"` in a fixture core module → 1 hit | 1 | W2-SE1 N-6; Core boundary | invariant at `fddd851` (one site, excluded) |
+
+Not changed at S21: `trash`, `test_trash_live.py` (no IRREV rerun). Text edits in the same commits: `base.py` module docstring and the `ipc_serve` docstring say the handler runs `query` and posts `dispatch` (N-1); `[5.1c] fix` edits `base.py` → full parity.
 
 ---
 
@@ -688,7 +711,7 @@ Rewritten upstream cases (`N_up` 2, no row ID): `TestUtil::test_find_unique_name
 | # | Command | Pass |
 |---|---|---|
 | G5-1 | Rerun the 5.1a-5.4c checks (scripts: `child_bootstrap.py`, `core_boundary.py`, `no_posix_paths.py`); `git apply --check` on `step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff` (as regenerated in Step 5); full parity | all pass; fired sets equal to the references fixed at their regenerating commits |
-| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (857 planned, S16; the value fixed at S20); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
+| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (867 planned at S20r: 857 MEASURED at `fddd851` + 10 S21 fix rows); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
 | G5-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed (or the count after Step 5 renames, unchanged in number); exit 0, rows DL-1..DL-n |
 | G5-4 | host-load line; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 19 passed (8 wallpaper, 4 IPC, 2 autostart, 5 hooks) inside the wrapper; snapshot absent after; Quinn told first |
 | G5-5 | IRREV not rerun | the S11 record of `tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin` cited (uuid, Recycle Bin listing) |
@@ -735,7 +758,7 @@ No gate passes `--run-network` or `--run-irreversible`. No lock-screen API call;
 | PF-K | `is_default_profile` vs `profile_key` (W2-SE1 F-2) | SWE | **Ruled S12r (MODIFY):** private `_profile_key` in `profile.py`, PK-01 pins it to `base.profile_key`; no module move (import cycle through `Util.py:45`); 5.1 `<pid>` from `profile_key(profile)` |
 | P5-1 | Step 5 open P-1: child lift for the live host | SWE | **Ruled S1:** token file plus `VARIETY_TEST_LIFT` issued by the plugin for a `live_windows` item under `--run-live`, deleted at teardown; `child.py` lifts only on a match (header rule 13 (d); TP-5.1a GS-05) |
 | P5-3 | Step 5 open P-3: IPC key location and live cleanup | SWE | **Ruled S1:** `<key_dir>\ipc.key`, `key_dir` = `VARIETY_IPC_KEY_DIR` (absolute) else `known_folders()["cache"]`; the live test points it at `tmp_path`, so G5-7 sees no `%LOCALAPPDATA%\variety` (TP-5.1c AK-01, LI-01) |
-| P5-4 | Step 5 open P-4: Run data for source runs | SWE | **Ruled S1:** `"<pythonw.exe beside sys.executable, else sys.executable>" -m variety`; frozen `"<sys.executable>"`; DD-1 note: source autostart needs `variety` installed in the venv (TP-5.2 AS-02) |
+| P5-4 | Step 5 open P-4: Run data for source runs | SWE | **Ruled S1:** `"<pythonw.exe beside sys.executable, else sys.executable>" -m variety`; frozen `"<sys.executable>"`; DD-1 note: source autostart needs `variety` installed in the venv (TP-5.2 AS-02) and a `variety/__main__.py`, which does not exist at `fddd851` (MEASURED S20r: `python -m variety` exits 1, "No module named variety.__main__"); 6.3 adds it and a row that runs the Run data with `--version` (W2-SE1 F-1) |
 | P5-5 | Step 5 open P-5: `edit_file` wait | SWE | **Ruled S1:** `subprocess.Popen(["notepad.exe", path]).wait()`; no `os.startfile` (no handle; `.conf` resolves to `OpenWith.exe`, 5i MEASURED); Store Notepad early exit UNVERIFIED, AC-9 (TP-5.2 ED-01) |
 | P5-6 | Step 5 open P-6: SS-1 | SWE | **Ruled S1:** (b) at `[5.2b]`: the engine terminates its own last slideshow `Popen` handle in place of `killall` (SS-01); (a) DL-5 stands |
 | P5-7 | Step 5 open P-7: M7 site | SWE | **Ruled S1:** `gtk_main.py:245` `hasattr` guard in its own `[5.4a]` commit, logged as a GTK-status exception (SQ-02); host modules carry no `SIGQUIT` (SQ-01) |
