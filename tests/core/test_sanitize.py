@@ -21,7 +21,7 @@ from variety.Util import Util
 
 MAX_PATH_LEN = 259
 MAX_DIR_LEN = 248
-PARTIAL_LEN = MAX_PATH_LEN - len(".partial")  # 251 (S16 FIX-16)
+PARTIAL_LEN = MAX_PATH_LEN - Util.PARTIAL_RESERVE  # 237 (S16 FIX-16, S18 FIX-17)
 
 # SN-01: upstream `Util.sanitize_filename` output at `characterization-dr2` (`Util.py:296-298`),
 # computed from the tag's body (S15).
@@ -136,10 +136,10 @@ def _valid(name):
 @pytest.mark.parametrize("case", ["fetcher", "fetcher_dup", "downloader"])
 def test_fl02_wiring(case, tmp_path, monkeypatch):
     """FL-02: a URL whose last segment is 400 characters: [fetcher] `ImageFetcher.fetch` into a
-    150-character folder → written file exists, path ≤ 251 (259 − `.partial`), sanitized;
+    150-character folder → written file exists, path ≤ 237 (259 − `PARTIAL_RESERVE` 22), sanitized;
     [fetcher_dup] (S16 FIX-16) a file without metadata already at the fitted name → the
-    `find_unique_name` branch, a new file, path ≤ 251; [downloader]
-    `Downloader._local_filepath` with that folder as `target_folder` → ≤ 251, sanitized."""
+    `find_unique_name` branch, a new file, path ≤ 237; [downloader]
+    `Downloader._local_filepath` with that folder as `target_folder` → ≤ 237, sanitized."""
     folder = _folder(tmp_path, 150)
     os.makedirs(folder)
     url = "https://example.invalid/" + "é" * 100 + "x" * 296 + ".jpg"
