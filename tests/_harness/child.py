@@ -11,7 +11,8 @@ The one bootstrap for every child process that runs a host or a backend member. 
    `--net-report <json>` the report `{"events": [...]}` is written at start and rewritten on
    each event (a force-exit kill skips `finally`; the `run_guarded.py` contract, S14 C-53).
    Loopback and host None pass (`_host`, `_loopback` from `tests/core/fixtures/net_backstop.py`).
-2. `net_backstop.install()`. Never lifted.
+2. `net_backstop.install()`, then `hostroots.install()` (rule 15: writes under the host's
+   Variety roots blocked). Neither is lifted.
 3. `desktop_backstop.install()`, unless the lift check passes (rule 13 (d)): the variable
    `VARIETY_TEST_LIFT=<file>|<token>` names an existing file whose content equals the token.
    The plugin issues it to a `live_windows` item under `--run-live` and deletes the file at
@@ -36,7 +37,7 @@ CLONE = Path(__file__).resolve().parents[2]
 if str(CLONE) not in sys.path:
     sys.path.insert(0, str(CLONE))
 
-from tests._harness import desktop_backstop  # noqa: E402
+from tests._harness import desktop_backstop, hostroots  # noqa: E402
 from tests.core.fixtures import net_backstop  # noqa: E402
 
 LIFT_ENV = "VARIETY_TEST_LIFT"
@@ -116,6 +117,7 @@ def main(argv):
         return 2
     report, mode, target, args = parsed
     _install_network(report)
+    hostroots.install()
     lifted, reason = lift_check(os.environ.get(LIFT_ENV))
     if reason:
         sys.stderr.write("child: lift refused: %s\n" % reason)

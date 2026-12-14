@@ -14,6 +14,9 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
   setup and sets `VARIETY_TEST_LIFT=<file>|<token>`; at the end of its teardown it deletes the
   file and the variable (`tests/_harness/child.py` lifts only on a live file); a
   `VARIETY_TEST_LIFT` inherited at configure is removed (S6 FIX-1);
+- the host-roots layer (rule 15, S8b FIX-6): writes under `<LOCALAPPDATA>/variety`,
+  `<APPDATA>/variety`, `<APPDATA>/variety-profiles` raise `LiveBlocked`; installed at
+  configure, never lifted;
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
   cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
@@ -38,7 +41,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._harness import desktopguard, netguard, violations
+from tests._harness import desktopguard, hostroots, netguard, violations
 from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
@@ -93,6 +96,7 @@ def pytest_configure(config):
     # a live item; one inherited from a parent session or a shell is dropped.
     os.environ.pop(LIFT_ENV, None)
     netguard.install()
+    hostroots.install()  # rule 15 (S8b FIX-6): never lifted
     # An in-process inner run (pytester) finds the guard installed and leaves it to the outer run.
     config.stash[_DESKTOPKEY] = not desktopguard.installed()
     desktopguard.install()

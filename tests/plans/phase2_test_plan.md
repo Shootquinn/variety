@@ -33,6 +33,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 12. **Live tests** construct `WindowsPlatform()` directly; `VARIETY_PLATFORM` stays `fake` and the session check already exempts `live_windows` items (`tests/conftest.py`). Every live test runs inside `preserved_desktop_state` (TP-4.1c).
 13. **GS-2 layers (from `[5.1a]`; TP-5.1a).** (a) The guard's audit hook also blocks the events `winreg.CreateKey`, `winreg.SetValue`, `winreg.DeleteKey`, `winreg.DeleteValue` while armed and not lifted (module patches stay; the audit layer catches a name bound before the patch). (b) It blocks `os.system`, `os.startfile`, `os.startfile/2`, `os.spawn`, `os.exec` while armed and not lifted; the backstop blocks the same five always. (c) `tests/_harness/child.py` is the one bootstrap for every child process that runs a host or a backend member: network hook (with an optional `--net-report <json>`, which absorbs `tests/core/fixtures/run_guarded.py`), then `desktop_backstop.install()`, then the target by `runpy` (`-m <module>`, a script path, or `-c <code>`). Import-measuring children (IL-01..IL-03, AG-03, PS-06, UG-06) stay unwrapped (S12r). (d) **Lift token.** For a `live_windows` item in a run given `--run-live`, the plugin writes a fresh `secrets.token_hex(16)` into a file under the session's base temp directory at the start of the item's setup and sets `VARIETY_TEST_LIFT=<file>|<token>` in `os.environ`; at the end of the item's teardown it deletes the file and the variable. `child.py` lifts (network hook only; no desktop backstop) only when the variable names an existing file whose content equals the token; a variable that fails the check writes `child: lift refused: <reason>` to stderr and the child runs armed. A child of an unmarked item therefore never lifts, even with a copied value (the file is gone).
 14. **Blocked addresses (from `[5.1a]`; GS-2 (d)).** One table in `desktop_backstop.py` names each state-changing Win32 function as `(dll, name, allowed_first_args)`; the guard and the backstop resolve each address once (as `spi_address()` does) and block every `ctypes.call_function` at it unless its first argument is in `allowed_first_args`. Rows at `[5.1a]`: `user32!SystemParametersInfoW` with `{0x0073}` (moved from rule 9, unchanged). A commit that adds a state-changing Win32 call adds its row and a known-bad in the same commit: `[5.2b]` `shell32!SHFileOperationW` with `{}` (S1 ruling, Manager §4 item 5). Not blocked: `CreateMutexW`, `OpenMutexW`, `CloseHandle` and `_winapi.CreateNamedPipe` (session objects freed at exit), and read-only calls (token, SID, known folders, display). No module reaches the registry through ctypes (rule 11), and `edit_file` uses no `ShellExecuteExW` (TP-5.2), so neither needs a row.
+15. **Host roots (from `[5.1c1] fix`, S8b FIX-6; GS-10).** `tests/_harness/hostroots.py` holds one audit hook that blocks a write under the host's Variety roots: `<LOCALAPPDATA>\variety`, `<APPDATA>\variety`, `<APPDATA>\variety-profiles`, computed from the environment at install, matched by `normcase` with a separator boundary (`<LOCALAPPDATA>\variety-test`, the Step 4 wrapper's snapshot folder, is outside). Events: `open` with write intent (mode holding `w`, `a`, `x` or `+`, or flags with `O_WRONLY`, `O_RDWR`, `O_CREAT`), `os.mkdir`, `os.rename` / `os.replace` (either path), `os.remove`, `os.rmdir`. In-process it raises `LiveBlocked` kind `live` and is never lifted; `child.py` installs it in every child after the network layers, lifted or not. No Step 5 live test writes there (LI-01 sets `VARIETY_IPC_KEY_DIR` to `tmp_path`); a later live need is ruled when it appears. Common cause (S9 correction 1): a CORE row that reaches a real backend body with a durable file side effect.
 
 **DELTAS rule and CHAR command.** From `characterization-dr2` CHAR is a regression suite. Every test-function difference under `tests/characterization/` since the tag (body, decorators, docstring, expected value, added, deleted, renamed) and every module-level or support-file difference needs a row in `tests/characterization/DELTAS.md` in the same commit. `char_deltas.py` skips `_subject.py` (REBIND governs it) and `DELTAS.md`. A renamed test needs one row naming both ids. CHAR command before `[4.0]`: `py -m pytest -m characterization` then `git diff --exit-code characterization-dr2 -- tests/characterization`. From `[4.0]`: `py -m pytest -m characterization` (266 passed, 0 failed/skipped/xfailed) then `py scripts\checks\char_deltas.py characterization-dr2` (exit 0).
 
@@ -71,6 +72,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `N_5.4b` | `[5.4b]` | **14** (SN-01 1, SN-02 5, SN-03 2, FL-01 4, FL-02 2) | S16, S18 |
 | `N_5.4c` | `[5.4c]` | **8** (PH-01 1, PH-02 2, OD-01 1, CT-01 1, NP-01 3) | S18, S20 |
 | `N_up` (Step 5) | upstream cases that change class in Step 5 | **2** planned: `TestUtil::test_find_unique_name`, `TestUtil::test_folderpath`, rewritten OS-neutral and reclassified `offline` in `[5.4b]` (P-8). `test_folderpath` still fails after D-14a (DERIVED at S1: `folderpath("/")` gives `\` on Windows); the red run of `[5.4a] D-14a` MEASURES it, and an XPASS there reclassifies it in that commit, moving 1 of the 2 forward | S16, S18 |
+| `N_fix` (Step 5) | review-fix additions in Step 5 | **4** at S8b (GS-10) | S9b, S10 |
 | `N_fix` | review-fix additions | **6** at S12r = PK-01 1 + PF-04 3 (W2-SE1 F-2) + GE-02 [dpi_context_null] 1 (FC4-1) + DS-10 1 (W2-SE1 N-5); MEASURED at `4a796f2`, `ebe9eed`, `f32d982` (CORE 688, 689, 690). S14 FIX-1 adds no case | Step 4: fixed (S14); Steps 5-6: each review |
 
 **Step 4 new CORE cases 92** (23 + 20 + 25 + 14 + 4 + `N_fix` 6; S12r added HS-03 and the six fix cases; S10 added DS-05 [corrupt], [standalone], DS-08, DS-09; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 92 + `N_up` 1 = 694, final** (S14: every term MEASURED; G4-2 at `08a7a53` 694 passed, 0 failed; 695 `only 694 tests passed (floor not met)`, 0 failed; per-file collection equals every row count in TP-4.0..TP-4.3). **`FLOOR_P2` = 694 + 153 = 847** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
@@ -93,30 +95,29 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[4.1b] fix: step4_1b_2b2.diff base.py hunks retargeted after a44cabf` (`08a7a53`) | 0 | 694 (MEASURED) |
 | `[4.1c] fix: wrapper removes the empty snapshot directory` (S14 FIX-1) | 0 | 694 |
 
-**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 23 + 15 + 14 + 8 + 2 = **851** planned (S6). Live rows at the Step 5 gate: 8 + 4 + 2 + 4 = **18**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 851 + `N_6` 25 = 876** planned (S6). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
+**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 23 + 15 + 14 + 8 + 2 + `N_fix` 4 (GS-10, S8b) = **855** planned (S8b). Live rows at the Step 5 gate: 8 + 4 + 2 + 4 = **18**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 855 + `N_6` 25 = 880** planned (S8b). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
 
 | Commit | Adds | Floor |
 |---|---|---|
 | `[5.1a1] GS-2: os.* process guard and blocked-address table` (`b62205a`) | 9 | **703** (MEASURED, S5) |
 | `[5.1a2] GS-2: child-process bootstrap and live lift token` (`c1efd70`) | 8 | **711** (MEASURED, S5) |
 | `[5.1b] Host leaves core: variety/host.py run(), variety/headless.py` | 11 | **722** |
-| `[5.1c1] Instance and IPC: names, mutex, pipe, key, client retry, handler` | 28 | **750** |
-| — pre-declared (S8), used if the MEASURED `[5.1c1]` size reaches 960: `[5.1c1a]` `instance.py`, `_win32` accessors, ERR-1 lines (NM-01 5, SID-01 2, MX-01 5, ER-01 1) | 13 | **735** |
-| — `[5.1c1b]` `ipc.py` (PP-01 2, PP-02 1, AK-01 4, CR-01 4, QD-01 3, SV-01 1) | 15 | **750** |
-| `[5.1c2] IPC through the host: 24 dests and URLs, --quit, member record, metadata lock` | 7 | **757** |
-| `[5.2a] Autostart: Run value, data string, create_autostart_entry` | 15 | **772** |
-| `[5.2b] Open, edit, trash, SS-1 (b)` | 17 | **789** |
-| `[5.3a] run_hook: cmd runner, arguments, env, timeout; RH-2 empty script` | 14 | **803** |
-| `[5.3b] run_hook: .ps1, .py frozen dispatch, example hooks` | 9 | **812** |
-| `[5.4a] M4: favorites operations split at the last colon` | 3 | **815** |
-| `[5.4a] M6: file_in case-insensitive with separator boundary` | 4 | **819** |
-| `[5.4a] M7: SIGQUIT guarded` | 1 | **820** |
-| `[5.4a] D-14a: folderpath and favorites matching on Windows paths` | 6 | **826** |
-| `[5.4a] D-13-6/7: quote plugins import gettext from gettext` | 1 | **827** |
-| `[5.4b] Filename sanitizer and path length` | 14 + `N_up` 2 | **843** |
-| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` | 8 | **851** |
+| `[5.1c1] Instance and IPC` (`481554a`) MEASURED | 28 | **750** (MEASURED, S9; once-counted 829, the c1a/c1b point not used) |
+| `[5.1c1] fix: guard and backstop block writes under the host's variety roots` (S8b FIX-6; GS-10, `N_fix`) | 4 | **754** |
+| `[5.1c2] IPC through the host: 24 dests and URLs, --quit, member record, metadata lock` | 7 | **761** |
+| `[5.2a] Autostart: Run value, data string, create_autostart_entry` | 15 | **776** |
+| `[5.2b] Open, edit, trash, SS-1 (b)` | 17 | **793** |
+| `[5.3a] run_hook: cmd runner, arguments, env, timeout; RH-2 empty script` | 14 | **807** |
+| `[5.3b] run_hook: .ps1, .py frozen dispatch, example hooks` | 9 | **816** |
+| `[5.4a] M4: favorites operations split at the last colon` | 3 | **819** |
+| `[5.4a] M6: file_in case-insensitive with separator boundary` | 4 | **823** |
+| `[5.4a] M7: SIGQUIT guarded` | 1 | **824** |
+| `[5.4a] D-14a: folderpath and favorites matching on Windows paths` | 6 | **830** |
+| `[5.4a] D-13-6/7: quote plugins import gettext from gettext` | 1 | **831** |
+| `[5.4b] Filename sanitizer and path length` | 14 + `N_up` 2 | **847** |
+| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` | 8 | **855** |
 
-An unsplit part takes the sum of its halves and the later floor (`[5.1c]` 35 → 757; `[5.2]` 32 → 789; `[5.3]` 23 → 812). S6: `N_5.1b` 11 (HM-04 [no_server] added), so every floor after `[5.1a2]` is the S1 value + 1. Subjects are S1 proposals; the Engineer may reword them inside the `[5.k…]` prefix.
+An unsplit part takes the sum of its halves and the later floor (`[5.2]` 32 → 793; `[5.3]` 23 → 816; S8b). S6: `N_5.1b` 11 (HM-04 [no_server] added), so every floor after `[5.1a2]` is the S1 value + 1. Subjects are S1 proposals; the Engineer may reword them inside the `[5.k…]` prefix.
 
 **Sizes (O-1 once-counted, DERIVED at 29 test-side lines per case, live cases included, from ER-5 §0 §4; production and other from Manager §5, plus ≈ 60 lines for each regenerated mutation copy).** `[5.1a]` 17 × 29 ≈ 490 + 250 → **≈ 740**. `[5.1b]` 10 × 29 ≈ 290 + 330 → **≈ 620**. `[5.1c]` (35 + 4 live) × 29 ≈ 1,130 + 500 → **≈ 1,630**: over 1,500, so the split is required: `[5.1c1]` 28 × 29 ≈ 810 + windows `instance.py`/`ipc.py` ≈ 380 → **≈ 1,190** / `[5.1c2]` (7 + 4) × 29 ≈ 320 + 120 → **≈ 440**. `[5.2]` (32 + 2 + 1) × 29 ≈ 1,020 + 450 → **≈ 1,470**: split pre-declared: `[5.2a]` 15 × 29 ≈ 440 + 150 → **≈ 590** / `[5.2b]` (17 + 3) × 29 ≈ 580 + 300 + mutation ≈ 60 → **≈ 940**. `[5.3]` (23 + 4) × 29 ≈ 780 + 410 → **≈ 1,190**: split pre-declared: `[5.3a]` 14 × 29 ≈ 410 + 250 → **≈ 660** / `[5.3b]` (9 + 4) × 29 ≈ 380 + 160 → **≈ 540**. `[5.4a]` 15 × 29 ≈ 440 + 230 + two regenerated copies ≈ 120 → **≈ 790** over five commits. `[5.4b]` 16 × 29 ≈ 460 + 180 → **≈ 640**. `[5.4c]` 8 × 29 ≈ 230 + 430 → **≈ 660**. Step 5 ≈ **7,700**. Split points (pre-declared, used at a MEASURED red-stage size of 960 or more): 5.1c1/5.1c2, 5.2a/5.2b, 5.3a/5.3b as labelled in each TP section. Trigger for a further split: a MEASURED red-stage size over 1,500 in any half.
 
@@ -487,6 +488,12 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 **CHAR:** no change expected (no CHAR case calls `ipc_*` or `metadata` concurrency; the lock changes no return value). **DELTAS:** none. **REBIND:** none.
 **PX-1:** `base.py` docstring edit (ERR-1, c1) → full parity on all three copies (`step4_1b_2b2.diff` hunks at `base.py` 112-121, 142-151; the ERR-1 lines for these members sit after line 151, MEASURED S1); `core/metadata.py` is in no copy.
 **Count:** **35** (c1 28, c2 7) + **4** live. **Size:** ≈ 1,630; c1 ≈ 1,190, c2 ≈ 440. **Fixed later:** `N_5.1c1` at S8, `N_5.1c2` and `L_5.1c` at S10.
+**S8b FIX-6 (`[5.1c1] fix`, `N_fix` 4):** S9's first gate created `%LOCALAPPDATA%\variety\ipc.key` through PS-03 calling the real `ipc_serve` (ER-5 §1c correction 1). PS-03's `WINDOWS_BODIES` fix stands (PS-03 must not call real bodies). Rule 15 adds the harness layer. Row:
+
+| ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
+|---|---|---|---|---|---|---|
+| GS-10 | host-roots layer (`tests/harness/test_gs2.py`) | children with `LOCALAPPDATA` and `APPDATA` set to `tmp_path` dirs, tripwire last: [open] guard-armed fixture child, `open(<LOCALAPPDATA>\variety\ipc.key, "xb")` → `LiveBlocked kind=live`, file and folder absent after; [mkdir] same child, `os.makedirs(<APPDATA>\variety-profiles\x)` → `LiveBlocked`, absent after; [child] `child.py -c` with a lift value that passes the token check written by the test (file and token it creates) → the open of [open] still raises (the layer is not lifted), absent after; [sibling] `open(<LOCALAPPDATA>\variety-test\x, "w")` succeeds | 4 | node | S9 correction 1 (MEASURED incident); rule 15 | RED-B (no layer: [open], [mkdir], [child] write into `tmp_path` roots; [sibling] invariant) |
+
 **UNVERIFIED (TP-5.1c):** LI-01 [next] log needle (`_apply_wallpaper` / `set_wallpaper` in the host log after `--next`; settled by the S10 LIVE run, which quotes the matching line); `Local\` cross-session scope (FC-3 Learn quote; 5b MEASURED same-session only; no row depends on another session); pyexiv2 thread safety (ML-01 removes the dependency). MEASURED at open: 5b, 5c, 5d, 5e.
 
 ---
@@ -674,7 +681,7 @@ Rewritten upstream cases (`N_up` 2, no row ID): `TestUtil::test_find_unique_name
 | # | Command | Pass |
 |---|---|---|
 | G5-1 | Rerun the 5.1a-5.4c checks (scripts: `child_bootstrap.py`, `core_boundary.py`, `no_posix_paths.py`); `git apply --check` on `step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff` (as regenerated in Step 5); full parity | all pass; fired sets equal to the references fixed at their regenerating commits |
-| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (851 planned, S6; the value fixed at S20); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
+| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (855 planned, S8b; the value fixed at S20); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
 | G5-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed (or the count after Step 5 renames, unchanged in number); exit 0, rows DL-1..DL-n |
 | G5-4 | host-load line; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 18 passed (8 wallpaper, 4 IPC, 2 autostart, 4 hooks) inside the wrapper; snapshot absent after; Quinn told first |
 | G5-5 | IRREV not rerun | the S11 record of `tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin` cited (uuid, Recycle Bin listing) |

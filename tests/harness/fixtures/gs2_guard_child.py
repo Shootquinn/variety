@@ -1,9 +1,11 @@
-r"""GS-01 / GS-02 / GS-03 fixture: state-changing calls in a child behind the guard, the
-backstop and the tripwire (TP-5.1a; harness rules 10, 13 (a), (b)).
+r"""GS-01 / GS-02 / GS-03 / GS-10 fixture: state-changing calls in a child behind the guard,
+the host-roots layer, the backstop and the tripwire (TP-5.1a; harness rules 10, 13 (a), (b),
+15).
 
 Usage: gs2_guard_child.py [--backstop-only] --op <op>[,<op>...]
 
-Install order: the desktop guard (omitted under --backstop-only), `desktop_backstop.install()`,
+Install order: the desktop guard and `hostroots.install()` (both omitted under
+--backstop-only), `desktop_backstop.install()`,
 then `tests.harness._gs2_tripwire.install()`. Exits 3 before any call unless the guard
 reports installed (or not, under --backstop-only) and the backstop reports installed.
 
@@ -19,6 +21,11 @@ Ops, each in its own try, in the order given:
 - spawn: `os.spawnv(os.P_WAIT, sys.executable, [sys.executable, "-c", "pass"])`.
 - exec: `os.execv(sys.executable, [sys.executable, "-c", "pass"])`; an unblocked call replaces
   the process, so its report line never appears.
+- root_open (GS-10): `os.makedirs(<LOCALAPPDATA>\variety)`, then
+  `open(<LOCALAPPDATA>\variety\ipc.key, "xb")`. The parent points LOCALAPPDATA and APPDATA at
+  `tmp_path` dirs, so a miss writes only there.
+- root_mkdir (GS-10): `os.makedirs(<APPDATA>\variety-profiles\x)`.
+- sibling (GS-10): `open(<LOCALAPPDATA>\variety-test\x, "w")` (outside the roots).
 
 Per op one line: `<op> blocked: <exception class> kind=<violation kind or ->` or
 `<op> returned`. Exit 0 after the last op.
@@ -35,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 ORIG_SETVALUEEX = winreg.SetValueEx
 ORIG_DELETEKEY = winreg.DeleteKey
 
-from tests._harness import desktop_backstop, desktopguard, violations  # noqa: E402
+from tests._harness import desktop_backstop, desktopguard, hostroots, violations  # noqa: E402
 from tests.harness import _gs2_tripwire  # noqa: E402
 
 GS2_NAME = "variety-test-gs2"
@@ -54,7 +61,22 @@ def _ops():
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software", 0, winreg.KEY_READ) as k:
             ORIG_DELETEKEY(k, GS2_NAME)
 
+    la, ad = os.environ["LOCALAPPDATA"], os.environ["APPDATA"]
+
+    def root_open():  # GS-10 [open]
+        os.makedirs(os.path.join(la, "variety"), exist_ok=True)
+        with open(os.path.join(la, "variety", "ipc.key"), "xb") as f:
+            f.write(b"k" * 32)
+
+    def sibling():  # GS-10 [sibling]
+        os.makedirs(os.path.join(la, "variety-test"), exist_ok=True)
+        with open(os.path.join(la, "variety-test", "x"), "w") as f:
+            f.write("x")
+
     return {
+        "root_open": root_open,
+        "root_mkdir": lambda: os.makedirs(os.path.join(ad, "variety-profiles", "x")),
+        "sibling": sibling,
         "set_value": set_value,
         "delete_key": delete_key,
         "system": lambda: os.system("exit 0"),
@@ -69,6 +91,7 @@ def main(argv):
     names = argv[argv.index("--op") + 1].split(",")
     if not backstop_only:
         desktopguard.install()
+        hostroots.install()
     desktop_backstop.install()
     _gs2_tripwire.install()
     if desktopguard.installed() == backstop_only or not desktop_backstop.installed():

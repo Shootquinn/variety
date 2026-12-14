@@ -66,6 +66,9 @@ def read_key(directory):
     return key
 
 
+ACCEPT_RETRY_S = 0.1  # pause after a non-authentication accept() failure
+
+
 class Server:
     """A running pipe server; `close()` stops it and returns within about 2 s."""
 
@@ -84,6 +87,9 @@ class Server:
                 if self._stop.is_set():
                     return
                 logger.warning("ipc: accept failed: %s: %s", type(e).__name__, e)
+                if not isinstance(e, AuthenticationError):
+                    # A persistent listener error must not spin a core (S8b note).
+                    self._stop.wait(ACCEPT_RETRY_S)
                 continue
             if self._stop.is_set():
                 conn.close()

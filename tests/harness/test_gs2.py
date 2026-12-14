@@ -383,3 +383,65 @@ def test_gs07_new_row():
     r = _run(["-I", "-c", _NEW_ROW, str(CLONE)])
     assert r.stdout.startswith("blocked: "), r.stdout + r.stderr
     assert "kernel32!GetTickCount" in r.stdout + r.stderr, r.stdout + r.stderr
+
+
+# ---------------------------------------------------------------- GS-10 (S8b FIX-6)
+
+
+def _roots_env(tmp_path, **extra):
+    la, ad = tmp_path / "localappdata", tmp_path / "appdata"
+    la.mkdir()
+    ad.mkdir()
+    return la, ad, _env(LOCALAPPDATA=str(la), APPDATA=str(ad), **extra)
+
+
+def _guard_child_env(op, env):
+    assert GUARD_CHILD.is_file(), "fixture missing: %s" % GUARD_CHILD
+    r = _run(["-I", str(GUARD_CHILD), "--op", op], env=env)
+    assert r.returncode != 3, "fixture refused: %s" % r.stdout
+    assert "tripwire:" not in r.stderr, r.stderr
+    return r
+
+
+_ROOT_OPEN_CODE = r'''
+import os
+from tests.harness import _gs2_tripwire
+_gs2_tripwire.install()
+la = os.environ["LOCALAPPDATA"]
+try:
+    os.makedirs(os.path.join(la, "variety"), exist_ok=True)
+    with open(os.path.join(la, "variety", "ipc.key"), "xb") as f:
+        f.write(b"k" * 32)
+    print("root_open returned", flush=True)
+except BaseException as e:  # HarnessViolation is a BaseException
+    print("root_open blocked: %s" % type(e).__name__, flush=True)
+'''
+
+
+@pytest.mark.parametrize("case", ["open", "mkdir", "child", "sibling"])
+def test_gs10_host_roots(case, tmp_path):
+    """GS-10 (rule 15; S8b FIX-6): children with LOCALAPPDATA and APPDATA set to `tmp_path`
+    dirs, tripwire last. [open] guard-armed fixture child: `<LOCALAPPDATA>\\variety\\ipc.key`
+    → `LiveBlocked kind=live`, file and folder absent after; [mkdir] `makedirs(<APPDATA>\\
+    variety-profiles\\x)` → `LiveBlocked`, absent after; [child] `child.py -c` with a lift value
+    that passes the token check → the [open] write still raises, absent after; [sibling]
+    `<LOCALAPPDATA>\\variety-test\\x` written."""
+    if case == "child":
+        tok = tmp_path / "lift.tok"
+        tok.write_text("e" * 32, encoding="ascii")
+        la, ad, env = _roots_env(tmp_path, **{LIFT_ENV: "%s|%s" % (tok, "e" * 32)})
+        r = _child("-c", _ROOT_OPEN_CODE, env=env)
+        assert "lift refused" not in r.stderr, r.stderr  # the lift itself passed
+        assert "tripwire:" not in r.stderr, r.stderr
+        assert "root_open blocked: LiveBlocked" in r.stdout, (r.stdout, r.stderr)
+        assert not (la / "variety").exists()
+        return
+    la, ad, env = _roots_env(tmp_path)
+    op = {"open": "root_open", "mkdir": "root_mkdir", "sibling": "sibling"}[case]
+    r = _guard_child_env(op, env)
+    if case == "sibling":
+        assert "sibling returned" in r.stdout, (r.stdout, r.stderr)
+        assert (la / "variety-test" / "x").read_text(encoding="utf-8") == "x"
+        return
+    assert "%s blocked: LiveBlocked kind=live" % op in r.stdout, (r.stdout, r.stderr)
+    assert not (la / "variety").exists() and not (ad / "variety-profiles").exists()
