@@ -1,7 +1,8 @@
 diff --git a/variety/core/engine.py b/variety/core/engine.py
+index 76b91e1..f9ba2c9 100644
 --- a/variety/core/engine.py
 +++ b/variety/core/engine.py
-@@ -1302,7 +1302,6 @@
+@@ -1312,7 +1312,6 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
              return
          if os.access(img, os.R_OK):
              at_front = self.position == 0
@@ -9,7 +10,7 @@ diff --git a/variety/core/engine.py b/variety/core/engine.py
              if len(self.used) == 0 or self.used[0] != img:
                  self.used.insert(0, img)
                  self.refresh_thumbs_history(img, at_front)
-@@ -1378,7 +1377,7 @@
+@@ -1388,7 +1387,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
                  if self.options.lightness_enabled:
                      lightness = colors[2]
                      if self.options.lightness_mode == Options.LightnessMode.DARK:
@@ -18,7 +19,7 @@ diff --git a/variety/core/engine.py b/variety/core/engine.py
                              return False
                      elif self.options.lightness_mode == Options.LightnessMode.LIGHT:
                          if lightness <= 180 - fuzziness * 6:
-@@ -1426,7 +1425,7 @@
+@@ -1436,7 +1435,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
              ok = ok and height >= self.min_height - fuzziness * 70
  
          if self.options.use_landscape_enabled:
@@ -27,12 +28,12 @@ diff --git a/variety/core/engine.py b/variety/core/engine.py
  
          return ok
  
-@@ -1633,7 +1632,7 @@
+@@ -1640,7 +1639,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
+ 
+             if file_normpath.startswith(folder):
                  op = pair[1].lower().strip()
-                 return op if op in ("copy", "move", "both") else "copy"
+-                return op if op in ("copy", "move", "both") else "copy"
++                return op if op in ("copy", "move", "both") else "move"
  
--        return "copy"
-+        return "move"
+         return "copy"
  
-     def on_quit(self):
-         """Engine half (CSV row 125); the host destroys its dialogs first (row 127) and
