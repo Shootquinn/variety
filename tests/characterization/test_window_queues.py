@@ -335,14 +335,14 @@ def test_w09_remove_from_queues(case, tmp_path):
         assert s.prepared == ["c"]
     else:
         f = str(tmp_path / "f")
-        sib = str(tmp_path / "f2")  # Util.file_in is a string prefix test: f2 is "in" f
+        sib = str(tmp_path / "f2")  # M6 fixed at [5.4a] (DL-12): f2 is not "in" f
         x, z = os.path.join(f, "x.jpg"), os.path.join(sib, "z.jpg")
         y, w = str(tmp_path / "y.jpg"), str(tmp_path / "w.jpg")
         s = _subject.make_engine_subject(used=[x, y, z, w], position=3, prepared=[x, y, z])
         s.remove_folder_from_queues(f)
-        assert s.used == [y, w]
-        assert s.position == 1
-        assert s.prepared == [y]
+        assert s.used == [y, z, w]
+        assert s.position == 2
+        assert s.prepared == [y, z]
 
 
 @pytest.mark.parametrize("case", ["ban", "load"])

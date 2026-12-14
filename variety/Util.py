@@ -623,7 +623,9 @@ class Util:
 
     @staticmethod
     def file_in(file, folder):
-        return os.path.normpath(file).startswith(os.path.normpath(folder))
+        f = os.path.normcase(os.path.normpath(file))
+        d = os.path.normcase(os.path.normpath(folder))
+        return f == d or f.startswith(os.path.join(d, ""))
 
     @staticmethod
     def same_file_paths(f1, f2):
