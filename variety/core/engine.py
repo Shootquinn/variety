@@ -46,7 +46,7 @@ from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.downloaders.ImageSource import ImageSource
 from variety.plugins.downloaders.SimpleDownloader import SimpleDownloader
 from variety.plugins.IVarietyPlugin import IVarietyPlugin
-from variety.profile import DEFAULT_PROFILE_PATH, get_profile_path
+from variety.profile import get_profile_path
 from variety.QuotesEngine import QuotesEngine
 from variety.Util import Util, _
 from variety_lib import varietyconfig
@@ -270,14 +270,23 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             )
             shutil.copyfile(varietyconfig.get_data_file("scripts", script), target)
 
+    def _config_placeholders(self):
+        """Tokens of the shipped variety.conf (TP-5.4c): the profile path (ends in "/", the
+        upstream convention) and the platform's system wallpapers folder."""
+        return {
+            "${profile}": get_profile_path(expanded=False),
+            "${system_wallpapers}": self.platform.known_folders()["system_wallpapers"],
+        }
+
     def prepare_config_folder(self):
         self.config_folder = get_profile_path()
         Util.makedirs(self.config_folder)
+        placeholders = self._config_placeholders()
 
         Util.copy_with_replace(
             varietyconfig.get_data_file("config", "variety.conf"),
             os.path.join(self.config_folder, "variety_latest_default.conf"),
-            {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
+            placeholders,
         )
 
         if not os.path.exists(os.path.join(self.config_folder, "variety.conf")):
@@ -288,7 +297,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             Util.copy_with_replace(
                 varietyconfig.get_data_file("config", "variety.conf"),
                 os.path.join(self.config_folder, "variety.conf"),
-                {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
+                placeholders,
             )
 
         if not os.path.exists(os.path.join(self.config_folder, "ui.conf")):

@@ -308,10 +308,8 @@ class ImagingMixin:
     def get_actual_copyto_folder(self, option=None):
         option = option or self.options.copyto_folder
         if option == "Default":
-            return (
-                Util.get_xdg_pictures_folder()
-                if not Util.is_home_encrypted()
-                else "/usr/share/backgrounds"
-            )
+            # the pictures folder (known_folders()["pictures"]); D-14b-3 removed the
+            # is_home_encrypted -> /usr/share/backgrounds branch
+            return Util.get_xdg_pictures_folder()
         else:
             return os.path.normpath(option)

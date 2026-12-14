@@ -19,6 +19,7 @@ import os
 import shlex
 
 from configobj import ConfigObj, DuplicateError
+from variety.platform import get_platform
 from variety.profile import get_profile_path
 from variety.Util import Util
 from variety_lib import varietyconfig
@@ -744,7 +745,11 @@ class Options:
         self.sources = [
             [True, Options.SourceType.FAVORITES, "The Favorites folder"],
             [True, Options.SourceType.FETCHED, "The Fetched folder"],
-            [True, Options.SourceType.FOLDER, "/usr/share/backgrounds/"],
+            [
+                True,
+                Options.SourceType.FOLDER,
+                get_platform().known_folders()["system_wallpapers"],
+            ],
         ]
 
         self.filters = [

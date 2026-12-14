@@ -250,15 +250,12 @@ def test_i07_all_runs_filter():
 
 
 def test_i08_copyto_default():
-    """I-08 (INV-DEFECT): "Default" → "/usr/share/backgrounds" on Windows.
-
-    `Util.is_home_encrypted()` tests isdir(home with "/home/" → "/home/.ecryptfs/");
-    a Windows home has no "/home/", so it tests the home itself, which exists:
-    always "encrypted". The patched pictures folder is never reached.
+    """I-08 (INV; D-14b-3 fixed at [5.4c], DL-15): "Default" → the pictures folder
+    (`known_folders()["pictures"]`); the `is_home_encrypted` branch is gone.
     """
     s = _subject.make_engine_subject()
     _subject.patch_pictures_folder(r"C:\patched\Pictures")
-    assert s.get_actual_copyto_folder("Default") == "/usr/share/backgrounds"
+    assert s.get_actual_copyto_folder("Default") == r"C:\patched\Pictures"
 
 
 def test_i08_copyto_explicit():

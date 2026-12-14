@@ -1,8 +1,8 @@
 """EX-01, XC-01: example hooks and the `$HOME` map (TP-5.3, `[5.3b]`; gameplan 5.3 "stop copying
 bash scripts", "ship commented example hooks"; S8 N-4).
 
-`prepare_config_folder` runs on an engine built without `__init__` (it reads only the profile
-path and sets the folder attributes) against a profile in `tmp_path`; the profile module's
+`prepare_config_folder` runs on an engine built without `__init__` (it reads the profile path
+and, from [5.4c], the platform's known folders, and sets the folder attributes) against a profile in `tmp_path`; the profile module's
 globals are restored by monkeypatch. On Windows (`os.name == "nt"`) the scripts folder gets
 `set_wallpaper.bat.example`, `get_wallpaper.bat.example`, `set_lock_screen.bat.example` when
 absent and never the extensionless bash scripts.
@@ -35,6 +35,10 @@ def _prepared(tmp_path, monkeypatch, before=None):
                                  profiles=str(tmp_path / "profiles"))
     cls = _engine_cls()
     engine = cls.__new__(cls)
+    # prepare_config_folder reads known_folders() for ${system_wallpapers} ([5.4c])
+    from variety.platform.fake import FakePlatform
+
+    engine.platform = FakePlatform(tmp_path / "fake")
     engine.prepare_config_folder()
     return profile / "scripts"
 

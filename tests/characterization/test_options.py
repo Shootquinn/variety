@@ -58,8 +58,13 @@ def _registries():
 
 
 def _shipped_text():
+    """The shipped variety.conf as prepare_config_folder writes it for the default profile on
+    upstream's paths. [5.4c] (DL-16) put `${profile}` and `${system_wallpapers}` tokens in the
+    shipped file; their upstream values give back the text the snapshot was taken from."""
     with open(SHIPPED_CONF, encoding="utf8", newline="") as f:
-        return f.read()
+        text = f.read()
+    return text.replace("${profile}", "~/.config/variety/").replace(
+        "${system_wallpapers}", "/usr/share/backgrounds")
 
 
 def _attrs(opts, home=None):
