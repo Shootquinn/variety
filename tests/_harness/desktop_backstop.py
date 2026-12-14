@@ -40,6 +40,7 @@ SPI_ALLOWED = frozenset({SPI_GETDESKWALLPAPER})
 # that adds a state-changing Win32 call adds its row here with a known-bad.
 BLOCKED_ADDRESSES = [
     ("user32", "SystemParametersInfoW", SPI_ALLOWED),
+    ("shell32", "SHFileOperationW", frozenset()),  # [5.2b] trash; GS-09
 ]
 
 _state = {"installed": False, "spi": None}

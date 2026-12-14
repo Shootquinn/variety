@@ -97,7 +97,8 @@ def test_ps02_cached_until_reset(reselect):
 WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_hook",
                   "set_lock_screen", "display_geometry", "capabilities",  # [4.1b]
                   "acquire_instance", "ipc_serve", "ipc_send",  # [5.1c1]
-                  "get_autostart", "set_autostart")  # [5.2a]
+                  "get_autostart", "set_autostart",  # [5.2a]
+                  "open_path", "open_url", "edit_file", "trash")  # [5.2b]
 
 
 def test_ps03_windows_skeleton(reselect, monkeypatch):

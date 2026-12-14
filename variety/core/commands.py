@@ -119,7 +119,9 @@ class CommandsMixin:
                             _("Deleting to trash failed, check variety.log for more information."),
                         )
 
-                self.scheduler.call_soon(_go)
+                # Platform.trash blocks (SHFileOperationW): a worker thread (W2-SE2 N-4);
+                # show_notification goes through call_soon.
+                self._start_thread(threading.Thread(target=_go, name="move_to_trash", daemon=True))
         except Exception:
             logger.exception(lambda: "Exception in move_to_trash")
 
@@ -238,8 +240,11 @@ class CommandsMixin:
 
         def _go():
             try:
-                if self.options.slideshow_mode.lower() != "window":
-                    subprocess.call(["killall", "-9", "variety-slideshow"], **kwargs)
+                # SS-1 (b): stop this engine's last slideshow, never a process by name.
+                previous = getattr(self, "_slideshow_proc", None)
+                if (self.options.slideshow_mode.lower() != "window" and previous is not None
+                        and previous.poll() is None):
+                    previous.terminate()
 
                 args = [slideshow]
                 args += ["--seconds", str(self.options.slideshow_seconds)]
@@ -309,7 +314,7 @@ class CommandsMixin:
                         pass
                 # "all": upstream started one process per Gdk monitor; the Platform seam has no
                 # monitor count, so one process starts without --monitor (C-38, S12 rules).
-                subprocess.Popen(args, **kwargs)
+                self._slideshow_proc = subprocess.Popen(args, **kwargs)
             except Exception:
                 logger.exception("Could not start slideshow:")
 

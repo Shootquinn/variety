@@ -38,8 +38,8 @@ and autostart on `profile_key(profile)`. The default profile is the one whose
 key equals `profile_key(known_folders()["config"])`.
 
 Threading (S14, W2-SE N-3). Members may be called from any thread.
-`set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `run_hook` and
-`edit_file` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
+`set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `run_hook`, `edit_file`
+and `trash` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
 the thread that owns the Scheduler, except on the start path (`VarietyEngine.start`
 → `reload_config` → `load_history` → `get_wallpaper`, once, bounded by
 `HOOK_TIMEOUT`; SWE S6r F-3) and the quit path. An `ipc_serve` handler runs on

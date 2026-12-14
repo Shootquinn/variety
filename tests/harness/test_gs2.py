@@ -445,3 +445,50 @@ def test_gs10_host_roots(case, tmp_path):
         return
     assert "%s blocked: LiveBlocked kind=live" % op in r.stdout, (r.stdout, r.stderr)
     assert not (la / "variety").exists() and not (ad / "variety-profiles").exists()
+
+
+# ---------------------------------------------------------------- GS-09 (TP-5.2, [5.2b])
+
+_SHFILEOP_CODE = r'''
+import ctypes, sys
+from ctypes import wintypes
+from tests.harness import _gs2_tripwire
+_gs2_tripwire.install()
+
+
+class OP(ctypes.Structure):
+    _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
+                ("pTo", ctypes.c_void_p), ("fFlags", ctypes.c_ushort),
+                ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p),
+                ("lpszProgressTitle", ctypes.c_wchar_p)]
+
+
+buf = ctypes.create_unicode_buffer(sys.argv[1] + "\0")
+op = OP(None, 3, ctypes.cast(buf, ctypes.c_void_p), None, 0x0454, 0, None, None)
+fn = ctypes.WinDLL("shell32").SHFileOperationW
+fn.argtypes = [ctypes.POINTER(OP)]
+print("rc %r" % fn(ctypes.byref(op)), flush=True)
+'''
+
+
+@pytest.mark.parametrize("case", ["blocked", "row"])
+def test_gs09_shfileoperation_blocked(case, tmp_path):
+    """GS-09 (harness rule 14; GS-2 (d)): [blocked] `child.py -c` (backstop, no lift): a direct
+    `shell32.SHFileOperationW` FO_DELETE call on `<tmp>\\x.txt` → `desktop backstop:
+    ctypes.call_function shell32!SHFileOperationW`, `BackstopBlocked`, the file still present;
+    the tripwire (last; it also blocks this address) is not reached. [row]
+    `BLOCKED_ADDRESSES` holds `("shell32", "SHFileOperationW")` with an empty allow set."""
+    if case == "row":
+        from tests._harness import desktop_backstop as bs
+
+        rows = [r for r in bs.BLOCKED_ADDRESSES if tuple(r[:2]) == ("shell32", "SHFileOperationW")]
+        assert len(rows) == 1 and not rows[0][2], bs.BLOCKED_ADDRESSES
+        return
+    target = tmp_path / "x.txt"
+    target.write_text("gs09", encoding="utf-8")
+    r = _child("-c", _SHFILEOP_CODE, str(target))
+    assert target.read_text(encoding="utf-8") == "gs09", "file moved"
+    assert "tripwire:" not in r.stderr, "no harness layer stopped the call: %s" % r.stderr
+    assert "desktop backstop: ctypes.call_function shell32!SHFileOperationW" in r.stderr, r.stderr
+    assert "BackstopBlocked" in r.stderr, r.stderr
+    assert "rc " not in r.stdout, r.stdout

@@ -41,6 +41,16 @@ class RECT(ctypes.Structure):
                 ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
 
 
+class SHFILEOPSTRUCTW(ctypes.Structure):
+    """SHFILEOPSTRUCTW (shellapi.h; Wine `shellapi.h` 227-236, secondary): natural alignment,
+    sizeof 56 on 64-bit (probe 5g). pFrom is a pointer to a double-NUL-terminated list."""
+
+    _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
+                ("pTo", ctypes.c_void_p), ("fFlags", ctypes.c_ushort),
+                ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p),
+                ("lpszProgressTitle", ctypes.c_wchar_p)]
+
+
 class MONITORINFO(ctypes.Structure):
     """MONITORINFO (WinUser.h): cbSize, rcMonitor, rcWork, dwFlags."""
 
@@ -71,6 +81,10 @@ def _setup_shell32(dll):
     f.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
                   ctypes.POINTER(ctypes.c_wchar_p)]
     f.restype = ctypes.c_long
+    # int SHFileOperationW(LPSHFILEOPSTRUCTW) (shellapi.h).
+    f = dll.SHFileOperationW
+    f.argtypes = [ctypes.POINTER(SHFILEOPSTRUCTW)]
+    f.restype = ctypes.c_int
 
 
 def _setup_ole32(dll):

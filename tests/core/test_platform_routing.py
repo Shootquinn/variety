@@ -296,3 +296,104 @@ def test_ca01_create_autostart_entry(case, tmp_path, monkeypatch, scheduler, ui)
         message = notes[0][1]
         assert "~/.config" not in message and ".desktop" not in message, message
         assert message == CA01_TEXT, message
+
+
+# ---------------------------------------------------------------- TB-03, SS-01 (TP-5.2, [5.2b])
+
+def test_tb03_move_to_trash_off_owner(tmp_path, monkeypatch, scheduler, ui):
+    """TB-03 ([5.2b]; W2-SE2 N-4): FakePlatform `trash` records the calling thread; after the
+    owner queue drains, `trash` ran once on a thread other than the owner; queue and thumbs
+    updates still go through the owner (CM-05 assertions hold)."""
+    a, b = _images(tmp_path)
+    engine, _runs = _engine(tmp_path, monkeypatch, scheduler, ui, current=a, used=[a, b], position=0)
+    platform = get_platform()
+    real = platform.trash
+    idents = []
+
+    def trash(path):
+        idents.append(threading.get_ident())
+        return real(path)
+
+    monkeypatch.setattr(platform, "trash", trash)
+    owner = scheduler.owner_thread()
+    try:
+        engine.move_to_trash(a)
+        assert _drain(scheduler, lambda: idents), platform.calls
+    finally:
+        engine.stop()
+    assert _platform_names("trash") == [("trash", (a,))]
+    assert len(idents) == 1 and idents[0] != owner, (idents, owner)
+    assert _thread_violations() == []
+
+
+class _Proc:
+    def __init__(self, log, argv):
+        self.log, self.argv, self.running = log, list(argv), True
+
+    def poll(self):
+        return None if self.running else 0
+
+    def terminate(self):
+        self.log.append(("terminate", self.argv))
+        self.running = False
+
+
+class _SlideRuns:
+    """`subprocess` stand-in for the commands module: Popen returns a `_Proc`; every call is
+    recorded, nothing starts."""
+
+    def __init__(self):
+        self.log = []
+
+    def _rec(self, name):
+        def call(*args, **kwargs):
+            argv = list(args[0]) if args else []
+            self.log.append((name, argv))
+            return _Proc(self.log, argv) if name == "Popen" else 0
+        return call
+
+    def __getattr__(self, name):
+        if name in ("run", "call", "check_call", "check_output", "Popen"):
+            return self._rec(name)
+        import subprocess
+
+        return getattr(subprocess, name)
+
+
+@pytest.mark.parametrize("case", ["no_killall", "terminate"])
+def test_ss01_slideshow_handle(case, tmp_path, monkeypatch, scheduler, ui):
+    """SS-01 ([5.2b]; SS-1 (b), SWE S12; DL-5): FakePlatform with `variety-slideshow` and
+    `slideshow=True`, mode fullscreen, custom folder = the test images: [no_killall] one start
+    → one Popen, no argv containing `killall`; [terminate] a second start while the first
+    handle's `poll()` is None → `terminate()` on the first, then one new Popen."""
+    a, _b = _images(tmp_path)
+    engine, _runs = _engine(tmp_path, monkeypatch, scheduler, ui, current=a)
+    platform = get_platform()
+    platform.set_tool("variety-slideshow", str(tmp_path / "variety-slideshow.exe"))
+    platform.set_capabilities(slideshow=True)
+    o = engine.options
+    o.slideshow_mode = "fullscreen"
+    o.slideshow_sources_enabled = o.slideshow_favorites_enabled = False
+    o.slideshow_downloads_enabled = False
+    o.slideshow_custom_enabled, o.slideshow_custom_folder = True, os.path.dirname(a)
+    o.slideshow_monitor = "all"
+    runs = _SlideRuns()
+    monkeypatch.setattr(_commands(), "subprocess", runs)
+
+    def popens():
+        return [e for e in runs.log if e[0] == "Popen"]
+
+    try:
+        engine.on_start_slideshow()
+        assert _wait_for(lambda: len(popens()) == 1), runs.log
+        if case == "terminate":
+            engine.on_start_slideshow()
+            assert _wait_for(lambda: len(popens()) == 2), runs.log
+    finally:
+        engine.stop()
+    assert not any("killall" in " ".join(e[1]) for e in runs.log), runs.log
+    if case == "no_killall":
+        assert len(popens()) == 1, runs.log
+    else:
+        kinds = [e[0] for e in runs.log]
+        assert kinds == ["Popen", "terminate", "Popen"], runs.log

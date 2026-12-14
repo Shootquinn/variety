@@ -6,7 +6,9 @@ first raise ends the event, so the tripwire fires only on an event every harness
 through. It blocks the GS-2 process events (`os.system`, `os.startfile`, `os.startfile/2`,
 `os.spawn`, `os.exec`), the four registry write events, `socket.connect` and
 `socket.getaddrinfo` (any host: GS children open no socket), and `ctypes.call_function` at
-`user32!SystemParametersInfoW` with an action other than SPI_GETDESKWALLPAPER (0x0073).
+`user32!SystemParametersInfoW` with an action other than SPI_GETDESKWALLPAPER (0x0073), and
+`ctypes.call_function` at `shell32!SHFileOperationW` with any argument (GS-09, TP-5.2: the red
+run of GS-09 [blocked] must not move a file to the Recycle Bin).
 On a block it writes `tripwire: <event> <args>` to stderr and raises `TripwireHit`
 (a BaseException, so `except Exception` in the code under test cannot swallow it).
 
@@ -25,7 +27,7 @@ EVENTS = frozenset({
 })
 SPI_GETDESKWALLPAPER = 0x0073
 
-_state = {"installed": False, "spi": None}
+_state = {"installed": False, "spi": None, "shfileop": None}
 
 
 class TripwireHit(BaseException):
@@ -47,6 +49,8 @@ def _hook(event, args):
     if (not hit and event == "ctypes.call_function" and args[0] == _state["spi"]
             and _action(args[1]) != SPI_GETDESKWALLPAPER):
         hit = True
+    if not hit and event == "ctypes.call_function" and args[0] == _state["shfileop"]:
+        hit = True
     if hit:
         sys.stderr.write("tripwire: %s %r\n" % (event, args))
         sys.stderr.flush()
@@ -54,10 +58,13 @@ def _hook(event, args):
 
 
 def install():
-    """Register once. The SPI address is resolved before the hook exists."""
+    """Register once. The SPI and SHFileOperationW addresses are resolved before the hook
+    exists."""
     if _state["installed"]:
         return
     fn = ctypes.WinDLL("user32").SystemParametersInfoW
     _state["spi"] = ctypes.cast(fn, ctypes.c_void_p).value
+    fn = ctypes.WinDLL("shell32").SHFileOperationW
+    _state["shfileop"] = ctypes.cast(fn, ctypes.c_void_p).value
     sys.addaudithook(_hook)
     _state["installed"] = True

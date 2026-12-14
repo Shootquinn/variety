@@ -4,13 +4,15 @@ Bodies landed: `known_folders` (4.1a); `set_wallpaper`, `get_wallpaper`, `set_lo
 `return super().<name>(...)` (hook precedence and hook lookup live in `Platform`; the base
 marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b); `acquire_instance`, `ipc_serve`,
 `ipc_send` (5.1c1: `instance.py`, `ipc.py`); `get_autostart`, `set_autostart` (5.2a:
-`autostart.py`, default profile `known_folders()["config"]`).
+`autostart.py`, default profile `known_folders()["config"]`); `open_path`, `open_url`,
+`edit_file`, `trash` (5.2b: `shell.py`); `capabilities().trash` True.
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
 Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
 """
 
 from variety.platform.base import Capabilities, NoInstance, Platform
-from variety.platform.windows import autostart, display, folders, instance, ipc, wallpaper
+from variety.platform.windows import (autostart, display, folders, instance, ipc, shell,
+                                      wallpaper)
 
 
 def _todo(name):
@@ -63,16 +65,16 @@ class WindowsPlatform(Platform):
         autostart.set_autostart(enabled, profile, self.known_folders()["config"])
 
     def open_path(self, path):
-        _todo("open_path")
+        shell.open_path(path)
 
     def open_url(self, url):
-        _todo("open_url")
+        shell.open_url(url)
 
     def edit_file(self, path):
-        _todo("edit_file")
+        shell.edit_file(path)
 
     def trash(self, path):
-        _todo("trash")
+        return shell.trash(path)
 
     def known_folders(self):
         return folders.known_folders()
@@ -90,4 +92,4 @@ class WindowsPlatform(Platform):
         _todo("find_font_file")
 
     def capabilities(self):
-        return Capabilities(lock_screen=False, slideshow=False, fortune=False, trash=False)
+        return Capabilities(lock_screen=False, slideshow=False, fortune=False, trash=True)
