@@ -43,7 +43,8 @@ and `trash` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
 the thread that owns the Scheduler, except on the start path (`VarietyEngine.start`
 → `reload_config` → `load_history` → `get_wallpaper`, once, bounded by
 `HOOK_TIMEOUT`; SWE S6r F-3) and the quit path. An `ipc_serve` handler runs on
-a backend thread and calls only `engine.query`/`engine.dispatch`.
+a backend thread, runs only `engine.query`, and posts `engine.dispatch` through
+`Scheduler.call_soon` (W2-SE1 N-1).
 """
 
 import abc
@@ -140,7 +141,10 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def set_lock_screen(self, path: str, mode: str, *, auto: str = "manual",
                         original: Optional[str] = None, script: Optional[str] = None) -> bool:
-        """The set rule gated on `capabilities().lock_screen` (`script` = the `set_lock_screen_script` option)."""
+        """The set rule gated on `capabilities().lock_screen` (`script` = the `set_lock_screen_script` option).
+
+        Raises ValueError for a mode outside `MODES` when the backend applies; an exception from `run_hook` or the backend apply propagates.
+        """
         can_apply = self.capabilities().lock_screen
         hook = self.resolve_hook("set_lock_screen", script=script)
         if hook is None and not can_apply:
@@ -164,6 +168,8 @@ class Platform(abc.ABC):
         A configured `script` is authoritative: no fallback to the default folder.
         An empty or whitespace-only `script` means no hook (RH-2). More than one
         `b + ext` file → the first, and one WARNING naming all of them.
+
+        Never raises.
         """
         if script is None:
             base = os.path.join(self.known_folders()["config"], "scripts", name)
@@ -211,7 +217,8 @@ class Platform(abc.ABC):
     def ipc_serve(self, profile: str, handler: Callable[[List[str]], Optional[str]]):
         """Serve `handler(argv) -> str | None` for the profile; returns an object with `close()`.
 
-        `handler` runs on a backend thread and calls only `engine.query`/`engine.dispatch`.
+        `handler` runs on a backend thread, runs only `engine.query`, and posts
+        `engine.dispatch` through `Scheduler.call_soon` (W2-SE1 N-1).
         Raises OSError or ValueError (key file).
         """
 
@@ -219,7 +226,7 @@ class Platform(abc.ABC):
     def ipc_send(self, profile: str, argv: List[str]) -> str:
         """Send argv to the running instance; its reply, "" for None.
 
-        Raises NoInstance; ValueError (key file).
+        Raises NoInstance; ValueError (key file); OSError (refused, no reply, SID lookup).
         """
 
     # ------------------------------------------------------------ shell actions

@@ -1,6 +1,7 @@
-r"""NM-01, SID-01, MX-01, PP-01, PP-02, AK-01, CR-01, QD-01, SV-01, ER-01 (`[5.1c1]`) and DP-01
-(`[5.1c2]`; appended at that commit): single instance and IPC on Windows (TP-5.1c;
-gameplan 5.1; FC-3, FC-4, FC-18, FC-30; probes 5b-5e).
+r"""NM-01, SID-01, MX-01, PP-01, PP-02, AK-01, CR-01, QD-01, SV-01, ER-01 (`[5.1c1]`), DP-01
+(`[5.1c2]`; appended at that commit) and PP-02 [host], PP-03, ER-04 (`[5.1c] fix`, S21 2;
+W2-SE1 F-3): single instance and IPC on Windows (TP-5.1c; gameplan 5.1; FC-3, FC-4, FC-18,
+FC-30; probes 5b-5e).
 
 Win32 goes through `_win32` accessors read at call time (rule 11), so the mocked rows replace
 `_win32.kernel32` / `_win32.advapi32` with fakes (`monkeypatch.setattr(..., raising=False)`:
@@ -283,6 +284,78 @@ def test_pp02_wrong_key(sid, keydir, mutex_present, tmp_path):
         server.close()
 
 
+class _HostScheduler:
+    def call_soon(self, fn, *args):
+        pass
+
+    def stop(self, timeout=None):
+        pass
+
+
+def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, capsys):
+    """PP-02 [host] (S21 2; W2-SE1 F-3): primary key A, client key B → `ipc_send` raises
+    `OSError` naming the refusal; `host.run` as the second process writes one stderr line and
+    returns 2."""
+    import variety.host as host
+    from variety import profile as profile_mod
+
+    profile = _profile(tmp_path)
+    p = _platform()
+    server = p.ipc_serve(profile, lambda argv: "pong")
+    try:
+        other = tmp_path / "keys_b"
+        other.mkdir()
+        monkeypatch.setenv("VARIETY_IPC_KEY_DIR", str(other))
+        with pytest.raises(OSError) as e:
+            p.ipc_send(profile, ["--next"])
+        assert "refused" in str(e.value), e.value
+        assert not isinstance(e.value, AuthenticationError), type(e.value)
+
+        for name in ("__profile_path", "__default_path", "__profiles_root"):
+            monkeypatch.setattr(profile_mod, name, getattr(profile_mod, name))
+        monkeypatch.setattr(p, "acquire_instance", lambda prof: None)
+        monkeypatch.setattr(host, "get_platform", lambda: p)
+        monkeypatch.setattr(host, "set_current", lambda s: None)
+        capsys.readouterr()
+        code = host.run(["--profile", profile, "--next"], scheduler=_HostScheduler(),
+                        make_ui=object, run_loop=lambda engine: None)
+        err = capsys.readouterr().err
+        assert code == 2, err
+        assert len(err.strip().splitlines()) == 1, err
+        assert "refused" in err, err
+    finally:
+        server.close()
+
+
+def test_pp03_no_reply(sid, keydir, mutex_present, tmp_path):
+    """PP-03 (S21 2; W2-SE1 F-3, modified at S20r): a listener that accepts with the right key
+    and closes without a reply (the `Server._loop` stop path) → `ipc_send` raises `OSError`
+    naming "no reply"."""
+    import threading
+    from multiprocessing.connection import Listener as RealListener
+
+    ipc = _ipc()
+    profile = _profile(tmp_path)
+    listener = RealListener(_instance().names(profile)[1], family="AF_PIPE",
+                            authkey=ipc.read_key(str(keydir)))
+
+    def accept_and_close():
+        try:
+            listener.accept().close()
+        except Exception:
+            pass
+
+    t = threading.Thread(target=accept_and_close, daemon=True)
+    t.start()
+    try:
+        with pytest.raises(OSError) as e:
+            _platform().ipc_send(profile, ["--next"])
+        assert "no reply" in str(e.value), e.value
+    finally:
+        t.join(5)
+        listener.close()
+
+
 # ---------------------------------------------------------------- AK-01
 
 
@@ -461,6 +534,22 @@ def test_er01_raises_lines():
     bad = [k for k, d in docs.items()
            if not any(ln.strip().startswith(("Raises", "Never raises")) for ln in d.splitlines())]
     assert bad == [], docs
+
+
+def test_er04_raises_lines_s21():
+    """ER-04 (S21 2; W2-SE1 F-3; ERR-1): the `base.py` `ipc_send` docstring holds a `Raises`
+    line naming `OSError`; `set_lock_screen` and `resolve_hook` each hold a line starting
+    `Raises` or `Never raises`."""
+    tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))
+    docs = {n.name: ast.get_docstring(n) or "" for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef)
+            and n.name in ("ipc_send", "set_lock_screen", "resolve_hook")}
+    assert set(docs) == {"ipc_send", "set_lock_screen", "resolve_hook"}, docs
+    lines = {k: [ln.strip() for ln in d.splitlines()
+                 if ln.strip().startswith(("Raises", "Never raises"))] for k, d in docs.items()}
+    assert any("OSError" in ln for ln in lines["ipc_send"]), docs["ipc_send"]
+    assert lines["set_lock_screen"], docs["set_lock_screen"]
+    assert lines["resolve_hook"], docs["resolve_hook"]
 
 
 # ---------------------------------------------------------------- DP-01 ([5.1c2])

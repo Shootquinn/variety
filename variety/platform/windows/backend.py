@@ -11,6 +11,8 @@ marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_
 Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
 """
 
+from multiprocessing.connection import AuthenticationError
+
 from variety.platform.base import Capabilities, NoInstance, Platform
 from variety.platform.windows import (autostart, display, folders, hooks, instance, ipc,
                                       shell, wallpaper)
@@ -57,7 +59,14 @@ class WindowsPlatform(Platform):
         if not instance.mutex_exists(profile):
             raise NoInstance("no instance holds profile %r" % (profile,))
         key = self._ipc_key()
-        return ipc.send(instance.names(profile)[1], key, argv)
+        try:
+            return ipc.send(instance.names(profile)[1], key, argv)
+        except AuthenticationError as e:
+            # R-3 (W2-SE1 F-3, S21): the seam names OSError for a refused or unanswered request.
+            raise OSError("ipc: the running instance refused the request (key mismatch): %s"
+                          % e) from e
+        except EOFError as e:
+            raise OSError("ipc: no reply from the running instance (connection closed)") from e
 
     def get_autostart(self, profile):
         return autostart.get_autostart(profile, self.known_folders()["config"])

@@ -8,6 +8,7 @@ the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S
 `acquire_instance(profile)`:
 - None → `ipc_send(profile, argv)`, with argv `["--preferences"]` when it is empty or holds
   only `--profile` (upstream `gtk_main.py:261-262`; S21 HM-06); its reply printed, return 0.
+  `OSError` (refused, no reply, SID lookup; S21 PP-02 [host]) → one stderr line, return 2.
   `NoInstance` → `acquire_instance` once more; a lock → the host runs as primary (upstream: a
   second Variety with no first one starts); None again → stderr `no running instance`, return 2.
   A forwarding run sets up no logging.
@@ -112,6 +113,10 @@ def run(argv, *, scheduler, make_ui, run_loop):
                 if lock is None:
                     print("no running instance", file=sys.stderr)
                     return 2
+            except OSError as e:
+                print("cannot reach the running instance: %s" % " ".join(str(e).split()),
+                      file=sys.stderr)
+                return 2
             else:
                 if reply:
                     print(reply)
