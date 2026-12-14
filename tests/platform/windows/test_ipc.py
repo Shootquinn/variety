@@ -25,6 +25,7 @@ Interfaces this suite fixes (S7, for the SWE suite review):
 
 import ast
 import ctypes
+import gc
 import hashlib
 import re
 import time
@@ -327,7 +328,13 @@ def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, 
         server.close()
 
 
-@pytest.mark.parametrize("case", ["recv", "send"])
+@pytest.mark.parametrize("case", [
+    "recv",
+    # S4 FIX-4: the chained BrokenPipeError keeps a memoryview over a BytesIO in
+    # `Connection.send`; its release can still report an unraisable BufferError.
+    pytest.param("send", marks=pytest.mark.filterwarnings(
+        "ignore::pytest.PytestUnraisableExceptionWarning")),
+])
 def test_pp03_no_reply(case, sid, keydir, mutex_present, tmp_path, monkeypatch):
     """PP-03 (S21 2; W2-SE1 F-3, modified at S20r; [recv]/[send] S2r): a listener that accepts
     with the right key and closes without a reply (the `Server._loop` stop path) → `ipc_send`
@@ -374,6 +381,13 @@ def test_pp03_no_reply(case, sid, keydir, mutex_present, tmp_path, monkeypatch):
         else:
             assert isinstance(e.value.__cause__, BrokenPipeError), repr(e.value.__cause__)
             assert e.value.__cause__.winerror == 232, e.value.__cause__.winerror
+            # S4 FIX-4: drop the chained traceback (frames of `Connection.send` hold the
+            # buffer view) and collect here, inside this test.
+            cause = e.value.__cause__
+            cause.__traceback__ = None
+            e.value.__cause__ = None
+            del cause, e
+            gc.collect()
     finally:
         t.join(5)
         listener.close()
