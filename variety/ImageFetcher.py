@@ -90,6 +90,8 @@ class ImageFetcher:
                 if cd_name:
                     local_name = cd_name
 
+            # MAX_PATH with room for ".partial" (TP-5.4b; S16 FIX-16)
+            local_name = Util.fit_filename(to_folder, local_name, reserve=Util.PARTIAL_RESERVE)
             filename = os.path.join(to_folder, local_name)
             if os.path.exists(filename):
                 m = Util.read_metadata(filename)
@@ -100,7 +102,9 @@ class ImageFetcher:
                     logger.info(
                         lambda: "File with same name already exists, but from different imageURL; renaming new download"
                     )
-                    filename = Util.find_unique_name(filename)
+                    filename = Util.find_unique_name(
+                        filename, max_len=Util.MAX_PATH_LEN - Util.PARTIAL_RESERVE
+                    )
 
             logger.info(lambda: "Fetching to " + filename)
             if not reported:
@@ -112,13 +116,16 @@ class ImageFetcher:
                 Util.request_write_to(r, f)
 
             try:
-                img = Image.open(local_filepath_partial)
+                # closed before the rename: an open handle makes os.rename fail on Windows
+                # (WinError 32, S17)
+                with Image.open(local_filepath_partial) as img:
+                    size = img.size
             except Exception:
                 progress_reporter(_("Not an image"), url)
                 Util.safe_unlink(local_filepath_partial)
                 return None
 
-            if img.size[0] < 400 or img.size[1] < 400:
+            if size[0] < 400 or size[1] < 400:
                 # too small - delete and do not use
                 progress_reporter(_("Image too small, ignoring it"), url)
                 Util.safe_unlink(local_filepath_partial)

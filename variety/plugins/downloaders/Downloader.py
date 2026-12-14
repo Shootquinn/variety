@@ -99,6 +99,8 @@ class Downloader(abc.ABC):
         if self.target_folder is None:
             raise Exception("update_download_folder was not called before downloading")
         filename = local_filename if local_filename else self.get_local_filename(url)
+        # MAX_PATH with room for ".partial" (DefaultDownloader; TP-5.4b, S16 FIX-16)
+        filename = Util.fit_filename(self.target_folder, filename, reserve=Util.PARTIAL_RESERVE)
         return os.path.join(self.target_folder, filename)
 
     def get_source(self):

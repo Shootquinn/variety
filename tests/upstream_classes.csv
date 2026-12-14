@@ -33,8 +33,8 @@ tests/TestUtil.py::TestUtil::test_convert_url,offline,"classify rule 5: passed, 
 tests/TestUtil.py::TestUtil::test_debounce,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_fetch,network,classify rule 1: NetworkBlocked getaddrinfo 'google.com'
 tests/TestUtil.py::TestUtil::test_file_in,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_find_unique_name,posix_path,classify rule 3: AssertionError '/etc/fstab_1' != '/etc/fstab' (/etc absent)
-tests/TestUtil.py::TestUtil::test_folderpath,posix_path,classify rule 3: AssertionError '/' != '\/' (normpath of '/')
+tests/TestUtil.py::TestUtil::test_find_unique_name,offline,rewritten OS-neutral at [5.4b] (temporary-folder files; P-8); was rule 3 posix_path
+tests/TestUtil.py::TestUtil::test_folderpath,offline,rewritten OS-neutral at [5.4b] (os.sep paths; P-8); was rule 3 posix_path
 tests/TestUtil.py::TestUtil::test_get_file_icon_name,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
 tests/TestUtil.py::TestUtil::test_get_local_name,offline,"classify rule 5: passed, no violation"
 tests/TestUtil.py::TestUtil::test_get_size,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
