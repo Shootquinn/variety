@@ -90,15 +90,15 @@ index ee0eeee..5729f3f 100644
                  # image ratio not close to screen ratio, fit with a blurred background
                  cmd = IMAGEMAGICK_FIT_WITH_BLUR.replace("%W", str(primary_w)).replace(
 diff --git a/variety/plugins/builtin/quotes/FortuneSource.py b/variety/plugins/builtin/quotes/FortuneSource.py
-index 23e0a38..c506a6e 100644
+index c506a6e..23e0a38 100644
 --- a/variety/plugins/builtin/quotes/FortuneSource.py
 +++ b/variety/plugins/builtin/quotes/FortuneSource.py
 @@ -21,7 +21,7 @@
  
  import re
  import subprocess
--from locale import gettext as _
-+from gettext import gettext as _
+-from gettext import gettext as _
++from locale import gettext as _
  
  from variety.plugins.IQuoteSource import IQuoteSource
  

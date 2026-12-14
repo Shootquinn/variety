@@ -61,13 +61,8 @@ IMPORT_SITE_EXCLUSIONS = {
     ("variety/__init__.py", "variety.gtk_main"): "GTK host until 8.4",
 }
 
-_GETTEXT = "D-13-6/7: `from locale import gettext` (POSIX-only); fixed at 5.4"
-
-KNOWN_IMPORT_FAILURES = {
-    "variety.plugins.builtin.quotes.CustomUnixCommand": _GETTEXT,
-    "variety.plugins.builtin.quotes.FortuneSource": _GETTEXT,
-    "variety.plugins.builtin.quotes.UrbanDictionarySource": _GETTEXT,
-}
+# Emptied at [5.4a] D-13-6/7 (KIF-1): the three quote plugins import `gettext` from `gettext`.
+KNOWN_IMPORT_FAILURES = {}
 
 
 def boundary_files(root=CLONE):

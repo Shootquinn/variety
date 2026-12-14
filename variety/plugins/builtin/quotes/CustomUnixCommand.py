@@ -2,7 +2,7 @@ import logging
 import shlex
 import subprocess
 import getpass as gt
-from locale import gettext as _
+from gettext import gettext as _
 
 from variety.Options import Options
 from variety.plugins.IQuoteSource import IQuoteSource

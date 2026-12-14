@@ -85,20 +85,20 @@ NOT_LOADING = ["CustomUnixCommand", "FortuneSource", "UrbanDictionarySource"]
 
 
 def test_m04_builtin_quote_sources_loaded_on_windows():
-    """INV-DEFECT (S7a 2c): three builtin quote plugins do not load (`from locale import gettext`)."""
+    """INV (D-13-6/7 fixed at [5.4a], DL-14): all six builtin quote plugins load."""
     j = Jumble([str(_subject.BUILTIN_PLUGINS)])
     j.load()
-    assert {p["class"].__name__ for p in j.get_plugins(IQuoteSource)} == LOADED_QUOTE_SOURCES
+    assert {p["class"].__name__ for p in j.get_plugins(IQuoteSource)} == (
+        LOADED_QUOTE_SOURCES | {"CliSource", "FortuneSource", "UrbanDictionarySource"})
 
 
-def test_m04_locale_gettext_import_error():
-    """INV-DEFECT (S7a 2c): `locale.gettext` is POSIX-only."""
+def test_m04_gettext_import_ok():
+    """INV (D-13-6/7 fixed at [5.4a], DL-14): the three plugins import `gettext` from `gettext`."""
     outcome = {}
     for name in NOT_LOADING:
         try:
             importlib.import_module("variety.plugins.builtin.quotes." + name)
             outcome[name] = "imported"
         except ImportError as e:
-            msg = str(e)
-            outcome[name] = ("gettext" in msg and "locale" in msg) and "ImportError(gettext, locale)"
-    assert outcome == {name: "ImportError(gettext, locale)" for name in NOT_LOADING}
+            outcome[name] = "ImportError: %s" % e
+    assert outcome == {name: "imported" for name in NOT_LOADING}
