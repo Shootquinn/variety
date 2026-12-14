@@ -72,7 +72,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `N_5.4b` | `[5.4b]` | **15** (SN-01 1, SN-02 5, SN-03 2, FL-01 4, FL-02 3; S16 FIX-16 adds FL-02 [fetcher_dup]) | **fixed (S16)** |
 | `N_5.4c` | `[5.4c]` | **8** (PH-01 1, PH-02 2, OD-01 1, CT-01 1, NP-01 3) | S18, S20 |
 | `N_up` (Step 5) | upstream cases that change class in Step 5 | **2** planned: `TestUtil::test_find_unique_name`, `TestUtil::test_folderpath`, rewritten OS-neutral and reclassified `offline` in `[5.4b]` (P-8). `test_folderpath` still fails after D-14a (DERIVED at S1: `folderpath("/")` gives `\` on Windows); the red run of `[5.4a] D-14a` MEASURES it, and an XPASS there reclassifies it in that commit, moving 1 of the 2 forward | S16, S18 |
-| `N_fix` (Step 5) | review-fix additions in Step 5 | **14** = 4 at S8b (GS-10) + 10 at S20r (S21 fix rows: HM-06 2, HM-07 2, PP-02 [host] 1, PP-03 1, ER-04 1, AS-01 [no_sid] 1, AS-02 [relative] 1, NL-02 1) | S20r; MEASURED at S21 |
+| `N_fix` (Step 5) | review-fix additions in Step 5 | **14** = 4 at S8b (GS-10) + 10 at S20r (S21 fix rows: HM-06 2, HM-07 2, PP-02 [host] 1, PP-03 1, ER-04 1, AS-01 [no_sid] 1, AS-02 [relative] 1, NL-03 1) | S20r; MEASURED at `f22018c` (S21), fixed S22 |
 | `N_fix` | review-fix additions | **6** at S12r = PK-01 1 + PF-04 3 (W2-SE1 F-2) + GE-02 [dpi_context_null] 1 (FC4-1) + DS-10 1 (W2-SE1 N-5); MEASURED at `4a796f2`, `ebe9eed`, `f32d982` (CORE 688, 689, 690). S14 FIX-1 adds no case | Step 4: fixed (S14); Steps 5-6: each review |
 
 **Step 4 new CORE cases 92** (23 + 20 + 25 + 14 + 4 + `N_fix` 6; S12r added HS-03 and the six fix cases; S10 added DS-05 [corrupt], [standalone], DS-08, DS-09; S4 added CD-02 [decorator]; S6 added PF-02 [no_keywords], KF-02 [lookup_raises]; planned at open, Manager 59; the forecast 70-74 plus GE-01..GE-03 for `display_geometry`, ER-4 §0 correction 1). CHAR stays 266 (four bodies flip, none added). **Step 4 floor = 601 + 92 + `N_up` 1 = 694, final** (S14: every term MEASURED; G4-2 at `08a7a53` 694 passed, 0 failed; 695 `only 694 tests passed (floor not met)`, 0 failed; per-file collection equals every row count in TP-4.0..TP-4.3). **`FLOOR_P2` = 694 + 153 = 847** (planned; the Step 0 "~174 CORE" covered all of Phase 2, Step 4's ~20 included). Floors in force after each commit (planned, DERIVED):
@@ -95,7 +95,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[4.1b] fix: step4_1b_2b2.diff base.py hunks retargeted after a44cabf` (`08a7a53`) | 0 | 694 (MEASURED) |
 | `[4.1c] fix: wrapper removes the empty snapshot directory` (S14 FIX-1) | 0 | 694 |
 
-**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 24 + 15 + 15 + 8 + 2 + `N_fix` 14 (GS-10 4, S8b; S21 fix rows 10, S20r) = **867** planned (S20r; 857 MEASURED at `fddd851` before the S21 fixes). Live rows at the Step 5 gate: 8 + 4 + 2 + 5 = **19**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 867 + `N_6` 25 = 892** planned (S20r). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
+**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 24 + 15 + 15 + 8 + 2 + `N_fix` 14 (GS-10 4, S8b; S21 fix rows 10, S20r) = **867** MEASURED at `f22018c` (S21 gate, `867 passed, 47 skipped`; 868 exits 1), fixed S22 (final Step 5 floor). Live rows at the Step 5 gate: 8 + 4 + 2 + 5 = **19**; IRREV 1 (run once at S11b, cited at the gate). **`FLOOR_P2` = 867 + `N_6` 25 = 892** planned (S20r; the 867 term fixed S22). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
 
 | Commit | Adds | Floor |
 |---|---|---|
@@ -116,10 +116,10 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[5.4a] fix: step3_1b.diff hunk 4 retargeted to the in-loop default` (S16 FIX-15) | 0 | **832** |
 | `[5.4b] Filename sanitizer and path length` | 15 + `N_up` 2 | **849** |
 | `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` (`fddd851`) | 8 | **857** (MEASURED) |
-| `[5.1b] fix` (S21 1: F-2) | 4 | **861** |
-| `[5.1c] fix` (S21 2: F-3, N-1) | 3 | **864** |
-| `[5.2a] fix` (S21 3: N-4, N-5) | 2 | **866** |
-| `[5.3] fix` (S21 4: N-6) | 1 | **867** |
+| `[5.1b] fix` (S21 1: F-2; `c8431f6`) | 4 | **861** (MEASURED) |
+| `[5.1c] fix` (S21 2: F-3, N-1; `1191780`) | 3 | **864** (MEASURED) |
+| `[5.2a] fix` (S21 3: N-4, N-5; `ae7851d`) | 2 | **866** (MEASURED) |
+| `[5.3] fix` (S21 4: N-6; `f22018c`) | 1 | **867** (MEASURED; Step 5 floor, fixed S22) |
 
 An unsplit part takes the sum of its halves and the later floor (`[5.2]` 32 → 793; `[5.3]` 23 → 816; S8b). S6: `N_5.1b` 11 (HM-04 [no_server] added), so every floor after `[5.1a2]` is the S1 value + 1. Subjects are S1 proposals; the Engineer may reword them inside the `[5.k…]` prefix.
 
@@ -500,7 +500,7 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 
 **S10 (5.1c review).** `[5.1c2]` changes `Server.close`: the wake connects with no authkey (`Client(pipe, family="AF_PIPE")`) and `_loop` also catches `EOFError` (HQ-01 found a hang at the keyed wake; ER-5 §1c correction 1). The listener holds the key (`ipc.py:78`), so `accept()` runs `deliver_challenge` on every connection (`connection.py:514-517`); an unkeyed client fails there, `_loop` logs and continues or returns on the stop flag, and `_serve_one` never runs. Counts fixed: `N_5.1c` 35 (c1 28, c2 7), `L_5.1c` 4, MEASURED; the c1a/c1b point was not used.
 
-**UNVERIFIED (TP-5.1c):** `Local\` cross-session scope (FC-3 Learn quote; 5b MEASURED same-session only; no row depends on another session); pyexiv2 thread safety (ML-01 removes the dependency). MEASURED at open: 5b, 5c, 5d, 5e. MEASURED S9b: the LI-01 [next] needle (host log line 194, ER-5 §1c correction 3).
+**UNVERIFIED (TP-5.1c):** `Local\` cross-session scope (FC-3 Learn quote; 5b MEASURED same-session only; no row depends on another session; owner AC-9 checklist, Step 10, S22); pyexiv2 thread safety (ML-01 removes the dependency). MEASURED at open: 5b, 5c, 5d, 5e. MEASURED S9b: the LI-01 [next] needle (host log line 194, ER-5 §1c correction 3).
 
 ---
 
@@ -548,7 +548,7 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 **Count:** **32** (a 15, b 17) + **2** live + **1** IRREV. **Size:** ≈ 1,470; a ≈ 590, b ≈ 940. **Fixed:** `N_5.2a` 15, `N_5.2b` 17, `L_5.2` 2, `I_5.2` 1 at S10 (S9b red stage, MEASURED: tests 744 once-counted, total ≈ 1,070, ER-5 §2); floors 776 / 793 MEASURED at the commits.
 **Source gate (S10, 15 rows):** VERIFIED 3 (AS-03, SS-01, LA-01), MEASURED 2 (ED-01, TB-02), R 8 (AS-01, AS-02, AS-04, CA-01, ER-02, OP-01, TB-03, GS-09), UNVERIFIED 2 (TB-01 flag values; IR-01 `NameSpace(10)`).
 **TB-01 settles from IR-01 (S10b):** a pass MEASURES the combined fFlags 0x0454 with FO_DELETE on this host: the file leaves `tmp_path`, one item reaches the Recycle Bin (FOF_ALLOWUNDO), the call returns with no dialog inside the 60 s timeout (FOF_NOCONFIRMATION, FOF_SILENT, FOF_NOERRORUI), and rc 0 with `fAnyOperationsAborted` 0 gives True. The separate bit values and the aborted path stay mock-only (Wine `shellapi.h`, secondary).
-**UNVERIFIED (TP-5.2):** TB-01 flag values against a Microsoft header (Wine `shellapi.h` is secondary; no Windows SDK on this host, 5g; the IRREV run IR-01 is the behavioral check); Store Notepad wait (AC-9; DD-1 note; no row depends on it); `os.startfile` on `http` URLs opens the default browser (FC-6; no row opens a browser); `Shell.Application.NameSpace(10)` is the Recycle Bin (CSIDL_BITBUCKET; IR-01; no Learn quote in the FC review; IR-01's pre-trash read checks rc 0). VERIFIED (S4): the 260 limit for Run data (Learn Run and RunOnce keys, quoted in `cr_scratch/step0_fact_checker_review.md` line 124). MEASURED at open: struct layout (5g), `.conf` association `OpenWith.exe` (5i), Run key read (5f: 5 values, longest 124, each starting with a quoted executable).
+**UNVERIFIED (TP-5.2):** TB-01 flag values against a Microsoft header (Wine `shellapi.h` is secondary; no Windows SDK on this host, 5g; behavior MEASURED by IR-01 at S11b, Recycle Bin count 0 → 1; the header text stays a DD-1 note); Store Notepad wait (AC-9 checklist, Step 10, S22; DD-1 note; no row depends on it); `os.startfile` on `http` URLs opens the default browser (FC-6; no row opens a browser; AC-9 checklist, Step 10, S22); `Shell.Application.NameSpace(10)` is the Recycle Bin (CSIDL_BITBUCKET; IR-01; no Learn quote in the FC review; IR-01's pre-trash read checks rc 0; MEASURED at S11b: the read found the item). VERIFIED (S4): the 260 limit for Run data (Learn Run and RunOnce keys, quoted in `cr_scratch/step0_fact_checker_review.md` line 124). MEASURED at open: struct layout (5g), `.conf` association `OpenWith.exe` (5i), Run key read (5f: 5 values, longest 124, each starting with a quoted executable).
 
 ---
 
@@ -592,7 +592,7 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 **PX-1:** `base.py` body edit (RH-2) → full parity; `engine.py` edit (`_maybe_copy_script`, lines 260-271) → `step3_1b.diff` apply check (hunks at 1302+) and full parity.
 **Count:** **24** + **5** live (S12). **Size:** red stage 403 test lines MEASURED; ≈ 720 once-counted with production and FIX-10/11/12. **Fixed:** `N_5.3` and `L_5.3` at S12.
 **LH-01 record (S13, ruled S14):** 5/5 across two runs on one test file: run 1 [ps1], [py], [timeout] passed and [bat], [cmd] failed in fixture text construction before any hook ran; run 2 [bat], [cmd] passed by node id after the fixture text was built by concatenation (assertions unchanged). The record stands for `[5.3]`; G5-4 reruns the whole file. Settled: `.cmd` under the 5h rule; `.ps1` and `.py` argument passing; `"` arrives positionally as `\"` in `.bat`/`.cmd` and intact through `VARIETY_*`; [timeout] 2.46 s.
-**UNVERIFIED (TP-5.3):** non-ASCII hook stdout (a `get_wallpaper` hook printing a path): decoded with the ANSI code page (cp1252, MEASURED S14 probe 5l); a `.bat` `echo` writes the console code page, so a non-ASCII path may arrive altered; no row depends on it (AC-9 note). MEASURED at open (5h): `py.exe` at `...\Programs\Python\Launcher\py.exe`; `python` hits the base, then the WindowsApps alias, then LibreOffice's `python.exe` (FZ-01 [windowsapps] mirrors the order); `powershell.exe` in System32.
+**UNVERIFIED (TP-5.3):** non-ASCII hook stdout (a `get_wallpaper` hook printing a path): decoded with the ANSI code page (cp1252, MEASURED S14 probe 5l); a `.bat` `echo` writes the console code page, so a non-ASCII path may arrive altered; no row depends on it (AC-9 checklist, Step 10, S22). MEASURED at open (5h): `py.exe` at `...\Programs\Python\Launcher\py.exe`; `python` hits the base, then the WindowsApps alias, then LibreOffice's `python.exe` (FZ-01 [windowsapps] mirrors the order); `powershell.exe` in System32.
 
 ---
 
@@ -694,13 +694,13 @@ One commit per line, in this order; each commit's gate is CORE at its floor (flo
 | ID | Commit | What is tested | Pass criterion | Cases | Source | Baseline |
 |---|---|---|---|---|---|---|
 | HM-06 | `[5.1b] fix` | second-instance argv (`tests/core/test_host.py`) | FakePlatform with the mutex held: [empty] argv `[]` → `ipc_send` receives `["--preferences"]`; [profile_only] argv `["--profile", <p>]` → `["--preferences"]` (upstream `gtk_main.py:261-262`) | 2 | W2-SE1 F-2 a | RED-B |
-| HM-07 | `[5.1b] fix` | logging after the instance check | [primary] the host writes `<profile>\variety.log` and the stream handler stays at INFO (HL-01..HL-03, LI-01 read it); [secondary] a forwarding run creates no `variety.log` and adds no handler before `ipc_send` | 2 | W2-SE1 F-2 b (modified: stream level unchanged) | RED-B |
+| HM-07 | `[5.1b] fix` | logging after the instance check | [primary] the host writes `<profile>\variety.log` and the stream handler stays at INFO (HL-01..HL-03, LI-01 read it); [secondary] a forwarding run creates no `variety.log` and adds no handler before `ipc_send`. The host removes and closes the file handler at teardown (innermost `finally`, after `lock.release()`; S21, accepted S22; no row asserts the close, TP-6.3 owns one) | 2 | W2-SE1 F-2 b (modified: stream level unchanged) | RED-B |
 | PP-02 [host] | `[5.1c] fix` | wrong key through the host (`tests/platform/windows/test_ipc.py`) | primary key A, client key B → `ipc_send` raises `OSError` naming the refusal; `host.run` writes one stderr line and returns 2 | 1 | W2-SE1 F-3 | RED-B (AuthenticationError traceback) |
 | PP-03 | `[5.1c] fix` | no reply | a listener that accepts with the right key and closes (the `_loop` stop path) → `ipc_send` raises `OSError` naming "no reply" | 1 | W2-SE1 F-3 (modified: the handler cannot raise, `host.make_ipc_handler` catches all; the stop path closes without a reply) | RED-B (EOFError) |
 | ER-04 | `[5.1c] fix` | ERR-1 lines (`base.py`) | `ipc_send` line names `OSError`; `set_lock_screen` and `resolve_hook` each hold a `Raises` or `Never raises` line | 1 | W2-SE1 F-3; ERR-1 | RED-B |
 | AS-01 [no_sid] | `[5.2a] fix` | value name without SID (`tests/platform/windows/test_autostart.py`) | `instance.user_sid` raising `OSError` → named-profile value `Variety-<profile_id(profile)>` written | 1 | W2-SE1 N-5 | RED-B |
-| AS-02 [relative] | `[5.2a] fix` | absolute profile in Run data | profile `.\p` with cwd `C:\w` → suffix ` --profile "C:\w\p"` | 1 | W2-SE1 N-4 | RED-B |
-| NL-02 | `[5.3] fix` | no platform branch in core (`tests/checks/`) | AST over `variety/core/**`: no `os.name` or `sys.platform` reference outside the named exception `core/engine.py` `_maybe_copy_script` (hook example suffix, `[5.3]`; reason in the check); known-bad: a planted `if sys.platform == "win32"` in a fixture core module → 1 hit | 1 | W2-SE1 N-6; Core boundary | invariant at `fddd851` (one site, excluded) |
+| AS-02 [relative] | `[5.2a] fix` | absolute profile in Run data | profile `.\p` with cwd `tmp_path` → suffix ` --profile "<tmp_path>\p"` (S21: `chdir` needs an existing folder; accepted S22) | 1 | W2-SE1 N-4 | RED-B |
+| NL-03 | `[5.3] fix` | no platform branch in core (`scripts/checks/no_platform_branch.py`; `tests/checks/test_no_platform_branch.py::test_nl03_no_platform_branch_in_core`; NL-02 is the Phase 1 row, S21) | AST over `variety/core/**`: no `os.name` or `sys.platform` reference outside the named exception `core/engine.py` `_maybe_copy_script` (hook example suffix, `[5.3]`; reason in the check); known-bad: a planted `if sys.platform == "win32"` in a fixture core module → 1 hit | 1 | W2-SE1 N-6; Core boundary | invariant at `fddd851` (one site, excluded) |
 
 Not changed at S21: `trash`, `test_trash_live.py` (no IRREV rerun). Text edits in the same commits: `base.py` module docstring and the `ipc_serve` docstring say the handler runs `query` and posts `dispatch` (N-1); `[5.1c] fix` edits `base.py` → full parity.
 
@@ -710,11 +710,11 @@ Not changed at S21: `trash`, `test_trash_live.py` (no IRREV rerun). Text edits i
 
 | # | Command | Pass |
 |---|---|---|
-| G5-1 | Rerun the 5.1a-5.4c checks (scripts: `child_bootstrap.py`, `core_boundary.py`, `no_posix_paths.py`); `git apply --check` on `step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff` (as regenerated in Step 5); full parity | all pass; fired sets equal to the references fixed at their regenerating commits |
-| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (867 planned at S20r: 857 MEASURED at `fddd851` + 10 S21 fix rows); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
+| G5-1 | Rerun the 5.1a-5.4c checks (scripts: `child_bootstrap.py`, `core_boundary.py`, `no_posix_paths.py`, `no_platform_branch.py` from `[5.3] fix`); `git apply --check` on `step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff` (as regenerated in Step 5); full parity | all pass; fired sets equal to the references fixed at their regenerating commits |
+| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (867, MEASURED at `f22018c`, fixed S22); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
 | G5-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed (or the count after Step 5 renames, unchanged in number); exit 0, rows DL-1..DL-n |
 | G5-4 | host-load line; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 19 passed (8 wallpaper, 4 IPC, 2 autostart, 5 hooks) inside the wrapper; snapshot absent after; Quinn told first |
-| G5-5 | IRREV not rerun | the S11 record of `tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin` cited (uuid, Recycle Bin listing) |
+| G5-5 | IRREV not rerun | the S11b record of `tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin` cited (uuid, Recycle Bin listing) |
 | G5-6 | `git -C variety status --porcelain --untracked-files=no`; `git -C variety log --oneline 1e747dd..HEAD` | empty; only `[5.k…]` subjects |
 | G5-7 | host capture diff against `cr_scratch/step5_logs/host_before.txt` | 0 differences beyond the one `variety-test-trash-<uuid>.txt` Recycle Bin item; `%LOCALAPPDATA%\variety` absent unless it existed before; Run values equal |
 | G5-8 | control-byte grep on every file holding Windows paths written in the gate | 0 |
