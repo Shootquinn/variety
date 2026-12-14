@@ -66,8 +66,8 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `L_5.1c` | `tests/live/test_ipc_live.py`, not in CORE | **4** (LI-01 [get], [next], [set_option_pause_resume], [quit]) | **fixed (S10)**; rerun S11 |
 | `N_5.2` | `[5.2]` (`N_5.2a` + `N_5.2b`) | **32** = a **15** (AS-01 2, AS-02 4, AS-03 1, AS-04 5, CA-01 2, ER-02 1) + b **17** (OP-01 4, ED-01 2, TB-01 5, TB-02 1, TB-03 1, GS-09 2, SS-01 2) | S10, S12 |
 | `L_5.2` / `I_5.2` | live autostart / IRREV trash, not in CORE | **2** (LA-01 [default], [named]) / **1** (`tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin`, run once, S11) | S12 |
-| `N_5.3` | `[5.3]` (`N_5.3a` + `N_5.3b`) | **23** = a **14** (RH-01 2, RN-01 2, RN-02 2, RN-03 1, RN-04 3, RN-05 1, RN-06 1, N6-01 1, ER-03 1) + b **9** (PW-01 2, FZ-01 4, EX-01 2, XC-01 1) | S12, S14 |
-| `L_5.3` | `tests/live/test_hooks_live.py`, not in CORE | **4** (LH-01 [bat], [cmd], [ps1], [py]) | S14 |
+| `N_5.3` | `[5.3]` (`N_5.3a` + `N_5.3b`) | **24**, one commit `[5.3]` (split not called, S12) = RH-01 3, RN-01 2, RN-02 2, RN-03 1, RN-04 3, RN-05 1, RN-06 1, N6-01 1, ER-03 1, PW-01 2, FZ-01 4, EX-01 2, XC-01 1 (S12 FIX-11 adds RH-01 [two]) | **fixed (S12)** |
+| `L_5.3` | `tests/live/test_hooks_live.py`, not in CORE | **5** (LH-01 [bat], [cmd], [ps1], [py], [timeout]; S12 FIX-10) | **fixed (S12)** |
 | `N_5.4a` | five commits | **15** = M4 3 (FO-01) + M6 4 (FI-01) + M7 1 (SQ-02) + D-14a 6 (FP-01 3, FV-01 2, SR-01 1) + D-13-6/7 1 (QP-01) | S14, S16 |
 | `N_5.4b` | `[5.4b]` | **14** (SN-01 1, SN-02 5, SN-03 2, FL-01 4, FL-02 2) | S16, S18 |
 | `N_5.4c` | `[5.4c]` | **8** (PH-01 1, PH-02 2, OD-01 1, CT-01 1, NP-01 3) | S18, S20 |
@@ -95,7 +95,7 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[4.1b] fix: step4_1b_2b2.diff base.py hunks retargeted after a44cabf` (`08a7a53`) | 0 | 694 (MEASURED) |
 | `[4.1c] fix: wrapper removes the empty snapshot directory` (S14 FIX-1) | 0 | 694 |
 
-**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 23 + 15 + 14 + 8 + 2 + `N_fix` 4 (GS-10, S8b) = **855** planned (S8b). Live rows at the Step 5 gate: 8 + 4 + 2 + 4 = **18**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 855 + `N_6` 25 = 880** planned (S8b). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
+**Step 5 floors in force (S1 rows, DERIVED; each MEASURED at its commit and fixed at the next review).** `Step 5 floor = 694 + N_5.1a + N_5.1b + N_5.1c + N_5.2 + N_5.3 + N_5.4a + N_5.4b + N_5.4c + N_up(Step 5) (+ N_fix)` = 694 + 17 + 11 + 35 + 32 + 24 + 15 + 14 + 8 + 2 + `N_fix` 4 (GS-10, S8b) = **856** planned (S12). Live rows at the Step 5 gate: 8 + 4 + 2 + 5 = **19**; IRREV 1 (run once at S11, cited at the gate). **`FLOOR_P2` = 856 + `N_6` 25 = 881** planned (S12). Manager placeholders were 8 / 6 / 28 / 18 / 24 / 14 / 16 / 14 (128 + 4 `N_up`… floor 822); the S1 rows give 154 + 2. Forecast from Steps 3-4: the MEASURED count lands 15-20 % above the S1 contract; not chased.
 
 | Commit | Adds | Floor |
 |---|---|---|
@@ -107,15 +107,14 @@ Written at Step 4 open (2026-12-09) by the SWE (S1) from `cr_scratch/step4_manag
 | `[5.1c2] IPC through the host: 24 dests and URLs, --quit, member record, metadata lock` | 7 | **761** |
 | `[5.2a] Autostart: Run value, data string, create_autostart_entry` | 15 | **776** |
 | `[5.2b] Open, edit, trash, SS-1 (b)` | 17 | **793** |
-| `[5.3a] run_hook: cmd runner, arguments, env, timeout; RH-2 empty script` | 14 | **807** |
-| `[5.3b] run_hook: .ps1, .py frozen dispatch, example hooks` | 9 | **816** |
-| `[5.4a] M4: favorites operations split at the last colon` | 3 | **819** |
-| `[5.4a] M6: file_in case-insensitive with separator boundary` | 4 | **823** |
-| `[5.4a] M7: SIGQUIT guarded` | 1 | **824** |
-| `[5.4a] D-14a: folderpath and favorites matching on Windows paths` | 6 | **830** |
-| `[5.4a] D-13-6/7: quote plugins import gettext from gettext` | 1 | **831** |
-| `[5.4b] Filename sanitizer and path length` | 14 + `N_up` 2 | **847** |
-| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` | 8 | **855** |
+| `[5.3] run_hook: runners, tree kill on timeout, env, .ps1 policy log, frozen .py, RH-2, two-hook warning, example hooks` (one commit, S12) | 24 | **817** |
+| `[5.4a] M4: favorites operations split at the last colon` | 3 | **820** |
+| `[5.4a] M6: file_in case-insensitive with separator boundary` | 4 | **824** |
+| `[5.4a] M7: SIGQUIT guarded` | 1 | **825** |
+| `[5.4a] D-14a: folderpath and favorites matching on Windows paths` | 6 | **831** |
+| `[5.4a] D-13-6/7: quote plugins import gettext from gettext` | 1 | **832** |
+| `[5.4b] Filename sanitizer and path length` | 14 + `N_up` 2 | **848** |
+| `[5.4c] variety.conf placeholders, copyto Default, no POSIX paths check` | 8 | **856** |
 
 An unsplit part takes the sum of its halves and the later floor (`[5.2]` 32 → 793; `[5.3]` 23 → 816; S8b). S6: `N_5.1b` 11 (HM-04 [no_server] added), so every floor after `[5.1a2]` is the S1 value + 1. Subjects are S1 proposals; the Engineer may reword them inside the `[5.k…]` prefix.
 
@@ -550,7 +549,7 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 
 ## TP-5.3 Hook scripts (`[5.3a]`, `[5.3b]`)
 
-**Split (pre-declared).** `[5.3a]` RH-2 empty script, `variety/platform/windows/hooks.py` with the `.bat`/`.cmd`/source `.py` runners, environment values, timeout, `OSError`, ERR-1 line, N-6 (b) / `[5.3b]` `.ps1` runner and policy log, frozen `.py` dispatch, example hooks, `_maybe_copy_script` change, live `tests/live/test_hooks_live.py`.
+**Split NOT called (S12):** red stage 403 test lines once-counted, ≈ 640 with production (ER-5 §3), ≈ 720 with S12 FIX-10/11, under 960; one commit `[5.3]`. The pre-declared point read: `[5.3a]` RH-2 empty script, `variety/platform/windows/hooks.py` with the `.bat`/`.cmd`/source `.py` runners, environment values, timeout, `OSError`, ERR-1 line, N-6 (b) / `[5.3b]` `.ps1` runner and policy log, frozen `.py` dispatch, example hooks, `_maybe_copy_script` change, live `tests/live/test_hooks_live.py`.
 
 **Behavior.**
 - **RH-2** (S1 ruling): `resolve_hook(name, script="")` or a whitespace-only `script` → None (no hook; no working-directory search). `script=None` unchanged (default profile, RH-2 S12r). Base body change in `base.py:156-175`, outside `step4_1b_2b2.diff`'s `base.py` hunks (142-151, MEASURED S1); apply check decides.
@@ -560,16 +559,16 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
   - `.ps1` (5.3b): `["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path, *args]`; rc not in (0, `HOOK_HANDLED`) → one `["powershell.exe", "-NoProfile", "-Command", "Get-ExecutionPolicy -List"]` run (timeout 10 s) and its output logged at WARNING (FC-14).
   - `.py`: source → `[sys.executable, path, *args]`; frozen (5.3b) → first of `py.exe`, `python.exe` found by scanning `os.environ["PATH"]` entries, skipping any entry equal (normcase) to `%LOCALAPPDATA%\Microsoft\WindowsApps`; none → WARNING, `HookResult(None, "", False)`; `sys.executable` never used when frozen (FC-B2).
   - Other extensions (`.sh`, none) → WARNING, `HookResult(None, "", False)`.
-  - All runs: `stdout=PIPE`, `stderr=PIPE`, `text=True`, `creationflags=CREATE_NO_WINDOW` (0x08000000, `subprocess.CREATE_NO_WINDOW`, VERIFIED S1 in the stdlib), `timeout=timeout`; `TimeoutExpired` → kill, `HookResult(None, "", True)`; `OSError` → WARNING, `HookResult(-1, "", False)`; rc ≠ 0 returned (never raises; ERR-1 "Never raises").
+  - All runs (S12 FIX-10): `proc = subprocess.Popen(cmd, stdout=PIPE, stderr=PIPE, text=True, creationflags=CREATE_NO_WINDOW[, env=env])`, `proc.communicate(timeout=timeout)` (`CREATE_NO_WINDOW` 0x08000000, VERIFIED S1 in the stdlib); `TimeoutExpired` → `subprocess.run(["taskkill.exe", "/F", "/T", "/PID", str(proc.pid)], stdout=DEVNULL, stderr=DEVNULL, creationflags=CREATE_NO_WINDOW, timeout=5)`, then `proc.communicate(timeout=5)` (a second `TimeoutExpired` ignored), `HookResult(None, "", True)`. `subprocess.run(..., timeout=)` does not bound a hook: on Windows it kills only the direct child, then calls `communicate()` with no timeout, which waits for every grandchild that holds the inherited stdout pipe (`subprocess.py:559-566`; probe 5k MEASURED S12: a `.bat` running `ping -n 12` with timeout 2 returned after 11.2 s; with `Popen` plus `taskkill /F /T` the timeout path took 2.5 s and no `PING.EXE` remained). The `.ps1` policy query stays `subprocess.run` (timeout 10 s); `OSError` → WARNING, `HookResult(-1, "", False)`; rc ≠ 0 returned (never raises; ERR-1 "Never raises").
 - **N-6 (b)**: `WindowsPlatform`, capability `lock_screen` False, a `set_lock_screen` hook present → the hook runs and `_apply_lock_screen` is never reached.
 - **Example hooks** (5.3b): `variety/data/scripts/` gains `set_wallpaper.bat.example`, `get_wallpaper.bat.example`, `set_lock_screen.bat.example` (commented; `.example` suffix so no hook resolves). `engine._maybe_copy_script` on Windows (`os.name == "nt"`) copies the `.example` files when absent and never the extensionless bash scripts; the `$HOME` map line goes with it (5.4c owns the rest of `engine.py:273-313`).
 
 | ID | What is tested | Pass criterion | Cases | Evidence | Source | Baseline |
 |---|---|---|---|---|---|---|
-| RH-01 | empty script (`tests/platform/test_resolve_hook.py`; a) | FakePlatform, cwd = a `tmp_path` holding `.bat`: [empty] `resolve_hook("set_wallpaper", script="")` → None; [blank] `script="  "` → None | 2 | node | RH-2 (S12r N-1) | RED-B (returns `<cwd>\.bat`) |
+| RH-01 | empty script and two hooks (`tests/platform/test_resolve_hook.py`) | FakePlatform, cwd = a `tmp_path` holding `.bat`: [empty] `resolve_hook("set_wallpaper", script="")` → None; [blank] `script="  "` → None; [two] (S12 FIX-11) `<tmp>\s\set_wallpaper.bat` and `.ps1` present, `script=<tmp>\s\set_wallpaper` → the `.bat` path and one WARNING naming both files (gameplan 5.3 known-bad; base `resolve_hook` logs nothing at `b897a27`) | 3 | node | RH-2 (S12r N-1) | RED-B (returns `<cwd>\.bat`) |
 | RN-01 | cmd runners (`tests/platform/windows/test_hooks.py`) | `subprocess.run` patched by attribute: [bat] `C:\h k\set_wallpaper.bat` (path with a space) with args `a b`, `a&b`, `%PATH%`, `zoom` → command string equals `cmd.exe /d /s /c ""C:\h k\set_wallpaper.bat" ^"a b^" a^&b ^%PATH^% zoom"`; [cmd] same rule for `.cmd` | 2 | node | FC-7; probe 5h (MEASURED: `/s` and outer quotes required; `^` scheme delivers `&`, `%PATH%`) | RED-B |
 | RN-02 | environment | [four] 4 args → the four `VARIETY_*` keys equal the args; [other] 2 args → none of the keys added | 2 | node | gameplan 5.3 | RED-B |
-| RN-03 | timeout | `run` raises `TimeoutExpired` → `HookResult(None, "", True)`; kill recorded | 1 | node | `base.py` `run_hook` docstring | RED-B |
+| RN-03 | timeout (S12 FIX-10) | fake `Popen` whose `communicate(timeout=10)` raises `TimeoutExpired` → `run` recorded with `["taskkill.exe", "/F", "/T", "/PID", str(pid)]`, a second `communicate` with `timeout=5`, `HookResult(None, "", True)` | 1 | node | `base.py` `run_hook` docstring | RED-B |
 | RN-04 | result and errors | [rc] rc 1, stdout `x` → `HookResult(1, "x", False)`, no raise; [oserror] `FileNotFoundError` → `HookResult(-1, "", False)`, WARNING; [sh] `.sh` → `HookResult(None, "", False)`, WARNING, no `run` call | 3 | node | gameplan known-bad (`.sh`) | RED-B |
 | RN-05 | no console window | every recorded call carries `creationflags=subprocess.CREATE_NO_WINDOW` | 1 | node | stdlib constant (VERIFIED S1) | RED-B |
 | RN-06 | attribute binding | AST over `variety/platform/windows/hooks.py`: no `from subprocess import`; calls are `subprocess.<name>` | 1 | node | rule 11; PO-1 | RED-B (file absent; the case asserts it exists) |
@@ -579,14 +578,14 @@ Retargeted rows (no new case): HL-01, HP-01 [name], [default], [native_abs] and 
 | FZ-01 | `.py` dispatch | [source] not frozen → `[sys.executable, path, …]`; [py] frozen, PATH `C:\a;C:\b` with `C:\b\py.exe` → `C:\b\py.exe`; [windowsapps] frozen, only `<LOCALAPPDATA>\Microsoft\WindowsApps\python.exe` on PATH plus `C:\c\python.exe` → `C:\c\python.exe`; [none] frozen, only the alias → no `run` call, WARNING, `sys.executable` never in any recorded argv | 4 | node | FC-B2; gameplan known-bads | RED-B |
 | EX-01 | example hooks | [copied] `prepare_config_folder` on Windows into an empty profile → the three `.bat.example` files exist and no extensionless script exists; [kept] an existing `set_wallpaper.bat.example` with user text is not overwritten | 2 | node | gameplan 5.3 ("stop copying bash scripts"; "ship commented example hooks") | RED-B |
 | XC-01 | `$HOME` map gone | AST over `engine._maybe_copy_script`: no `"$HOME"` string constant | 1 | node | S8 N-4 | RED-B |
-| LH-01 | live hooks (`tests/live/test_hooks_live.py`, `live_windows`; no desktop item touched, so no wrapper item beyond the autouse fixture) | fixture hooks write argv and the four `VARIETY_*` values to `<tmp>\out.json`; hook folder `<tmp>\h k\` (space in the path); args `[<tmp>\a b.jpg, "true", "a&b %PATH%", "zoom"]`: [bat], [cmd] → `%~1`..`%~4` equal the args and the four `VARIETY_*` values equal the args; [ps1], [py] → argv and env values equal the args; rc 0; each returns within 10 s | 4 | node | gameplan zero (echo args); FC-7, FC-14; probe 5h | RED-B |
+| LH-01 | live hooks (`tests/live/test_hooks_live.py`, `live_windows`; no desktop item touched, so no wrapper item beyond the autouse fixture) | fixture hooks write argv and the four `VARIETY_*` values to `<tmp>\out.json`; hook folder `<tmp>\h k\` (space in the path); args `[<tmp>\a b.jpg, "true", "a&b %PATH%", "zoom"]`: [bat], [cmd] → `%~1`..`%~4` equal the args and the four `VARIETY_*` values equal the args; [ps1], [py] → argv and env values equal the args; rc 0; each returns within 10 s. S12 FIX-12: arg 3 becomes `a&b %PATH% x^y "q"`; [bat], [cmd] assert args 1, 2, 4 positionally and all four `VARIETY_*` values, and print the received `%~3` (gameplan: `"` and `^` arrive intact through the environment); [ps1], [py] assert all four both ways. [timeout] (S12 FIX-10) `.bat` hook `ping -n 12 127.0.0.1`, `timeout=2` → `HookResult(None, "", True)` within 6 s | 5 | node | gameplan zero (echo args); FC-7, FC-14; probe 5h | RED-B |
 
 **Check:** `py -m pytest tests\platform\windows\test_hooks.py tests\platform\test_resolve_hook.py tests\platform\test_contract.py tests\platform\test_capabilities.py`; LIVE `tests\live\test_hooks_live.py --run-live` (b; Quinn told first; `.ps1` runs `powershell.exe` under the lift token only); lint; CORE, CHAR, full parity.
-**Zero:** LH-01 echo; precedence rows PC-04, PC-20 unchanged; FZ-01 [source]; two hooks `.bat` and `.ps1` present → `.bat` runs, warning (existing `resolve_hook` row, PC rows; no new case).
+**Zero:** LH-01 echo; precedence rows PC-04, PC-20 unchanged; FZ-01 [source]; two hooks `.bat` and `.ps1` present → `.bat` runs, warning: RH-01 [two] (S12 FIX-11; the S1 text named an existing row, and none asserts the warning).
 **Known-bad (gameplan):** `.sh` → RN-04 [sh]; `a b`, `a&b`, `%PATH%`, `^`, `"` → RN-01 string form, LH-01 and probe 5h (`"` and `^` arrive intact only through `VARIETY_*`); a hook path with a space under `cmd.exe /d /c` without `/s` → the hook never runs (control, ER-5; 5h MEASURED); frozen with no Python → FZ-01 [none]; frozen → `sys.executable` never (FZ-01 [none], [py]); capability False with hook → N6-01. The guard blocks `powershell` (rule 10 basename list), so PW-01 mocks `subprocess` by attribute and LH-01 [ps1] runs under the lift.
 **CHAR and DELTAS:** RH-2 changes no CHAR-visible path (CHAR passes the option value, never `""`; MEASURED S1, no CHAR case with `script=""`); `_maybe_copy_script` on Windows: a CHAR case that asserts the bash copy gets **DL-n** "Windows copies `.bat.example` hooks, not bash scripts" with its ids (red run decides). **REBIND:** none.
 **PX-1:** `base.py` body edit (RH-2) → full parity; `engine.py` edit (`_maybe_copy_script`, lines 260-271) → `step3_1b.diff` apply check (hunks at 1302+) and full parity.
-**Count:** **23** (a 14, b 9) + **4** live. **Size:** ≈ 1,190; a ≈ 660, b ≈ 540. **Fixed later:** `N_5.3a` at S12, `N_5.3b`, `L_5.3` at S14.
+**Count:** **24** + **5** live (S12). **Size:** red stage 403 test lines MEASURED; ≈ 720 once-counted with production and FIX-10/11/12. **Fixed:** `N_5.3` and `L_5.3` at S12.
 **UNVERIFIED (TP-5.3):** `.cmd` under the same rule (5h ran a `.bat` only; LH-01 [cmd] settles it); `.ps1` and `.py` argument passing (LH-01 [ps1], [py]). MEASURED at open (5h): `py.exe` at `...\Programs\Python\Launcher\py.exe`; `python` hits the base, then the WindowsApps alias, then LibreOffice's `python.exe` (FZ-01 [windowsapps] mirrors the order); `powershell.exe` in System32.
 
 ---
@@ -685,9 +684,9 @@ Rewritten upstream cases (`N_up` 2, no row ID): `TestUtil::test_find_unique_name
 | # | Command | Pass |
 |---|---|---|
 | G5-1 | Rerun the 5.1a-5.4c checks (scripts: `child_bootstrap.py`, `core_boundary.py`, `no_posix_paths.py`); `git apply --check` on `step4_1a_step1_3.diff`, `step3_1b.diff`, `step4_1b_2b2.diff` (as regenerated in Step 5); full parity | all pass; fired sets equal to the references fixed at their regenerating commits |
-| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (855 planned, S8b; the value fixed at S20); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
+| G5-2 | host-load line; CORE `--min-passed <Step 5 floor>` (856 planned, S12; the value fixed at S20); `--min-passed <floor+1>` | exit 0, `<floor> passed`, 0 failed; exit 1 with the floor-not-met line, 0 failed |
 | G5-3 | CHAR `py -m pytest -m characterization`; `py scripts\checks\char_deltas.py characterization-dr2` | 266 passed (or the count after Step 5 renames, unchanged in number); exit 0, rows DL-1..DL-n |
-| G5-4 | host-load line; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 18 passed (8 wallpaper, 4 IPC, 2 autostart, 4 hooks) inside the wrapper; snapshot absent after; Quinn told first |
+| G5-4 | host-load line; LIVE `py -m pytest -m "live_windows and not live_irreversible" --run-live` | 19 passed (8 wallpaper, 4 IPC, 2 autostart, 5 hooks) inside the wrapper; snapshot absent after; Quinn told first |
 | G5-5 | IRREV not rerun | the S11 record of `tests/live/test_trash_live.py::test_trash_moves_file_to_recycle_bin` cited (uuid, Recycle Bin listing) |
 | G5-6 | `git -C variety status --porcelain --untracked-files=no`; `git -C variety log --oneline 1e747dd..HEAD` | empty; only `[5.k…]` subjects |
 | G5-7 | host capture diff against `cr_scratch/step5_logs/host_before.txt` | 0 differences beyond the one `variety-test-trash-<uuid>.txt` Recycle Bin item; `%LOCALAPPDATA%\variety` absent unless it existed before; Run values equal |

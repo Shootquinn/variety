@@ -258,17 +258,17 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         return self._start_thread(timer)
 
     def _maybe_copy_script(self, script):
-        """Copy a script, if missing, to the Variety profile path."""
-        if not os.path.exists(os.path.join(self.scripts_folder, script)):
+        """Copy a hook script, if missing, to the Variety profile path. On Windows the
+        commented `<script>.bat.example` (TP-5.3; no hook resolves it), never the bash script."""
+        if os.name == "nt":
+            script += ".bat.example"
+        target = os.path.join(self.scripts_folder, script)
+        if not os.path.exists(target):
             logger.info(
                 lambda: "Missing %s file, copying it from %s"
                 % (script, varietyconfig.get_data_file("scripts", script))
             )
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("scripts", script),
-                os.path.join(self.scripts_folder, script),
-                {DEFAULT_PROFILE_PATH.replace("~", "$HOME"): get_profile_path(expanded=True)},
-            )
+            shutil.copyfile(varietyconfig.get_data_file("scripts", script), target)
 
     def prepare_config_folder(self):
         self.config_folder = get_profile_path()

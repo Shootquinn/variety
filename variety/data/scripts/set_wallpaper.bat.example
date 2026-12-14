@@ -1,0 +1,18 @@
+@echo off
+REM Variety set_wallpaper hook (example). To use it, copy this file to set_wallpaper.bat
+REM in the same folder and edit it. Variety runs set_wallpaper.bat (or .cmd, .ps1, .py)
+REM after it applies a wallpaper, with a 10 second limit.
+REM
+REM Values (read them from the environment: quotes and carets arrive intact only there):
+REM   %VARIETY_WALLPAPER%     path of the image that was set (after effects, clock, etc.)
+REM   %VARIETY_AUTO%          auto, manual or refresh
+REM   %VARIETY_ORIGINAL%      path of the original image
+REM   %VARIETY_DISPLAY_MODE%  the display mode, for example zoom
+REM The same values arrive as %~1 .. %~4.
+REM
+REM Exit code 3 tells Variety that this hook set the wallpaper itself, so Variety skips its own
+REM apply. Any other exit code lets Variety apply the wallpaper as usual.
+REM
+REM Example: write the path to a log file.
+REM echo %VARIETY_WALLPAPER%>> "%TEMP%\variety-wallpapers.log"
+exit /b 0

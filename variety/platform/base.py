@@ -47,6 +47,7 @@ a backend thread and calls only `engine.query`/`engine.dispatch`.
 """
 
 import abc
+import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
@@ -161,22 +162,30 @@ class Platform(abc.ABC):
         `b` itself when its suffix (case-insensitive) is in `HOOK_EXTS` and it
         is a file; else the first file `b + ext`, `ext` in `HOOK_EXTS` order.
         A configured `script` is authoritative: no fallback to the default folder.
+        An empty or whitespace-only `script` means no hook (RH-2). More than one
+        `b + ext` file → the first, and one WARNING naming all of them.
         """
         if script is None:
             base = os.path.join(self.known_folders()["config"], "scripts", name)
+        elif not script.strip():
+            return None
         else:
             base = script
         if os.path.splitext(base)[1].lower() in HOOK_EXTS and os.path.isfile(base):
             return base
-        for ext in HOOK_EXTS:
-            candidate = base + ext
-            if os.path.isfile(candidate):
-                return candidate
-        return None
+        found = [base + ext for ext in HOOK_EXTS if os.path.isfile(base + ext)]
+        if len(found) > 1:
+            logging.getLogger("variety").warning(
+                "Hook %s: %d scripts found, running the first: %s", name, len(found),
+                ", ".join(found))
+        return found[0] if found else None
 
     @abc.abstractmethod
     def run_hook(self, path: str, args: List[str], *, timeout: float = HOOK_TIMEOUT) -> HookResult:
-        """Run a hook script with `args`; never raises on rc ≠ 0 or timeout."""
+        """Run a hook script with `args`; the result carries rc ≠ 0 and timeouts.
+
+        Never raises.
+        """
 
     # Protected backend hooks: not members, not abstract.
 
