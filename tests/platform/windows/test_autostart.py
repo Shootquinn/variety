@@ -179,6 +179,33 @@ def test_as02_data_string(case, rig):
     assert call[4] == want and call[4].startswith('"'), call
 
 
+def test_as01_no_sid(rig, monkeypatch):
+    """AS-01 [no_sid] (S21 3; W2-SE1 N-5): `instance.user_sid` raising `OSError` → the
+    named-profile value `Variety-<profile_id(profile)>` is written."""
+    from variety.platform.windows import instance
+
+    p, fake, _set_exe = rig
+
+    def no_sid():
+        raise OSError("s21-no-sid")
+
+    monkeypatch.setattr(instance, "user_sid", no_sid)
+    profile = "C:\\p\\other"
+    p.set_autostart(True, profile)
+    assert _set(fake)[1] == "Variety-" + instance.profile_id(profile), fake.calls
+
+
+def test_as02_relative_profile(rig, monkeypatch, tmp_path):
+    """AS-02 [relative] (S21 3; W2-SE1 N-4): profile `.\\p` with the working directory at
+    `tmp_path` (the plan's `C:\\w`; a real chdir needs an existing folder) → suffix
+    ` --profile "<tmp_path>\\p"`."""
+    p, fake, _set_exe = rig
+    monkeypatch.chdir(tmp_path)
+    p.set_autostart(True, ".\\p")
+    want = '"C:\\v\\Scripts\\pythonw.exe" -m variety --profile "%s"' % (tmp_path / "p")
+    assert _set(fake)[4] == want, fake.calls
+
+
 # ---------------------------------------------------------------- AS-03
 
 
