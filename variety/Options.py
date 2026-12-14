@@ -163,7 +163,7 @@ class Options:
             try:
                 favorites_ops_text = config["favorites_operations"]
                 self.favorites_operations = list(
-                    [x.strip().split(":") for x in favorites_ops_text.split(";") if x]
+                    [x.strip().rsplit(":", 1) for x in favorites_ops_text.split(";") if x]
                 )
             except Exception:
                 pass

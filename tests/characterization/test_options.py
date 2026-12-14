@@ -138,10 +138,10 @@ def test_o07_favorites_operations_parsed():
     assert opts.favorites_operations == [["a", "copy"], ["b", "move"]]
 
 
-def test_o08_favorites_operations_drive_colon_splits():
-    """INV-DEFECT (M4, survey s12): a Windows path splits on its drive colon."""
+def test_o08_favorites_operations_drive_colon_kept():
+    """INV (M4 fixed at [5.4a], DL-11): the pair splits at its last colon only."""
     opts = _subject.make_options("favorites_operations = C:\\x:copy\n")
-    assert opts.favorites_operations == [["C", "\\x", "copy"]]
+    assert opts.favorites_operations == [["C:\\x", "copy"]]
 
 
 # ------------------------------------------------------------------ O-09 (2)
