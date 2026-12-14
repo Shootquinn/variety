@@ -29,6 +29,7 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the fixture expect_violation(kind);
 - class-map application for upstream items (tests/upstream_classes.csv);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
+- the `Options.folders_provider` fixture (TP-6.1b): the run plays the host that sets it;
 - exclusion of the helper tests.TestDownloader.test_download_one_for.
 """
 
@@ -343,6 +344,24 @@ def harness_cwd_restore():
     yield
     if os.getcwd() != cwd:
         os.chdir(cwd)
+
+
+# ------------------------------------------------------------------ Options folders
+
+
+@pytest.fixture(autouse=True)
+def options_folders_provider():
+    """TP-6.1b: tests play the host, which sets `Options.folders_provider` (`variety.host.run`).
+    The provider asks `get_platform()` at each call, so an item reads its own FakePlatform
+    folders (CHAR `_subject.make_options` unchanged, no REBIND). Restored after the item.
+    In this plugin (S7) so pytester inner runs with `-p tests._harness.plugin` get it too."""
+    import variety.platform as platform_pkg
+    from variety.Options import Options
+
+    previous = Options.folders_provider
+    Options.folders_provider = lambda: platform_pkg.get_platform().known_folders()
+    yield
+    Options.folders_provider = previous
 
 
 # ------------------------------------------------------------------ reporting

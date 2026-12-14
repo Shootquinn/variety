@@ -68,3 +68,30 @@ def test_dm01_no_magick_runs_nothing(case, tmp_path, monkeypatch, scheduler, ui,
              if r.name == "variety" and r.levelno == logging.WARNING
              and "imagemagick" in r.getMessage().lower()]
     assert len(named) == 1, [r.getMessage() for r in caplog.records]
+
+# ---------------------------------------------------------------- DM-02 (TP-6.1b)
+
+
+def test_dm02_display_mode_exception_returns_os_tuple(tmp_path, monkeypatch, scheduler, ui,
+                                                      caplog):
+    """DM-02 (D-14b-2; RED-B: the bare path, `imaging.py:235-237` at `f22018c`): a display-mode
+    `fn` raising RuntimeError → `apply_display_mode` returns `(f, "os")` and logs one
+    exception."""
+    DisplayMode = importlib.import_module("variety.plugins.IDisplayModesPlugin").DisplayMode
+
+    def boom(filename):
+        raise RuntimeError("DM-02 mode failed")
+
+    runs = _patch_runs(monkeypatch)
+    engine = _make_engine(tmp_path, monkeypatch, scheduler, ui)
+    engine.display_modes_cache = [DisplayMode(id="dm02", title="DM-02", description="-",
+                                              fn=boom)]
+    engine.options.wallpaper_display_mode = "dm02"
+    src = _image(tmp_path)
+    caplog.set_level(logging.DEBUG, logger="variety")
+    caplog.clear()
+    got = engine.apply_display_mode(src)
+    assert got == (src, "os"), got
+    assert runs.calls == [], runs.calls
+    logged = [r for r in caplog.records if r.exc_info and r.exc_info[0] is RuntimeError]
+    assert len(logged) == 1, [r.getMessage() for r in caplog.records]

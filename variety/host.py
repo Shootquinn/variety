@@ -30,6 +30,7 @@ import sys
 
 from variety.core.engine import VarietyEngine
 from variety.core.scheduler import current, set_current
+from variety.Options import Options
 from variety.platform import get_platform
 from variety.platform.base import NoInstance, profile_key
 from variety.profile import get_profile_path, set_profile_path
@@ -95,6 +96,16 @@ def run(argv, *, scheduler, make_ui, run_loop):
     argv = list(argv)
     options, _args = parse_options(argv)
     platform = get_platform()
+    # Options reads its folder defaults through this platform (W2-SE1 F-4, TP-6.1b)
+    previous_provider = Options.folders_provider
+    Options.folders_provider = platform.known_folders
+    try:
+        return _run_host(argv, options, platform, scheduler, make_ui, run_loop)
+    finally:
+        Options.folders_provider = previous_provider
+
+
+def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
     folders = platform.known_folders()
     set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])
     profile = get_profile_path(expanded=True)

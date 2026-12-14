@@ -24,18 +24,18 @@ index 0d6ccde..1d40ac0 100644
                  if options.pause:
                      self.on_pause_resume(change_enabled=False)
 diff --git a/variety/core/imaging.py b/variety/core/imaging.py
-index b7cdad7..a46f60a 100644
+index 2308a17..705c63e 100644
 --- a/variety/core/imaging.py
 +++ b/variety/core/imaging.py
-@@ -51,7 +51,7 @@ class ImagingMixin:
+@@ -61,7 +61,7 @@ class ImagingMixin:
              return None
  
-         w, h = Util.get_primary_display_size()
--        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
-+        args = [self.get_magick_cmd(), filename, f"{w}x{h}^"]
+         w, h = self.platform.display_geometry().primary
+-        args = [magick, filename, "-scale", f"{w}x{h}^"]
++        args = [magick, filename, f"{w}x{h}^"]
  
          logger.info(lambda: f"Applying filter: {filter_str}")
-         # Replace placeholders BEFORE splitting into a list
+         # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
 diff --git a/variety/platform/base.py b/variety/platform/base.py
 index 142f0d0..042f662 100644
 --- a/variety/platform/base.py

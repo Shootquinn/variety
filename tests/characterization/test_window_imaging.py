@@ -58,13 +58,13 @@ def test_i01_argv():
     ]
 
 
-def test_i01_unquoted_filepath():
-    """I-01[unquoted] (INV-DEFECT, D-14b-4, ruled S9b): %FILEPATH% is substituted before POSIX
-    shlex.split, so an unquoted Windows path loses its backslashes."""
+def test_i01_filepath_one_token():
+    """I-01[unquoted] (D-14b-4, DL-19, `[6.1b1]`): %FILEPATH% is substituted inside each token
+    after POSIX shlex.split, so an unquoted Windows path is one token, verbatim."""
     s = _subject.make_engine_subject(filters=["-set comment %FILEPATH%"])
     argv = s.build_imagemagick_filter_cmd(r"C:\img\pic.jpg", r"C:\out\t.jpg")
     assert argv == [MAGICK, r"C:\img\pic.jpg", "-scale", "1920x1080^",
-                    "-set", "comment", "C:imgpic.jpg", r"C:\out\t.jpg"]
+                    "-set", "comment", r"C:\img\pic.jpg", r"C:\out\t.jpg"]
 
 
 # ---------------------------------------------------------------- I-02, I-03
@@ -202,10 +202,10 @@ def test_i05_fixed_image_path():
     assert rec.calls == []
 
 
-def test_i05_exception_returns_bare_path():
-    """I-05 (INV-DEFECT): an exception in the mode fn → `to_set` alone, not a tuple."""
+def test_i05_exception_returns_os_tuple():
+    """I-05 (D-14b-2, DL-18, `[6.1b1]`): an exception in the mode fn → `(to_set, "os")`."""
     s, _called = _mode_subject("bad", [("bad", RuntimeError("mode failed"))])
-    assert s.apply_display_mode(TO_SET) == TO_SET
+    assert s.apply_display_mode(TO_SET) == (TO_SET, "os")
 
 
 # ---------------------------------------------------------------- I-06

@@ -19,7 +19,6 @@ import os
 import shlex
 
 from configobj import ConfigObj, DuplicateError
-from variety.platform import get_platform
 from variety.profile import get_profile_path
 from variety.Util import Util
 from variety_lib import varietyconfig
@@ -35,6 +34,9 @@ class Options:
     IMAGE_SOURCES = []  # set by VarietyWindow at start
     CONFIGURABLE_IMAGE_SOURCES = []  # set by VarietyWindow at start
     CONFIGURABLE_IMAGE_SOURCES_MAP = {}  # set by VarietyWindow at start
+    # Host state (W2-SE1 F-4, TP-6.1b): a callable returning the platform's `known_folders()`;
+    # `variety.host.run` sets it and restores it on return, tests set it in `tests/conftest.py`
+    folders_provider = None
 
     class SourceType:
         # local files and folders
@@ -74,6 +76,14 @@ class Options:
 
     def __init__(self):
         self.configfile = os.path.join(get_profile_path(), "variety.conf")
+
+    @classmethod
+    def _folder(cls, key):
+        """`known_folders()[key]` through `Options.folders_provider` (the host's platform)."""
+        provider = cls.folders_provider
+        if provider is None:
+            raise RuntimeError("Options.folders_provider is not set: the host sets it")
+        return provider()[key]
 
     def read(self):
         self.set_defaults()
@@ -464,7 +474,7 @@ class Options:
             try:
                 custom_path = config["slideshow_custom_folder"]
                 if custom_path in ("None", "Default") or not os.path.isdir(custom_path):
-                    self.slideshow_custom_folder = Util.get_xdg_pictures_folder()
+                    self.slideshow_custom_folder = Options._folder("pictures")
                 else:
                     self.slideshow_custom_folder = custom_path
             except Exception:
@@ -733,7 +743,7 @@ class Options:
         self.slideshow_favorites_enabled = True
         self.slideshow_downloads_enabled = False
         self.slideshow_custom_enabled = False
-        self.slideshow_custom_folder = Util.get_xdg_pictures_folder()
+        self.slideshow_custom_folder = Options._folder("pictures")
         self.slideshow_sort_order = "Random"
         self.slideshow_monitor = "All"
         self.slideshow_mode = "Fullscreen"
@@ -748,7 +758,7 @@ class Options:
             [
                 True,
                 Options.SourceType.FOLDER,
-                get_platform().known_folders()["system_wallpapers"],
+                Options._folder("system_wallpapers"),
             ],
         ]
 

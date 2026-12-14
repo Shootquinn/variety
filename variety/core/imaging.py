@@ -9,7 +9,9 @@ DL-17); `self.platform.subprocess_kwargs()`
 on each of the four magick runs; clock font files from
 `self.platform.find_font_file`, keyed by `fontspec.parse` of the GTK font
 option; a font placeholder with no file means no clock command and no run
-(C-24, DL-3); quotes drawn by the injected `self.quote_renderer` (P-1), one
+(C-24, DL-3); display geometry and the Pictures folder from `self.platform`
+(W2-SE2 F-2, `[6.1b1]`); filter placeholders replaced inside each token after
+`shlex.split` (D-14b-4, DL-19); quotes drawn by the injected `self.quote_renderer` (P-1), one
 WARNING per engine when it is None.
 
 Mixin bodies read engine fields (`options`, `platform`, `filters`, ...); the
@@ -52,17 +54,23 @@ class ImagingMixin:
             return None
 
         filter_str = random.choice(self.filters).strip()
-        if not filter_str or self.get_magick_cmd() is None:
+        if not filter_str:
+            return None
+        magick = self.get_magick_cmd()
+        if magick is None:
             return None
 
-        w, h = Util.get_primary_display_size()
-        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
+        w, h = self.platform.display_geometry().primary
+        args = [magick, filename, "-scale", f"{w}x{h}^"]
 
         logger.info(lambda: f"Applying filter: {filter_str}")
-        # Replace placeholders BEFORE splitting into a list
-        filter_str = filter_str.replace("%FILEPATH%", filename)
-        filter_str = filter_str.replace("%FILENAME%", os.path.basename(filename))
-        args.extend(shlex.split(filter_str))
+        # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+        # backslashes or spaces stays one token, verbatim
+        basename = os.path.basename(filename)
+        args.extend(
+            token.replace("%FILEPATH%", filename).replace("%FILENAME%", basename)
+            for token in shlex.split(filter_str)
+        )
 
         args.append(target_file)
 
@@ -76,7 +84,7 @@ class ImagingMixin:
         if magick is None:
             return None
 
-        w, h = Util.get_primary_display_size()
+        w, h = self.platform.display_geometry().primary
 
         cmd = [magick, filename, "-scale", f"{w}x{h}^"]
 
@@ -248,7 +256,7 @@ class ImagingMixin:
             return to_set, mode
         except Exception:
             logger.exception(lambda: "Could not apply display mode logic:")
-            return to_set
+            return to_set, "os"
 
     def apply_quote(self, to_set):
         try:
@@ -324,6 +332,6 @@ class ImagingMixin:
         if option == "Default":
             # the pictures folder (known_folders()["pictures"]); D-14b-3 removed the
             # is_home_encrypted -> /usr/share/backgrounds branch
-            return Util.get_xdg_pictures_folder()
+            return self.platform.known_folders()["pictures"]
         else:
             return os.path.normpath(option)

@@ -155,7 +155,7 @@ def host_rig(tmp_path, monkeypatch):
     monkeypatch.setattr(log, "level", log.level)
     rec = []
 
-    def run(argv=None, **platform_kw):
+    def run(argv=None, *, loop=None, **platform_kw):
         platform = _rec_platform(rec, tmp_path / "fake", **platform_kw)
 
         def get_platform():
@@ -197,6 +197,8 @@ def host_rig(tmp_path, monkeypatch):
 
         def run_loop(engine):
             rec.append("run_loop")
+            if loop is not None:  # TP-6.1b OF-01 [host]
+                loop(engine)
 
         if argv is None:
             argv = ["--profile", str(tmp_path / "p")]

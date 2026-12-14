@@ -51,6 +51,24 @@ ANY_THREAD_EXPECTED = {
 
 # E-16: process-global accessors core code must not call (scheduler.py defines them).
 GLOBAL_CALLS = {"current", "current_scheduler", "set_current", "get_platform"}
+# E-16 (TP-6.1b; W2-SE2 F-2, W2-SE1 F-4): the `Util` platform delegates are process-global
+# reads too (`Util.py:517-529`, `:722-723`); the scan set adds `variety/Options.py`.
+UTIL_DELEGATES = {"get_primary_display_size", "get_multimonitor_display_size",
+                  "get_xdg_pictures_folder"}
+OPTIONS_PY = CORE.parent / "Options.py"
+
+
+def e16_scope(options_py=OPTIONS_PY):
+    """E-16 scan set: `variety/core/**` minus `scheduler.py`, plus `variety/Options.py` (or the
+    given copy of it)."""
+    return _core_modules(exclude=("scheduler.py",)) + [Path(options_py)]
+
+
+def _rel_any(path):
+    try:
+        return _rel(path)
+    except ValueError:
+        return Path(path).as_posix()
 
 
 # --------------------------------------------------------------- AST checkers
@@ -81,26 +99,31 @@ def scan_no_window(paths):
 def scan_process_globals(paths):
     """E-16: calls of `current`/`current_scheduler`/`set_current`/`get_platform`, any use
     of `on_owner`, imports of those names under any alias (`... import get_platform as gp`),
-    and `global` statements (S6r, W2-SE1 F-1, F-5)."""
+    and `global` statements (S6r, W2-SE1 F-1, F-5); calls `Util.<delegate>()` of the three
+    `Util` platform delegates (TP-6.1b)."""
     hits = []
     for path in paths:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"), filename=str(path))
+        rel = _rel_any(path)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 f = node.func
                 name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
                 if name in GLOBAL_CALLS:
-                    hits.append((_rel(path), node.lineno, name + "()"))
+                    hits.append((rel, node.lineno, name + "()"))
+                elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
+                      and f.value.id == "Util" and f.attr in UTIL_DELEGATES):
+                    hits.append((rel, node.lineno, "Util.%s()" % f.attr))
             elif isinstance(node, ast.Name) and node.id == "on_owner":
-                hits.append((_rel(path), node.lineno, "on_owner"))
+                hits.append((rel, node.lineno, "on_owner"))
             elif isinstance(node, ast.Attribute) and node.attr == "on_owner":
-                hits.append((_rel(path), node.lineno, "on_owner"))
+                hits.append((rel, node.lineno, "on_owner"))
             elif isinstance(node, ast.ImportFrom):
                 for a in node.names:
                     if a.name in GLOBAL_CALLS | {"on_owner"}:
-                        hits.append((_rel(path), node.lineno, "import " + a.name))
+                        hits.append((rel, node.lineno, "import " + a.name))
             elif isinstance(node, ast.Global):
-                hits.append((_rel(path), node.lineno, "global " + ", ".join(node.names)))
+                hits.append((rel, node.lineno, "global " + ", ".join(node.names)))
     return hits
 
 
@@ -161,11 +184,14 @@ def test_e07_no_global_window():
 
 
 def test_e16_no_process_globals_zero():
-    """E-16 [zero]: no current()/current_scheduler()/set_current()/get_platform() call and
-    no on_owner in variety/core except scheduler.py (the headless host left core at [5.1b]
-    for variety/host.py; TP-5.1b, S6 FIX-4); engine.py scanned."""
-    paths = _core_modules(exclude=("scheduler.py",))
+    """E-16 [zero]: no current()/current_scheduler()/set_current()/get_platform() call, no
+    `Util` platform delegate call and no on_owner in variety/core except scheduler.py (the
+    headless host left core at [5.1b] for variety/host.py; TP-5.1b, S6 FIX-4) and in
+    variety/Options.py (TP-6.1b; RED-B until `[6.1b]`: `Options.py` `get_platform`, the
+    `imaging.py` delegate calls); engine.py and Options.py scanned."""
+    paths = e16_scope()
     _engine_scanned(paths)
+    assert OPTIONS_PY in paths
     assert scan_process_globals(paths) == []
 
 
@@ -199,6 +225,40 @@ def test_e16_planted_global_flagged():
     assert ("variety/core/_bad_global.py", 1, "import current") in hits, hits
     assert ("variety/core/_bad_global.py", 2, "import get_platform") in hits, hits
     assert ("variety/core/_bad_global.py", 10, "global _x") in hits, hits
+
+
+@pytest.mark.parametrize("case", ["planted_delegate", "planted_options"])
+def test_e16_01_scope(case, tmp_path):
+    """E16-01 (TP-6.1b; W2-SE1 F-4, W2-SE2 F-2; known-bad): [planted_delegate] a planted
+    core module calling `Util.get_primary_display_size()` → flagged; [planted_options] a
+    scratch copy of `variety/Options.py` with one `get_platform()` call inserted, passed as the
+    scope's Options file → the inserted line flagged, naming the copy."""
+    if case == "planted_delegate":
+        bad = CORE / "_bad_delegate.py"
+        assert not bad.exists(), "%s left over from an earlier run" % bad
+        try:
+            bad.write_text("from variety.Util import Util\n"
+                           "\n"
+                           "\n"
+                           "def f():\n"
+                           "    return Util.get_primary_display_size()\n", encoding="utf-8")
+            hits = scan_process_globals(e16_scope())
+        finally:
+            bad.unlink(missing_ok=True)
+        assert not bad.exists()
+        assert ("variety/core/_bad_delegate.py", 5, "Util.get_primary_display_size()") in hits, \
+            hits
+    else:
+        lines = OPTIONS_PY.read_text(encoding="utf-8").splitlines()
+        lines.append("_e16_planted = get_platform()")
+        scratch = tmp_path / "Options.py"
+        scratch.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        paths = e16_scope(options_py=scratch)
+        assert scratch in paths, paths
+        hits = scan_process_globals(paths)
+        named = [h for h in hits if h[0] == scratch.as_posix() and h[1] == len(lines)
+                 and h[2] == "get_platform()"]
+        assert named, hits
 
 
 def test_e17_adapter_one_scheduler_one_platform(tmp_path):
