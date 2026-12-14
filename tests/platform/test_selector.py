@@ -99,7 +99,8 @@ WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_ho
                   "acquire_instance", "ipc_serve", "ipc_send",  # [5.1c1]
                   "get_autostart", "set_autostart",  # [5.2a]
                   "open_path", "open_url", "edit_file", "trash",  # [5.2b]
-                  "run_hook")  # [5.3a]
+                  "run_hook",  # [5.3a]
+                  "tool_path", "subprocess_kwargs", "find_font_file")  # [6.1a]
 
 
 def test_ps03_windows_skeleton(reselect, monkeypatch):

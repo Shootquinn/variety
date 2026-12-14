@@ -6,20 +6,21 @@ marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_
 `ipc_send` (5.1c1: `instance.py`, `ipc.py`); `get_autostart`, `set_autostart` (5.2a:
 `autostart.py`, default profile `known_folders()["config"]`); `open_path`, `open_url`,
 `edit_file`, `trash` (5.2b: `shell.py`); `capabilities().trash` True; `run_hook` (5.3:
-`hooks.py`).
+`hooks.py`); `tool_path`, `subprocess_kwargs` (6.1a: `tools.py`), `find_font_file` (6.1a:
+`fonts.py`, cached per `(family, weight, style)` for the instance), `capabilities` slideshow and
+fortune from `tool_path`, each field in its own `try` (CAP-1).
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
-Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
+Every member has a body from 6.1a.
 """
 
+import logging
 from multiprocessing.connection import AuthenticationError
 
 from variety.platform.base import Capabilities, NoInstance, Platform
-from variety.platform.windows import (autostart, display, folders, hooks, instance, ipc,
-                                      shell, wallpaper)
+from variety.platform.windows import (autostart, display, folders, fonts, hooks, instance, ipc,
+                                      shell, tools, wallpaper)
 
-
-def _todo(name):
-    raise NotImplementedError("WindowsPlatform.%s: Phase 2" % name)
+logger = logging.getLogger("variety.platform.windows")
 
 
 class WindowsPlatform(Platform):
@@ -92,16 +93,28 @@ class WindowsPlatform(Platform):
         return folders.known_folders()
 
     def tool_path(self, name):
-        _todo("tool_path")
+        return tools.tool_path(name)
 
     def subprocess_kwargs(self):
-        _todo("subprocess_kwargs")
+        return tools.subprocess_kwargs()
 
     def display_geometry(self):
         return display.display_geometry()
 
     def find_font_file(self, family, weight, style):
-        _todo("find_font_file")
+        cache = self.__dict__.setdefault("_font_cache", {})
+        key = (family, weight, style)
+        if key not in cache:
+            cache[key] = fonts.find_font_file(family, weight, style)
+        return cache[key]
+
+    def _has_tool(self, name):
+        try:
+            return self.tool_path(name) is not None
+        except Exception as e:  # CAP-1: capabilities() never raises
+            logger.warning("capabilities: tool_path(%r) failed: %s", name, e)
+            return False
 
     def capabilities(self):
-        return Capabilities(lock_screen=False, slideshow=False, fortune=False, trash=True)
+        return Capabilities(lock_screen=False, slideshow=self._has_tool("variety-slideshow"),
+                            fortune=self._has_tool("fortune"), trash=True)

@@ -4,15 +4,48 @@
 declined), no slideshow, no fortune; trash True from `[5.2b]` (TP-5.2 zero: case body change).
 """
 
+import pytest
+
 
 def test_cp01_windows_capabilities_all_false():
     """CP-01 (RED-B at 4.1b: the skeleton raised NotImplementedError; red again at the 5.2
-    red stage until `[5.2b]` sets trash True)."""
+    red stage until `[5.2b]` sets trash True). TP-6.1a: `tool_path` patched to None on the
+    instance, so the value does not depend on the host PATH."""
     from variety.platform.base import Capabilities
     from variety.platform.windows import WindowsPlatform
 
-    assert WindowsPlatform().capabilities() == Capabilities(
+    p = WindowsPlatform()
+    p.tool_path = lambda name: None
+    assert p.capabilities() == Capabilities(
         lock_screen=False, slideshow=False, fortune=False, trash=True)
+
+
+@pytest.mark.parametrize("case", ["present", "absent", "raises"])
+def test_cp02_capabilities_computed(case):
+    """CP-02 (CAP-1; TP-6.1a): `tool_path` patched on the instance. [present] (RED-B: constant
+    False at `backend.py:106-107`) `variety-slideshow` and `fortune` found → slideshow True,
+    fortune True; [absent] (invariant) → both False; [raises] (invariant) `tool_path` raising
+    RuntimeError → both False, no raise ("`capabilities()` never raises"). lock_screen False and
+    trash True in every case."""
+    from variety.platform.base import Capabilities
+    from variety.platform.windows import WindowsPlatform
+
+    p = WindowsPlatform()
+    asked = []
+
+    def tool_path(name):
+        asked.append(name)
+        if case == "raises":
+            raise RuntimeError("tool_path failed")
+        return ("C:\\t\\%s.exe" % name) if case == "present" else None
+
+    p.tool_path = tool_path
+    found = case == "present"
+    assert p.capabilities() == Capabilities(
+        lock_screen=False, slideshow=found, fortune=found, trash=True), asked
+    if case == "present":
+        # S4 FIX-3: the stub answers any name, so the names asked are pinned.
+        assert sorted(asked) == ["fortune", "variety-slideshow"], asked
 
 
 # ---------------------------------------------------------------- HS-01..HS-03 (TP-4.3)
@@ -20,7 +53,6 @@ def test_cp01_windows_capabilities_all_false():
 import ast  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-import pytest  # noqa: E402
 
 from tests.core.conftest import scheduler, ui  # noqa: E402,F401 - fixtures for HS-02
 

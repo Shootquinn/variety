@@ -34,7 +34,9 @@ WP_A = CLONE / "tests" / "fixtures" / "wp_a.jpg"
 TIMEOUT_S = 30
 REQUIRED = {"known_folders", "get_wallpaper", "resolve_hook", "set_wallpaper",
             "display_geometry", "_apply_wallpaper"}
-FORBIDDEN = {"tool_path", "subprocess_kwargs", "run_hook", "set_lock_screen"}
+# TP-6.1a AR-1: auto-rotate on asks for tool_path("magick"); tool_path and subprocess_kwargs
+# leave FORBIDDEN and MR-02 finds their Windows bodies.
+FORBIDDEN = {"run_hook", "set_lock_screen"}
 
 _DRIVER = r'''
 import runpy, sys, threading, time
@@ -204,7 +206,8 @@ def ipc_member_run(tmp_path_factory):
 def test_mr01_ipc_argv(ipc_member_run):
     """MR-01 [ipc_argv] (TP-5.1c, c2): the driver sends the IPC argv set through
     `engine.dispatch`; exit 0; record `member_record_5_1c.txt` written; every name is a
-    Platform member; none is `tool_path` or `subprocess_kwargs`; no backstop line."""
+    Platform member; no backstop line (TP-6.1a AR-1: the `tool_path` / `subprocess_kwargs`
+    assertion removed)."""
     from variety.platform.base import Platform
 
     r, record, log = ipc_member_run
@@ -215,7 +218,6 @@ def test_mr01_ipc_argv(ipc_member_run):
     print("MR-01 [ipc_argv] member record (%s):\n%s" % (record, "\n".join(sorted(names))))
     assert all(hasattr(Platform, n) for n in names), sorted(n for n in names
                                                            if not hasattr(Platform, n))
-    assert not (names & {"tool_path", "subprocess_kwargs"}), sorted(names)
 
 
 def test_mr02_ipc_argv(ipc_member_run):

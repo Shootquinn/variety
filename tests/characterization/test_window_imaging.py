@@ -131,11 +131,16 @@ def test_i04_magick_found():
     assert s.get_magick_cmd() == r"D:\tools\magick.exe"
 
 
-def test_i04_magick_absent_falls_back_to_convert():
-    """I-04 (INV-DEFECT, Phase 1 draft note): no magick → "convert" (string only; never executed)."""
+def test_i04_magick_absent_no_command():
+    """I-04 (DL-17, D-14b-1, `[6.1a]`): no magick → `get_magick_cmd()` None; auto-rotate on
+    returns its input and runs nothing (was "convert", INV-DEFECT)."""
     s = _subject.make_engine_subject()
     _subject.patch_magick(None)
-    assert s.get_magick_cmd() == "convert"
+    rec = _subject.patch_subprocess(rc=0)
+    assert s.get_magick_cmd() is None
+    s.options.wallpaper_auto_rotate = True
+    assert s.apply_auto_rotate(TO_SET) == TO_SET
+    assert rec.calls == []
 
 
 # ---------------------------------------------------------------- I-05

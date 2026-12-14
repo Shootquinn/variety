@@ -287,18 +287,25 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def tool_path(self, name: str) -> Optional[str]:
-        """Path of an external tool (`magick`, `variety-slideshow`, ...), or None."""
+        """Path of an external tool (`magick`, `variety-slideshow`, ...), or None.
+
+        Never raises: a failed lookup returns None."""
 
     @abc.abstractmethod
     def subprocess_kwargs(self) -> dict:
-        """Extra keyword arguments for every subprocess the core starts."""
+        """Extra keyword arguments for every subprocess the core starts.
+
+        Never raises."""
 
     @abc.abstractmethod
     def display_geometry(self) -> DisplayGeometry:
         """Primary and virtual sizes in physical pixels. Raises OSError on any API failure."""
 
     @abc.abstractmethod
-    def find_font_file(self, family: str, weight: str, style: str) -> Optional[str]: ...
+    def find_font_file(self, family: str, weight: str, style: str) -> Optional[str]:
+        """Font file for a `fontspec` family, weight and style, or None.
+
+        Never raises: no match or a registry error returns None."""
 
     @abc.abstractmethod
     def capabilities(self) -> Capabilities:

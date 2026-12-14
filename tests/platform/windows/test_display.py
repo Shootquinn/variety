@@ -100,6 +100,11 @@ CASES = {
     "two_monitors": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 96)],
                      ((1920, 1080), (4800, 1620), 1.0)),
     "single_scaled": ([(101, (0, 0, 1920, 1080), 1, 144)], ((1920, 1080), (1920, 1080), 1.5)),
+    # TP-6.1a GE-01 [mixed_scale] (display Known-bad; invariant at `display.py:66-70`): physical
+    # rectangles as the per-monitor-aware-v2 context returns them; a DIP-divide body gives
+    # virtual (3840, 1080) and fails (control, ER-6 §1a).
+    "mixed_scale": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 144)],
+                    ((1920, 1080), (4800, 1620), 1.0)),
 }
 
 
@@ -107,7 +112,9 @@ CASES = {
 def test_ge01_display_geometry_mocked(case, monkeypatch):
     """GE-01 (RED-B: the skeleton raises): [two_monitors] primary 1920x1080 at 96 dpi, second
     (1920,0,4800,1620) → primary (1920, 1080), virtual (4800, 1620), scale 1.0;
-    [single_scaled] one monitor at 144 dpi → scale 1.5. The previous DPI context is restored."""
+    [single_scaled] one monitor at 144 dpi → scale 1.5; [mixed_scale] (TP-6.1a) primary at 96 dpi,
+    second (1920,0,4800,1620) at 144 dpi → virtual (4800, 1620), scale 1.0. The previous DPI
+    context is restored."""
     monitors, (primary, virtual, scale) = CASES[case]
     user32 = _install(monkeypatch, monitors)
     g = _geometry()

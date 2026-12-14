@@ -56,7 +56,7 @@ def test_lc01_live_profile_options(tmp_path):
     }
     assert got == {
         "wallpaper_display_mode": "os",
-        "wallpaper_auto_rotate": False,
+        "wallpaper_auto_rotate": True,  # TP-6.1a AR-1: pin removed, default (Options.py:671)
         "filters_enabled": [],
         "clock_enabled": False,
         "min_size_enabled": False,
