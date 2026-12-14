@@ -1,7 +1,8 @@
-"""HL-01..HL-03: the headless host `py -m variety.core.headless` (TP-3.3; SE F-1; W2-SE F-1,
-F-5, N-6; W2-SE1 F-4, F-5, N-5).
+"""HL-01..HL-03: the headless host `py -m variety.headless` (TP-3.3; TP-5.1b; SE F-1; W2-SE
+F-1, F-5, N-6; W2-SE1 F-4, F-5, N-5).
 
-The host (3.3b production, `variety/core/headless.py`): `--profile <p>`, the usual
+The host (3.3b production; out of core at [5.1b]: `variety/headless.py` on
+`variety.host.run`): `--profile <p>`, the usual
 command-line flags; order `set_profile_path(p)` → `set_current(s)` (ThreadScheduler) →
 `VarietyEngine(None, s, ui, get_platform())` (logging UIPort, no quote renderer) →
 `start(argv)`; it logs the platform and scheduler class names, `current() is
@@ -57,7 +58,7 @@ TIMEOUT_S = 20
 _DRIVER = r'''
 import runpy, sys
 out = sys.argv[1]  # child.py -c: sys.argv = ["-c", out, host args...]
-sys.argv = ["variety.core.headless"] + sys.argv[2:]
+sys.argv = ["variety.headless"] + sys.argv[2:]
 from variety.platform import base, get_platform
 platform = get_platform()
 import json, os
@@ -86,7 +87,7 @@ for name in dir(base.Platform):
         setattr(platform, name, _wrap(name, getattr(platform, name)))
 code = 0
 try:
-    runpy.run_module("variety.core.headless", run_name="__main__", alter_sys=True)
+    runpy.run_module("variety.headless", run_name="__main__", alter_sys=True)
 except SystemExit as e:
     code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
 finally:
@@ -117,8 +118,8 @@ def _env(tmp_path):
 
 
 def _require_host():
-    assert (CLONE / "variety" / "core" / "headless.py").is_file(), \
-        "No module named 'variety.core.headless' (3.3b)"
+    assert (CLONE / "variety" / "headless.py").is_file(), \
+        "No module named 'variety.headless' ([5.1b])"
 
 
 def test_hl01_headless_host(tmp_path):
@@ -225,7 +226,7 @@ def test_hl02_headless_no_network(tmp_path):
     """HL-02: the HL-01 run through child.py --net-report → exit 0, 0 network events."""
     _require_host()
     profile = _profile(tmp_path)
-    r, rep = _guarded(tmp_path, "variety.core.headless", "--profile", str(profile), "--quit")
+    r, rep = _guarded(tmp_path, "variety.headless", "--profile", str(profile), "--quit")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "desktop backstop:" not in r.stderr, r.stdout + r.stderr
     assert rep["events"] == [], rep

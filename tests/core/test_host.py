@@ -1,0 +1,403 @@
+r"""HM-01..HM-05, CB-01, SQ-01: the host leaves `variety/core` (TP-5.1b; gameplan 5.1;
+SWE S16r; W2-SE2 F-1, N-1; M7).
+
+`variety.host.run(argv, *, scheduler, make_ui, run_loop) -> int` holds the host order;
+`variety/headless.py` supplies `ThreadScheduler`, `HeadlessUIPort` and the Event wait. HM-01,
+HM-04 and HM-05 run `host.run` in-process on recorders: a FakePlatform subclass that records
+`known_folders`, `acquire_instance`, `ipc_serve`, `ipc_send` and returns lock and server
+recorders; a scheduler recorder (`call_soon` records and does not run); `make_ui` and
+`run_loop` recorders; `VarietyEngine` replaced on `variety.host` by a constructor recorder (no
+engine runs); `set_current` and `get_platform` replaced on `variety.host` and at their source
+modules by recorders (the session guard scheduler stays current). `parse_options`,
+`set_profile_path` and the profile `makedirs` run for real on a `tmp_path` profile; the
+profile globals and the `variety` logger are restored at test end. HM-03 starts
+`py -m variety.headless --help` through `tests/_harness/child.py` (rule 13 (c)).
+
+Interfaces this suite fixes (S5; accepted at S6):
+- `variety.host` binds `VarietyEngine`, `get_platform` and `set_current` as module names (the
+  recorders replace them there).
+- `variety.headless.wait_loop(engine, quit_event, poll=0.5)`: the Event wait `main` passes to
+  `host.run` as `run_loop` (bound to its quit Event); a `KeyboardInterrupt` in the wait calls
+  `engine.on_quit()` once (direct or through `engine.scheduler.call_soon`).
+- `scripts/checks/core_boundary.py [ROOT]` gains a command line: the AG-01 toolkit scan over
+  the boundary files under ROOT (default the clone), the named import-site exclusions printed
+  one line each with their reason, exit 1 on a hit.
+"""
+
+import ast
+import importlib
+import importlib.util
+import logging
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+CLONE = Path(__file__).resolve().parents[2]
+CHILD = CLONE / "tests" / "_harness" / "child.py"
+CORE_BOUNDARY_PY = CLONE / "scripts" / "checks" / "core_boundary.py"
+NEW_HOST_FILES = ("variety/host.py", "variety/headless.py", "variety/__init__.py")
+GTK_EXCLUSION_REASON = "GTK host until 8.4"
+TIMEOUT_S = 60
+
+# HM-01: gameplan 5.1 host order as the recorders see it (14 names, `make_ui` included; S6).
+# `set_profile_path` is not recorded (it runs for real).
+HOST_ORDER = [
+    "get_platform", "known_folders", "set_current", "acquire_instance", "make_ui",
+    "VarietyEngine", "call_soon", "ipc_serve", "run_loop", "server.close", "engine.stop",
+    "scheduler.stop", "set_current(None)", "release",
+]
+
+
+def _host():
+    return importlib.import_module("variety.host")
+
+
+def _headless():
+    return importlib.import_module("variety.headless")
+
+
+# ---------------------------------------------------------------- recorders
+
+
+class _Lock:
+    def __init__(self, rec):
+        self._rec = rec
+
+    def release(self):
+        self._rec.append("release")
+
+
+class _Server:
+    def __init__(self, rec):
+        self._rec = rec
+
+    def close(self):
+        self._rec.append("server.close")
+
+
+class _Scheduler:
+    def __init__(self, rec):
+        self._rec = rec
+        self.soon = []
+
+    def call_soon(self, fn, *args):
+        self._rec.append("call_soon")
+        self.soon.append((fn, args))
+
+    def call_later(self, delay_ms, fn, *args):
+        self._rec.append("call_later")
+
+    def cancel(self, handle):
+        self._rec.append("cancel")
+        return False
+
+    def owner_thread(self):
+        return threading.get_ident()
+
+    def stop(self, timeout=None):
+        self._rec.append("scheduler.stop")
+
+
+def _rec_platform(rec, root, acquire=("lock",), send=None, serve_error=None):
+    """FakePlatform recorder. `acquire`: results of successive `acquire_instance` calls,
+    "lock" or None (the last repeats). `send`: `ipc_send` reply, or an exception to raise."""
+    from variety.platform.fake import FakePlatform
+
+    results = list(acquire)
+
+    class RecPlatform(FakePlatform):
+        def known_folders(self):
+            rec.append("known_folders")
+            return super().known_folders()
+
+        def acquire_instance(self, profile):
+            rec.append("acquire_instance")
+            r = results.pop(0) if len(results) > 1 else results[0]
+            return _Lock(rec) if r == "lock" else None
+
+        def ipc_serve(self, profile, handler):
+            rec.append("ipc_serve")
+            if serve_error is not None:
+                raise serve_error
+            return _Server(rec)
+
+        def ipc_send(self, profile, argv):
+            rec.append("ipc_send")
+            if isinstance(send, BaseException):
+                raise send
+            return send
+
+    return RecPlatform(root)
+
+
+@pytest.fixture
+def host_rig(tmp_path, monkeypatch):
+    """(run, rec): `run(**platform_kw)` calls `host.run` on the recorders and returns its
+    result; `rec` is the shared call record."""
+    import variety.platform as platform_pkg
+    from variety import profile as profile_mod
+    from variety.core import scheduler as scheduler_mod
+
+    host = _host()
+    for name in ("__profile_path", "__default_path", "__profiles_root"):
+        monkeypatch.setattr(profile_mod, name, getattr(profile_mod, name))
+    log = logging.getLogger("variety")
+    monkeypatch.setattr(log, "handlers", list(log.handlers))
+    monkeypatch.setattr(log, "level", log.level)
+    rec = []
+
+    def run(**platform_kw):
+        platform = _rec_platform(rec, tmp_path / "fake", **platform_kw)
+
+        def get_platform():
+            # Recorded once: the host calls it again for the Step 4 identity line
+            # `engine.platform is get_platform()`, which is a log check, not an order step.
+            if "get_platform" not in rec:
+                rec.append("get_platform")
+            return platform
+
+        def set_current(s):
+            rec.append("set_current(None)" if s is None else "set_current")
+
+        class EngineRec:
+            def __init__(self, options, scheduler, ui, plat):
+                rec.append("VarietyEngine")
+                self.scheduler, self.platform, self.config_folder = scheduler, plat, None
+
+            def start(self, argv):
+                rec.append("engine.start")
+
+            def stop(self, timeout=None):
+                rec.append("engine.stop")
+                return []
+
+            def on_quit(self):
+                rec.append("on_quit")
+
+        for target, attr, value in ((host, "get_platform", get_platform),
+                                    (platform_pkg, "get_platform", get_platform),
+                                    (host, "set_current", set_current),
+                                    (scheduler_mod, "set_current", set_current),
+                                    (host, "VarietyEngine", EngineRec)):
+            assert target is not host or hasattr(host, attr), "variety.host binds no %s" % attr
+            monkeypatch.setattr(target, attr, value)
+
+        def make_ui(*args, **kwargs):
+            rec.append("make_ui")
+            return object()
+
+        def run_loop(engine):
+            rec.append("run_loop")
+
+        return host.run(["--profile", str(tmp_path / "p")], scheduler=_Scheduler(rec),
+                        make_ui=make_ui, run_loop=run_loop)
+
+    return run, rec
+
+
+# ---------------------------------------------------------------- HM-01
+
+
+def test_hm01_host_order(host_rig):
+    """HM-01 (RED-B: no `variety.host`): primary instance → the recorded sequence equals
+    `HOST_ORDER` exactly; return 0."""
+    run, rec = host_rig
+    assert run() == 0, rec
+    assert rec == HOST_ORDER, rec
+
+
+# ---------------------------------------------------------------- HM-02
+
+
+class _EngineStub:
+    def __init__(self, ui=None):
+        self.ui, self.quits = ui, 0
+        self.scheduler = self
+
+    def call_soon(self, fn, *args):
+        fn(*args)
+
+    def on_quit(self):
+        self.quits += 1
+        if self.ui is not None:
+            self.ui.quit()
+
+
+def test_hm02_quit_event():
+    """HM-02 [quit_event] (RED-B): `engine.on_quit` → `HeadlessUIPort.quit` sets the Event;
+    `wait_loop` returns within 1 s."""
+    headless = _headless()
+    ev = threading.Event()
+    engine = _EngineStub(headless.HeadlessUIPort(ev))
+    t = threading.Thread(target=headless.wait_loop, args=(engine, ev), daemon=True)
+    t.start()
+    time.sleep(0.1)
+    engine.on_quit()
+    t.join(1.0)
+    assert not t.is_alive(), "wait_loop still waiting 1 s after on_quit"
+    assert ev.is_set()
+
+
+def test_hm02_keyboard_interrupt():
+    """HM-02 [keyboard_interrupt] (RED-B): a `KeyboardInterrupt` raised in the wait calls
+    `engine.on_quit()` once; `wait_loop` returns."""
+    headless = _headless()
+
+    class InterruptOnce(threading.Event):
+        raised = False
+
+        def wait(self, timeout=None):
+            if not InterruptOnce.raised:
+                InterruptOnce.raised = True
+                raise KeyboardInterrupt
+            return True
+
+    ev = InterruptOnce()
+    engine = _EngineStub()
+    headless.wait_loop(engine, ev)
+    assert engine.quits == 1, engine.quits
+
+
+def test_hm02_ui_port():
+    """HM-02 [ui_port] (RED-B): `HeadlessUIPort` defines exactly the 15 `UIPort` methods
+    (`variety/core/ui_port.py`)."""
+    from variety.core.ui_port import UIPort
+
+    def methods(cls):
+        return {n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")}
+
+    port = methods(UIPort)
+    assert len(port) == 15, sorted(port)
+    assert methods(_headless().HeadlessUIPort) == port
+
+
+# ---------------------------------------------------------------- HM-03
+
+
+def test_hm03_headless_help(tmp_path):
+    """HM-03 (RED-B): `child.py -m variety.headless --help` → exit 0, the parser usage on
+    stdout (`--profile` listed), no backstop line."""
+    assert CHILD.is_file(), "missing: %s" % CHILD
+    env = dict(os.environ, VARIETY_PLATFORM="fake", USERPROFILE=str(tmp_path),
+               HOME=str(tmp_path), PYTHONPATH=str(CLONE))
+    env.pop("VARIETY_TEST_LIFT", None)
+    r = subprocess.run([sys.executable, str(CHILD), "-m", "variety.headless", "--help"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=str(tmp_path), env=env, timeout=TIMEOUT_S)
+    log = r.stdout + r.stderr
+    assert "net backstop:" not in log and "desktop backstop:" not in r.stderr, log
+    assert r.returncode == 0, log
+    assert "--profile" in r.stdout, log
+
+
+# ---------------------------------------------------------------- HM-04
+
+
+@pytest.mark.parametrize("case", ["forward", "no_instance", "no_server"])
+def test_hm04_instance_check(case, host_rig, capsys):
+    """HM-04 (RED-B): [forward] `acquire_instance` → None, `ipc_send` → "x": stdout `x`,
+    return 0, `VarietyEngine` never constructed, `ipc_serve` never called; [no_instance]
+    `acquire_instance` → None then a lock on the retry, `ipc_send` raises `NoInstance`: engine
+    constructed once, `ipc_serve` called once; [no_server] (S6 FIX-2) `acquire_instance` →
+    None twice, `ipc_send` raises `NoInstance`: return 2, stderr `no running instance`,
+    `VarietyEngine` and `ipc_serve` never called."""
+    from variety.platform.base import NoInstance
+
+    run, rec = host_rig
+    if case == "forward":
+        code = run(acquire=(None,), send="x")
+        assert code == 0, rec
+        assert "x" in capsys.readouterr().out.splitlines(), rec
+        assert "VarietyEngine" not in rec and "ipc_serve" not in rec, rec
+        assert rec.count("ipc_send") == 1, rec
+    elif case == "no_server":
+        code = run(acquire=(None,), send=NoInstance("none"))
+        assert code == 2, rec
+        assert "no running instance" in capsys.readouterr().err, rec
+        assert rec.count("acquire_instance") == 2, rec
+        assert "VarietyEngine" not in rec and "ipc_serve" not in rec, rec
+    else:
+        run(acquire=(None, "lock"), send=NoInstance("none"))
+        assert rec.count("acquire_instance") == 2, rec
+        assert rec.count("ipc_send") == 1, rec
+        assert rec.count("VarietyEngine") == 1, rec
+        assert rec.count("ipc_serve") == 1, rec
+
+
+# ---------------------------------------------------------------- HM-05
+
+
+def test_hm05_ipc_serve_failure(host_rig, caplog):
+    """HM-05 (RED-B): `ipc_serve` raises `OSError` → a WARNING naming it, `run_loop` called,
+    teardown runs (`engine.stop`, `scheduler.stop`, `release`) without `server.close`."""
+    run, rec = host_rig
+    caplog.set_level(logging.WARNING, logger="variety")
+    run(serve_error=OSError("gs5-pipe-busy"))
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING
+                and "gs5-pipe-busy" in (r.getMessage() + str(r.exc_info and r.exc_info[1]))]
+    assert warnings, [(r.levelname, r.getMessage()) for r in caplog.records]
+    assert "run_loop" in rec, rec
+    assert "server.close" not in rec, rec
+    for step in ("engine.stop", "scheduler.stop", "set_current(None)", "release"):
+        assert step in rec, (step, rec)
+    assert rec.index("run_loop") < rec.index("engine.stop"), rec
+
+
+# ---------------------------------------------------------------- CB-01
+
+
+def _core_boundary():
+    spec = importlib.util.spec_from_file_location("core_boundary_cb01", CORE_BOUNDARY_PY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _cb_cli(*args):
+    return subprocess.run([sys.executable, str(CORE_BOUNDARY_PY), *args], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", cwd=str(CLONE),
+                          timeout=TIMEOUT_S)
+
+
+def test_cb01_boundary_membership(tmp_path):
+    """CB-01 (RED-B: files absent from the list): `CORE_BOUNDARY` lists the three host files
+    and `boundary_files()` holds them; `core_boundary.py` exits 0 and prints the
+    `variety/__init__.py` `gtk_main` exclusion once; control: a scratch root whose
+    `variety/__init__.py` has `import gi` at module top → exit 1 naming it."""
+    cb = _core_boundary()
+    missing = [f for f in NEW_HOST_FILES if f not in cb.CORE_BOUNDARY]
+    assert missing == [], "CORE_BOUNDARY lacks %s" % missing
+    rels = {Path(p).resolve().relative_to(CLONE).as_posix() for p in cb.boundary_files()}
+    assert set(NEW_HOST_FILES) <= rels, sorted(set(NEW_HOST_FILES) - rels)
+    r = _cb_cli()
+    assert r.returncode == 0, r.stdout + r.stderr
+    lines = [ln for ln in r.stdout.splitlines() if GTK_EXCLUSION_REASON in ln]
+    assert len(lines) == 1 and "variety/__init__.py" in lines[0], r.stdout
+    scratch = tmp_path / "root"
+    (scratch / "variety").mkdir(parents=True)
+    (scratch / "variety" / "__init__.py").write_text("import gi\n", encoding="utf-8")
+    bad = _cb_cli(str(scratch))
+    assert bad.returncode == 1, bad.stdout + bad.stderr
+    assert "variety/__init__.py" in bad.stdout.replace("\\", "/") and "gi" in bad.stdout, \
+        bad.stdout
+
+
+# ---------------------------------------------------------------- SQ-01
+
+
+def test_sq01_no_sigquit():
+    """SQ-01 (RED-B: files absent at baseline): `variety/host.py`, `variety/headless.py`,
+    `variety/__init__.py` exist and hold no attribute `SIGQUIT` (AST)."""
+    hits = []
+    for rel in NEW_HOST_FILES:
+        path = CLONE / rel
+        assert path.is_file(), "missing: %s" % rel
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        hits += ["%s:%d" % (rel, n.lineno) for n in ast.walk(tree)
+                 if isinstance(n, ast.Attribute) and n.attr == "SIGQUIT"]
+    assert hits == [], hits

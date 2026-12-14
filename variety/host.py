@@ -1,0 +1,131 @@
+"""The host order shared by every shell (TP-5.1b; gameplan 5.1; SWE S16r; W2-SE2 F-1).
+
+`run(argv, *, scheduler, make_ui, run_loop) -> int`. The shell (`variety/headless.py`, the Qt
+shell at 6.3) builds and starts its scheduler, then calls `run`. Order:
+`parse_options(argv)` → `get_platform()` → `known_folders()` →
+`set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])` →
+the profile directory → logging → `set_current(scheduler)` (never `scheduler.start()`; S6) →
+`acquire_instance(profile)`:
+- None → `ipc_send(profile, argv)`; its reply printed, return 0. `NoInstance` →
+  `acquire_instance` once more; a lock → the host runs as primary (upstream: a second Variety
+  with no first one starts); None again → stderr `no running instance`, return 2.
+- a lock → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform)` → the Step 4
+  identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, handler)` (an
+  exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
+  `server.close()` → `engine.stop()`.
+Then on every path after `set_current(scheduler)`: `scheduler.stop(5)` → `set_current(None)` →
+`lock.release()`. The teardown is a `finally` chain: a raise in one step still runs the rest.
+
+This module owns the process globals (W2-F1) that engine code takes by constructor. Importing
+it has no side effect. The log lines keep the `headless:` prefix of `1e747dd` (HL-01, HP-01).
+"""
+
+import logging
+import os
+import sys
+
+from variety.core.engine import VarietyEngine
+from variety.core.scheduler import current, set_current
+from variety.platform import get_platform
+from variety.platform.base import NoInstance, profile_key
+from variety.profile import get_profile_path, set_profile_path
+from variety.VarietyOptionParser import parse_options
+
+logger = logging.getLogger("variety")
+
+STOP_SCHEDULER_S = 5
+
+
+def _set_up_logging(verbose):
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG if verbose >= 2 else logging.INFO)
+
+
+def _ipc_handler(argv):
+    """IPC requests before 5.1c2 wires `commands.query` / `commands.dispatch`: logged, reply ""."""
+    logger.info("host: ipc request %r (not wired before [5.1c2])", argv)
+    return ""
+
+
+def run(argv, *, scheduler, make_ui, run_loop):
+    argv = list(argv)
+    options, _args = parse_options(argv)
+    platform = get_platform()
+    folders = platform.known_folders()
+    set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])
+    profile = get_profile_path(expanded=True)
+    os.makedirs(profile, exist_ok=True)
+    _set_up_logging(options.verbose)
+    logger.info("headless: profile %s", get_profile_path())
+
+    set_current(scheduler)
+    lock = None
+    try:
+        lock = platform.acquire_instance(profile)
+        if lock is None:
+            try:
+                reply = platform.ipc_send(profile, argv)
+            except NoInstance:
+                lock = platform.acquire_instance(profile)
+                if lock is None:
+                    print("no running instance", file=sys.stderr)
+                    return 2
+            else:
+                if reply:
+                    print(reply)
+                return 0
+        return _run_primary(argv, platform, profile, scheduler, make_ui, run_loop)
+    finally:
+        try:
+            scheduler.stop(STOP_SCHEDULER_S)
+        finally:
+            try:
+                set_current(None)
+            finally:
+                if lock is not None:
+                    lock.release()
+
+
+def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):
+    ui = make_ui()
+    engine = VarietyEngine(None, scheduler, ui, platform)
+    logger.info("headless: platform %s", type(engine.platform).__name__)
+    logger.info("headless: scheduler %s", type(engine.scheduler).__name__)
+    logger.info("headless: current() is engine.scheduler %s", current() is engine.scheduler)
+    logger.info("headless: engine.platform is get_platform() %s",
+                engine.platform is get_platform())
+
+    failed = []
+
+    def _start():
+        try:
+            engine.start(argv)
+        except Exception:
+            logger.exception("headless: engine.start raised")
+            failed.append("start")
+            ui.quit()
+            return
+        logger.info("headless: profile_key(engine.config_folder) == profile_key(get_profile_path()) %s",
+                    profile_key(engine.config_folder) == profile_key(get_profile_path()))
+
+    scheduler.call_soon(_start)
+    server = None
+    try:
+        try:
+            server = platform.ipc_serve(profile, _ipc_handler)
+        except Exception as e:
+            logger.warning("host: ipc_serve failed, running without IPC: %s: %s",
+                           type(e).__name__, e)
+        run_loop(engine)
+    finally:
+        try:
+            if server is not None:
+                server.close()
+        finally:
+            alive = engine.stop()
+            if alive:
+                logger.warning("headless: threads still alive after engine.stop(): %s", alive)
+    logger.info("headless: stopped")
+    return 1 if failed else 0

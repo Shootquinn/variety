@@ -84,10 +84,10 @@ def test_ig02_planted_deferred_import_reported():
 #   literal of globs; QuoteWriter and helpers excluded by name), `boundary_files()` (absolute
 #   paths of the list, sorted), `boundary_modules()` (their dotted names, package `__init__`
 #   → package), `KNOWN_IMPORT_FAILURES` ({module: reason}, S14 C-50);
-# - in this module: `TOOLKIT_ROOTS` (gi, dbus, cairo, PySide6, shiboken6), `PLATFORM_ROOTS`
-#   (ctypes, winreg, winrt, msvcrt, _winapi), `GTK_MODULES` (variety.VarietyWindow,
-#   variety.indicator, variety.ThumbsManager, variety.ThumbsWindow, variety.gtk_main,
-#   variety_lib.Builder), `scan_files(paths, banned, banned_modules)` (IG-01's three forms over
+# - from core_boundary ([5.1b]): `TOOLKIT_ROOTS` (gi, dbus, cairo, PySide6, shiboken6),
+#   `GTK_MODULES` (variety.VarietyWindow, variety.indicator, variety.ThumbsManager,
+#   variety.ThumbsWindow, variety.gtk_main, variety_lib.Builder), `site_excluded(rel, name)`;
+# - in this module: `PLATFORM_ROOTS` (ctypes, winreg, winrt, msvcrt, _winapi), `scan_files(paths, banned, banned_modules)` (IG-01's three forms over
 #   given files), `sys_platform_findings(paths)` ([(rel path, line, function)] of
 #   `sys.platform` comparisons outside the selector and `AG05_EXCLUSIONS`),
 #   `stub_findings(root)` ([reason] for a gi stub under `root`: a `tests/_stubs/` directory,
@@ -100,16 +100,14 @@ import sys
 
 try:
     from scripts.checks.core_boundary import (  # read through _guard
-        CORE_BOUNDARY, KNOWN_IMPORT_FAILURES, boundary_files, boundary_modules)
+        CORE_BOUNDARY, GTK_MODULES, KNOWN_IMPORT_FAILURES, TOOLKIT_ROOTS, boundary_files,
+        boundary_modules, site_excluded)
 except ImportError:
     pass
 
 PY = sys.executable
 
-TOOLKIT_ROOTS = ("gi", "dbus", "cairo", "PySide6", "shiboken6")
 PLATFORM_ROOTS = ("ctypes", "winreg", "winrt", "msvcrt", "_winapi")
-GTK_MODULES = ("variety.VarietyWindow", "variety.indicator", "variety.ThumbsManager",
-               "variety.ThumbsWindow", "variety.gtk_main", "variety_lib.Builder")
 
 # AG-05: the selector is the one place a `sys.platform` comparison belongs; named exclusions
 # {(rel path, function): reason}.
@@ -253,7 +251,8 @@ def test_ag01_static_guard(scope):
                           tuple(gtk) + ("variety.QuoteWriter", "variety_lib.helpers"))
     elif scope == "boundary-toolkit":
         paths = _boundary_outside_core()
-        hits = scan_files(paths, toolkit, gtk)
+        hits = [h for h in scan_files(paths, toolkit, gtk)
+                if not _guard("site_excluded")(h[0], h[2])]  # TP-5.1b import-site exclusion
     else:
         paths = _guard("boundary_files")()
         hits = scan_files(paths, platform, ())
