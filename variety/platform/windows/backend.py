@@ -65,7 +65,9 @@ class WindowsPlatform(Platform):
             # R-3 (W2-SE1 F-3, S21): the seam names OSError for a refused or unanswered request.
             raise OSError("ipc: the running instance refused the request (key mismatch): %s"
                           % e) from e
-        except EOFError as e:
+        except (EOFError, ConnectionError) as e:
+            # Closed before the reply (EOFError at recv) or before the send (BrokenPipeError,
+            # WinError 232, at the write): both are "no reply" (S2r).
             raise OSError("ipc: no reply from the running instance (connection closed)") from e
 
     def get_autostart(self, profile):

@@ -327,10 +327,14 @@ def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, 
         server.close()
 
 
-def test_pp03_no_reply(sid, keydir, mutex_present, tmp_path):
-    """PP-03 (S21 2; W2-SE1 F-3, modified at S20r): a listener that accepts with the right key
-    and closes without a reply (the `Server._loop` stop path) → `ipc_send` raises `OSError`
-    naming "no reply"."""
+@pytest.mark.parametrize("case", ["recv", "send"])
+def test_pp03_no_reply(case, sid, keydir, mutex_present, tmp_path, monkeypatch):
+    """PP-03 (S21 2; W2-SE1 F-3, modified at S20r; [recv]/[send] S2r): a listener that accepts
+    with the right key and closes without a reply (the `Server._loop` stop path) → `ipc_send`
+    raises `OSError` naming "no reply". [recv] the listener reads the argv then closes: the
+    client write precedes the close, cause `EOFError` at recv. [send] the listener closes before
+    the client write (the client is held on the close event through `ipc.Client`): cause
+    `BrokenPipeError` winerror 232 at the send. Each case pins its branch through `__cause__`."""
     import threading
     from multiprocessing.connection import Listener as RealListener
 
@@ -338,19 +342,38 @@ def test_pp03_no_reply(sid, keydir, mutex_present, tmp_path):
     profile = _profile(tmp_path)
     listener = RealListener(_instance().names(profile)[1], family="AF_PIPE",
                             authkey=ipc.read_key(str(keydir)))
+    closed = threading.Event()
 
-    def accept_and_close():
+    def serve_once():
         try:
-            listener.accept().close()
+            conn = listener.accept()
+            if case == "recv":
+                conn.recv()
+            conn.close()
         except Exception:
             pass
+        finally:
+            closed.set()
 
-    t = threading.Thread(target=accept_and_close, daemon=True)
+    if case == "send":
+        def held_client(*a, **k):
+            conn = RealClient(*a, **k)
+            assert closed.wait(5)
+            return conn
+
+        monkeypatch.setattr(ipc, "Client", held_client)
+
+    t = threading.Thread(target=serve_once, daemon=True)
     t.start()
     try:
         with pytest.raises(OSError) as e:
             _platform().ipc_send(profile, ["--next"])
         assert "no reply" in str(e.value), e.value
+        if case == "recv":
+            assert isinstance(e.value.__cause__, EOFError), repr(e.value.__cause__)
+        else:
+            assert isinstance(e.value.__cause__, BrokenPipeError), repr(e.value.__cause__)
+            assert e.value.__cause__.winerror == 232, e.value.__cause__.winerror
     finally:
         t.join(5)
         listener.close()
