@@ -6,22 +6,36 @@ scheduler's owner thread (the GUI thread; Threading rule, the `ThreadCheckingUIP
 Qt layer). `alert` shows `QMessageBox.warning` (`warning=True`, upstream `VarietyWindow.py:2068`)
 or `QMessageBox.information` (`:2446`) with OK; `QMessageBox` is a module name here so AL-01 can
 replace it. `quit` ends the application's event loop. Members owned by later parts log and
-return: `notify` (6.3b), `refresh_tray` (6.4a), `thumbs_*` (8.3), `show_preferences` (7.2),
-`show_welcome` and `ask_privacy` (7.1; False, as `HeadlessUIPort.ask_privacy`).
+return: `refresh_tray` (6.4a), `thumbs_*` (8.3), `show_preferences` (7.2), `show_welcome` and
+`ask_privacy` (7.1; False, as `HeadlessUIPort.ask_privacy`).
+
+Notifications (TP-6.3b NT-01, NT-02; DR-8 default; upstream `VarietyWindow.py:1681-1696`): the
+port holds `tray_icon`, a hidden `QSystemTrayIcon` (the 6.4a tray reuses it). `notify` calls
+`tray_icon.showMessage(title, message, Information, 5000)`, `Warning` with `important=True`
+(upstream urgency LOW / NORMAL); the `icon` argument is not used (the balloon shows the tray's
+icon). When `tray_available()` is False it logs the title and message at INFO and returns.
+`tray_available()` is the module seam over `QSystemTrayIcon.isSystemTrayAvailable()`.
 """
 
 import logging
 import threading
 
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
 
 logger = logging.getLogger("variety")
+
+NOTIFY_MS = 5000
+
+
+def tray_available():
+    return QSystemTrayIcon.isSystemTrayAvailable()
 
 
 class QtUIPort:
     def __init__(self, scheduler):
         self._scheduler = scheduler
+        self.tray_icon = QSystemTrayIcon()
 
     def _on_gui_thread(self, member):
         owner = self._scheduler.owner_thread()
@@ -34,7 +48,13 @@ class QtUIPort:
         logger.info("qt ui: %s%r", member, args)
 
     def notify(self, title, message="", icon=None, important=False):
-        self._log("notify", title, message)
+        self._on_gui_thread("notify")
+        if not tray_available():
+            logger.info("notification (no system tray): %s: %s", title, message)
+            return
+        kind = (QSystemTrayIcon.MessageIcon.Warning if important
+                else QSystemTrayIcon.MessageIcon.Information)
+        self.tray_icon.showMessage(title, message, kind, NOTIFY_MS)
 
     def refresh_tray(self, state):
         self._log("refresh_tray", getattr(state, "file", None))

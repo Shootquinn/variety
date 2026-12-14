@@ -3,10 +3,10 @@
 `main(argv=None)`: the `QApplication` (the existing instance when there is one), a started
 `QtScheduler`, then `sys.exit(host.run(argv, scheduler=..., make_ui=lambda: QtUIPort(...),
 run_loop=..., quiet_stream=True))`. `run_loop(engine, app)` builds the parts that need the engine
-(the tray at 6.4a; nothing yet), then `exec_app(app)`. The engine starts inside the event loop:
-`host.run` posts `engine.start` with `call_soon`, which the GUI thread runs once `exec` spins
-(N2-01). `UIPort.quit` ends `exec`; the host tears down. `--help` and `--version` leave through
-`parse_options`'s `SystemExit` before any window.
+(the `ClipboardWatcher` on `app.clipboard()`, 6.3b; the tray at 6.4a), then `exec_app(app)`.
+The engine starts inside the event loop: `host.run` posts `engine.start` with `call_soon`, which
+the GUI thread runs once `exec` spins (N2-01). `UIPort.quit` ends `exec`; the host tears down.
+`--help` and `--version` leave through `parse_options`'s `SystemExit` before any window.
 """
 
 import sys
@@ -14,6 +14,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from variety import host
+from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.scheduler import QtScheduler
 from variety.qt.ui_port import QtUIPort
 
@@ -23,7 +24,11 @@ def exec_app(app):
 
 
 def run_loop(engine, app):
-    return exec_app(app)
+    watcher = ClipboardWatcher(engine, app.clipboard())
+    try:
+        return exec_app(app)
+    finally:
+        watcher.close()
 
 
 def main(argv=None):
