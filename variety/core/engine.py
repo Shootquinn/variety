@@ -1477,11 +1477,11 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
                 )
             )
 
-        file_normpath = os.path.normpath(file)
+        file_normpath = os.path.normcase(os.path.normpath(file))
         for s in prioritized_sources:
             try:
                 if s[1] == Options.SourceType.IMAGE:
-                    if os.path.normpath(s[2]) == file_normpath:
+                    if os.path.normcase(os.path.normpath(s[2])) == file_normpath:
                         return s
                 elif file_normpath.startswith(Util.folderpath(self.get_folder_of_source(s))):
                     return s
@@ -1626,7 +1626,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         if not os.access(file, os.W_OK):
             return "copy"
 
-        file_normpath = os.path.normpath(file)
+        file_normpath = os.path.normcase(os.path.normpath(file))
         for pair in self.options.favorites_operations:
             folder = pair[0]
             folder_lower = folder.lower().strip()
@@ -1634,10 +1634,9 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
                 folder = self.real_download_folder
             elif folder_lower == "fetched":
                 folder = self.options.fetched_folder
-            elif folder_lower == "others":
-                folder = "/"
 
-            folder = Util.folderpath(folder)
+            # "others" matches every file; folderpath("") would be ".\" (D-14a-4)
+            folder = "" if folder_lower == "others" else Util.folderpath(folder)
 
             if file_normpath.startswith(folder):
                 op = pair[1].lower().strip()

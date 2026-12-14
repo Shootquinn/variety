@@ -570,10 +570,7 @@ class Util:
 
     @staticmethod
     def folderpath(folder):
-        p = os.path.normpath(folder)
-        if not p.endswith("/"):
-            p += "/"
-        return p
+        return os.path.join(os.path.normcase(os.path.normpath(folder)), "")
 
     @staticmethod
     def compute_trimmed_offsets(image_size, screen_size):

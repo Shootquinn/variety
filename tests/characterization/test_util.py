@@ -155,7 +155,7 @@ def test_u07_collapseuser_backslash_home():
 
 
 def test_u08_folderpath_windows():
-    assert Util.folderpath("C:\\a\\b") == "C:\\a\\b/"
+    assert Util.folderpath("C:\\a\\b") == "c:\\a\\b\\"  # D-14a-1 fixed at [5.4a], DL-13
 
 
 # ------------------------------------------------------------------ U-09 (2)

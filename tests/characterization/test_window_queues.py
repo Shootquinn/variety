@@ -528,7 +528,7 @@ def _w15_subject(tmp_path):
 @pytest.mark.parametrize("case", ["favorite", "not_writable", "unknown"])
 def test_w15_determine_favorites_operation(case, tmp_path):
     """W-15 (INV, :2197-2226). [unknown] gives the POSIX result ("copy") on Windows,
-    reached through the final fall-through (:2226), not the in-loop default (:2224)."""
+    reached through the in-loop default (:2224) since D-14a ([5.4a], DL-13)."""
     s, f = _w15_subject(tmp_path)
     if case == "favorite":
         _files(s.options.favorites_folder, "pic.jpg")
@@ -547,25 +547,22 @@ def test_w15_determine_favorites_operation(case, tmp_path):
 
 @pytest.mark.parametrize("case", ["folder_match", "keywords", "others"])
 def test_w15_folder_match_defect(case, tmp_path):
-    r"""W-15 (INV-DEFECT, survey §12: Util.py:731-732, VarietyWindow.py:2218; DELTAS D-14a-1..4).
-
-    Util.folderpath appends "/" to an ntpath.normpath result ("C:\x\f" → "C:\x\f/");
-    normpath(file) never contains "/", so no pair matches and the loop falls through
-    to the final `return "copy"` (:2226). For `others`, "/" → "\/".
+    r"""W-15 (INV, survey §12: Util.py:731-732, VarietyWindow.py:2218; D-14a-1..4 fixed at
+    [5.4a], DL-13): the POSIX results on Windows paths.
     """
     s, f = _w15_subject(tmp_path)
     if case == "folder_match":
         s.options.favorites_operations = [[os.path.dirname(f), "Move"]]
-        assert s.determine_favorites_operation(f) == "copy"  # POSIX: "move"
+        assert s.determine_favorites_operation(f) == "move"
     elif case == "keywords":
         (dl,) = _files(s.real_download_folder, "d.jpg")
         (fe,) = _files(s.options.fetched_folder, "e.jpg")
         s.options.favorites_operations = [["Downloaded", "Move"], ["Fetched", "Both"]]
-        assert s.determine_favorites_operation(dl) == "copy"  # POSIX: "move"
-        assert s.determine_favorites_operation(fe) == "copy"  # POSIX: "both"
+        assert s.determine_favorites_operation(dl) == "move"
+        assert s.determine_favorites_operation(fe) == "both"
     else:
         s.options.favorites_operations = [["Others", "Move"]]
-        assert s.determine_favorites_operation(f) == "copy"  # POSIX: "move"
+        assert s.determine_favorites_operation(f) == "move"
 
 
 
