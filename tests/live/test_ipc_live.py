@@ -101,7 +101,7 @@ def _mutex_gone(profile):
 
 @pytest.mark.parametrize("case", ["get", "next", "set_option_pause_resume", "quit"])
 def test_li01_live_round_trip(case, live_host, desktop_state):
-    """LI-01: [get] `--get` prints the desktop wallpaper the host read at start (S9b
+    r"""LI-01: [get] `--get` prints the desktop wallpaper the host read at start (S9b
     correction: with `change_on_start` false the engine's `current` is
     `get_desktop_wallpaper()`, engine.py `self.current = current`, as upstream; MEASURED S9b:
     the reply equalled SPI_GETDESKWALLPAPER); [next] `--next` returns "" and the host log

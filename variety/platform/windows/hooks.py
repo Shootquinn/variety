@@ -14,7 +14,8 @@ r"""Hook runners on Windows (TP-5.3, `[5.3]`; FC-7, FC-14, FC-B2; probes 5h, 5k;
 - Other extensions (`.sh`, none) → WARNING, `HookResult(None, "", False)`.
 - Four args → `VARIETY_WALLPAPER`, `VARIETY_AUTO`, `VARIETY_ORIGINAL`, `VARIETY_DISPLAY_MODE` in a
   copy of the environment.
-- Every run: `Popen` with pipes and `CREATE_NO_WINDOW`, `communicate(timeout)`. On timeout the
+- Every run: `Popen` with pipes, `errors="replace"` (S14 FIX-13: undecodable output in the
+  ANSI code page would kill the reader thread) and `CREATE_NO_WINDOW`, `communicate(timeout)`. On timeout the
   tree is killed with `taskkill /F /T /PID` and the pipes drained with a 5 s bound:
   `subprocess.run(timeout=)` waits for grandchildren holding the pipe (5k: 11.2 s for a 2 s
   timeout). OSError → WARNING, `HookResult(-1, "", False)`.
@@ -113,7 +114,8 @@ def run_hook(path, args, *, timeout):
         kwargs["env"] = env
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                creationflags=subprocess.CREATE_NO_WINDOW, **kwargs)
+                                errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
+                                **kwargs)
     except OSError as e:
         logger.warning("hook %s: cannot start: %s: %s", path, type(e).__name__, e)
         return HookResult(-1, "", False)

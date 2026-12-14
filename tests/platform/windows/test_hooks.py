@@ -194,7 +194,7 @@ def test_rn04_result_and_errors(case, rig, caplog):
 
 def test_rn05_no_console_window(rig, monkeypatch):
     """RN-05: `.bat`, `.cmd` and source `.py` runs each carry
-    `creationflags=subprocess.CREATE_NO_WINDOW`."""
+    `creationflags=subprocess.CREATE_NO_WINDOW` and `errors="replace"` (S14 FIX-13)."""
     p, install = rig
     fake = install()
     monkeypatch.delattr(sys, "frozen", raising=False)
@@ -202,7 +202,7 @@ def test_rn05_no_console_window(rig, monkeypatch):
         p.run_hook(path, [], timeout=10)
     assert len(fake.popens()) == 3, fake.calls
     assert all(k.get("creationflags") == subprocess.CREATE_NO_WINDOW
-               for _n, _c, k in fake.popens()), fake.calls
+               and k.get("errors") == "replace" for _n, _c, k in fake.popens()), fake.calls
 
 
 def test_rn06_attribute_binding():
