@@ -217,17 +217,31 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def get_autostart(self, profile: str) -> bool:
-        """Whether Variety starts at logon with `profile`."""
+        """Whether Variety starts at logon with `profile`.
+
+        Never raises: a read failure is logged and reported as False.
+        """
 
     @abc.abstractmethod
     def set_autostart(self, enabled: bool, profile: str) -> None:
-        """Start (or stop starting) Variety at logon with `profile`."""
+        """Start (or stop starting) Variety at logon with `profile`.
+
+        Raises OSError; ValueError (the Windows Run value over 260 characters).
+        """
 
     @abc.abstractmethod
-    def open_path(self, path: str) -> None: ...
+    def open_path(self, path: str) -> None:
+        """Open `path` with its associated application.
+
+        Raises OSError.
+        """
 
     @abc.abstractmethod
-    def open_url(self, url: str) -> None: ...
+    def open_url(self, url: str) -> None:
+        """Open an http or https `url` in the default browser.
+
+        Raises OSError; ValueError (any other scheme).
+        """
 
     @abc.abstractmethod
     def edit_file(self, path: str) -> None:
@@ -235,11 +249,16 @@ class Platform(abc.ABC):
 
         Blocks: callers run it off the owner thread and schedule any reload back
         onto the owner (S14, W2-SE F-4; TP-3.2 CM-08).
+
+        Never raises: a failure to start the editor is logged.
         """
 
     @abc.abstractmethod
     def trash(self, path: str) -> bool:
-        """Move a file to the trash: True when done, False when it does not exist or cannot be moved."""
+        """Move a file to the trash: True when done, False when it does not exist or cannot be moved.
+
+        Never raises.
+        """
 
     # ------------------------------------------------------------ locations, tools, geometry
 

@@ -268,3 +268,31 @@ def test_e15_set_path_platform(case, tmp_path, monkeypatch, scheduler, ui):
     assert sets == [((a, "os"), {"auto": case, "original": a,
                                  "script": engine.options.set_wallpaper_script})], sets
     assert _thread_violations() == []
+
+# ---------------------------------------------------------------- CA-01 (TP-5.2, [5.2a])
+
+CA01_TEXT = "Variety will start automatically when you sign in."
+
+
+@pytest.mark.parametrize("case", ["calls", "wording"])
+def test_ca01_create_autostart_entry(case, tmp_path, monkeypatch, scheduler, ui):
+    """CA-01 ([5.2a]; S1 ruling): FakePlatform with no autostart entry: [calls]
+    `create_autostart_entry` → `set_autostart(True, <profile>)` once; [wording] the one
+    notification message is "Variety will start automatically when you sign in." and holds
+    no `~/.config` and no `.desktop`."""
+    a, _b = _images(tmp_path)
+    engine, _runs = _engine(tmp_path, monkeypatch, scheduler, ui, current=a)
+    notes = []
+    monkeypatch.setattr(engine, "show_notification",
+                        lambda title, message="", *args, **kwargs: notes.append((title, message)))
+    try:
+        engine.create_autostart_entry()
+    finally:
+        engine.stop()
+    if case == "calls":
+        assert _platform_names("set_autostart") == [("set_autostart", (True, get_profile_path()))]
+    else:
+        assert len(notes) == 1, notes
+        message = notes[0][1]
+        assert "~/.config" not in message and ".desktop" not in message, message
+        assert message == CA01_TEXT, message

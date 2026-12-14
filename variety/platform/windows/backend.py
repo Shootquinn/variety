@@ -3,13 +3,14 @@
 Bodies landed: `known_folders` (4.1a); `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` as
 `return super().<name>(...)` (hook precedence and hook lookup live in `Platform`; the base
 marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b); `acquire_instance`, `ipc_serve`,
-`ipc_send` (5.1c1: `instance.py`, `ipc.py`).
+`ipc_send` (5.1c1: `instance.py`, `ipc.py`); `get_autostart`, `set_autostart` (5.2a:
+`autostart.py`, default profile `known_folders()["config"]`).
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
 Every other member raises NotImplementedError until its owner lands it (5.1, 5.2, 5.3, 6.1).
 """
 
 from variety.platform.base import Capabilities, NoInstance, Platform
-from variety.platform.windows import display, folders, instance, ipc, wallpaper
+from variety.platform.windows import autostart, display, folders, instance, ipc, wallpaper
 
 
 def _todo(name):
@@ -56,10 +57,10 @@ class WindowsPlatform(Platform):
         return ipc.send(instance.names(profile)[1], key, argv)
 
     def get_autostart(self, profile):
-        _todo("get_autostart")
+        return autostart.get_autostart(profile, self.known_folders()["config"])
 
     def set_autostart(self, enabled, profile):
-        _todo("set_autostart")
+        autostart.set_autostart(enabled, profile, self.known_folders()["config"])
 
     def open_path(self, path):
         _todo("open_path")

@@ -217,10 +217,7 @@ class CommandsMixin:
             if should_notify:
                 self.show_notification(
                     _("Variety: Created autostart desktop entry"),
-                    _(
-                        "We created a new desktop entry in ~/.config/autostart. "
-                        "Variety should start automatically on next login."
-                    ),
+                    _("Variety will start automatically when you sign in."),
                 )
         except Exception:
             logger.exception(lambda: "Error while creating autostart desktop entry")
