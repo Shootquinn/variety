@@ -9,6 +9,10 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the desktop guard (TP-4.0 rule 9), installed at configure time for every
   run; under --run-live it is lifted for an item marked `live_windows` across
   its setup, call and teardown (`desktopguard.desktop_allowed`);
+- the child lift token (TP-5.1a, rule 13 (d)): for that same lifted item the plugin writes a
+  fresh `secrets.token_hex(16)` to `<session base temp>/lift/<uuid>.tok` at the start of its
+  setup and sets `VARIETY_TEST_LIFT=<file>|<token>`; at the end of its teardown it deletes the
+  file and the variable (`tests/_harness/child.py` lifts only on a live file);
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
   cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
@@ -26,6 +30,8 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 
 import contextlib
 import os
+import secrets
+import uuid
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -186,13 +192,39 @@ def pytest_runtest_protocol(item, nextitem):
     --run-live; the wrapper under test restores the desktop in teardown."""
     allowed = desktopguard.desktop_allowed({m.name for m in item.iter_markers()},
                                            _flags(item.config))
+    token_file = None
     if allowed:
         desktopguard.lift()
+        token_file = _issue_lift_token(item.config)
     try:
         return (yield)
     finally:
         if allowed:
+            _clear_lift_token(token_file)
             desktopguard.restore()
+
+
+LIFT_ENV = "VARIETY_TEST_LIFT"
+
+
+def _issue_lift_token(config):
+    """Rule 13 (d): token file under the session base temp; VARIETY_TEST_LIFT names it."""
+    folder = Path(config._tmp_path_factory.getbasetemp()) / "lift"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("%s.tok" % uuid.uuid4().hex)
+    token = secrets.token_hex(16)
+    path.write_text(token, encoding="ascii")
+    os.environ[LIFT_ENV] = "%s|%s" % (path, token)
+    return path
+
+
+def _clear_lift_token(path):
+    os.environ.pop(LIFT_ENV, None)
+    if path is not None:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 @pytest.hookimpl(tryfirst=True)

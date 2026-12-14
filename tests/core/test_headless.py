@@ -9,28 +9,30 @@ engine.scheduler`, `engine.platform is get_platform()` and `profile_key(engine.c
 == profile_key(<--profile>)`; `--quit` → `on_quit` on the owner → loop exits →
 `engine.stop()` → `scheduler.stop()`; exit 0 within 15 s (`Util.start_force_exit_thread(15)`).
 
+Every host child starts through `tests/_harness/child.py` (TP-5.1a, rule 13 (c); GS-06):
+HL-01 and HP-01 as `child.py -c <driver>`, HL-02 and HL-03 as `child.py --net-report <json>
+-m <module>`.
+
 HL-01 runs the module as `__main__` through a driver (`runpy`) that wraps every public
 Platform member of `get_platform()` with a recorder, so the members called from start to
 `--quit` (FakePlatform `calls` plus the unrecorded ones) are written to
 `tmp_path / "hl01_platform_members.txt"`; the path is printed (`-rP` evidence run copies
 it to cr_scratch\\step3_logs\\hl01_platform_members.txt, the Step 4 open input).
-HL-02/HL-03 run through `tests/core/fixtures/run_guarded.py` (3.3b production):
-`run_guarded.py --report <json> -m <module> [args...]` writes `{"events": []}` at start,
-installs a `sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records
-each non-loopback event as `[event, host]`, rewrites the report and raises
-`GuardBlocked(OSError)` before the lookup or connect (loopback = `is_loopback` or
-`localhost`; host None allowed), runs the module as `__main__` and exits with its code
-(S14 C-53). The driver rewrites the member file on each new name. No test writes outside
-tmp_path.
+HL-02/HL-03: `child.py --net-report <json> -m <module> [args...]` (the `run_guarded.py`
+contract, which it absorbs at `[5.1a]`) writes `{"events": []}` at start, installs a
+`sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records each
+non-loopback event as `[event, host]`, rewrites the report and raises `GuardBlocked(OSError)`
+before the lookup or connect (loopback = `is_loopback` or `localhost`; host None allowed),
+runs the module as `__main__` and exits with its code (S14 C-53). The driver rewrites the
+member file on each new name. No test writes outside tmp_path.
 
-Backstop (S16 F-26, C-61): `tests/core/fixtures/net_backstop.py` `install()` adds an audit
-hook that writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked` on a
-non-loopback lookup or connect. The HL-01 driver installs it before `run_module` (HL-01 runs
-outside the guard); the HL-03 probe installs it behind the guard. Both tests assert
-`net backstop:` absent.
+Backstop (S16 F-26, C-61): `child.py` installs `tests/core/fixtures/net_backstop.py` after its
+network hook; it writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked`
+on a non-loopback lookup or connect the hook let through. The HL-03 probe installs it again
+behind the hook. HL-01..HL-03 assert `net backstop:` absent.
 
-Desktop backstop (TP-4.0 rule 10, S4 FIX-5): the HL-01 driver and `run_guarded.py` call
-`tests._harness.desktop_backstop.install()` after their network hook, so a host child that
+Desktop backstop (TP-4.0 rule 10, S4 FIX-5): `child.py` calls
+`tests._harness.desktop_backstop.install()` after its network layers, so a host child that
 reaches a registry write, an SPI set or a blocked process (System32 `convert.exe` through
 the bare `convert` fallback, ER-4 §0 correction 3) stops and writes `desktop backstop:` to
 stderr. HL-01..HL-03 assert the line absent.
@@ -49,18 +51,13 @@ import pytest
 CLONE = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 HEADLESS_CONF = FIXTURES / "headless.conf"
-RUN_GUARDED = FIXTURES / "run_guarded.py"
+CHILD = CLONE / "tests" / "_harness" / "child.py"
 TIMEOUT_S = 20
 
 _DRIVER = r'''
 import runpy, sys
-clone, out = sys.argv[1], sys.argv[2]
-sys.path.insert(0, clone)
-sys.argv = ["variety.core.headless"] + sys.argv[3:]
-from tests.core.fixtures.net_backstop import install
-install()
-from tests._harness import desktop_backstop
-desktop_backstop.install()
+out = sys.argv[1]  # child.py -c: sys.argv = ["-c", out, host args...]
+sys.argv = ["variety.core.headless"] + sys.argv[2:]
 from variety.platform import base, get_platform
 platform = get_platform()
 import json, os
@@ -131,7 +128,7 @@ def test_hl01_headless_host(tmp_path):
     _require_host()
     profile = _profile(tmp_path)
     members = tmp_path / "hl01_platform_members.txt"
-    r = subprocess.run([sys.executable, "-c", _DRIVER, str(CLONE), str(members),
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _DRIVER, str(members),
                         "--profile", str(profile), "--quit"],
                        capture_output=True, text=True, cwd=tmp_path, env=_env(tmp_path),
                        timeout=TIMEOUT_S)
@@ -201,7 +198,7 @@ def test_hp01_host_profile_roots(case, tmp_path):
         target = _profile_files(config)
         args = []
     members = tmp_path / "hp01_platform_members.txt"
-    r = subprocess.run([sys.executable, "-c", _DRIVER, str(CLONE), str(members), *args,
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _DRIVER, str(members), *args,
                         "--quit"], capture_output=True, text=True, cwd=tmp_path, env=env,
                        timeout=TIMEOUT_S)
     log = r.stdout + r.stderr
@@ -215,9 +212,9 @@ def test_hp01_host_profile_roots(case, tmp_path):
 
 
 def _guarded(tmp_path, module, *args):
-    assert RUN_GUARDED.is_file(), "fixture missing: %s (3.3b)" % RUN_GUARDED
+    assert CHILD.is_file(), "missing: %s ([5.1a])" % CHILD
     report = tmp_path / "guard_report.json"
-    r = subprocess.run([sys.executable, str(RUN_GUARDED), "--report", str(report), "-m", module,
+    r = subprocess.run([sys.executable, str(CHILD), "--net-report", str(report), "-m", module,
                         *args], capture_output=True, text=True, cwd=tmp_path,
                        env=_env(tmp_path), timeout=TIMEOUT_S)
     assert report.is_file(), r.stdout + r.stderr
@@ -225,7 +222,7 @@ def _guarded(tmp_path, module, *args):
 
 
 def test_hl02_headless_no_network(tmp_path):
-    """HL-02: the HL-01 run through run_guarded.py → exit 0, 0 network events."""
+    """HL-02: the HL-01 run through child.py --net-report → exit 0, 0 network events."""
     _require_host()
     profile = _profile(tmp_path)
     r, rep = _guarded(tmp_path, "variety.core.headless", "--profile", str(profile), "--quit")
@@ -237,7 +234,7 @@ def test_hl02_headless_no_network(tmp_path):
 def test_hl03_guard_reports_lookup(tmp_path):
     """HL-03 (known-bad for HL-02; S14 F-23): fixture module with `getaddrinfo("example.com",
     80)`, a direct-IP `connect(("192.0.2.1", 80))` and `getaddrinfo("127.0.0.1", 80)` through
-    run_guarded.py → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
+    child.py --net-report → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
     guard; the loopback lookup runs; the backstop (S16 F-26) sees nothing."""
     r, rep = _guarded(tmp_path, "tests.core.fixtures.hl03_net_probe")
     assert rep["events"] == [["socket.getaddrinfo", "example.com"],

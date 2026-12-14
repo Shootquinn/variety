@@ -34,6 +34,7 @@ from tests.harness._support import CLONE
 
 RESTORE_SCRIPT = CLONE / "scripts" / "win" / "restore_desktop_state.py"
 STANDALONE = CLONE / "tests" / "harness" / "fixtures" / "restore_standalone.py"
+CHILD = CLONE / "tests" / "_harness" / "child.py"
 WRITE_OPS = ("SetValueEx", "DeleteValue", "SPI_SET", "CreateKey")
 
 
@@ -136,14 +137,16 @@ def test_ds05_restore_script(case, desk, tmp_path, capsys):
     state equal to the snapshot, file deleted, its directory absent (S14 FIX-1);
     [no_snapshot] → exit 2 with `no snapshot:`;
     [corrupt] truncated JSON → exit 1, file kept, no write recorded; [standalone] the script
-    run as a plain command line (`py -I` fixture runner, backstop installed, clone root off
+    run as a plain command line (`py -I` fixture runner started through `child.py` (TP-5.1a),
+    backstop installed, clone root off
     `sys.path`) with an absent snapshot from `tmp_path` → exit 2, `no snapshot:`, no backstop
     line."""
     snap = tmp_path / "snap.json"
     if case == "standalone":
         assert STANDALONE.is_file(), "fixture missing: %s" % STANDALONE
         assert RESTORE_SCRIPT.is_file(), "missing: %s" % RESTORE_SCRIPT
-        r = subprocess.run([sys.executable, "-I", str(STANDALONE), str(RESTORE_SCRIPT),
+        r = subprocess.run([sys.executable, "-I", str(CHILD), str(STANDALONE),
+                            str(RESTORE_SCRIPT),
                             "--snapshot", str(tmp_path / "absent.json")],
                            cwd=str(tmp_path), capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=120)

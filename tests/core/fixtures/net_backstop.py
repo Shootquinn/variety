@@ -4,8 +4,9 @@
 non-loopback event writes `net backstop: <event> <host>` to stderr and raises
 `BackstopBlocked` (an OSError) before the lookup or connect runs. Audit hooks run in
 registration order and the first raise aborts the event, so installed after
-`run_guarded.py`'s guard it fires only on an event the guard let through. `_host` and
-`_loopback` are the one copy; `run_guarded.py` imports them.
+the network hook of `tests/_harness/child.py` (which absorbed `run_guarded.py` at `[5.1a]`)
+it fires only on an event the hook let through. `_host` and `_loopback` are the one copy;
+`child.py` imports them.
 """
 
 import ipaddress

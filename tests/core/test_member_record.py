@@ -3,8 +3,9 @@ W2-SE2 F-4 (b); ER-4 §0 probe 3e).
 
 MR-01 runs the headless host in a subprocess (HL-01 driver pattern) on FakePlatform
 (`VARIETY_PLATFORM=fake`) with a profile from `tests/live/_profile.py::make_live_profile`
-holding one image (a `tmp_path` copy of `tests/fixtures/wp_a.jpg`). The driver installs
-`net_backstop` and `desktop_backstop`, wraps every public Platform member, and wraps
+holding one image (a `tmp_path` copy of `tests/fixtures/wp_a.jpg`). The driver runs as
+`tests/_harness/child.py -c <driver>` (TP-5.1a, rule 13 (c); child.py installs its network
+hook, `net_backstop` and `desktop_backstop`), wraps every public Platform member, and wraps
 `VarietyEngine.start` so that after start it posts `next_wallpaper(manual=True)` to the owner,
 waits up to 15 s for FakePlatform `_apply_wallpaper`, then posts `on_quit` (engine calls; no
 IPC). The record is the wrapped names plus `FakePlatform.calls` names, written under
@@ -28,6 +29,7 @@ import pytest
 from tests._harness.member_body import has_body
 
 CLONE = Path(__file__).resolve().parents[2]
+CHILD = CLONE / "tests" / "_harness" / "child.py"
 WP_A = CLONE / "tests" / "fixtures" / "wp_a.jpg"
 TIMEOUT_S = 30
 REQUIRED = {"known_folders", "get_wallpaper", "resolve_hook", "set_wallpaper",
@@ -36,13 +38,8 @@ FORBIDDEN = {"tool_path", "subprocess_kwargs", "run_hook", "set_lock_screen"}
 
 _DRIVER = r'''
 import runpy, sys, threading, time
-clone, out = sys.argv[1], sys.argv[2]
-sys.path.insert(0, clone)
-sys.argv = ["variety.core.headless"] + sys.argv[3:]
-from tests.core.fixtures.net_backstop import install
-install()
-from tests._harness import desktop_backstop
-desktop_backstop.install()
+out = sys.argv[1]  # child.py -c: sys.argv = ["-c", out, host args...]
+sys.argv = ["variety.core.headless"] + sys.argv[2:]
 from variety.platform import base, get_platform
 from variety.core import engine as engmod
 platform = get_platform()
@@ -116,7 +113,7 @@ def member_run(tmp_path_factory):
     env = dict(os.environ, VARIETY_PLATFORM="fake", USERPROFILE=str(home), HOME=str(home),
                PYTHONPATH=str(CLONE))
     record = tmp / "member_record_4_1b.txt"
-    r = subprocess.run([sys.executable, "-c", _DRIVER, str(CLONE), str(record),
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _DRIVER, str(record),
                         "--profile", str(prof)], capture_output=True, text=True, cwd=tmp,
                        env=env, timeout=TIMEOUT_S)
     return r, record, r.stdout + r.stderr

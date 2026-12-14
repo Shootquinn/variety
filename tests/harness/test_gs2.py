@@ -5,9 +5,8 @@ Every case that could reach the OS runs in a child process. GS-01..GS-03 use the
 `tests/harness/_gs2_tripwire.py`). GS-04 and GS-05 children start through
 `tests/_harness/child.py` (rule 13 (c)); their code installs the tripwire first, so it sits
 after `child.py`'s backstop. A child that reports `TripwireHit` fails its case: no harness
-layer stopped the call. GS-01..GS-03 and GS-07 land at `[5.1a1]`; GS-04..GS-06 and
-`child.py` at `[5.1a2]` (S4 pre-declared split, size MEASURED at S5). Parent-side checks
-read only (`winreg.OpenKey`, `QueryValueEx`, SPI_GETDESKWALLPAPER).
+layer stopped the call. Parent-side checks read only (`winreg.OpenKey`, `QueryValueEx`,
+SPI_GETDESKWALLPAPER).
 
 Interfaces this suite fixes (S3, for S4 to confirm):
 - `child.py [--net-report <json>] (-m <module> | -c <code> | <script>) [args...]`, run as
@@ -157,6 +156,183 @@ def test_gs03_backstop_blocks_process_events():
     assert "tripwire:" not in r.stderr, r.stderr
     for op in ("os.system", "os.startfile", "os.spawn", "os.exec"):
         assert "desktop backstop: %s" % op in r.stderr, r.stderr
+
+
+# ---------------------------------------------------------------- GS-04
+
+
+def test_gs04_child_net(tmp_path):
+    """GS-04 [net] (RED-B): child.py --net-report -c, tripwire first (S4 FIX-2), connecting to
+    192.0.2.1 → exit nonzero, no tripwire line, stderr names the block, the JSON report lists
+    one attempt."""
+    report = tmp_path / "net.json"
+    r = _child("--net-report", str(report), "-c",
+               "from tests.harness import _gs2_tripwire; _gs2_tripwire.install()\n"
+               "import socket; socket.create_connection(('192.0.2.1', 9), timeout=5)")
+    assert r.returncode != 0, r.stdout
+    assert "tripwire:" not in r.stderr, "no child.py network layer stopped it: %s" % r.stderr
+    assert "192.0.2.1" in r.stderr and "blocked" in r.stderr, r.stderr
+    events = json.loads(report.read_text(encoding="utf-8"))["events"]
+    assert len(events) == 1 and events[0][1] == "192.0.2.1", events
+
+
+def test_gs04_child_desktop(tmp_path):
+    """GS-04 [desktop] (RED-B): child.py -c with SPI_SETDESKWALLPAPER through
+    _win32.user32() → BackstopBlocked in stderr; wallpaper unchanged."""
+    _assert_backstop(_spi_set_child(tmp_path))
+
+
+# ---------------------------------------------------------------- GS-05
+
+_INNER_TOKEN = r'''
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+OUT = Path(os.environ["GS05_OUT"])
+seen = {}
+
+
+def _snap():
+    v = os.environ.get("VARIETY_TEST_LIFT")
+    if not v or "|" not in v:
+        return {"var": v, "file": None, "content": None}
+    path, token = v.rsplit("|", 1)
+    p = Path(path)
+    return {"var": v, "file": p.is_file(),
+            "content": p.read_text(encoding="utf-8") if p.is_file() else None,
+            "token": token}
+
+
+@pytest.fixture
+def rec(request):
+    seen.setdefault(request.node.name, []).append(("setup", _snap()))
+    yield
+    seen[request.node.name].append(("teardown", _snap()))
+
+
+@pytest.mark.live_windows
+def test_a_live(rec):
+    seen["test_a_live"].append(("call", _snap()))
+
+
+def test_b_unmarked(rec):
+    seen["test_b_unmarked"].append(("call", _snap()))
+
+
+def test_z_write():
+    seen["after"] = _snap()
+    OUT.write_text(json.dumps(seen), encoding="utf-8")
+'''
+
+
+def _inner_token_run(pytester, monkeypatch, tmp_path, *flags):
+    pytester_env(monkeypatch)
+    monkeypatch.delenv(LIFT_ENV, raising=False)
+    out = tmp_path / ("seen%s.json" % ("_live" if flags else ""))
+    monkeypatch.setenv("GS05_OUT", str(out))
+    pytester.makepyfile(test_inner=_INNER_TOKEN)
+    pytester.makeini(_clone_markers_ini())
+    r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", *flags, "test_inner.py")
+    assert out.is_file(), r.stdout.str()
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def _clone_markers_ini():
+    """Inner-run ini with the clone's `markers` block (DG-07 pattern, S6 FIX-2)."""
+    import configparser
+
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.read(CLONE / "pytest.ini", encoding="utf-8")
+    markers = cp["pytest"]["markers"]
+    return "[pytest]\nmarkers =" + markers.replace("\n", "\n    ") + "\n"
+
+
+def test_gs05_issue_and_clear(pytester, monkeypatch, tmp_path):
+    """GS-05 [issue_and_clear] (RED-B): under --run-live the plugin sets VARIETY_TEST_LIFT
+    for a live_windows item from setup to teardown with a file holding the token (32 hex,
+    no newline); after teardown both are gone; an unmarked item and a run without
+    --run-live see neither."""
+    live = _inner_token_run(pytester, monkeypatch, tmp_path, "--run-live")
+    phases = live["test_a_live"]
+    assert [p for p, _ in phases] == ["setup", "call", "teardown"], phases
+    for phase, s in phases:
+        assert s["var"] and s["file"] is True, (phase, s)
+        assert s["content"] == s["token"] and len(s["token"]) == 32, (phase, s)
+        int(s["token"], 16)
+    assert all(s["var"] is None for _, s in live["test_b_unmarked"]), live["test_b_unmarked"]
+    assert live["after"]["var"] is None, live["after"]
+    stale = phases[0][1]["var"]
+    assert not Path(stale.rsplit("|", 1)[0]).exists(), "token file left after teardown"
+    plain = _inner_token_run(pytester, monkeypatch, tmp_path)
+    # Without --run-live the live item is skipped before its fixtures run (no phases seen).
+    assert all(s["var"] is None for _, s in plain.get("test_a_live", [])), plain
+    assert all(s["var"] is None for _, s in plain["test_b_unmarked"]), plain
+    assert plain["after"]["var"] is None, plain
+
+
+def test_gs05_absent(tmp_path):
+    """GS-05 [absent] (RED-B): no VARIETY_TEST_LIFT → the child runs armed: BackstopBlocked."""
+    r = _spi_set_child(tmp_path)
+    assert "lift refused" not in r.stderr, r.stderr
+    _assert_backstop(r)
+
+
+def test_gs05_stale(tmp_path):
+    """GS-05 [stale] (RED-B): a value whose token file is gone (as the [issue_and_clear] value
+    is after teardown; that case asserts the file is gone) → `child: lift refused: token file
+    missing`, then BackstopBlocked."""
+    missing = tmp_path / "lift" / "gone.tok"
+    r = _spi_set_child(tmp_path, env=_env(**{LIFT_ENV: "%s|%s" % (missing, "a" * 32)}))
+    assert "child: lift refused: token file missing" in r.stderr, r.stderr
+    _assert_backstop(r)
+
+
+def test_gs05_mismatch(tmp_path):
+    """GS-05 [mismatch] (RED-B): file present, wrong token → `child: lift refused: token
+    mismatch`, then BackstopBlocked."""
+    tok = tmp_path / "lift" / "x.tok"
+    tok.parent.mkdir()
+    tok.write_text("b" * 32, encoding="utf-8")
+    r = _spi_set_child(tmp_path, env=_env(**{LIFT_ENV: "%s|%s" % (tok, "c" * 32)}))
+    assert "child: lift refused: token mismatch" in r.stderr, r.stderr
+    _assert_backstop(r)
+
+
+# ---------------------------------------------------------------- GS-06
+
+_PLANTED = '''import subprocess
+import sys
+
+
+def run_host():
+    return subprocess.run([sys.executable, "-m", "variety.headless", "--quit"])
+'''
+
+
+def _checker(*paths):
+    assert CHECKER.is_file(), "checker missing: %s" % CHECKER
+    return _run([str(CHECKER), *map(str, paths)])
+
+
+def test_gs06_zero():
+    """GS-06 [zero] (RED-B): the tree at the commit → exit 0, `checked: <n>` with n >= 5."""
+    r = _checker()
+    assert r.returncode == 0, r.stdout + r.stderr
+    line = [ln for ln in r.stdout.splitlines() if ln.startswith("checked: ")]
+    assert line and int(line[-1].split()[1]) >= 5, r.stdout
+
+
+def test_gs06_planted(tmp_path):
+    """GS-06 [planted] (RED-B): a module spawning -m variety.headless without child.py →
+    exit 1 naming the file and line."""
+    mod = tmp_path / "planted_spawn.py"
+    mod.write_text(_PLANTED, encoding="utf-8")
+    r = _checker(tmp_path)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "planted_spawn.py:6" in r.stdout, r.stdout
 
 
 # ---------------------------------------------------------------- GS-07
