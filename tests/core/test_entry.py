@@ -1,0 +1,42 @@
+"""MN-01, SP-01: the `python -m variety` entry and the script entry (TP-6.3a a1; W2-SE1 F-1;
+PyPA entry-points specification, `gui_scripts`)."""
+
+import ast
+import tomllib
+from pathlib import Path
+
+CLONE = Path(__file__).resolve().parents[2]
+MAIN = CLONE / "variety" / "__main__.py"
+PYPROJECT = CLONE / "pyproject.toml"
+
+
+def test_mn01_main_module():
+    """MN-01: `variety/__main__.py` holds one `from variety.qt.app import main` and one `main()`
+    call inside `if __name__ == "__main__"`; no other top-level statement (docstring allowed)."""
+    assert MAIN.is_file(), "missing: %s" % MAIN
+    body = ast.parse(MAIN.read_text(encoding="utf-8")).body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    assert len(body) == 2, ast.dump(ast.Module(body=body, type_ignores=[]))
+    imp, guard = body
+    assert isinstance(imp, ast.ImportFrom) and imp.module == "variety.qt.app", ast.dump(imp)
+    assert [a.name for a in imp.names] == ["main"] and imp.names[0].asname is None
+    assert isinstance(guard, ast.If), ast.dump(guard)
+    t = guard.test
+    assert (isinstance(t, ast.Compare) and isinstance(t.left, ast.Name)
+            and t.left.id == "__name__" and isinstance(t.ops[0], ast.Eq)
+            and isinstance(t.comparators[0], ast.Constant)
+            and t.comparators[0].value == "__main__"), ast.dump(t)
+    assert not guard.orelse and len(guard.body) == 1, ast.dump(guard)
+    call = guard.body[0]
+    assert (isinstance(call, ast.Expr) and isinstance(call.value, ast.Call)
+            and isinstance(call.value.func, ast.Name) and call.value.func.id == "main"
+            and not call.value.args and not call.value.keywords), ast.dump(call)
+
+
+def test_sp01_gui_script():
+    """SP-01: `project.gui-scripts.variety == "variety.qt.app:main"`; `project.scripts` holds
+    no `variety`."""
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    assert project.get("gui-scripts", {}).get("variety") == "variety.qt.app:main", project
+    assert "variety" not in project.get("scripts", {}), project.get("scripts")

@@ -1,0 +1,105 @@
+"""`QtScheduler`: the Scheduler on the Qt GUI thread (TP-6.3a QS-01; Threading rule;
+`variety/core/scheduler.py` `Scheduler`, `Handle`, `SchedulerStopped`).
+
+Build it on the GUI thread; `start()` makes the calling thread the owner. `call_soon` and
+`call_later(delay_ms, ...)` from any thread push a `Handle` onto the `(due, seq)` queue shared
+with `ThreadScheduler` and emit a queued signal to a `QObject` on the GUI thread. The slot runs
+every due handle in `(due, seq)` order, then arms one single-shot `QTimer` of type
+`Qt.TimerType.PreciseTimer` for the next due handle (the default `CoarseTimer` fired a 50 ms timer
+at 48.5 ms, MEASURED S10; a timer that fires before the due time re-arms). `cancel` marks the
+handle; it never runs. `stop(timeout)` drops every pending handle; later posts raise
+`SchedulerStopped`. A raising callback is logged and the loop goes on (`_Queue._run`).
+"""
+
+import math
+import threading
+import time
+
+from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+
+from variety.core.scheduler import SchedulerStopped, _Queue
+
+
+class _Waker(QObject):
+    """Lives on the GUI thread; `wake` is delivered there by queued connection."""
+
+    wake = Signal()
+
+    def __init__(self, drain):
+        super().__init__()
+        self._drain = drain
+        self.wake.connect(self._on_wake, Qt.ConnectionType.QueuedConnection)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self._on_wake)
+
+    @Slot()
+    def _on_wake(self):
+        self._drain()
+
+
+class QtScheduler(_Queue):
+    """Scheduler whose owner is the Qt GUI thread (the thread that calls `start()`)."""
+
+    def __init__(self):
+        super().__init__()
+        self._owner = None
+        self._stopped = False
+        self._waker = _Waker(self._drain)
+
+    def owner_thread(self):
+        return self._owner
+
+    def start(self):
+        with self._cond:
+            if self._stopped:
+                raise SchedulerStopped("scheduler was stopped")
+            if self._owner is not None:
+                raise RuntimeError("scheduler already started")
+            self._owner = threading.get_ident()
+
+    def stop(self, timeout=None):
+        """Drop every pending handle and refuse later posts. True (no thread to join)."""
+        with self._cond:
+            self._stopped = True
+            for h in self._heap:
+                h._state = h._CANCELLED
+            self._heap.clear()
+        if threading.get_ident() == self._owner:
+            self._waker.timer.stop()
+        else:
+            self._waker.wake.emit()  # the owner's drain stops the timer
+        return True
+
+    def _submit(self, delay_ms, fn, args):
+        with self._cond:
+            if self._stopped:
+                raise SchedulerStopped("scheduler was stopped")
+            h = self._push(time.monotonic() + max(0, delay_ms) / 1000.0, fn, args)
+        self._waker.wake.emit()
+        return h
+
+    def call_soon(self, fn, *args):
+        return self._submit(0, fn, args)
+
+    def call_later(self, delay_ms, fn, *args):
+        return self._submit(delay_ms, fn, args)
+
+    def _drain(self):
+        """GUI thread: run the due handles in order, then arm the timer for the next one."""
+        while True:
+            with self._cond:
+                if self._stopped:
+                    self._waker.timer.stop()
+                    return
+                now = time.monotonic()
+                h = self._pop_due(now)
+                if h is None:
+                    nxt = self._heap[0].due if self._heap else None
+                    break
+            self._run(h)
+        if nxt is None:
+            self._waker.timer.stop()
+        else:
+            self._waker.timer.start(max(0, math.ceil((nxt - now) * 1000.0)))

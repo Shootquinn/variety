@@ -26,8 +26,8 @@ dependencies = [
     "dbus-python",
 ]
 
-[project.scripts]
-variety = "variety:main"
+[project.gui-scripts]
+variety = "variety.qt.app:main"
 
 [tool.black]
 line-length = 100

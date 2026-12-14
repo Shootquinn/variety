@@ -1,7 +1,8 @@
 """The host order shared by every shell (TP-5.1b; gameplan 5.1; SWE S16r; W2-SE2 F-1).
 
-`run(argv, *, scheduler, make_ui, run_loop) -> int`. The shell (`variety/headless.py`, the Qt
-shell at 6.3) builds and starts its scheduler, then calls `run`. Order:
+`run(argv, *, scheduler, make_ui, run_loop, quiet_stream=False) -> int`. The shell
+(`variety/headless.py`, `variety/qt/app.py`) builds and starts its scheduler, then calls `run`.
+Order:
 `parse_options(argv)` → `get_platform()` → `known_folders()` →
 `set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])` →
 the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S6) →
@@ -12,14 +13,17 @@ the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S
   `NoInstance` → `acquire_instance` once more; a lock → the host runs as primary (upstream: a
   second Variety with no first one starts); None again → stderr `no running instance`, return 2.
   A forwarding run sets up no logging.
-- a lock → logging (stream handler at INFO, DEBUG with `-vv`; `<profile>/variety.log`, mode
-  "w", closed at teardown; S21 HM-07) → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform,
-  quote_renderer=QuoteWriter.make_renderer(platform))` (TP-6.2) → the Step 4
-  identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
+- a lock → logging (stream handler at INFO, DEBUG with `-vv`, WARNING when `quiet_stream` and
+  no `-v` (the Qt shell; TP-6.3a LV-01); `<profile>/variety.log`, mode "w"; both handlers
+  removed and closed at teardown; S21 HM-07, TP-6.3a HC-01) → `ui = make_ui()` →
+  `VarietyEngine(None, scheduler, ui, platform,
+  quote_renderer=QuoteWriter.make_renderer(platform))` (TP-6.2) → the Step 4 identity lines →
+  `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
   exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
   `server.close()` → `engine.stop()`.
 Then on every path after `set_current(scheduler)`: `scheduler.stop(5)` → `set_current(None)` →
-`lock.release()`. The teardown is a `finally` chain: a raise in one step still runs the rest.
+`lock.release()` → the log handlers. The teardown is a `finally` chain: a raise in one step
+still runs the rest.
 
 This module owns the process globals (W2-F1) that engine code takes by constructor. Importing
 it has no side effect. The log lines keep the `headless:` prefix of `1e747dd` (HL-01, HP-01).
@@ -43,13 +47,15 @@ logger = logging.getLogger("variety")
 STOP_SCHEDULER_S = 5
 
 
-def _set_up_logging(verbose, profile):
+def _set_up_logging(verbose, profile, quiet_stream=False):
     """Stream handler (INFO; the headless host keeps INFO on the stream, HL-01..HL-03 and LI-01
-    read it) and `<profile>/variety.log` (upstream `gtk_main.py:187-192`). Returns the file
-    handler or None."""
+    read it; WARNING when `quiet_stream` and `verbose == 0`, W2-SE1 F-2 b) and
+    `<profile>/variety.log` (upstream `gtk_main.py:187-192`). Returns the handlers added."""
     formatter = logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'")
     handler = logging.StreamHandler()
     handler.setFormatter(formatter)
+    if quiet_stream and verbose == 0:
+        handler.setLevel(logging.WARNING)
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG if verbose >= 2 else logging.INFO)
     try:
@@ -57,16 +63,17 @@ def _set_up_logging(verbose, profile):
                                            encoding="utf-8")
     except OSError:
         logger.exception("Could not create file logger")
-        return None
+        return [handler]
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
-    return file_handler
+    return [handler, file_handler]
 
 
-def _close_file_log(file_handler):
-    if file_handler is not None:
-        logger.removeHandler(file_handler)
-        file_handler.close()
+def _close_log(handlers):
+    """Remove and close the handlers `_set_up_logging` added (HC-01; S22 note)."""
+    for h in handlers or ():
+        logger.removeHandler(h)
+        h.close()
 
 
 def _forwarded_argv(argv, options):
@@ -94,7 +101,7 @@ def make_ipc_handler(engine):
     return handler
 
 
-def run(argv, *, scheduler, make_ui, run_loop):
+def run(argv, *, scheduler, make_ui, run_loop, quiet_stream=False):
     argv = list(argv)
     options, _args = parse_options(argv)
     platform = get_platform()
@@ -102,12 +109,12 @@ def run(argv, *, scheduler, make_ui, run_loop):
     previous_provider = Options.folders_provider
     Options.folders_provider = platform.known_folders
     try:
-        return _run_host(argv, options, platform, scheduler, make_ui, run_loop)
+        return _run_host(argv, options, platform, scheduler, make_ui, run_loop, quiet_stream)
     finally:
         Options.folders_provider = previous_provider
 
 
-def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
+def _run_host(argv, options, platform, scheduler, make_ui, run_loop, quiet_stream):
     folders = platform.known_folders()
     set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])
     profile = get_profile_path(expanded=True)
@@ -115,7 +122,7 @@ def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
 
     set_current(scheduler)
     lock = None
-    file_log = None
+    log_handlers = None
     try:
         lock = platform.acquire_instance(profile)
         if lock is None:
@@ -134,7 +141,7 @@ def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
                 if reply:
                     print(reply)
                 return 0
-        file_log = _set_up_logging(options.verbose, profile)
+        log_handlers = _set_up_logging(options.verbose, profile, quiet_stream)
         logger.info("headless: profile %s", get_profile_path())
         return _run_primary(argv, platform, profile, scheduler, make_ui, run_loop)
     finally:
@@ -148,7 +155,7 @@ def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
                     if lock is not None:
                         lock.release()
                 finally:
-                    _close_file_log(file_log)
+                    _close_log(log_handlers)
 
 
 def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):

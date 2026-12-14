@@ -20,8 +20,8 @@ owner thread of `scheduler`. A worker submits through
 Platform by constructor only (E-16): no process globals.
 
 `quote_renderer` (P-1): a callable `(quote, author, src, dst, options) -> None`
-that draws a quote onto an image; the GTK window injects
-`QuoteWriter.write_quote`, the headless host none. Used by `apply_quote` ([3.2a]).
+that draws a quote onto an image; `variety.host.run` injects `QuoteWriter.make_renderer(platform)`
+([6.2]); the frozen GTK window injects `QuoteWriter.write_quote`. Used by `apply_quote` ([3.2a]).
 """
 
 import dataclasses

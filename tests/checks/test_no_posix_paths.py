@@ -9,6 +9,7 @@ or containing `~/.config`. Exclusions are named in the script with reasons. Prin
 `posix: <path>:<line>: <text>` per hit and exits 1 on any, else 0.
 """
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
@@ -71,3 +72,42 @@ def test_np01_no_posix_paths(case, tmp_path):
         r = _run(*copies)
         print("NP-01 [baseline] hits at %s:\n%s" % (OPEN, "\n".join(_hits(r))))
         assert r.returncode == 1 and _hits(r), (r.stdout, r.stderr)
+
+
+# ---------------------------------------------------------------- CL-01 (TP-6.3a a2)
+
+PARSER = CLONE / "variety" / "VarietyOptionParser.py"
+
+
+def _help_strings():
+    """{option: help text} for `--profile` and `--set-option` from the parser source (AST)."""
+    found = {}
+    for node in ast.walk(ast.parse(PARSER.read_text(encoding="utf-8"))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_option" and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and node.args[0].value in ("--profile", "--set-option")):
+            continue
+        for k in node.keywords:
+            if k.arg == "help":
+                found[node.args[0].value] = "".join(
+                    n.value for n in ast.walk(k.value)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str))
+    return found
+
+
+def test_cl01_cli_help():
+    """CL-01 (S20 N-1): `--profile` and `--set-option` help holds no `~/.config`;
+    `no_posix_paths.EXCLUSIONS` holds no `VarietyOptionParser.py` key; NP-01 [zero] still 0."""
+    helps = _help_strings()
+    assert set(helps) == {"--profile", "--set-option"}, helps
+    assert all("~/.config" not in h for h in helps.values()), helps
+    sys.path.insert(0, str(CLONE / "scripts" / "checks"))
+    try:
+        import no_posix_paths
+    finally:
+        sys.path.pop(0)
+    keys = [k for k in no_posix_paths.EXCLUSIONS if k[0] == "variety/VarietyOptionParser.py"]
+    assert keys == [], keys
+    r = _run()
+    assert _hits(r) == [] and r.returncode == 0, (r.stdout, r.stderr)

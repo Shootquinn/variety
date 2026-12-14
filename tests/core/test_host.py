@@ -155,7 +155,7 @@ def host_rig(tmp_path, monkeypatch):
     monkeypatch.setattr(log, "level", log.level)
     rec = []
 
-    def run(argv=None, *, loop=None, **platform_kw):
+    def run(argv=None, *, loop=None, host_kw=None, **platform_kw):
         platform = _rec_platform(rec, tmp_path / "fake", **platform_kw)
 
         def get_platform():
@@ -204,7 +204,7 @@ def host_rig(tmp_path, monkeypatch):
         if argv is None:
             argv = ["--profile", str(tmp_path / "p")]
         return host.run(argv, scheduler=_Scheduler(rec),
-                        make_ui=make_ui, run_loop=run_loop)
+                        make_ui=make_ui, run_loop=run_loop, **(host_kw or {}))
 
     return run, rec
 
@@ -383,10 +383,11 @@ def test_hm07_logging_after_instance_check(case, host_rig, tmp_path):
     before = list(log.handlers)
     profile = tmp_path / "p"
     if case == "primary":
-        assert run() == 0, rec
+        during = []  # read inside run_loop: HC-01 (TP-6.3a) removes the handlers at teardown
+        assert run(loop=lambda engine: during.extend(log.handlers)) == 0, rec
         text = (profile / "variety.log").read_text(encoding="utf-8")
         assert "headless: profile" in text, text
-        added = [h for h in log.handlers if h not in before]
+        added = [h for h in during if h not in before]
         streams = [h for h in added if type(h) is logging.StreamHandler]
         assert len(streams) == 1, added
         assert streams[0].level <= logging.INFO, streams[0].level
@@ -585,3 +586,44 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
                 plat.ipc_send(profile, ["--quit"])
             except Exception:
                 pass
+
+
+# ---------------------------------------------------------------- LV-01, HC-01 (TP-6.3a a2)
+
+
+def _stream_threshold(handlers, before, log):
+    """The level the run's added `StreamHandler` passes: max(handler level, logger level)."""
+    streams = [h for h in handlers if h not in before and type(h) is logging.StreamHandler]
+    assert len(streams) == 1, handlers
+    return max(streams[0].level, log.getEffectiveLevel())
+
+
+@pytest.mark.parametrize("case", ["quiet", "verbose", "headless"])
+def test_lv01_stream_level(case, host_rig, tmp_path):
+    """LV-01 (W2-SE1 F-2 b; S20r): [quiet] `quiet_stream=True`, no `-v` → the stream handler
+    `run` added passes WARNING; [verbose] `quiet_stream=True`, `-v` → INFO; [headless] default
+    → INFO (HL-01..HL-03 unchanged)."""
+    run, rec = host_rig
+    log = logging.getLogger("variety")
+    before = list(log.handlers)
+    seen = {}
+    argv = ["--profile", str(tmp_path / "p")] + (["-v"] if case == "verbose" else [])
+    kw = {} if case == "headless" else {"quiet_stream": True}
+    loop = lambda engine: seen.setdefault("level", _stream_threshold(log.handlers, before, log))
+    assert run(argv=argv, loop=loop, host_kw=kw) == 0, rec
+    want = logging.WARNING if case == "quiet" else logging.INFO
+    assert seen["level"] == want, (case, seen)
+
+
+def test_hc01_handlers_restored(host_rig, tmp_path):
+    """HC-01 (S22; S21 deviation 3): after `run` returns, the `variety` logger's handlers equal
+    the list before the call; no `FileHandler` on `<profile>/variety.log` remains."""
+    run, rec = host_rig
+    log = logging.getLogger("variety")
+    before = list(log.handlers)
+    assert run() == 0, rec
+    assert log.handlers == before, (log.handlers, before)
+    target = os.path.normcase(str(tmp_path / "p" / "variety.log"))
+    left = [h for h in log.handlers if isinstance(h, logging.FileHandler)
+            and os.path.normcase(h.baseFilename) == target]
+    assert left == [], left

@@ -56,14 +56,6 @@ EXCLUSIONS = {
     ('variety/Util.py',
      '/home/.ecryptfs/'):
         'is_home_encrypted ecryptfs probe (Linux); callers: GTK PreferencesVarietyDialog only after D-14b-3',
-    # variety/VarietyOptionParser.py:69
-    ('variety/VarietyOptionParser.py',
-     'Profile name or full path to the configuration folder Variety should use. If not specified, this is ~/.config/variety/. If just a name is used instead of a full path, the profile folder will be ~/.config/variety-profiles/<name>. Use only when initially starting Variety - changing the profile path requires restart. Several instances of Variety can be started when using different profiles, each with its own separate configuration. This can be used for example to control several different screens or workspaces under desktop environments like XFCE which allow this. To pass commands to a running instance, pass the same --profile argument as the one it was started with in subsequent commands.'):
-        '--profile help text naming the upstream default',
-    # variety/VarietyOptionParser.py:260
-    ('variety/VarietyOptionParser.py',
-     "Sets and applies an option. The option names are the same that are used in Variety's config file ~/.config/variety/variety.conf. Multiple options can be set in a single command. Example: 'variety --set-option icon Dark --set-option clock_enabled True'. USE WITH CAUTION: You are changing the settings file directly in an unguarded way."):
-        '--set-option help text naming the upstream config file',
     # variety/data/config/variety.conf:213
     ('variety/data/config/variety.conf',
      '# quotes_unix_cmd = /bin/python3 ~/scripts/life_calendar.py'):

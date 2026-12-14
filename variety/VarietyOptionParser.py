@@ -67,9 +67,9 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
         dest="profile",
         help=_(
             "Profile name or full path to the configuration folder Variety should use. "
-            "If not specified, this is ~/.config/variety/. "
+            "If not specified, this is the default profile folder. "
             "If just a name is used instead of a full path, the profile folder will be "
-            "~/.config/variety-profiles/<name>. "
+            "the folder <name> in the profiles folder. "
             "Use only when initially starting Variety - changing the profile path requires "
             "restart. Several instances of Variety can be started when using different profiles, "
             "each with its own separate configuration. This can be used for example to control "
@@ -259,7 +259,7 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
         help=_(
             "Sets and applies an option. "
             "The option names are the same that are used in Variety's config file "
-            "~/.config/variety/variety.conf. "
+            "variety.conf in the profile folder. "
             "Multiple options can be set in a single command. "
             "Example: 'variety --set-option icon Dark --set-option clock_enabled True'. "
             "USE WITH CAUTION: You are changing the settings file directly in an unguarded way."
