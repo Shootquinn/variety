@@ -31,6 +31,8 @@ EXEMPT = {
                                        "only (S12r)",
     "tests/checks/test_windows_bindings.py": "checker test: runs scripts/checks, not a host "
                                              "or member",
+    "tests/core/test_quote_writer.py": "import-measuring child (QW-03) and checker run (QW-08): "
+                                       "runs no host or member (Step 6 S8)",
 }
 
 

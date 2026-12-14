@@ -169,9 +169,10 @@ def host_rig(tmp_path, monkeypatch):
             rec.append("set_current(None)" if s is None else "set_current")
 
         class EngineRec:
-            def __init__(self, options, scheduler, ui, plat):
+            def __init__(self, options, scheduler, ui, plat, *, quote_renderer=None):
                 rec.append("VarietyEngine")
                 self.scheduler, self.platform, self.config_folder = scheduler, plat, None
+                self.quote_renderer = quote_renderer  # TP-6.2 QW-09
 
             def start(self, argv):
                 rec.append("engine.start")
@@ -510,7 +511,7 @@ def hq_rig(tmp_path, monkeypatch):
     plat = HQPlatform(tmp_path / "fake")
 
     class FakeEngine:
-        def __init__(self, options, scheduler, ui, platform):
+        def __init__(self, options, scheduler, ui, platform, *, quote_renderer=None):
             self.scheduler, self.ui, self.platform, self.config_folder = (
                 scheduler, ui, platform, None)
 

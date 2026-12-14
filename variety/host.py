@@ -13,7 +13,8 @@ the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S
   second Variety with no first one starts); None again → stderr `no running instance`, return 2.
   A forwarding run sets up no logging.
 - a lock → logging (stream handler at INFO, DEBUG with `-vv`; `<profile>/variety.log`, mode
-  "w", closed at teardown; S21 HM-07) → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform)` → the Step 4
+  "w", closed at teardown; S21 HM-07) → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform,
+  quote_renderer=QuoteWriter.make_renderer(platform))` (TP-6.2) → the Step 4
   identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
   exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
   `server.close()` → `engine.stop()`.
@@ -31,6 +32,7 @@ import sys
 from variety.core.engine import VarietyEngine
 from variety.core.scheduler import current, set_current
 from variety.Options import Options
+from variety.QuoteWriter import QuoteWriter
 from variety.platform import get_platform
 from variety.platform.base import NoInstance, profile_key
 from variety.profile import get_profile_path, set_profile_path
@@ -151,7 +153,8 @@ def _run_host(argv, options, platform, scheduler, make_ui, run_loop):
 
 def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):
     ui = make_ui()
-    engine = VarietyEngine(None, scheduler, ui, platform)
+    engine = VarietyEngine(None, scheduler, ui, platform,
+                           quote_renderer=QuoteWriter.make_renderer(platform))
     logger.info("headless: platform %s", type(engine.platform).__name__)
     logger.info("headless: scheduler %s", type(engine.scheduler).__name__)
     logger.info("headless: current() is engine.scheduler %s", current() is engine.scheduler)

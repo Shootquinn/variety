@@ -4,8 +4,8 @@ Stdlib only. One literal, `CORE_BOUNDARY` (globs relative to the clone root). Re
 tests/core/test_import_guard.py (AG-01, AG-03, AG-05), scripts/checks/no_windows_literals.py
 (NL-01) and scripts/checks/check_clean_venv_import.py, which import this module as a sibling.
 
-Excluded by name (`EXCLUDED`): `variety/QuoteWriter.py` (until 6.2) and
-`variety_lib/helpers.py` (until the `show_uri` removal).
+Excluded by name (`EXCLUDED`): `variety_lib/helpers.py` (until the `show_uri` removal).
+`variety/QuoteWriter.py` (Pillow) joined the list at 6.2 through the `variety/host.py` import.
 
 `TOOLKIT_ROOTS` and `GTK_MODULES` (moved here from tests/core/test_import_guard.py at
 `[5.1b]`, which imports them) are what the AG-01 toolkit scan bans. `IMPORT_SITE_EXCLUSIONS`
@@ -49,9 +49,10 @@ CORE_BOUNDARY = (
     "variety/__init__.py",
     "variety/host.py",
     "variety/headless.py",
+    "variety/QuoteWriter.py",
 )
 
-EXCLUDED = ("variety/QuoteWriter.py", "variety_lib/helpers.py")
+EXCLUDED = ("variety_lib/helpers.py",)
 
 TOOLKIT_ROOTS = ("gi", "dbus", "cairo", "PySide6", "shiboken6")
 GTK_MODULES = ("variety.VarietyWindow", "variety.indicator", "variety.ThumbsManager",

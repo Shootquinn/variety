@@ -1,0 +1,6 @@
+{
+  "quote": "Simplicity is prerequisite for reliability.",
+  "author": "Edsger W. Dijkstra",
+  "background": [180, 150, 110],
+  "options": {"quotes_text_shadow": true, "quotes_bg_opacity": 70, "quotes_text_color": [255, 240, 200]}
+}

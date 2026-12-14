@@ -218,7 +218,7 @@ def stub_findings(root):
 AG01_ANCHORS = ("variety/Util.py", "variety/Options.py", "variety/platform/fake.py",
                 "variety/core/engine.py", "jumble/Jumble.py", "variety_lib/varietyconfig.py",
                 "variety/plugins/IQuoteSource.py")
-AG01_ABSENT = ("variety/QuoteWriter.py", "variety_lib/helpers.py", "variety/VarietyWindow.py")
+AG01_ABSENT = ("variety_lib/helpers.py", "variety/VarietyWindow.py")  # QuoteWriter in at 6.2
 
 
 def _guard(name):
