@@ -242,7 +242,8 @@ def main():
     # Ctrl-C
     signal.signal(signal.SIGINT, _sigint_handler)
     signal.signal(signal.SIGTERM, _sigint_handler)
-    signal.signal(signal.SIGQUIT, _sigint_handler)
+    if hasattr(signal, "SIGQUIT"):  # POSIX only (M7)
+        signal.signal(signal.SIGQUIT, _sigint_handler)
 
     arguments = sys.argv[1:]
 
