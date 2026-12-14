@@ -150,3 +150,81 @@ def test_mr02_recorded_members_have_windows_bodies(member_run):
         if fn is None or not callable(fn) or not has_body(fn):
             missing.append(name)
     assert missing == [], missing
+
+
+# ---------------------------------------------------------------- [ipc_argv] ([5.1c2])
+
+# The live IPC argv set (gameplan 5.1; W2-SE1 N-3), each sent through `engine.dispatch`.
+IPC_ARGV = [["--get"], ["--next"], ["--set-option", "change_on_start", "false"], ["--pause"],
+            ["--resume"], ["--quit"]]
+_OLD_DRIVE = '''    def drive():
+        self.scheduler.call_soon(lambda: self.next_wallpaper(manual=True))
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and "_apply_wallpaper" not in _names():
+            time.sleep(0.1)
+        print("MR-01: _apply_wallpaper seen %s" % ("_apply_wallpaper" in _names()), flush=True)
+        self.scheduler.call_soon(self.on_quit)
+'''
+_IPC_DRIVE = '''    def drive():
+        import json
+        for argv in json.loads(os.environ["MR_IPC_ARGV"]):
+            print("MR-01 [ipc_argv]: query %r -> %r" % (argv, self.query(argv)), flush=True)
+            self.dispatch(argv, False)
+            time.sleep(1.0)
+'''
+assert _DRIVER.count(_OLD_DRIVE) == 1
+_IPC_DRIVER = _DRIVER.replace(_OLD_DRIVE, _IPC_DRIVE).replace(
+    "import runpy, sys, threading, time", "import os, runpy, sys, threading, time")
+
+
+@pytest.fixture(scope="module")
+def ipc_member_run(tmp_path_factory):
+    """One host run on the IPC argv set: (CompletedProcess, record path, log text)."""
+    import json
+
+    from tests.live._profile import make_live_profile
+
+    tmp = tmp_path_factory.mktemp("mr01ipc")
+    images = tmp / "images"
+    images.mkdir()
+    shutil.copyfile(WP_A, images / "wp_a.jpg")
+    prof = make_live_profile(tmp, images)
+    home = tmp / "home"
+    home.mkdir()
+    env = dict(os.environ, VARIETY_PLATFORM="fake", USERPROFILE=str(home), HOME=str(home),
+               PYTHONPATH=str(CLONE), MR_IPC_ARGV=json.dumps(IPC_ARGV))
+    env.pop("VARIETY_TEST_LIFT", None)
+    record = tmp / "member_record_5_1c.txt"
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _IPC_DRIVER, str(record),
+                        "--profile", str(prof)], capture_output=True, text=True, cwd=tmp,
+                       env=env, timeout=TIMEOUT_S)
+    return r, record, r.stdout + r.stderr
+
+
+def test_mr01_ipc_argv(ipc_member_run):
+    """MR-01 [ipc_argv] (TP-5.1c, c2): the driver sends the IPC argv set through
+    `engine.dispatch`; exit 0; record `member_record_5_1c.txt` written; every name is a
+    Platform member; none is `tool_path` or `subprocess_kwargs`; no backstop line."""
+    from variety.platform.base import Platform
+
+    r, record, log = ipc_member_run
+    assert "net backstop:" not in log and "desktop backstop:" not in r.stderr, log
+    assert r.returncode == 0, log
+    assert record.is_file(), log
+    names = set(record.read_text(encoding="utf-8").split())
+    print("MR-01 [ipc_argv] member record (%s):\n%s" % (record, "\n".join(sorted(names))))
+    assert all(hasattr(Platform, n) for n in names), sorted(n for n in names
+                                                           if not hasattr(Platform, n))
+    assert not (names & {"tool_path", "subprocess_kwargs"}), sorted(names)
+
+
+def test_mr02_ipc_argv(ipc_member_run):
+    """MR-02 [ipc_argv] (TP-5.1c, c2): every name of the [ipc_argv] record has a Windows body
+    (no pending allowance: the instance and IPC bodies land at [5.1c1])."""
+    from variety.platform.windows import WindowsPlatform
+
+    r, record, log = ipc_member_run
+    assert record.is_file(), log
+    missing = [n for n in sorted(record.read_text(encoding="utf-8").split())
+               if not has_body(getattr(WindowsPlatform, n, None) or (lambda: None))]
+    assert missing == [], missing

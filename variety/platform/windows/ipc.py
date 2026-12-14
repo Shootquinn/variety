@@ -83,7 +83,7 @@ class Server:
         while not self._stop.is_set():
             try:
                 conn = self._listener.accept()
-            except (AuthenticationError, OSError) as e:
+            except (AuthenticationError, OSError, EOFError) as e:
                 if self._stop.is_set():
                     return
                 logger.warning("ipc: accept failed: %s: %s", type(e).__name__, e)
@@ -114,7 +114,10 @@ class Server:
             return
         self._stop.set()
         try:
-            Client(self._pipe, family="AF_PIPE", authkey=self._key).close()
+            # The wake connects without the handshake. With the key, a wake that lands on the
+            # listener's pre-created pipe instance after the loop has seen the stop flag waits
+            # for a challenge nobody sends (HQ-01, S9b).
+            Client(self._pipe, family="AF_PIPE").close()
         except Exception:
             pass
         self.thread.join(CLOSE_JOIN_S)

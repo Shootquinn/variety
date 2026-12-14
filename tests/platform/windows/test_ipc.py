@@ -461,3 +461,61 @@ def test_er01_raises_lines():
     bad = [k for k, d in docs.items()
            if not any(ln.strip().startswith(("Raises", "Never raises")) for ln in d.splitlines())]
     assert bad == [], docs
+
+
+# ---------------------------------------------------------------- DP-01 ([5.1c2])
+
+# The 24 option dests of `process_command` (survey §7; VarietyOptionParser.py lines).
+IPC_DESTS = [
+    (["--quit"], "VarietyOptionParser.py:95"),
+    (["--set-option", "change_on_start", "false"], ":254-258"),
+    (["--trash"], ":142-146"),
+    (["--favorite"], ":152-156"),
+    (["--move-to-favorites"], ":162-165"),
+    (["--set-wallpaper", "C:\\img\\a.jpg"], ":119-123"),
+    (["--fast-forward"], ":135-138"),
+    (["--next"], ":128"),
+    (["--previous"], ":132"),
+    (["--pause"], ":172"),
+    (["--resume"], ":176"),
+    (["--toggle-pause"], ":179-182"),
+    (["--toggle-no-effects"], ":186-189"),
+    (["--history"], ":226"),
+    (["--downloads"], ":229-232"),
+    (["--selector"], ":244-248"),
+    (["--preferences"], ":236-240"),
+    (["--quotes-fast-forward"], ":204-207"),
+    (["--quotes-next"], ":194"),
+    (["--quotes-previous"], ":197-200"),
+    (["--quotes-toggle-pause"], ":211-214"),
+    (["--quotes-save-favorite"], ":218-221"),
+    (["--meta"], ":110-113"),
+    (["--get"], ":98-104"),
+]
+
+
+@pytest.mark.parametrize("case", ["dests", "urls"])
+def test_dp01_dests_through_pipe(case, sid, keydir, mutex_present, tmp_path):
+    """DP-01: `host.make_ipc_handler` on a FakeEngine; real `ipc_serve` / `ipc_send`: [dests]
+    the 24 option argvs each arrive at dispatch equal; [urls] a URL and a variety:// URL
+    arrive equal."""
+    from variety import host
+
+    assert len(IPC_DESTS) == 24
+    eng = _FakeEngine()
+    profile = _profile(tmp_path)
+    p = _platform()
+    server = p.ipc_serve(profile, host.make_ipc_handler(eng))
+    sent = ([argv for argv, _src in IPC_DESTS] if case == "dests"
+            else [["https://example.invalid/a.jpg"], ["variety://set?image=a.jpg"]])
+    try:
+        for argv in sent:
+            p.ipc_send(profile, argv)
+        deadline = time.monotonic() + 5
+        while (time.monotonic() < deadline
+               and len([c for c in eng.calls if c[0] == "dispatch"]) < len(sent)):
+            time.sleep(0.02)
+    finally:
+        server.close()
+    got = [c[1] for c in eng.calls if c[0] == "dispatch"]
+    assert got == sent, (got, sent)

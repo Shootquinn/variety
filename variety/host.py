@@ -10,7 +10,7 @@ the profile directory → logging → `set_current(scheduler)` (never `scheduler
   `acquire_instance` once more; a lock → the host runs as primary (upstream: a second Variety
   with no first one starts); None again → stderr `no running instance`, return 2.
 - a lock → `ui = make_ui()` → `VarietyEngine(None, scheduler, ui, platform)` → the Step 4
-  identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, handler)` (an
+  identity lines → `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
   exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
   `server.close()` → `engine.stop()`.
 Then on every path after `set_current(scheduler)`: `scheduler.stop(5)` → `set_current(None)` →
@@ -41,12 +41,6 @@ def _set_up_logging(verbose):
     handler.setFormatter(logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'"))
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG if verbose >= 2 else logging.INFO)
-
-
-def _ipc_handler(argv):
-    """IPC requests before 5.1c2 wires `commands.query` / `commands.dispatch`: logged, reply ""."""
-    logger.info("host: ipc request %r (not wired before [5.1c2])", argv)
-    return ""
 
 
 def make_ipc_handler(engine):
@@ -132,7 +126,7 @@ def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):
     server = None
     try:
         try:
-            server = platform.ipc_serve(profile, _ipc_handler)
+            server = platform.ipc_serve(profile, make_ipc_handler(engine))
         except Exception as e:
             logger.warning("host: ipc_serve failed, running without IPC: %s: %s",
                            type(e).__name__, e)

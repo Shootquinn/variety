@@ -401,3 +401,137 @@ def test_sq01_no_sigquit():
         hits += ["%s:%d" % (rel, n.lineno) for n in ast.walk(tree)
                  if isinstance(n, ast.Attribute) and n.attr == "SIGQUIT"]
     assert hits == [], hits
+
+
+# ---------------------------------------------------------------- HQ-01 ([5.1c2])
+
+
+@pytest.fixture
+def hq_rig(tmp_path, monkeypatch):
+    """`start(argv)` runs `host.run` in a thread on a FakePlatform whose instance check is a
+    lock recorder and whose `ipc_serve` / `ipc_send` are the Windows `ipc.py` members (real
+    pipe; SID replaced; key dir `tmp_path`; mutex reported present). `VarietyEngine` is a
+    FakeEngine: `query` → "", `dispatch` recorded, `--quit` → `ui.quit()`. Real
+    `ThreadScheduler`, `HeadlessUIPort` and `wait_loop`."""
+    import variety.platform as platform_pkg
+    from variety import profile as profile_mod
+    from variety.core import scheduler as scheduler_mod
+    from variety.core.scheduler import ThreadScheduler
+    from variety.platform.fake import FakePlatform
+    from variety.platform.windows import WindowsPlatform, instance
+
+    host, headless = _host(), _headless()
+    for name in ("__profile_path", "__default_path", "__profiles_root"):
+        monkeypatch.setattr(profile_mod, name, getattr(profile_mod, name))
+    log = logging.getLogger("variety")
+    monkeypatch.setattr(log, "handlers", list(log.handlers))
+    monkeypatch.setattr(log, "level", log.level)
+    keys = tmp_path / "keys"
+    keys.mkdir()
+    monkeypatch.setenv("VARIETY_IPC_KEY_DIR", str(keys))
+    monkeypatch.setattr(instance, "user_sid", lambda: "S-1-5-21-1-2-3-1001")
+    monkeypatch.setattr(instance, "mutex_exists", lambda profile: True)
+    win = WindowsPlatform()
+    state = {"locks": ["lock"], "released": 0, "close_s": None, "dispatched": [],
+             "served": threading.Event()}
+
+    class Lock:
+        def release(self):
+            state["released"] += 1
+
+    class HQPlatform(FakePlatform):
+        def acquire_instance(self, profile):
+            return Lock() if state["locks"].pop(0) == "lock" else None
+
+        def ipc_serve(self, profile, handler):
+            server = win.ipc_serve(profile, handler)
+            state["served"].set()  # S8 FIX-5: the first host serves before anyone sends
+            real_close = server.close
+
+            def close():
+                t = time.monotonic()
+                real_close()
+                state["close_s"] = time.monotonic() - t
+            server.close = close
+            return server
+
+        def ipc_send(self, profile, argv):
+            return win.ipc_send(profile, argv)
+
+    plat = HQPlatform(tmp_path / "fake")
+
+    class FakeEngine:
+        def __init__(self, options, scheduler, ui, platform):
+            self.scheduler, self.ui, self.platform, self.config_folder = (
+                scheduler, ui, platform, None)
+
+        def start(self, argv):
+            pass
+
+        def stop(self, timeout=None):
+            return []
+
+        def on_quit(self):
+            self.ui.quit()
+
+        def query(self, argv):
+            return ""
+
+        def dispatch(self, argv, initial_run):
+            state["dispatched"].append(list(argv))
+            if "--quit" in argv:
+                self.scheduler.call_soon(self.on_quit)
+
+    for target, attr, value in ((host, "get_platform", lambda: plat),
+                                (platform_pkg, "get_platform", lambda: plat),
+                                (host, "set_current", lambda s: None),
+                                (scheduler_mod, "set_current", lambda s: None),
+                                (host, "VarietyEngine", FakeEngine)):
+        monkeypatch.setattr(target, attr, value)
+    profile = str(tmp_path / "p")
+
+    def start(*extra):
+        result = {}
+        sched = ThreadScheduler()
+        sched.start()
+        ev = threading.Event()
+
+        def body():
+            result["code"] = host.run(["--profile", profile, *extra], scheduler=sched,
+                                      make_ui=lambda: headless.HeadlessUIPort(ev),
+                                      run_loop=lambda e: headless.wait_loop(e, ev, poll=0.05))
+        t = threading.Thread(target=body, daemon=True)
+        t.start()
+        return t, result
+
+    return start, state, plat, profile
+
+
+@pytest.mark.parametrize("case", ["quit", "forward"])
+def test_hq01_quit_through_host(case, hq_rig, capsys):
+    """HQ-01: [quit] `ipc_send(profile, ["--quit"])` → `run_loop` returns, `server.close()`
+    completes in ≤ 2 s, `release()` called; [forward] a second `host.run([... "--next"])` with
+    `acquire_instance` → None prints the reply and returns 0; the first host's dispatch records
+    the `--next` argv."""
+    start, state, plat, profile = hq_rig
+    first, res1 = start()
+    try:
+        assert state["served"].wait(5), "first host not serving within 5 s"
+        if case == "forward":
+            state["locks"].append(None)
+            second, res2 = start("--next")
+            second.join(10)
+            assert not second.is_alive() and res2.get("code") == 0, res2
+            assert any("--next" in a for a in state["dispatched"]), state
+        plat.ipc_send(profile, ["--quit"])
+        first.join(10)
+        assert not first.is_alive(), "host still running 10 s after --quit"
+        assert res1.get("code") == 0, res1
+        assert state["close_s"] is not None and state["close_s"] <= 2.0, state
+        assert state["released"] == 1, state
+    finally:
+        if first.is_alive():
+            try:
+                plat.ipc_send(profile, ["--quit"])
+            except Exception:
+                pass
