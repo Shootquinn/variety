@@ -6,6 +6,7 @@ from gettext import gettext as _
 
 from variety.Options import Options
 from variety.plugins.IQuoteSource import IQuoteSource
+from variety.Util import Util
 
 
 logger = logging.getLogger("variety")
@@ -39,7 +40,7 @@ class CliSource(IQuoteSource):
         if not cmd:
             raise ValueError("No custom Unix command set")
 
-        std_output = subprocess.check_output(cmd).decode()
+        std_output = subprocess.check_output(cmd, **Util.subprocess_kwargs()).decode()
 
         return [
             {

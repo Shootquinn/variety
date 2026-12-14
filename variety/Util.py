@@ -529,6 +529,12 @@ class Util:
         return int(w), int(h)
 
     @staticmethod
+    def subprocess_kwargs():
+        """`subprocess` keyword arguments for plugin child processes (no console window on
+        Windows; W2-SE2 N-5, TP-6.1b): the platform's `subprocess_kwargs()`."""
+        return get_platform().subprocess_kwargs()
+
+    @staticmethod
     def find_unique_name(filename, max_len=None):
         """`filename`, or `<stem>_<i><ext>` for the first i that does not exist; the stem is
         cut so the result stays within `max_len` characters (default MAX_PATH_LEN; S16)."""

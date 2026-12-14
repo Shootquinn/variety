@@ -1,0 +1,58 @@
+"""PU-01: the two quote plugins pass `Util.subprocess_kwargs()` to `subprocess.check_output`
+(TP-6.1b `[6.1b2]`; W2-SE2 N-5; `FortuneSource.py:48`, `CustomUnixCommand.py:42` at
+`f22018c`).
+
+`Util.subprocess_kwargs()` returns `get_platform().subprocess_kwargs()`; the session
+FakePlatform's `subprocess_kwargs` is patched to `{"creationflags": 0x08000000}`. Each plugin
+module's `subprocess` is replaced by a recorder (rule 11, by attribute) whose `check_output`
+records `(argv, kwargs)` and returns bytes; nothing is spawned. `CliSource` is built without
+its `__init__` (which reads the profile's Options) and given `options.quotes_unix_cmd`.
+"""
+
+import importlib
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from variety.platform import get_platform
+
+CREATE_NO_WINDOW = 0x08000000
+
+
+class _CheckOutput:
+    def __init__(self, out):
+        self.out = out
+        self.calls = []
+
+    def check_output(self, cmd, *args, **kwargs):
+        self.calls.append((list(cmd), dict(kwargs)))
+        return self.out
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+
+@pytest.mark.parametrize("case", ["fortune", "custom"])
+def test_pu01_plugin_subprocess_kwargs(case, monkeypatch):
+    """PU-01 (RED-B: no kwargs passed): [fortune] `FortuneSource().get_random()` → one
+    `check_output` call with `["fortune"]` and `creationflags` 0x08000000; [custom]
+    `CliSource` (`CustomUnixCommand.py`) with `quotes_unix_cmd` `["x"]` → one call with
+    `["x"]` and the kwargs."""
+    monkeypatch.setattr(get_platform(), "subprocess_kwargs",
+                        lambda: {"creationflags": CREATE_NO_WINDOW})
+    if case == "fortune":
+        mod = importlib.import_module("variety.plugins.builtin.quotes.FortuneSource")
+        rec = _CheckOutput(b"A quote -- Someone")
+        monkeypatch.setattr(mod, "subprocess", rec)
+        mod.FortuneSource().get_random()
+        want = ["fortune"]
+    else:
+        mod = importlib.import_module("variety.plugins.builtin.quotes.CustomUnixCommand")
+        rec = _CheckOutput(b"output")
+        monkeypatch.setattr(mod, "subprocess", rec)
+        src = mod.CliSource.__new__(mod.CliSource)
+        src.options = SimpleNamespace(quotes_unix_cmd=["x"])
+        src.get_random()
+        want = ["x"]
+    assert rec.calls == [(want, {"creationflags": CREATE_NO_WINDOW})], rec.calls

@@ -24,6 +24,7 @@ import subprocess
 from gettext import gettext as _
 
 from variety.plugins.IQuoteSource import IQuoteSource
+from variety.Util import Util
 
 ANSI_ESCAPE_RE = re.compile(r"(\x9B|\x1B\[)[0-?]*[ -/]*[@-~]", flags=re.IGNORECASE)
 
@@ -45,7 +46,7 @@ class FortuneSource(IQuoteSource):
         return False
 
     def get_random(self):
-        fortune = subprocess.check_output(["fortune"]).decode().strip()
+        fortune = subprocess.check_output(["fortune"], **Util.subprocess_kwargs()).decode().strip()
         fortune = ANSI_ESCAPE_RE.sub("", fortune)
         q = fortune.split("--")
         quote = q[0].strip()
