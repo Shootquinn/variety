@@ -23,8 +23,8 @@ from variety_lib import varietyconfig
 class VarietyOptionParser(optparse.OptionParser):
     """Override optparse.OptionParser to allow for errors in options without exiting"""
 
-    def __init__(self, usage, version, report_errors=True):
-        optparse.OptionParser.__init__(self, usage=usage, version=version)
+    def __init__(self, usage, version, report_errors=True, prog=None):
+        optparse.OptionParser.__init__(self, usage=usage, version=version, prog=prog)
         self.report_errors = report_errors
 
     def print_help(self, file=None):
@@ -57,8 +57,8 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
 """
     )
 
-    parser = VarietyOptionParser(
-        usage=usage, version="%%prog %s" % varietyconfig.get_version(), report_errors=report_errors
+    parser = VarietyOptionParser(prog="variety", usage=usage,
+        version="%%prog %s" % varietyconfig.get_version(), report_errors=report_errors
     )
 
     parser.add_option(

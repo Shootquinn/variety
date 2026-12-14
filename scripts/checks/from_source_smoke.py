@@ -3,7 +3,7 @@ r"""From-source smoke for the Qt shell (TP-6.3a SM-01; DR-1; FC-20).
 Usage: from_source_smoke.py [--no-path-fix]
 
 Step 1: `<python> tests\_harness\child.py -m variety --version` with cwd = the clone → exit 0
-and the version from `variety_lib/varietyconfig.py` on stdout. Under `--no-path-fix` (SM-01
+and stdout `variety <version>` (`variety_lib/varietyconfig.py`). Under `--no-path-fix` (SM-01
 [not_importable] only; S10 ruling 1) step 1 runs a bare `<python> -m variety --version` with no
 `child.py`, no cwd and no `PYTHONPATH` change, so `variety` imports only from the caller's
 working directory (`child.py` puts the clone first on `sys.path` in every child).
@@ -69,8 +69,8 @@ def step1(path_fix):
     version = _version()
     if r.returncode != 0:
         return False, "exit %d: %s" % (r.returncode, _tail(r.stderr or r.stdout))
-    if version not in r.stdout:
-        return False, "version %s not on stdout: %r" % (version, r.stdout.strip())
+    if r.stdout.strip() != "variety %s" % version:
+        return False, "stdout is not 'variety %s': %r" % (version, r.stdout.strip())
     return True, r.stdout.strip()
 
 
