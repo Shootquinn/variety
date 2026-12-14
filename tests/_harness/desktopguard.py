@@ -7,10 +7,15 @@ Three layers, each logging violation kind `live` and raising `LiveBlocked`:
   command-line token (and `executable=`) with `desktop_backstop.blocked_command` before
   `super().__init__`; `subprocess.run`, `call`, `check_output` reach it through the module
   attribute;
-- SPI: one `sys.addaudithook` hook on `ctypes.call_function` that blocks every call at the
-  `user32!SystemParametersInfoW` address whose action is outside `{0x0073}`; loader
-  independent (probe 3a). Audit hooks cannot be removed: the hook stays registered for the
-  process and acts only while the guard is installed and not lifted.
+- audit (one `sys.addaudithook` hook; acts only while the guard is installed and not lifted;
+  audit hooks cannot be removed, so it stays registered for the process):
+  - `ctypes.call_function` at a blocked-address table row (rule 14) with a first argument
+    outside the row's allowed set: `user32!SystemParametersInfoW` outside `{0x0073}`;
+    loader independent (probe 3a);
+  - the registry events `winreg.CreateKey`, `winreg.SetValue`, `winreg.DeleteKey`,
+    `winreg.DeleteValue` (GS-2 (a)): a `winreg` name bound before the patch stops here;
+  - the process events `os.system`, `os.startfile`, `os.startfile/2`, `os.spawn`, `os.exec`
+    (GS-2 (b)), logged as violation kind `process`.
 
 The plugin installs the guard at configure, lifts it for an item marked `live_windows` in a
 run given `--run-live` across setup, call and teardown (`desktop_allowed`), and uninstalls
@@ -23,7 +28,9 @@ import sys
 import winreg
 
 from tests._harness import violations as _v
-from tests._harness.desktop_backstop import blocked_command, spi_action, spi_address, spi_set
+from tests._harness.desktop_backstop import (PROCESS_EVENTS, REGISTRY_EVENTS, blocked_call,
+                                             blocked_command, spi_action, spi_address,
+                                             spi_set)
 
 REGISTRY_NAMES = ("SetValueEx", "SetValue", "CreateKey", "CreateKeyEx", "DeleteValue",
                   "DeleteKey", "DeleteKeyEx")
@@ -63,11 +70,21 @@ def _guarded_popen_class(base):
 
 
 def _audit(event, args):
-    if event != "ctypes.call_function" or not _state["armed"] or lifted:
+    if not _state["armed"] or lifted:
         return
-    if spi_set(args[0], args[1]):
-        _block("ctypes.call_function SystemParametersInfoW action 0x%04X"
-               % (spi_action(args[1]) or 0))
+    if event == "ctypes.call_function":
+        if spi_set(args[0], args[1]):
+            _block("ctypes.call_function SystemParametersInfoW action 0x%04X"
+                   % (spi_action(args[1]) or 0))
+        else:
+            label = blocked_call(args[0], args[1])
+            if label is not None:
+                _block("ctypes.call_function %s first argument %r"
+                       % (label, spi_action(args[1])))
+    elif event in REGISTRY_EVENTS:
+        _block("%s %r" % (event, args[1:2]))
+    elif event in PROCESS_EVENTS:
+        _v.raise_violation("process", _v.LiveBlocked, "%s %r" % (event, args[:2]))
 
 
 def _patch():

@@ -11,7 +11,7 @@ empty at the end of its call phase.
 
 import threading
 
-KINDS = ("network", "subject", "thread", "scheduler", "live")
+KINDS = ("network", "subject", "thread", "scheduler", "live", "process")
 
 _lock = threading.Lock()
 _log = []  # list of (kind, detail)

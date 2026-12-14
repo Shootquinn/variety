@@ -5,16 +5,22 @@ r"""Desktop backstop (TP-4.0 harness rule 10; Manager §4 item 6; Step 3 C-61 pa
   seven write calls fire these four events; ER-4 §0 correction 5, probe 3a);
 - `subprocess.Popen` whose first command-line token has a blocked basename (on Windows the
   event's `args` is the `list2cmdline` string; ER-4 §0 correction 4);
-- `ctypes.call_function` at the `user32!SystemParametersInfoW` address with an action
-  outside `SPI_ALLOWED` (the event carries the pointer and the argument tuple, action first;
-  the pointer is the same under `windll` and `WinDLL(use_last_error=True)`; probe 3a).
+- `ctypes.call_function` at an address in the blocked-address table (rule 14) whose first
+  argument is outside the row's allowed set: `user32!SystemParametersInfoW` with
+  `SPI_ALLOWED` (the event carries the pointer and the argument tuple, action first; the
+  pointer is the same under `windll` and `WinDLL(use_last_error=True)`; probe 3a);
+- the process events `os.system`, `os.startfile`, `os.startfile/2`, `os.spawn`, `os.exec`
+  (GS-2 (b), TP-5.1a; tuples MEASURED on 3.14.10, probe 5a and ER-5 §1a), always.
 On a block it writes `desktop backstop: <event> <detail>` to stderr and raises
 `BackstopBlocked` (an OSError) before the call runs. Audit hooks run in registration order
 and cannot be removed, so installed after the desktop guard it fires only on an event the
 guard let through.
 
-One copy of the blocked basename list, the first-token parser (`blocked_command`) and the
-SPI address (`spi_address`); `desktopguard.py` imports them.
+One copy of the blocked basename list, the first-token parser (`blocked_command`), the
+process events, the blocked-address table (`BLOCKED_ADDRESSES`, `register_blocked`,
+`blocked_call`) and the SPI address (`spi_address`); `desktopguard.py` imports them.
+`register_blocked(dll, name, allowed_first_args)` works before or after `install()`: it
+resolves the address at registration and the hook reads the live table (S4).
 """
 
 import ctypes
@@ -25,10 +31,19 @@ import sys
 BLOCKED_BASENAMES = frozenset({"powershell", "pwsh", "reg", "rundll32", "convert"})
 REGISTRY_EVENTS = frozenset({"winreg.CreateKey", "winreg.SetValue", "winreg.DeleteKey",
                              "winreg.DeleteValue"})
+PROCESS_EVENTS = frozenset({"os.system", "os.startfile", "os.startfile/2", "os.spawn",
+                            "os.exec"})
 SPI_GETDESKWALLPAPER = 0x0073
 SPI_ALLOWED = frozenset({SPI_GETDESKWALLPAPER})
 
+# Rule 14: (dll, name, allowed first arguments) per state-changing Win32 function. A commit
+# that adds a state-changing Win32 call adds its row here with a known-bad.
+BLOCKED_ADDRESSES = [
+    ("user32", "SystemParametersInfoW", SPI_ALLOWED),
+]
+
 _state = {"installed": False, "spi": None}
+_resolved = {}  # address -> ("dll!name", allowed first arguments)
 
 
 class BackstopBlocked(OSError):
@@ -69,11 +84,49 @@ def blocked_command(args):
     return base in BLOCKED_BASENAMES
 
 
-def spi_address():
-    """Address of `user32!SystemParametersInfoW`, resolved once."""
+def _address(dll, name):
+    fn = getattr(ctypes.WinDLL(dll), name)
+    return ctypes.cast(fn, ctypes.c_void_p).value
+
+
+def _add_row(dll, name, allowed):
+    address = _address(dll, name)
+    table = dict(_resolved)
+    table[address] = ("%s!%s" % (dll, name), frozenset(allowed))
+    _resolved.clear()
+    _resolved.update(table)
+    return address
+
+
+def _resolve_table():
+    """Resolve every BLOCKED_ADDRESSES row once (before the hook exists)."""
     if _state["spi"] is None:
-        fn = ctypes.WinDLL("user32").SystemParametersInfoW
-        _state["spi"] = ctypes.cast(fn, ctypes.c_void_p).value
+        for dll, name, allowed in BLOCKED_ADDRESSES:
+            address = _add_row(dll, name, allowed)
+            if (dll, name) == ("user32", "SystemParametersInfoW"):
+                _state["spi"] = address
+
+
+def register_blocked(dll, name, allowed_first_args):
+    """Add a row to the table; valid before or after install(). Returns the address."""
+    _resolve_table()
+    BLOCKED_ADDRESSES.append((dll, name, frozenset(allowed_first_args)))
+    return _add_row(dll, name, allowed_first_args)
+
+
+def blocked_call(pointer, cargs):
+    """`dll!name` for a call at a table address with a first argument outside its allowed
+    set, else None."""
+    row = _resolved.get(pointer)
+    if row is None:
+        return None
+    label, allowed = row
+    return label if spi_action(cargs) not in allowed else None
+
+
+def spi_address():
+    """Address of `user32!SystemParametersInfoW` (the table's first row), resolved once."""
+    _resolve_table()
     return _state["spi"]
 
 
@@ -90,8 +143,9 @@ def spi_action(cargs):
 
 
 def spi_set(pointer, cargs):
-    """True for a call at the SPI address whose action is outside the allowlist."""
-    return pointer == spi_address() and spi_action(cargs) not in SPI_ALLOWED
+    """True for a call at the SPI address whose action is outside the allowlist (one table
+    lookup)."""
+    return pointer == spi_address() and blocked_call(pointer, cargs) is not None
 
 
 def _block(event, detail):
@@ -107,16 +161,21 @@ def _hook(event, args):
         executable, cmd = args[0], args[1]
         if blocked_command(cmd) or (executable and blocked_command([executable])):
             _block(event, repr(_first_token(cmd)))
+    elif event in PROCESS_EVENTS:
+        _block(event, repr(args[:2]))
     elif event == "ctypes.call_function":
-        if spi_set(args[0], args[1]):
+        label = blocked_call(args[0], args[1])
+        if label == "user32!SystemParametersInfoW":
             _block(event, "SystemParametersInfoW action 0x%04X" % (spi_action(args[1]) or 0))
+        elif label is not None:
+            _block(event, "%s first argument %r" % (label, spi_action(args[1])))
 
 
 def install():
     """Register the hook once per process (audit hooks cannot be removed)."""
     if _state["installed"]:
         return
-    spi_address()  # resolved before the hook exists: no call_function event of our own
+    _resolve_table()  # resolved before the hook exists: no call_function event of our own
     sys.addaudithook(_hook)
     _state["installed"] = True
 
