@@ -563,7 +563,7 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
     """HQ-01: [quit] `ipc_send(profile, ["--quit"])` → `run_loop` returns, `server.close()`
     completes in ≤ 2 s, `release()` called; [forward] a second `host.run([... "--next"])` with
     `acquire_instance` → None prints the reply and returns 0; the first host's dispatch records
-    the `--next` argv."""
+    the `--next` argv within 5 s (it is posted to the scheduler)."""
     start, state, plat, profile = hq_rig
     first, res1 = start()
     try:
@@ -573,6 +573,11 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
             second, res2 = start("--next")
             second.join(10)
             assert not second.is_alive() and res2.get("code") == 0, res2
+            # the handler posts `dispatch` with `call_soon` (`host.py:94`) and replies at once:
+            # the record lands on the owner thread after the second host has returned
+            end = time.monotonic() + 5
+            while not state["dispatched"] and time.monotonic() < end:
+                time.sleep(0.01)
             assert any("--next" in a for a in state["dispatched"]), state
         plat.ipc_send(profile, ["--quit"])
         first.join(10)
