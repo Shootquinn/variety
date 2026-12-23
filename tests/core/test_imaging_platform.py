@@ -1,6 +1,6 @@
 r"""IP-01, FP-02, SK-02, CF-01, CF-02: the imaging pipeline reads `self.platform` (TP-6.1b,
 `[6.1b]`; W2-SE2 F-2, D-14b-4, SE F-6, U-1; `imaging.py:53`, `:57-60`, `:71`, `:91-111`,
-`:313` at `f22018c`).
+`:313` at `7826928`).
 
 IP-01: the engine is built on the session FakePlatform A; `get_platform` is then patched to
 return a second FakePlatform B on `variety.platform` and on the modules that bound the name at
@@ -107,7 +107,7 @@ def test_fp02_placeholder_per_token(case, tmp_path, monkeypatch, scheduler, ui):
 
 
 def test_sk02_every_magick_call_has_kwargs(tmp_path, monkeypatch, scheduler, ui):
-    """SK-02 (invariant; `imaging.py:159`, `:185`, `:226`, `:272` at `f22018c`): FakePlatform
+    """SK-02 (invariant; `imaging.py:159`, `:185`, `:226`, `:272` at `7826928`): FakePlatform
     magick `<tmp>\\magick.exe`, `subprocess_kwargs` → `{"creationflags": 0x08000000}`; filter,
     auto-rotate, display mode (zoom) and clock each run once: 4 records, each with that
     `creationflags` and argv[0] the tool path."""

@@ -1,5 +1,5 @@
 """OF-01: `Options` folders from host state (TP-6.1b `[6.1b1]`; W2-SE1 F-4, S20r; OF-1;
-`Options.py:22`, `:467`, `:736`, `:751` at `f22018c`).
+`Options.py:22`, `:467`, `:736`, `:751` at `7826928`).
 
 Interface fixed by this red stage: class attribute `Options.folders_provider` (None by
 default); `Options` reads `pictures` and `system_wallpapers` through it and raises

@@ -1,6 +1,6 @@
 """PU-01: the two quote plugins pass `Util.subprocess_kwargs()` to `subprocess.check_output`
 (TP-6.1b `[6.1b2]`; W2-SE2 N-5; `FortuneSource.py:48`, `CustomUnixCommand.py:42` at
-`f22018c`).
+`7826928`).
 
 `Util.subprocess_kwargs()` returns `get_platform().subprocess_kwargs()`; the session
 FakePlatform's `subprocess_kwargs` is patched to `{"creationflags": 0x08000000}`. Each plugin

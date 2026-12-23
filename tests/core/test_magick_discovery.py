@@ -74,7 +74,7 @@ def test_dm01_no_magick_runs_nothing(case, tmp_path, monkeypatch, scheduler, ui,
 
 def test_dm02_display_mode_exception_returns_os_tuple(tmp_path, monkeypatch, scheduler, ui,
                                                       caplog):
-    """DM-02 (D-14b-2; RED-B: the bare path, `imaging.py:235-237` at `f22018c`): a display-mode
+    """DM-02 (D-14b-2; RED-B: the bare path, `imaging.py:235-237` at `7826928`): a display-mode
     `fn` raising RuntimeError → `apply_display_mode` returns `(f, "os")` and logs one
     exception."""
     DisplayMode = importlib.import_module("variety.plugins.IDisplayModesPlugin").DisplayMode

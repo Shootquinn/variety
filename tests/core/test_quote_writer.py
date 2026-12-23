@@ -1,6 +1,6 @@
 r"""QW-02..QW-09: Pillow `QuoteWriter` (TP-6.2, `[6.2]`; AC-5; gameplan 6.2; DR-14, DR-17;
 `QuoteWriter.py:81-160` upstream layout, `engine.py:112-117`, `host.py:142-143`,
-`core_boundary.py:54` at `f22018c`).
+`core_boundary.py:54` at `7826928`).
 
 Interface fixed by this red stage (`variety/QuoteWriter.py`, no `cairo`, `gi`, `PySide6`):
 - `QuoteWriter.make_renderer(platform)` → the engine's `quote_renderer`
