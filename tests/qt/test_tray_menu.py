@@ -1,0 +1,355 @@
+"""TM-01..TM-06: the tray menu (TP-6.4a; DR-9; upstream `variety/indicator.py` `create_menu`
+`:59-312`, `left_click_event` `:323-331`, `set_icon` `:369-407`; `VarietyWindow.py:695-722`
+`update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
+at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
+
+Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(engine, ui_port)` is
+built on the GUI thread after the port. It uses `ui_port.tray_icon` (6.3b) as `Tray.icon`, sets
+`Tray.menu` (a `QMenu`) as its context menu and attaches itself as `ui_port.tray`;
+`QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions` maps each spec
+`id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
+`QAction` of the submenu. `Tray.icon_path` is the file of the last icon set. The slideshow
+entries exist when `engine.platform.capabilities().slideshow`. Actions call `EngineFacade`
+members on `engine` (`manual=True` where upstream passed a widget, Seams note). `activated`
+with reason `Trigger` calls `Tray.menu.popup(<pos>)`.
+
+The spec is `tests/qt/indicator_menu_spec.json` (written S13 from `indicator.py`, `source` =
+the line of each item's constructor).
+"""
+
+import ast
+import dataclasses
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tests.qt._util import spin
+
+CLONE = Path(__file__).resolve().parents[2]
+SPEC = Path(__file__).resolve().parent / "indicator_menu_spec.json"
+INDICATOR = CLONE / "variety" / "indicator.py"
+MEDIA = CLONE / "variety" / "data" / "media"
+TARGET_PATH = {"menu": (), "image_menu": ("&Image",), "quotes_menu": ("&Quote",)}
+
+
+def _spec():
+    return json.loads(SPEC.read_text(encoding="utf-8"))
+
+
+def _expected(spec, slideshow=False):
+    """(path, label, kind) per spec entry in order; `when` entries only with the capability on."""
+    return [(tuple(e["path"]), e["label"], e["kind"]) for e in spec["entries"]
+            if not e.get("when") or (e["when"] == "slideshow" and slideshow)]
+
+
+def _walk(menu, path=()):
+    """(path, label, kind) per `QAction` of `menu` in order; a submenu is followed by its items."""
+    out = []
+    for a in menu.actions():
+        if a.isSeparator():
+            out.append((path, "", "separator"))
+        elif a.menu() is not None:
+            out.append((path, a.text(), "submenu"))
+            out.extend(_walk(a.menu(), path + (a.text(),)))
+        else:
+            out.append((path, a.text(), "check" if a.isCheckable() else "action"))
+    return out
+
+
+def _compare(want, got):
+    """[] when equal; else one line per difference, naming the label."""
+    if want == got:
+        return []
+    diffs = ["missing: %r %r (%s)" % (p, l, k) for p, l, k in want if (p, l, k) not in got]
+    diffs += ["extra: %r %r (%s)" % (p, l, k) for p, l, k in got if (p, l, k) not in want]
+    return diffs or ["order differs"]
+
+
+class _Platform:
+    def __init__(self, slideshow=False):
+        self.slideshow = slideshow
+
+    def capabilities(self):
+        from variety.platform.base import Capabilities
+
+        return Capabilities(lock_screen=False, slideshow=self.slideshow, fortune=False,
+                            trash=True)
+
+
+class _Engine:
+    """Facade recorder: any public member call is recorded as (name, args, kwargs)."""
+
+    def __init__(self, platform):
+        self.platform = platform
+        self.calls = []
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        def record(*args, **kwargs):
+            self.calls.append((name, args, kwargs))
+
+        return record
+
+
+@pytest.fixture
+def rig():
+    """(tray, port, engine) with a started `QtScheduler`; slideshow capability off."""
+    from variety.qt.scheduler import QtScheduler
+    from variety.qt.tray import Tray
+    from variety.qt.ui_port import QtUIPort
+
+    s = QtScheduler()
+    s.start()
+    port = QtUIPort(s)
+    engine = _Engine(_Platform())
+    tray = Tray(engine, port)
+    yield tray, port, engine
+    tray.icon.hide()
+    s.stop(1)
+
+
+# ---- TM-01, TM-02 (a1) ------------------------------------------------------------------------
+
+@pytest.mark.parametrize("case", ["zero", "built", "missing_action"])
+def test_tm01_menu_equals_spec(case, rig):
+    """TM-01 [zero] the spec against itself through `_compare` → equal; [built] built menu ==
+    spec; [missing_action] (known-bad) one `QAction` removed from the built menu → a difference
+    naming its label. [built] also: the scroll tip is built and hidden (S14 SC-1; Qt delivers no
+    wheel events to a Windows tray icon)."""
+    tray, _port, _engine = rig
+    want = _expected(_spec())
+    if case == "zero":
+        assert _compare(want, list(want)) == []
+        return
+    if case == "missing_action":
+        tray.menu.removeAction(tray.actions["about"])
+    diffs = _compare(want, _walk(tray.menu))
+    if case == "built":
+        assert diffs == [], diffs
+        assert not tray.actions["scroll_tip"].isVisible()  # S14 SC-1 (FIX-2)
+    else:
+        assert any("'About'" in d and d.startswith("missing") for d in diffs), diffs
+
+
+def _create_menu_items():
+    """From the AST of `indicator.py` `create_menu`: (target, label, kind, line, when) per
+    append in source order; `label` with GTK `_` mapped to Qt `&`."""
+    tree = ast.parse(INDICATOR.read_text(encoding="utf-8"))
+    fn = next(n for n in ast.walk(tree)
+              if isinstance(n, ast.FunctionDef) and n.name == "create_menu")
+    made, submenus, out = {}, set(), []
+
+    def item(call):
+        """(label, kind, line) for a `Gtk.*MenuItem` constructor call, else None."""
+        f = call.func
+        if isinstance(f, ast.Attribute) and f.attr == "new" and isinstance(f.value, ast.Attribute) \
+                and f.value.attr == "SeparatorMenuItem":
+            return "", "separator", call.lineno
+        if isinstance(f, ast.Attribute) and f.attr in ("MenuItem", "CheckMenuItem"):
+            label = ""
+            if call.args:
+                arg = call.args[0]
+                if isinstance(arg, ast.Call):  # _("...")
+                    arg = arg.args[0]
+                label = arg.value
+            return (label.replace("_", "&"), "check" if f.attr == "CheckMenuItem" else "action",
+                    call.lineno)
+        return None
+
+    def visit(body, when):
+        for st in body:
+            if isinstance(st, ast.If):
+                cond = ast.unparse(st.test)
+                visit(st.body, "slideshow" if "check_variety_slideshow_present" in cond else when)
+                continue
+            if isinstance(st, ast.Assign) and isinstance(st.value, ast.Call):
+                it = item(st.value)
+                if it:
+                    made[ast.unparse(st.targets[0])] = it
+                continue
+            if not (isinstance(st, ast.Expr) and isinstance(st.value, ast.Call)):
+                continue
+            call = st.value
+            if not isinstance(call.func, ast.Attribute):
+                continue
+            owner = ast.unparse(call.func.value)
+            if call.func.attr == "set_submenu":
+                submenus.add(owner)
+            elif call.func.attr == "append" and owner.startswith("self."):
+                arg = call.args[0]
+                it = item(arg) if isinstance(arg, ast.Call) else (owner, ast.unparse(arg))
+                out.append((owner[len("self."):], arg, it, when))
+
+    visit(fn.body, None)
+    items = []
+    for target, arg, it, when in out:
+        if isinstance(arg, ast.Call):
+            label, kind, line = it
+        else:
+            name = ast.unparse(arg)
+            label, kind, line = made[name]
+            if name in submenus:
+                kind = "submenu"
+        items.append((target, label, kind, line, when))
+    return items
+
+
+def test_tm02_spec_fidelity():
+    """TM-02: per append target of `create_menu` (`self.menu`, `self.image_menu`,
+    `self.quotes_menu`) the AST labels, kinds, constructor lines and slideshow condition equal
+    the spec's entries of that path, in order; every `dynamic` name is a `TrayState` field."""
+    from variety.core.ui_port import TrayState
+
+    spec = _spec()
+    assert len(INDICATOR.read_text(encoding="utf-8").splitlines()) == spec["source_lines"]
+    ast_items = _create_menu_items()
+    for target, path in TARGET_PATH.items():
+        want = [(e["label"], e["kind"], e["source"], e.get("when"))
+                for e in spec["entries"] if tuple(e["path"]) == path]
+        got = [(l, k, n, w) for t, l, k, n, w in ast_items if t == target]
+        assert got == want, (target, got, want)
+    fields = {f.name for f in dataclasses.fields(TrayState)}
+    unknown = [(e["id"], d) for e in spec["entries"] for d in e["dynamic"] if d not in fields]
+    assert unknown == [], unknown
+
+
+# ---- TM-03 (a2) -------------------------------------------------------------------------------
+
+def _state(**kw):
+    from variety.core.ui_port import TrayState
+
+    base = dict(file="C:\\w\\a.jpg", icon="Light")
+    base.update(kw)
+    return TrayState(**base)
+
+
+TM03 = ["deleteable", "favs_copy", "favs_move", "favs_both", "favs_none", "favs_favorite",
+        "auto_changed", "nav", "paused", "quotes", "downloads", "icon_none"]
+
+
+@pytest.mark.parametrize("case", TM03)
+def test_tm03_dynamic_items(case, rig, monkeypatch):
+    """TM-03: `port.refresh_tray(TrayState(...))`, then the menu (upstream `update_indicator`
+    `VarietyWindow.py:724-919`, `update_favorites_menuitems` `:695-722`)."""
+    tray, port, _engine = rig
+    a = tray.actions
+    if case == "deleteable":
+        port.refresh_tray(_state(deleteable=True))
+        assert a["trash"].isEnabled() and a["rating"].isEnabled()
+        port.refresh_tray(_state(deleteable=False))
+        assert not a["trash"].isEnabled() and not a["rating"].isEnabled()
+    elif case == "favs_favorite":  # S14 FIX-4; upstream :706-709
+        port.refresh_tray(_state(favs_op="favorite"))
+        assert a["copy_to_favorites"].isVisible() and not a["copy_to_favorites"].isEnabled()
+        assert a["copy_to_favorites"].text() == "Already in Favorites"
+        assert not a["move_to_favorites"].isVisible()
+    elif case.startswith("favs_"):
+        op = {"favs_copy": "copy", "favs_move": "move", "favs_both": "both",
+              "favs_none": None}[case]
+        port.refresh_tray(_state(favs_op=op))
+        copy_v, move_v = {"copy": (True, False), "move": (False, True), "both": (True, True),
+                          None: (False, False)}[op]
+        assert (a["copy_to_favorites"].isVisible(), a["move_to_favorites"].isVisible()) \
+            == (copy_v, move_v)
+        # S14 FIX-3; upstream :701-702 (a hidden entry is also disabled)
+        assert (a["copy_to_favorites"].isEnabled(), a["move_to_favorites"].isEnabled()) \
+            == (op in ("copy", "both"), op in ("move", "both"))
+        if op == "move":
+            assert a["move_to_favorites"].text() == "Move to &Favorites"  # upstream :712
+    elif case == "auto_changed":  # S14 FIX-4; upstream :696-699, :906-914
+        import variety.qt.tray as tray_mod
+
+        monkeypatch.setattr(tray_mod, "REENABLE_MS", 0)
+        names = ("trash", "copy_to_favorites", "move_to_favorites")
+        port.refresh_tray(_state(auto_changed=True, deleteable=True, favs_op="both"))
+        assert [a[n].isEnabled() for n in names] == [False] * 3
+        assert [a[n].isVisible() for n in names] == [True] * 3
+        assert spin(lambda: all(a[n].isEnabled() for n in names)), \
+            [a[n].isEnabled() for n in names]
+    elif case == "nav":
+        port.refresh_tray(_state(can_prev=True, can_fast_forward=False))
+        assert a["prev"].isEnabled() and a["prev_main"].isEnabled()
+        assert not a["fast_forward"].isEnabled()
+        port.refresh_tray(_state(can_prev=False, can_fast_forward=True))
+        assert not a["prev"].isEnabled() and not a["prev_main"].isEnabled()
+        assert a["fast_forward"].isEnabled()
+    elif case == "paused":
+        port.refresh_tray(_state(change_enabled=True))
+        assert a["pause_resume"].text() == "Pause on current"
+        port.refresh_tray(_state(change_enabled=False))
+        assert a["pause_resume"].text() == "Resume regular changes"  # upstream :854-858
+    elif case == "quotes":
+        port.refresh_tray(_state(quotes_visible=False))
+        assert not a["quotes"].isVisible()
+        port.refresh_tray(_state(quotes_visible=True, quote_has_author=False))
+        assert a["quotes"].isVisible()
+        assert not a["google_quote_author"].isVisible()  # upstream :862 hides it
+        port.refresh_tray(_state(quotes_visible=True, quote_has_author=True))
+        assert a["google_quote_author"].isVisible()
+    elif case == "downloads":
+        port.refresh_tray(_state(has_downloaders=True, has_downloads=False))
+        assert a["downloads"].isVisible() and not a["downloads"].isEnabled()
+        port.refresh_tray(_state(has_downloaders=True, has_downloads=True))
+        assert a["downloads"].isEnabled()
+    elif case == "icon_none":
+        port.refresh_tray(_state(icon="Light"))
+        assert tray.icon.isVisible()
+        port.refresh_tray(_state(icon=None))
+        assert not tray.icon.isVisible()
+
+
+# ---- TM-04, TM-05, TM-06 (a1) -----------------------------------------------------------------
+
+TM04 = {"next": ("next_main", "next_wallpaper", {"manual": True}),
+        "prev": ("prev_main", "prev_wallpaper", {"manual": True}),
+        "pause": ("pause_resume", "on_pause_resume", {}),
+        "trash": ("trash", "move_to_trash", {"manual": True}),
+        "quit": ("quit", "on_quit", {})}
+
+
+@pytest.mark.parametrize("case", list(TM04))
+def test_tm04_actions_reach_facade(case, rig):
+    """TM-04: triggering the item calls the `EngineFacade` member once, `manual=True` where
+    upstream passed a widget."""
+    tray, port, engine = rig
+    port.refresh_tray(_state(deleteable=True, can_prev=True, can_fast_forward=True,
+                             change_enabled=True))
+    action_id, member, kwargs = TM04[case]
+    tray.actions[action_id].trigger()
+    assert engine.calls == [(member, (), kwargs)], engine.calls
+
+
+@pytest.mark.parametrize("case", ["light", "dark", "num1", "current"])
+def test_tm05_icon_file(case, rig, tmp_path):
+    """TM-05: `TrayState.icon` "Light" / "Dark" / "1" → the bundled `variety-indicator*.png`;
+    a readable image path → that file (upstream `indicator.py:369-407`)."""
+    tray, port, _engine = rig
+    if case == "current":
+        image = tmp_path / "current.png"
+        shutil.copyfile(MEDIA / "variety-indicator-num2.png", image)
+        icon, want = str(image), image
+    else:
+        icon = {"light": "Light", "dark": "Dark", "num1": "1"}[case]
+        want = MEDIA / {"light": "variety-indicator.png", "dark": "variety-indicator-dark.png",
+                        "num1": "variety-indicator-num1.png"}[case]
+    port.refresh_tray(_state(icon=icon))
+    assert Path(tray.icon_path).resolve() == want.resolve(), tray.icon_path
+    assert not tray.icon.icon().isNull()
+
+
+def test_tm06_left_click_opens_menu(rig, monkeypatch):
+    """TM-06: `activated(Trigger)` → `menu.popup` once; `activated(Context)` → no call (Qt shows
+    the context menu itself)."""
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    tray, _port, _engine = rig
+    calls = []
+    monkeypatch.setattr(tray.menu, "popup", lambda *a: calls.append(a))
+    tray.icon.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert len(calls) == 1, calls
+    tray.icon.activated.emit(QSystemTrayIcon.ActivationReason.Context)
+    assert len(calls) == 1, calls

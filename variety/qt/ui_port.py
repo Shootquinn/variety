@@ -5,9 +5,10 @@
 scheduler's owner thread (the GUI thread; Threading rule, the `ThreadCheckingUIPort` rule at the
 Qt layer). `alert` shows `QMessageBox.warning` (`warning=True`, upstream `VarietyWindow.py:2068`)
 or `QMessageBox.information` (`:2446`) with OK; `QMessageBox` is a module name here so AL-01 can
-replace it. `quit` ends the application's event loop. Members owned by later parts log and
-return: `refresh_tray` (6.4a), `thumbs_*` (8.3), `show_preferences` (7.2), `show_welcome` and
-`ask_privacy` (7.1; False, as `HeadlessUIPort.ask_privacy`).
+replace it. `quit` ends the application's event loop. `refresh_tray` passes the state to
+`tray.refresh` once `variety.qt.tray.Tray` has attached itself as `tray` (6.4a); before that it
+logs. Members owned by later parts log and return: `thumbs_*` (8.3), `show_preferences` (7.2),
+`show_welcome` and `ask_privacy` (7.1; False, as `HeadlessUIPort.ask_privacy`).
 
 Notifications (TP-6.3b NT-01, NT-02; DR-8 default; upstream `VarietyWindow.py:1681-1696`): the
 port holds `tray_icon`, a hidden `QSystemTrayIcon` (the 6.4a tray reuses it). `notify` calls
@@ -38,6 +39,7 @@ class QtUIPort:
     def __init__(self, scheduler):
         self._scheduler = scheduler
         self.tray_icon = QSystemTrayIcon()
+        self.tray = None
 
     def _on_gui_thread(self, member):
         owner = self._scheduler.owner_thread()
@@ -62,7 +64,11 @@ class QtUIPort:
         self.tray_icon.showMessage(title, message, kind, NOTIFY_MS)
 
     def refresh_tray(self, state):
-        self._log("refresh_tray", getattr(state, "file", None))
+        if self.tray is None:
+            self._log("refresh_tray", getattr(state, "file", None))
+            return
+        self._on_gui_thread("refresh_tray")
+        self.tray.refresh(state)
 
     def alert(self, title, message, *, warning=False):
         self._on_gui_thread("alert")

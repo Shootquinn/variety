@@ -1,0 +1,317 @@
+"""The tray: icon and menu of the Qt shell (TP-6.4a TM-01..TM-06; DR-9; upstream
+`variety/indicator.py` `create_menu` `:59-312`, `left_click_event` `:323-331`, `set_icon`
+`:369-407`; `VarietyWindow.py` at `07dab4c`: `update_favorites_menuitems` `:695-722`,
+`update_indicator` `:724-919`, `update_indicator_icon` `:2570-2586`).
+
+`Tray(engine, ui_port)` is built on the GUI thread after the port. It uses `ui_port.tray_icon`
+(6.3b) as `Tray.icon`, sets `Tray.menu` as its context menu and attaches itself as
+`ui_port.tray`; `QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions`
+maps each `tests/qt/indicator_menu_spec.json` `id` (the upstream `Indicator` attribute) to its
+`QAction`; a submenu id maps to the `QAction` of the submenu. Labels are the upstream `_()`
+strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist when
+`engine.platform.capabilities().slideshow` (upstream `indicator.py:283`).
+
+Actions call `EngineFacade` members on `engine`, `manual=True` where upstream passed a widget.
+UI-side handlers: Copy to Clipboard → `clipboard.copy_quote`; History, Wallpaper Selector,
+Recent Downloads → `ui_port.thumbs_toggle(kind)` (windows at 8.3; the check mark follows
+`Tray.thumbs_showing(kind)`, False until then); Preferences, Quote Preferences, Where is it
+from?, Donate → `ui_port.show_preferences()` (pages at 7.2), Donate also
+`platform.open_url(DONATE_URL)`; About logs (dialog at 7.1).
+
+`refresh(state)` is the UI half of `update_indicator` and `update_indicator_icon`: one pass over
+the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
+`variety-indicator*.png`; a readable image path is used as the icon. After an automatic change
+Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
+values of the latest state.
+
+Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
+events to a tray icon on Windows (S14 SC-1, `qwindowssystemtrayicon.cpp:370-423` at Qt
+`v6.12.1`): the scroll tip is built and hidden (`tests/qt/glade_waivers.csv`).
+"""
+
+import functools
+import logging
+import os
+
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QAction, QCursor, QGuiApplication, QIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+from variety.qt import clipboard
+from variety.Util import Util, _
+from variety_lib import varietyconfig
+
+logger = logging.getLogger("variety")
+
+REENABLE_MS = 2000
+DONATE_URL = (
+    "https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring=0"
+    "&item_name=Variety+Wallpaper+Changer&currency_code=EUR"
+)
+THUMBS = {"history": "history", "selector": "selector", "downloads": "downloads"}
+
+
+def _plain(text):
+    """Text shown as written: `&` is no mnemonic."""
+    return text.replace("&", "&&")
+
+
+class Tray:
+    def __init__(self, engine, ui_port):
+        self.engine = engine
+        self.ui_port = ui_port
+        self.icon = ui_port.tray_icon
+        self.icon_path = None
+        self.actions = {}
+        self.thumbs_showing = lambda kind: False  # the 8.3 thumbs windows replace it
+        self._state = None
+        self._reenable = QTimer()
+        self._reenable.setSingleShot(True)
+        self._reenable.timeout.connect(self._file_operations)
+        self.menu = QMenu()
+        self._build()
+        self.icon.setContextMenu(self.menu)
+        self.icon.activated.connect(self._activated)
+        ui_port.tray = self
+
+    # ---- menu (indicator.py:59-312) -----------------------------------------------------------
+
+    def _add(self, menu, name, label, slot=None, check=False):
+        action = QAction(label, menu)
+        action.setCheckable(check)
+        if slot is not None:
+            action.triggered.connect(functools.partial(self._run, name, slot))
+        menu.addAction(action)
+        self.actions[name] = action
+        return action
+
+    def _run(self, name, slot, checked=False):
+        try:
+            slot(checked) if self.actions[name].isCheckable() else slot()
+        except Exception:
+            logger.exception("tray: %s failed", name)
+
+    def _build(self):
+        e, m, add = self.engine, self.menu, self._add
+        add(m, "next_main", _("_Next").replace("_", "&"),
+            lambda: e.next_wallpaper(manual=True))
+        add(m, "prev_main", _("_Previous").replace("_", "&"),
+            lambda: e.prev_wallpaper(manual=True))
+        m.addSeparator()
+        add(m, "file_label", _("Current desktop wallpaper"), lambda: e.open_file())
+        add(m, "show_origin", _("Show origin"), lambda: e.on_show_origin()).setEnabled(False)
+        add(m, "show_author", "Show author", lambda: e.on_show_author()).setEnabled(False)
+        add(m, "copy_to_favorites", _("Copy to _Favorites").replace("_", "&"),
+            lambda: e.copy_to_favorites())
+        add(m, "move_to_favorites", _("Move to Favorites"), lambda: e.move_to_favorites())
+        add(m, "trash", _("Delete to _Trash").replace("_", "&"),
+            lambda: e.move_to_trash(manual=True))
+        m.addSeparator()
+
+        im = QMenu(_("_Image").replace("_", "&"), m)
+        self.image_menu = im
+        self.actions["image_item"] = m.addMenu(im)
+        add(im, "next", _("_Next").replace("_", "&"), lambda: e.next_image_same_quote())
+        add(im, "prev", _("_Previous").replace("_", "&"),
+            lambda: e.prev_wallpaper(manual=True))
+        add(im, "fast_forward", _("_Next, skipping forward history").replace("_", "&"),
+            lambda: e.next_wallpaper(bypass_history=True, manual=True))
+        im.addSeparator()
+        tip = add(im, "scroll_tip", _("Tip: Scroll wheel over icon\nfor Next and Previous"))
+        tip.setEnabled(False)
+        tip.setVisible(False)  # S14 SC-1: no wheel events on a Windows tray icon
+        im.addSeparator()
+        add(im, "pause_resume", _("Pause on current"), lambda: e.on_pause_resume())
+        im.addSeparator()
+        add(im, "focus", _("Where is it from?"), self.ui_port.show_preferences)
+        add(im, "no_effects", _("Show without effects"),
+            lambda checked: e.toggle_no_effects(checked), check=True)
+        add(im, "google_image", _("Google Image Search"), lambda: e.google_image_search())
+        im.addSeparator()
+        add(im, "rating", _("Set EXIF Rating"))
+
+        qm = QMenu(_("_Quote").replace("_", "&"), m)
+        self.quotes_menu = qm
+        self.actions["quotes"] = m.addMenu(qm)
+        add(qm, "next_quote", _("_Next").replace("_", "&"), lambda: e.next_quote())
+        add(qm, "prev_quote", _("_Previous").replace("_", "&"), lambda: e.prev_quote())
+        add(qm, "fast_forward_quote", _("_Next, skipping forward history").replace("_", "&"),
+            lambda: e.next_quote(bypass_history=True))
+        qm.addSeparator()
+        add(qm, "quotes_pause_resume", _("Pause on current"),
+            lambda: e.on_quotes_pause_resume())
+        qm.addSeparator()
+        add(qm, "quote_favorite", _("Save to Favorites"), lambda: e.quote_save_to_favorites())
+        add(qm, "quote_view_favs", _("View Favorites..."), lambda: e.quote_view_favorites())
+        qm.addSeparator()
+        add(qm, "quote_clipboard", _("Copy to Clipboard"),
+            lambda: clipboard.copy_quote(e, QGuiApplication.clipboard()))
+        add(qm, "view_quote", "", lambda: e.view_quote())
+        add(qm, "google_quote_text", _("Google Quote"), lambda: e.google_quote_text())
+        add(qm, "google_quote_author", _("Google Author"), lambda: e.google_quote_author())
+        qm.addSeparator()
+        add(qm, "quotes_preferences", _("Preferences..."), self.ui_port.show_preferences)
+        add(qm, "quotes_disable", _("Turn off"), lambda: e.disable_quotes())
+        m.addSeparator()
+
+        add(m, "history", _("_History").replace("_", "&"),
+            lambda checked: self._thumbs("history"), check=True)
+        add(m, "selector", _("_Wallpaper Selector").replace("_", "&"),
+            lambda checked: self._thumbs("selector"), check=True)
+        add(m, "downloads", _("Recent _Downloads").replace("_", "&"),
+            lambda checked: self._thumbs("downloads"), check=True)
+        if e.platform.capabilities().slideshow:
+            m.addSeparator()
+            add(m, "slideshow", _("Start Slideshow"), lambda: e.on_start_slideshow())
+        m.addSeparator()
+        add(m, "preferences", _("Preferences..."), self.ui_port.show_preferences)
+        add(m, "about", _("About"), lambda: logger.info("qt ui: about (dialog at 7.1)"))
+        add(m, "donate", _("Donate"), self._donate)
+        add(m, "quit", _("Quit"), lambda: e.on_quit())
+
+    def _thumbs(self, name):
+        self.ui_port.thumbs_toggle(THUMBS[name])
+        self.actions[name].setChecked(bool(self.thumbs_showing(THUMBS[name])))
+
+    def _donate(self):
+        self.ui_port.show_preferences()
+        self.engine.platform.open_url(DONATE_URL)
+
+    def _activated(self, reason):
+        if reason == QSystemTrayIcon.ActivationReason.Trigger:
+            self.menu.popup(QCursor.pos())
+
+    # ---- state (VarietyWindow.py:695-919, :2570-2586) -----------------------------------------
+
+    def refresh(self, state):
+        self._state = state
+        a, file = self.actions, state.file
+        a["prev"].setEnabled(state.can_prev)
+        a["prev_main"].setEnabled(state.can_prev)
+        a["fast_forward"].setEnabled(state.can_fast_forward)
+
+        a["file_label"].setVisible(bool(file))
+        a["file_label"].setEnabled(bool(file))
+        a["file_label"].setText(_plain(os.path.basename(file)) if file else _("Unknown"))
+        a["focus"].setEnabled(state.has_source)
+        a["trash"].setVisible(bool(file))
+        self._favorites_labels(state.favs_op)
+        self._reenable.stop()
+        self._file_operations(hold=state.auto_changed)
+        if state.auto_changed:
+            self._reenable.start(REENABLE_MS)
+
+        a["show_origin"].setVisible(bool(state.origin_label))
+        a["show_origin"].setEnabled(state.origin_enabled)
+        if state.origin_label:
+            # the engine doubles `_` in a folder label (GTK escaping, `engine.py:696`)
+            a["show_origin"].setText(_plain(state.origin_label.replace("__", "_")))
+        a["show_author"].setVisible(bool(state.author_label))
+        a["show_author"].setEnabled(bool(state.author_label))
+        if state.author_label:
+            a["show_author"].setText(_plain(state.author_label))
+
+        a["rating"].setEnabled(state.deleteable)
+        a["rating"].setMenu(self._rating_menu(file) if state.deleteable else None)
+
+        for name, kind in THUMBS.items():
+            a[name].setChecked(bool(self.thumbs_showing(kind)))
+        a["downloads"].setVisible(state.has_downloaders)
+        a["downloads"].setEnabled(state.has_downloads)
+        a["google_image"].setEnabled(state.has_image_url)
+        a["pause_resume"].setText(
+            _("Pause on current") if state.change_enabled else _("Resume regular changes"))
+
+        a["quotes"].setVisible(state.quotes_visible)
+        if state.quotes_visible:
+            a["google_quote_author"].setVisible(state.quote_has_author)
+            a["view_quote"].setVisible(bool(state.quote_source_name))
+            if state.quote_source_name:
+                a["view_quote"].setText(_plain(_("View at %s") % state.quote_source_name))
+            a["prev_quote"].setEnabled(state.quote_can_prev)
+            a["quotes_pause_resume"].setText(
+                _("Pause on current") if state.quotes_change_enabled
+                else _("Resume regular changes"))
+            a["quote_favorite"].setEnabled(not state.quote_in_favorites)
+            a["quote_favorite"].setText(
+                _("Already in Favorites") if state.quote_in_favorites
+                else _("Save to Favorites"))
+            a["quote_view_favs"].setEnabled(state.quote_favorites_exist)
+            a["quote_clipboard"].setEnabled(True)
+
+        a["no_effects"].setVisible(state.no_effects_visible)
+        a["no_effects"].setChecked(state.no_effects_active)
+        self._set_icon(state.icon)
+
+    def _favorites_labels(self, favs_op):
+        copy, move = self.actions["copy_to_favorites"], self.actions["move_to_favorites"]
+        if favs_op is None:
+            copy.setVisible(False)
+            move.setVisible(False)
+        elif favs_op == "favorite":
+            copy.setText(_("Already in Favorites"))
+            copy.setVisible(True)
+            move.setVisible(False)
+        else:
+            copy.setText(_("Copy to _Favorites").replace("_", "&"))
+            move.setText(_("Move to _Favorites").replace("_", "&") if favs_op == "move"
+                         else _("Move to Favorites"))
+            copy.setVisible(favs_op in ("copy", "both"))
+            move.setVisible(favs_op in ("move", "both"))
+
+    def _file_operations(self, hold=False):
+        """Trash, Copy, Move sensitivity of the latest state; all off while `hold`."""
+        state, a = self._state, self.actions
+        a["trash"].setEnabled(state.deleteable and not hold)
+        a["copy_to_favorites"].setEnabled(state.favs_op in ("copy", "both") and not hold)
+        a["move_to_favorites"].setEnabled(state.favs_op in ("move", "both") and not hold)
+
+    def _rating_menu(self, file):
+        """Upstream `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`)."""
+        try:
+            actual = Util.get_rating(file)
+        except Exception:
+            actual = None
+        menu = QMenu(self.image_menu)
+        rows = [("★" * n, n, actual == n) for n in range(5, 0, -1)]
+        rows += [None, (_("Unrated"), None, actual is None or actual == 0),
+                 (_("Rejected"), -1, actual is not None and actual < 0)]
+        for row in rows:
+            if row is None:
+                menu.addSeparator()
+                continue
+            label, rating, active = row
+            item = menu.addAction(label)
+            item.setCheckable(True)
+            item.setChecked(active)
+            item.setEnabled(not active)
+            item.triggered.connect(functools.partial(self._set_rating, file, rating))
+        return menu
+
+    def _set_rating(self, file, rating, checked=False):
+        try:
+            Util.set_rating(file, rating)
+            self.engine.on_rating_changed(file)
+        except Exception:
+            logger.exception("Could not set EXIF rating")
+            self.engine.show_notification(_("Could not set EXIF rating"))
+
+    def _set_icon(self, icon):
+        """Upstream `update_indicator_icon` and `Indicator.set_icon` (`indicator.py:369-407`)."""
+        if icon is None:
+            self.icon.hide()
+            return
+        if icon == "Light":
+            path = varietyconfig.get_data_file("media", "variety-indicator.png")
+        elif icon == "Dark":
+            path = varietyconfig.get_data_file("media", "variety-indicator-dark.png")
+        elif icon in ("1", "2", "3", "4"):
+            path = varietyconfig.get_data_file("media", "variety-indicator-num%s.png" % icon)
+        elif icon and os.access(icon, os.R_OK) and Util.is_image(icon):
+            path = icon
+        else:
+            path = varietyconfig.get_data_file("media", "variety-indicator.png")
+        if path != self.icon_path:
+            self.icon.setIcon(QIcon(path))
+            self.icon_path = path
+        self.icon.show()

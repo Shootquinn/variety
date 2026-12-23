@@ -1,0 +1,2 @@
+Glade id,reason,NR-4 clause,approver,sub-task
+scroll_tip,"Scroll wheel over the tray icon is not delivered by Qt on Windows (S14 SC-1, qwindowssystemtrayicon.cpp:370-423 at Qt v6.12.1); the tip entry is built and hidden",no removed features,SWE S14,6.4a
