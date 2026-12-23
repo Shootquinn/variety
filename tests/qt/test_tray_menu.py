@@ -233,14 +233,18 @@ def _state(**kw):
 
 
 TM03 = ["deleteable", "favs_copy", "favs_move", "favs_both", "favs_none", "favs_favorite",
-        "auto_changed", "nav", "paused", "quotes", "downloads", "icon_none"]
+        "auto_changed", "nav", "paused", "quotes", "downloads", "icon_none", "rating", "labels"]
 
 
 @pytest.mark.parametrize("case", TM03)
 def test_tm03_dynamic_items(case, rig, monkeypatch):
     """TM-03: `port.refresh_tray(TrayState(...))`, then the menu (upstream `update_indicator`
-    `VarietyWindow.py:724-919`, `update_favorites_menuitems` `:695-722`)."""
-    tray, port, _engine = rig
+    `VarietyWindow.py:724-919`, `update_favorites_menuitems` `:695-722`). [rating] (S16 FIX-1):
+    one rating `QMenu` over three refreshes, the entries of upstream
+    `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`), `Util.set_rating` and
+    `on_rating_changed` per entry. [labels] (S16 FIX-3): `&` shown as written, the engine's
+    doubled `_` of a folder label (`engine.py:688`) shown once."""
+    tray, port, engine = rig
     a = tray.actions
     if case == "deleteable":
         port.refresh_tray(_state(deleteable=True))
@@ -305,6 +309,42 @@ def test_tm03_dynamic_items(case, rig, monkeypatch):
         assert tray.icon.isVisible()
         port.refresh_tray(_state(icon=None))
         assert not tray.icon.isVisible()
+    elif case == "rating":
+        from PySide6.QtWidgets import QMenu
+
+        import variety.qt.tray as tray_mod
+
+        file, sets = _state().file, []
+        monkeypatch.setattr(tray_mod.Util, "get_rating", staticmethod(lambda f: 3))
+        monkeypatch.setattr(tray_mod.Util, "set_rating",
+                            staticmethod(lambda f, rating: sets.append((f, rating))))
+        for _n in range(3):
+            port.refresh_tray(_state(deleteable=True))
+        assert len(tray.image_menu.findChildren(QMenu)) == 1, \
+            len(tray.image_menu.findChildren(QMenu))
+        entries = a["rating"].menu().actions()
+        assert ["" if x.isSeparator() else x.text() for x in entries] == [
+            "\u2605" * 5, "\u2605" * 4, "\u2605" * 3, "\u2605" * 2, "\u2605", "",
+            "Unrated", "Rejected"]
+        by_text = {x.text(): x for x in entries if not x.isSeparator()}
+        three = by_text.pop("\u2605" * 3)
+        assert three.isChecked() and not three.isEnabled()
+        assert all(x.isEnabled() and not x.isChecked() for x in by_text.values()), \
+            [(t, x.isEnabled(), x.isChecked()) for t, x in by_text.items()]
+        for label in ("\u2605" * 2, "Unrated", "Rejected"):
+            by_text[label].trigger()
+        assert sets == [(file, 2), (file, None), (file, -1)], sets
+        assert engine.calls == [("on_rating_changed", (file,), {})] * 3, engine.calls
+        port.refresh_tray(_state(deleteable=False))
+        assert a["rating"].menu() is None
+    elif case == "labels":
+        port.refresh_tray(_state(file="C:\\w\\a_b & c.jpg", origin_label="C:\\w\\my__pics",
+                                 author_label="Author: R&D", quotes_visible=True,
+                                 quote_source_name="Q&A"))
+        assert a["file_label"].text() == "a_b && c.jpg"
+        assert a["show_origin"].text() == "C:\\w\\my_pics"
+        assert a["show_author"].text() == "Author: R&&D"
+        assert a["view_quote"].text() == "View at Q&&A"
 
 
 # ---- TM-04, TM-05, TM-06 (a1) -----------------------------------------------------------------

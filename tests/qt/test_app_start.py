@@ -81,8 +81,13 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
 
     def run_loop(engine, ui, platform, app, scheduler):
         state["order"].append("run_loop")
+        state["engine"] = engine
         QTimer.singleShot(500, engine.on_quit)
-        return real_run_loop(engine, ui, platform, app, scheduler)
+        try:
+            return real_run_loop(engine, ui, platform, app, scheduler)
+        finally:  # S16 FIX-2: the tray the engine's port holds, as run_loop leaves it
+            tray = engine.ui_port.tray
+            state["tray"] = (tray, tray is not None and tray.icon.isVisible())
 
     def exec_app(app):
         state["order"].append("exec")
@@ -121,13 +126,19 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
 
 def test_ap01_start_quit(live_main):
     """AP-01 [start_quit]: `main` exits 0 (`SystemExit(0)`) ≤ 20 s after
-    `engine.on_quit`; `engine.stop()` ran; no thread the run started is alive."""
+    `engine.on_quit`; `engine.stop()` ran; no thread the run started is alive. The engine's
+    port holds a `Tray` whose icon is hidden when `run_loop` returns (S16 FIX-2)."""
+    from variety.qt.tray import Tray
+
     code, took, state, alive = live_main()
     print("AP-01 [start_quit] %.2f s, stops %r" % (took, state["stops"]))
     assert code == 0, (code, state)
     assert took <= START_QUIT_S, took
     assert len(state["stops"]) == 1, state
     assert alive == [], alive
+    tray, icon_visible = state["tray"]
+    assert isinstance(tray, Tray), tray
+    assert icon_visible is False
 
 
 def test_n201_engine_start_inside_exec(live_main):

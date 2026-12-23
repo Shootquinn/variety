@@ -23,7 +23,8 @@ from?, Donate → `ui_port.show_preferences()` (pages at 7.2), Donate also
 the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
 `variety-indicator*.png`; a readable image path is used as the icon. After an automatic change
 Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
-values of the latest state.
+values of the latest state. The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
+cleared and refilled on each refresh with `deleteable`; without it the entry has no menu.
 
 Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
 events to a tray icon on Windows (S14 SC-1, `qwindowssystemtrayicon.cpp:370-423` at Qt
@@ -49,7 +50,7 @@ DONATE_URL = (
     "https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring=0"
     "&item_name=Variety+Wallpaper+Changer&currency_code=EUR"
 )
-THUMBS = {"history": "history", "selector": "selector", "downloads": "downloads"}
+THUMBS = ("history", "selector", "downloads")  # tray entry id = `thumbs_toggle` kind
 
 
 def _plain(text):
@@ -131,6 +132,7 @@ class Tray:
         add(im, "google_image", _("Google Image Search"), lambda: e.google_image_search())
         im.addSeparator()
         add(im, "rating", _("Set EXIF Rating"))
+        self.rating_menu = QMenu(im)  # one menu, refilled per refresh (S16 FIX-1)
 
         qm = QMenu(_("_Quote").replace("_", "&"), m)
         self.quotes_menu = qm
@@ -172,8 +174,8 @@ class Tray:
         add(m, "quit", _("Quit"), lambda: e.on_quit())
 
     def _thumbs(self, name):
-        self.ui_port.thumbs_toggle(THUMBS[name])
-        self.actions[name].setChecked(bool(self.thumbs_showing(THUMBS[name])))
+        self.ui_port.thumbs_toggle(name)
+        self.actions[name].setChecked(bool(self.thumbs_showing(name)))
 
     def _donate(self):
         self.ui_port.show_preferences()
@@ -214,10 +216,12 @@ class Tray:
             a["show_author"].setText(_plain(state.author_label))
 
         a["rating"].setEnabled(state.deleteable)
-        a["rating"].setMenu(self._rating_menu(file) if state.deleteable else None)
+        if state.deleteable:
+            self._fill_rating_menu(file)
+        a["rating"].setMenu(self.rating_menu if state.deleteable else None)
 
-        for name, kind in THUMBS.items():
-            a[name].setChecked(bool(self.thumbs_showing(kind)))
+        for name in THUMBS:
+            a[name].setChecked(bool(self.thumbs_showing(name)))
         a["downloads"].setVisible(state.has_downloaders)
         a["downloads"].setEnabled(state.has_downloads)
         a["google_image"].setEnabled(state.has_image_url)
@@ -268,13 +272,15 @@ class Tray:
         a["copy_to_favorites"].setEnabled(state.favs_op in ("copy", "both") and not hold)
         a["move_to_favorites"].setEnabled(state.favs_op in ("move", "both") and not hold)
 
-    def _rating_menu(self, file):
-        """Upstream `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`)."""
+    def _fill_rating_menu(self, file):
+        """Upstream `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`); `clear()`
+        deletes the entries of the previous file."""
         try:
             actual = Util.get_rating(file)
         except Exception:
             actual = None
-        menu = QMenu(self.image_menu)
+        menu = self.rating_menu
+        menu.clear()
         rows = [("★" * n, n, actual == n) for n in range(5, 0, -1)]
         rows += [None, (_("Unrated"), None, actual is None or actual == 0),
                  (_("Rejected"), -1, actual is not None and actual < 0)]
@@ -288,7 +294,6 @@ class Tray:
             item.setChecked(active)
             item.setEnabled(not active)
             item.triggered.connect(functools.partial(self._set_rating, file, rating))
-        return menu
 
     def _set_rating(self, file, rating, checked=False):
         try:
