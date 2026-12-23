@@ -19,7 +19,9 @@ The one bootstrap for every child process that runs a host or a backend member. 
    the item's teardown end. A value that fails the check writes `child: lift refused:
    <reason>` (`malformed value`, `token file missing`, `token mismatch`) and the child runs
    armed.
-4. The target: `runpy.run_module(<module>, run_name="__main__", alter_sys=True)`,
+4. `QT_QPA_PLATFORM=offscreen` in the child's environment, lifted or not (GS-11; S16r F-5 a):
+   no child shows a Qt window on the desktop, whatever the parent's value.
+5. The target: `runpy.run_module(<module>, run_name="__main__", alter_sys=True)`,
    `runpy.run_path(<script>, run_name="__main__")` or `exec` of `<code>` as `__main__`, with
    `sys.argv = [<module, script or "-c">, *args]`.
 Exit code: the target's `SystemExit` code (None → 0); an uncaught exception prints its
@@ -124,6 +126,7 @@ def main(argv):
         sys.stderr.flush()
     if not lifted:
         desktop_backstop.install()
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
     try:
         if mode == "-m":
             sys.argv = [target, *args]

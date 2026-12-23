@@ -492,3 +492,19 @@ def test_gs09_shfileoperation_blocked(case, tmp_path):
     assert "desktop backstop: ctypes.call_function shell32!SHFileOperationW" in r.stderr, r.stderr
     assert "BackstopBlocked" in r.stderr, r.stderr
     assert "rc " not in r.stdout, r.stdout
+
+
+# ---------------------------------------------------------------- GS-11 (TP-6.3a, [6.3a] fix)
+
+@pytest.mark.parametrize("case", ["unset", "windows"])
+def test_gs11_child_qt_platform(case):
+    """GS-11 (S16r F-5 a; W2-SE1 F-5, M3): `child.py` sets `QT_QPA_PLATFORM=offscreen` before
+    the target runs. [unset] the variable removed from the parent environment, [windows] set
+    to `windows` → the child prints `offscreen` in both."""
+    env = _env()
+    env.pop("QT_QPA_PLATFORM", None)
+    if case == "windows":
+        env["QT_QPA_PLATFORM"] = "windows"
+    r = _child("-c", "import os; print(os.environ.get('QT_QPA_PLATFORM'))", env=env)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "offscreen", (r.stdout, r.stderr)
