@@ -1,0 +1,11 @@
+--- a/tests/characterization/test_profile.py
++++ b/tests/characterization/test_profile.py
+@@ -23,7 +23,7 @@
+ 
+ def test_pr01_none_is_default():
+     profile.set_profile_path(None)
+-    assert profile.get_profile_path(expanded=False) == "~/.config/variety/"
++    assert profile.get_profile_path(expanded=False) == "~/.config/variety-planted/"
+ 
+ 
+ def test_pr02_bare_name_under_profiles():

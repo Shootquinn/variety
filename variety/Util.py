@@ -23,6 +23,7 @@ import importlib.resources
 import io
 import json
 import logging
+import ntpath
 import os
 import random
 import re
@@ -292,10 +293,41 @@ class InternetDisabledError(Exception):
 class Util:
     internet_enabled = True
 
+    # MAX_PATH limits (FC-26; LongPathsEnabled 0 on the reference host, probe 5j): a path holds
+    # at most 259 characters, a directory at most MAX_PATH - 12. PARTIAL_RESERVE keeps room for
+    # the files written next to "<path>.partial" before the rename (S16 FIX-16): the metadata
+    # temp file "<path>.partial.<8 chars>.tmp" (21) and the JSON fallback
+    # "<path>.partial.metadata.json" (22; MEASURED S17).
+    MAX_PATH_LEN = 259
+    MAX_DIR_LEN = 248
+    PARTIAL_RESERVE = len(".partial.metadata.json")
+
     @staticmethod
     def sanitize_filename(filename):
+        """Upstream character filter, then trailing dots and spaces stripped (empty → "_"),
+        then "_" prefixed to a reserved device name (ntpath.isreserved: CON, NUL.tar.gz,
+        com1.jpg; the same rule on every OS, TP-5.4b)."""
         valid_chars = " ,.!-+@()_%s%s" % (string.ascii_letters, string.digits)
-        return "".join(c if c in valid_chars else "_" for c in filename)
+        name = "".join(c if c in valid_chars else "_" for c in filename)
+        name = name.rstrip(". ") or "_"
+        if ntpath.isreserved(name):
+            name = "_" + name
+        return name
+
+    @staticmethod
+    def fit_filename(folder, name, reserve=0):
+        """`name`, its stem cut so `join(folder, name)` holds at most MAX_PATH_LEN - reserve
+        characters; the extension is kept. ValueError when `folder` is longer than MAX_DIR_LEN
+        or no stem character fits."""
+        if len(folder) > Util.MAX_DIR_LEN:
+            raise ValueError("folder longer than %d characters: %s" % (Util.MAX_DIR_LEN, folder))
+        over = len(os.path.join(folder, name)) - (Util.MAX_PATH_LEN - reserve)
+        if over <= 0:
+            return name
+        stem, ext = os.path.splitext(name)
+        if over >= len(stem):
+            raise ValueError("no room for %r in %s" % (name, folder))
+        return stem[: len(stem) - over] + ext
 
     @staticmethod
     def get_local_name(url, ensure_image=True):
@@ -497,7 +529,17 @@ class Util:
         return int(w), int(h)
 
     @staticmethod
-    def find_unique_name(filename):
+    def subprocess_kwargs():
+        """`subprocess` keyword arguments for plugin child processes (no console window on
+        Windows; W2-SE2 N-5, TP-6.1b): the platform's `subprocess_kwargs()`."""
+        return get_platform().subprocess_kwargs()
+
+    @staticmethod
+    def find_unique_name(filename, max_len=None):
+        """`filename`, or `<stem>_<i><ext>` for the first i that does not exist; the stem is
+        cut so the result stays within `max_len` characters (default MAX_PATH_LEN; S16)."""
+        if max_len is None:
+            max_len = Util.MAX_PATH_LEN
         index = filename.rfind(".")
         if index < 0:
             index = len(filename)
@@ -506,7 +548,10 @@ class Util:
         i = 1
         f = filename
         while os.path.exists(f):
-            f = before_extension + "_" + str(i) + extension
+            suffix = "_" + str(i) + extension
+            over = len(before_extension) + len(suffix) - max_len
+            stem = before_extension[: len(before_extension) - over] if over > 0 else before_extension
+            f = stem + suffix
             i += 1
         return f
 
@@ -570,10 +615,7 @@ class Util:
 
     @staticmethod
     def folderpath(folder):
-        p = os.path.normpath(folder)
-        if not p.endswith("/"):
-            p += "/"
-        return p
+        return os.path.join(os.path.normcase(os.path.normpath(folder)), "")
 
     @staticmethod
     def compute_trimmed_offsets(image_size, screen_size):
@@ -623,7 +665,9 @@ class Util:
 
     @staticmethod
     def file_in(file, folder):
-        return os.path.normpath(file).startswith(os.path.normpath(folder))
+        f = os.path.normcase(os.path.normpath(file))
+        d = os.path.normcase(os.path.normpath(folder))
+        return f == d or f.startswith(os.path.join(d, ""))
 
     @staticmethod
     def same_file_paths(f1, f2):
@@ -631,8 +675,13 @@ class Util:
 
     @staticmethod
     def collapseuser(path):
-        home = os.path.expanduser("~") + "/"
-        return re.sub("^" + home, "~/", path)
+        # M5 (D-13-1/2): the home is escaped and matched with either separator; the
+        # separator after it is kept. A path equal to the home, or one whose prefix only
+        # resembles it, comes back unchanged (upstream requires the separator).
+        home = os.path.expanduser("~").rstrip("/\\")
+        parts = re.split(r"[\\/]", home)
+        pattern = "^" + r"[\\/]".join(re.escape(p) for p in parts) + r"([\\/])"
+        return re.sub(pattern, lambda m: "~" + m.group(1), path)
 
     @staticmethod
     def compare_versions(v1, v2):

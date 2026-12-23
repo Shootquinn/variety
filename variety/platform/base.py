@@ -7,7 +7,10 @@ bindings (TP-2.3 PS-08; Design Notes, Core boundary).
 
 Hook precedence (DR-12, DR-4, DR-5; SE F-2; Design Notes). The hook base is
 the configured script path (the `*_script` option, passed as `script=`) or,
-when none is given, `<known_folders()["config"]>/scripts/<name>`.
+when none is given, `<known_folders()["config"]>/scripts/<name>`. The core
+passes the option on every call, and its default is `<current profile>/scripts/<name>`
+(`Options.set_defaults`); `script=None` resolves under the default profile, for
+callers without options (S12r, W2-SE1 F-4).
 `resolve_hook` returns the base itself when its extension is one of `.bat`,
 `.cmd`, `.ps1`, `.py`, else the first of base + those extensions that exists;
 an extensionless file (upstream's bash script) is never a hook. A configured
@@ -35,15 +38,17 @@ and autostart on `profile_key(profile)`. The default profile is the one whose
 key equals `profile_key(known_folders()["config"])`.
 
 Threading (S14, W2-SE N-3). Members may be called from any thread.
-`set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `run_hook` and
-`edit_file` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
+`set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `run_hook`, `edit_file`
+and `trash` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
 the thread that owns the Scheduler, except on the start path (`VarietyEngine.start`
 → `reload_config` → `load_history` → `get_wallpaper`, once, bounded by
 `HOOK_TIMEOUT`; SWE S6r F-3) and the quit path. An `ipc_serve` handler runs on
-a backend thread and calls only `engine.query`/`engine.dispatch`.
+a backend thread, runs only `engine.query`, and posts `engine.dispatch` through
+`Scheduler.call_soon` (W2-SE1 N-1).
 """
 
 import abc
+import logging
 import os
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
@@ -107,7 +112,9 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def set_wallpaper(self, path: str, mode: str, *, auto: str = "manual",
                       original: Optional[str] = None, script: Optional[str] = None) -> None:
-        """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3."""
+        """Run the hook (`script` = the `set_wallpaper_script` option), then apply unless it exited 3.
+
+        Raises ValueError for a mode outside `MODES` (after the hook ran), OSError when the backend apply fails; an exception from `run_hook` propagates."""
         hook = self.resolve_hook("set_wallpaper", script=script)
         if hook is not None:
             r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
@@ -120,7 +127,9 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def get_wallpaper(self, *, script: Optional[str] = None) -> Optional[str]:
-        """The hook's stripped stdout on rc 0 (`script` = the `get_wallpaper_script` option), else the backend's read."""
+        """The hook's stripped stdout on rc 0 (`script` = the `get_wallpaper_script` option), else the backend's read.
+
+        Never raises for a failed read: the backend returns None. An exception from `run_hook` propagates."""
         hook = self.resolve_hook("get_wallpaper", script=script)
         if hook is not None:
             r = self.run_hook(hook, [], timeout=HOOK_TIMEOUT)
@@ -132,7 +141,10 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def set_lock_screen(self, path: str, mode: str, *, auto: str = "manual",
                         original: Optional[str] = None, script: Optional[str] = None) -> bool:
-        """The set rule gated on `capabilities().lock_screen` (`script` = the `set_lock_screen_script` option)."""
+        """The set rule gated on `capabilities().lock_screen` (`script` = the `set_lock_screen_script` option).
+
+        Raises ValueError for a mode outside `MODES` when the backend applies; an exception from `run_hook` or the backend apply propagates.
+        """
         can_apply = self.capabilities().lock_screen
         hook = self.resolve_hook("set_lock_screen", script=script)
         if hook is None and not can_apply:
@@ -154,22 +166,32 @@ class Platform(abc.ABC):
         `b` itself when its suffix (case-insensitive) is in `HOOK_EXTS` and it
         is a file; else the first file `b + ext`, `ext` in `HOOK_EXTS` order.
         A configured `script` is authoritative: no fallback to the default folder.
+        An empty or whitespace-only `script` means no hook (RH-2). More than one
+        `b + ext` file → the first, and one WARNING naming all of them.
+
+        Never raises.
         """
         if script is None:
             base = os.path.join(self.known_folders()["config"], "scripts", name)
+        elif not script.strip():
+            return None
         else:
             base = script
         if os.path.splitext(base)[1].lower() in HOOK_EXTS and os.path.isfile(base):
             return base
-        for ext in HOOK_EXTS:
-            candidate = base + ext
-            if os.path.isfile(candidate):
-                return candidate
-        return None
+        found = [base + ext for ext in HOOK_EXTS if os.path.isfile(base + ext)]
+        if len(found) > 1:
+            logging.getLogger("variety").warning(
+                "Hook %s: %d scripts found, running the first: %s", name, len(found),
+                ", ".join(found))
+        return found[0] if found else None
 
     @abc.abstractmethod
     def run_hook(self, path: str, args: List[str], *, timeout: float = HOOK_TIMEOUT) -> HookResult:
-        """Run a hook script with `args`; never raises on rc ≠ 0 or timeout."""
+        """Run a hook script with `args`; the result carries rc ≠ 0 and timeouts.
+
+        Never raises.
+        """
 
     # Protected backend hooks: not members, not abstract.
 
@@ -186,34 +208,56 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def acquire_instance(self, profile: str):
-        """A lock object with `release()`, or None when another instance holds the profile."""
+        """A lock object with `release()`, or None when another instance holds the profile.
+
+        Raises OSError when the mutex cannot be created.
+        """
 
     @abc.abstractmethod
     def ipc_serve(self, profile: str, handler: Callable[[List[str]], Optional[str]]):
         """Serve `handler(argv) -> str | None` for the profile; returns an object with `close()`.
 
-        `handler` runs on a backend thread and calls only `engine.query`/`engine.dispatch`.
+        `handler` runs on a backend thread, runs only `engine.query`, and posts
+        `engine.dispatch` through `Scheduler.call_soon` (W2-SE1 N-1).
+        Raises OSError or ValueError (key file).
         """
 
     @abc.abstractmethod
     def ipc_send(self, profile: str, argv: List[str]) -> str:
-        """Send argv to the running instance; its reply, "" for None. Raises NoInstance."""
+        """Send argv to the running instance; its reply, "" for None.
+
+        Raises NoInstance; ValueError (key file); OSError (refused, no reply, SID lookup).
+        """
 
     # ------------------------------------------------------------ shell actions
 
     @abc.abstractmethod
     def get_autostart(self, profile: str) -> bool:
-        """Whether Variety starts at logon with `profile`."""
+        """Whether Variety starts at logon with `profile`.
+
+        Never raises: a read failure is logged and reported as False.
+        """
 
     @abc.abstractmethod
     def set_autostart(self, enabled: bool, profile: str) -> None:
-        """Start (or stop starting) Variety at logon with `profile`."""
+        """Start (or stop starting) Variety at logon with `profile`.
+
+        Raises OSError; ValueError (the Windows Run value over 260 characters).
+        """
 
     @abc.abstractmethod
-    def open_path(self, path: str) -> None: ...
+    def open_path(self, path: str) -> None:
+        """Open `path` with its associated application.
+
+        Raises OSError.
+        """
 
     @abc.abstractmethod
-    def open_url(self, url: str) -> None: ...
+    def open_url(self, url: str) -> None:
+        """Open an http or https `url` in the default browser.
+
+        Raises OSError; ValueError (any other scheme).
+        """
 
     @abc.abstractmethod
     def edit_file(self, path: str) -> None:
@@ -221,32 +265,48 @@ class Platform(abc.ABC):
 
         Blocks: callers run it off the owner thread and schedule any reload back
         onto the owner (S14, W2-SE F-4; TP-3.2 CM-08).
+
+        Never raises: a failure to start the editor is logged.
         """
 
     @abc.abstractmethod
     def trash(self, path: str) -> bool:
-        """Move a file to the trash: True when done, False when it does not exist or cannot be moved."""
+        """Move a file to the trash: True when done, False when it does not exist or cannot be moved.
+
+        Never raises.
+        """
 
     # ------------------------------------------------------------ locations, tools, geometry
 
     @abc.abstractmethod
     def known_folders(self) -> Dict[str, str]:
         """Absolute paths for `config` (the default profile directory), `cache`, `pictures`,
-        `system_wallpapers` and `profiles` (the parent of named profiles)."""
+        `system_wallpapers` and `profiles` (the parent of named profiles).
+
+        Never raises: a failed lookup falls back (`Options.set_defaults` reads it on every load)."""
 
     @abc.abstractmethod
     def tool_path(self, name: str) -> Optional[str]:
-        """Path of an external tool (`magick`, `variety-slideshow`, ...), or None."""
+        """Path of an external tool (`magick`, `variety-slideshow`, ...), or None.
+
+        Never raises: a failed lookup returns None."""
 
     @abc.abstractmethod
     def subprocess_kwargs(self) -> dict:
-        """Extra keyword arguments for every subprocess the core starts."""
+        """Extra keyword arguments for every subprocess the core starts.
+
+        Never raises."""
 
     @abc.abstractmethod
-    def display_geometry(self) -> DisplayGeometry: ...
+    def display_geometry(self) -> DisplayGeometry:
+        """Primary and virtual sizes in physical pixels. Raises OSError on any API failure."""
 
     @abc.abstractmethod
-    def find_font_file(self, family: str, weight: str, style: str) -> Optional[str]: ...
+    def find_font_file(self, family: str, weight: str, style: str) -> Optional[str]:
+        """Font file for a `fontspec` family, weight and style, or None.
+
+        Never raises: no match or a registry error returns None."""
 
     @abc.abstractmethod
-    def capabilities(self) -> Capabilities: ...
+    def capabilities(self) -> Capabilities:
+        """What this backend can do. Never raises."""

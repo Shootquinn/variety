@@ -20,8 +20,8 @@ owner thread of `scheduler`. A worker submits through
 Platform by constructor only (E-16): no process globals.
 
 `quote_renderer` (P-1): a callable `(quote, author, src, dst, options) -> None`
-that draws a quote onto an image; the GTK window injects
-`QuoteWriter.write_quote`, the headless host none. Used by `apply_quote` ([3.2a]).
+that draws a quote onto an image; `variety.host.run` injects `QuoteWriter.make_renderer(platform)`
+([6.2]); the frozen GTK window injects `QuoteWriter.write_quote`. Used by `apply_quote` ([3.2a]).
 """
 
 import dataclasses
@@ -46,7 +46,7 @@ from variety.plugins.downloaders.DefaultDownloader import SAFE_MODE_BLACKLIST
 from variety.plugins.downloaders.ImageSource import ImageSource
 from variety.plugins.downloaders.SimpleDownloader import SimpleDownloader
 from variety.plugins.IVarietyPlugin import IVarietyPlugin
-from variety.profile import DEFAULT_PROFILE_PATH, get_profile_path
+from variety.profile import get_profile_path
 from variety.QuotesEngine import QuotesEngine
 from variety.Util import Util, _
 from variety_lib import varietyconfig
@@ -258,26 +258,35 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         return self._start_thread(timer)
 
     def _maybe_copy_script(self, script):
-        """Copy a script, if missing, to the Variety profile path."""
-        if not os.path.exists(os.path.join(self.scripts_folder, script)):
+        """Copy a hook script, if missing, to the Variety profile path. On Windows the
+        commented `<script>.bat.example` (TP-5.3; no hook resolves it), never the bash script."""
+        if os.name == "nt":
+            script += ".bat.example"
+        target = os.path.join(self.scripts_folder, script)
+        if not os.path.exists(target):
             logger.info(
                 lambda: "Missing %s file, copying it from %s"
                 % (script, varietyconfig.get_data_file("scripts", script))
             )
-            Util.copy_with_replace(
-                varietyconfig.get_data_file("scripts", script),
-                os.path.join(self.scripts_folder, script),
-                {DEFAULT_PROFILE_PATH.replace("~", "$HOME"): get_profile_path(expanded=True)},
-            )
+            shutil.copyfile(varietyconfig.get_data_file("scripts", script), target)
+
+    def _config_placeholders(self):
+        """Tokens of the shipped variety.conf (TP-5.4c): the profile path (ends in "/", the
+        upstream convention) and the platform's system wallpapers folder."""
+        return {
+            "${profile}": get_profile_path(expanded=False),
+            "${system_wallpapers}": self.platform.known_folders()["system_wallpapers"],
+        }
 
     def prepare_config_folder(self):
         self.config_folder = get_profile_path()
         Util.makedirs(self.config_folder)
+        placeholders = self._config_placeholders()
 
         Util.copy_with_replace(
             varietyconfig.get_data_file("config", "variety.conf"),
             os.path.join(self.config_folder, "variety_latest_default.conf"),
-            {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
+            placeholders,
         )
 
         if not os.path.exists(os.path.join(self.config_folder, "variety.conf")):
@@ -288,7 +297,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             Util.copy_with_replace(
                 varietyconfig.get_data_file("config", "variety.conf"),
                 os.path.join(self.config_folder, "variety.conf"),
-                {DEFAULT_PROFILE_PATH: get_profile_path(expanded=False)},
+                placeholders,
             )
 
         if not os.path.exists(os.path.join(self.config_folder, "ui.conf")):
@@ -1477,11 +1486,11 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
                 )
             )
 
-        file_normpath = os.path.normpath(file)
+        file_normpath = os.path.normcase(os.path.normpath(file))
         for s in prioritized_sources:
             try:
                 if s[1] == Options.SourceType.IMAGE:
-                    if os.path.normpath(s[2]) == file_normpath:
+                    if os.path.normcase(os.path.normpath(s[2])) == file_normpath:
                         return s
                 elif file_normpath.startswith(Util.folderpath(self.get_folder_of_source(s))):
                     return s
@@ -1626,7 +1635,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         if not os.access(file, os.W_OK):
             return "copy"
 
-        file_normpath = os.path.normpath(file)
+        file_normpath = os.path.normcase(os.path.normpath(file))
         for pair in self.options.favorites_operations:
             folder = pair[0]
             folder_lower = folder.lower().strip()
@@ -1634,10 +1643,9 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
                 folder = self.real_download_folder
             elif folder_lower == "fetched":
                 folder = self.options.fetched_folder
-            elif folder_lower == "others":
-                folder = "/"
 
-            folder = Util.folderpath(folder)
+            # "others" matches every file; folderpath("") would be ".\" (D-14a-4)
+            folder = "" if folder_lower == "others" else Util.folderpath(folder)
 
             if file_normpath.startswith(folder):
                 op = pair[1].lower().strip()

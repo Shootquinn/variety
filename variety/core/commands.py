@@ -36,6 +36,7 @@ import os
 import subprocess
 import threading
 import urllib.parse
+import urllib.request
 
 from variety.ImageFetcher import ImageFetcher
 from variety.Options import Options
@@ -118,7 +119,9 @@ class CommandsMixin:
                             _("Deleting to trash failed, check variety.log for more information."),
                         )
 
-                self.scheduler.call_soon(_go)
+                # Platform.trash blocks (SHFileOperationW): a worker thread (W2-SE2 N-4);
+                # show_notification goes through call_soon.
+                self._start_thread(threading.Thread(target=_go, name="move_to_trash", daemon=True))
         except Exception:
             logger.exception(lambda: "Exception in move_to_trash")
 
@@ -146,7 +149,8 @@ class CommandsMixin:
             if file[0] == file[-1] == "'" or file[0] == file[-1] == '"':
                 file = file[1:-1]
 
-            file = file.replace("file://", "")
+            if file.startswith("file:"):
+                file = urllib.request.url2pathname(file, require_scheme=True)
             return file
         except Exception:
             logger.exception(lambda: "Could not get current wallpaper")
@@ -215,10 +219,7 @@ class CommandsMixin:
             if should_notify:
                 self.show_notification(
                     _("Variety: Created autostart desktop entry"),
-                    _(
-                        "We created a new desktop entry in ~/.config/autostart. "
-                        "Variety should start automatically on next login."
-                    ),
+                    _("Variety will start automatically when you sign in."),
                 )
         except Exception:
             logger.exception(lambda: "Error while creating autostart desktop entry")
@@ -239,8 +240,11 @@ class CommandsMixin:
 
         def _go():
             try:
-                if self.options.slideshow_mode.lower() != "window":
-                    subprocess.call(["killall", "-9", "variety-slideshow"], **kwargs)
+                # SS-1 (b): stop this engine's last slideshow, never a process by name.
+                previous = getattr(self, "_slideshow_proc", None)
+                if (self.options.slideshow_mode.lower() != "window" and previous is not None
+                        and previous.poll() is None):
+                    previous.terminate()
 
                 args = [slideshow]
                 args += ["--seconds", str(self.options.slideshow_seconds)]
@@ -310,7 +314,7 @@ class CommandsMixin:
                         pass
                 # "all": upstream started one process per Gdk monitor; the Platform seam has no
                 # monitor count, so one process starts without --monitor (C-38, S12 rules).
-                subprocess.Popen(args, **kwargs)
+                self._slideshow_proc = subprocess.Popen(args, **kwargs)
             except Exception:
                 logger.exception("Could not start slideshow:")
 

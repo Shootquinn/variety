@@ -1,0 +1,60 @@
+diff --git a/variety/core/commands.py b/variety/core/commands.py
+index 0d6ccde..1d40ac0 100644
+--- a/variety/core/commands.py
++++ b/variety/core/commands.py
+@@ -147,8 +147,6 @@ class CommandsMixin:
+             if file[0] == file[-1] == "'" or file[0] == file[-1] == '"':
+                 file = file[1:-1]
+ 
+-            if file.startswith("file:"):
+-                file = urllib.request.url2pathname(file, require_scheme=True)
+             return file
+         except Exception:
+             logger.exception(lambda: "Could not get current wallpaper")
+@@ -411,9 +409,9 @@ class CommandsMixin:
+                 elif options.fast_forward:
+                     self.next_wallpaper(bypass_history=True)
+                 elif options.next:
+-                    self.next_wallpaper()
+-                elif options.previous:
+                     self.prev_wallpaper()
++                elif options.previous:
++                    self.next_wallpaper()
+ 
+                 if options.pause:
+                     self.on_pause_resume(change_enabled=False)
+diff --git a/variety/core/imaging.py b/variety/core/imaging.py
+index 2308a17..705c63e 100644
+--- a/variety/core/imaging.py
++++ b/variety/core/imaging.py
+@@ -61,7 +61,7 @@ class ImagingMixin:
+             return None
+ 
+         w, h = self.platform.display_geometry().primary
+-        args = [magick, filename, "-scale", f"{w}x{h}^"]
++        args = [magick, filename, f"{w}x{h}^"]
+ 
+         logger.info(lambda: f"Applying filter: {filter_str}")
+         # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+diff --git a/variety/platform/base.py b/variety/platform/base.py
+index 142f0d0..042f662 100644
+--- a/variety/platform/base.py
++++ b/variety/platform/base.py
+@@ -115,7 +115,7 @@ class Platform(abc.ABC):
+         Raises ValueError for a mode outside `MODES` (after the hook ran), OSError when the backend apply fails; an exception from `run_hook` propagates."""
+         hook = self.resolve_hook("set_wallpaper", script=script)
+         if hook is not None:
+-            r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
++            r = self.run_hook(hook, [path, auto, mode, path if original is None else original],
+                               timeout=HOOK_TIMEOUT)
+             if not r.timed_out and r.rc == HOOK_HANDLED:
+                 return None
+@@ -145,7 +145,7 @@ class Platform(abc.ABC):
+         if hook is None and not can_apply:
+             return False
+         if hook is not None:
+-            r = self.run_hook(hook, [path, auto, path if original is None else original, mode],
++            r = self.run_hook(hook, [path, auto, mode, path if original is None else original],
+                               timeout=HOOK_TIMEOUT)
+             if not can_apply or (not r.timed_out and r.rc == HOOK_HANDLED):
+                 return True

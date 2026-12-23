@@ -6,6 +6,17 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the network guard, installed at configure time for every run; under
   --run-network it is lifted only for the call phase of items marked
   `network` (SE F-5);
+- the desktop guard (TP-4.0 rule 9), installed at configure time for every
+  run; under --run-live it is lifted for an item marked `live_windows` across
+  its setup, call and teardown (`desktopguard.desktop_allowed`);
+- the child lift token (TP-5.1a, rule 13 (d)): for that same lifted item the plugin writes a
+  fresh `secrets.token_hex(16)` to `<session base temp>/lift/<uuid>.tok` at the start of its
+  setup and sets `VARIETY_TEST_LIFT=<file>|<token>`; at the end of its teardown it deletes the
+  file and the variable (`tests/_harness/child.py` lifts only on a live file); a
+  `VARIETY_TEST_LIFT` inherited at configure is removed (S6 FIX-1);
+- the host-roots layer (rule 15, S8b FIX-6): writes under `<LOCALAPPDATA>/variety`,
+  `<APPDATA>/variety`, `<APPDATA>/variety-profiles` raise `LiveBlocked`; installed at
+  configure, never lifted;
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
   cannot reach an index; removed only while the guard is lifted (SE F-5);
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
@@ -18,17 +29,20 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 - the fixture expect_violation(kind);
 - class-map application for upstream items (tests/upstream_classes.csv);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
+- the `Options.folders_provider` fixture (TP-6.1b): the run plays the host that sets it;
 - exclusion of the helper tests.TestDownloader.test_download_one_for.
 """
 
 import contextlib
 import os
+import secrets
+import uuid
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
 
-from tests._harness import netguard, violations
+from tests._harness import desktopguard, hostroots, netguard, violations
 from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
@@ -37,6 +51,7 @@ HELPER = ("tests.TestDownloader", "test_download_one_for")
 PIP_ENV = "PIP_NO_INDEX"
 _ENV_ABSENT = object()
 _PIPKEY = pytest.StashKey[object]()
+_DESKTOPKEY = pytest.StashKey[bool]()
 
 
 # ------------------------------------------------------------------ options
@@ -74,8 +89,18 @@ def skip_reason(markers, flags):
     return None
 
 
+LIFT_ENV = "VARIETY_TEST_LIFT"
+
+
 def pytest_configure(config):
+    # Rule 13 (d), S6 FIX-1: a lift token is valid only as issued by this session's plugin for
+    # a live item; one inherited from a parent session or a shell is dropped.
+    os.environ.pop(LIFT_ENV, None)
     netguard.install()
+    hostroots.install()  # rule 15 (S8b FIX-6): never lifted
+    # An in-process inner run (pytester) finds the guard installed and leaves it to the outer run.
+    config.stash[_DESKTOPKEY] = not desktopguard.installed()
+    desktopguard.install()
     config.stash[_PIPKEY] = os.environ.get(PIP_ENV, _ENV_ABSENT)
     os.environ[PIP_ENV] = "1"
     config.pluginmanager.register(_Recorder(config), "variety-recorder")
@@ -86,6 +111,8 @@ def pytest_unconfigure(config):
     # Leave the socket module and environment as found (matters only for
     # in-process runs).
     netguard.uninstall()
+    if config.stash.get(_DESKTOPKEY, False):
+        desktopguard.uninstall()
     if _PIPKEY in config.stash:
         prev = config.stash[_PIPKEY]
         if prev is _ENV_ABSENT:
@@ -169,6 +196,45 @@ def pytest_collection_modifyitems(session, config, items):
         if cls == "posix_path":
             it.add_marker(pytest.mark.xfail(
                 strict=True, reason="posix_path: assumes POSIX paths (5.4)"))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """Desktop guard lift (rule 9): setup, call and teardown of a `live_windows` item under
+    --run-live; the wrapper under test restores the desktop in teardown."""
+    allowed = desktopguard.desktop_allowed({m.name for m in item.iter_markers()},
+                                           _flags(item.config))
+    token_file = None
+    if allowed:
+        desktopguard.lift()
+        token_file = _issue_lift_token(item.config)
+    try:
+        return (yield)
+    finally:
+        if allowed:
+            _clear_lift_token(token_file)
+            desktopguard.restore()
+
+
+
+def _issue_lift_token(config):
+    """Rule 13 (d): token file under the session base temp; VARIETY_TEST_LIFT names it."""
+    folder = Path(config._tmp_path_factory.getbasetemp()) / "lift"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / ("%s.tok" % uuid.uuid4().hex)
+    token = secrets.token_hex(16)
+    path.write_text(token, encoding="ascii")
+    os.environ[LIFT_ENV] = "%s|%s" % (path, token)
+    return path
+
+
+def _clear_lift_token(path):
+    os.environ.pop(LIFT_ENV, None)
+    if path is not None:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -278,6 +344,24 @@ def harness_cwd_restore():
     yield
     if os.getcwd() != cwd:
         os.chdir(cwd)
+
+
+# ------------------------------------------------------------------ Options folders
+
+
+@pytest.fixture(autouse=True)
+def options_folders_provider():
+    """TP-6.1b: tests play the host, which sets `Options.folders_provider` (`variety.host.run`).
+    The provider asks `get_platform()` at each call, so an item reads its own FakePlatform
+    folders (CHAR `_subject.make_options` unchanged, no REBIND). Restored after the item.
+    In this plugin (S7) so pytester inner runs with `-p tests._harness.plugin` get it too."""
+    import variety.platform as platform_pkg
+    from variety.Options import Options
+
+    previous = Options.folders_provider
+    Options.folders_provider = lambda: platform_pkg.get_platform().known_folders()
+    yield
+    Options.folders_provider = previous
 
 
 # ------------------------------------------------------------------ reporting

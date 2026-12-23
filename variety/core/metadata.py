@@ -10,13 +10,19 @@ stays in `variety.Util`.
 
 Files are read as bytes (`pyexiv2.Image(path)` fails on a non-ASCII directory)
 and written back through a temp file in the same directory and `os.replace`.
+
+`read`, `write`, `get_rating` and `set_rating` run under one module `threading.RLock`
+(TP-5.1c ML-01; W2-SE2 N-3): from [5.1c2] IPC requests reach the engine from the server
+thread while the scheduler and worker threads also touch metadata.
 """
 
+import functools
 import json
 import logging
 import os
 import shutil
 import tempfile
+import threading
 
 import pyexiv2
 
@@ -52,6 +58,17 @@ _STRING_KEYS = (
     "noOriginPage",
 )
 _RATING_KEYS = ("Xmp.xmp.Rating", "Exif.Image.Rating", "Exif.Image.RatingPercent")
+
+
+_lock = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _lock:
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 def _open(path):
@@ -119,6 +136,7 @@ def _save(path, img):
         raise
 
 
+@_locked
 def read(path):
     """The Variety info dict embedded in `path`; raises if the file cannot be read."""
     img = _open(path)
@@ -155,6 +173,7 @@ def read(path):
     return info
 
 
+@_locked
 def write(path, info):
     """Embed `info` in `path`. True on success; False, logged, file unchanged on failure."""
     try:
@@ -208,6 +227,7 @@ def write(path, info):
         return False
 
 
+@_locked
 def get_rating(path):
     """Rating -1..5 from Xmp.xmp.Rating > Exif.Image.Rating > RatingPercent // 25 + 1, or None."""
     img = _open(path)
@@ -227,6 +247,7 @@ def get_rating(path):
     return rating
 
 
+@_locked
 def set_rating(path, rating):
     """Set the rating (-1..5) or clear it (None); raises ValueError before any file open."""
     if rating is not None and (rating < -1 or rating > 5):

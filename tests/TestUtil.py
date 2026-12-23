@@ -109,12 +109,20 @@ class TestUtil(unittest.TestCase):
                 pass  # OK
 
     def test_find_unique_name(self):
-        self.assertEqual("/etc/fstab_1", Util.find_unique_name("/etc/fstab"))
-        self.assertEqual("/etc/bash_1.bashrc", Util.find_unique_name("/etc/bash.bashrc"))
+        # OS-neutral rewrite (TP-5.4b, P-8): existing files in a temporary folder
+        with tempfile.TemporaryDirectory() as d:
+            fstab = os.path.join(d, "fstab")
+            bashrc = os.path.join(d, "bash.bashrc")
+            for f in (fstab, bashrc):
+                open(f, "w").close()
+            self.assertEqual(os.path.join(d, "fstab_1"), Util.find_unique_name(fstab))
+            self.assertEqual(os.path.join(d, "bash_1.bashrc"), Util.find_unique_name(bashrc))
 
     def test_folderpath(self):
-        self.assertEqual("/", Util.folderpath("/"))
-        self.assertEqual("/a/b/c/", Util.folderpath("/a/b/c"))
+        # OS-neutral rewrite (TP-5.4b, P-8): paths built with os.sep
+        self.assertEqual(os.sep, Util.folderpath(os.sep))
+        abc = os.path.join(os.sep, "a", "b", "c")
+        self.assertEqual(abc + os.sep, Util.folderpath(abc))
 
     def test_gtk_to_fcmatch_font(self):
         self.assertEqual(

@@ -1,7 +1,7 @@
-"""HL-03 known-bad input (S14 F-23), run under tests/core/fixtures/run_guarded.py: a name
-lookup, a direct-IP connect (TEST-NET-1, no lookup) and a loopback lookup. The backstop
-(S16 F-26) is installed first, behind the guard: an event the guard misses is blocked there and
-the probe prints `BackstopBlocked`."""
+"""HL-03 known-bad input (S14 F-23), run under `tests/_harness/child.py --net-report`
+(`run_guarded.py` until [5.1a]): a name lookup, a direct-IP connect (TEST-NET-1, no lookup)
+and a loopback lookup. The backstop (S16 F-26) is installed first, behind the guard: an event
+the guard misses is blocked there and the probe prints `BackstopBlocked`."""
 
 import socket
 

@@ -233,6 +233,7 @@ facade,options,attribute,EngineFacade.options,3.1a1,
 facade,preferences_dialog,attribute,qt/preferences,7.2,UI-side: the tray reads the Preferences window object
 facade,prev_quote,toolkit-free,EngineFacade.prev_quote,3.1a1,
 facade,prev_wallpaper,toolkit-free,EngineFacade.prev_wallpaper,3.1a1,
+facade,process_urls,mixed,EngineFacade.process_urls,3.2b2,Qt-side read: qt/clipboard posts whitelisted URLs (row 14); member added by SWE ruling S16r (W2-SE1 F-1); owner-only
 facade,quote,attribute,EngineFacade.quote,3.1a1,
 facade,quote_copy_to_clipboard,mixed,qt/clipboard,6.3,UI-side: clipboard write (SE F-9)
 facade,quote_save_to_favorites,mixed,EngineFacade.quote_save_to_favorites,3.1b,

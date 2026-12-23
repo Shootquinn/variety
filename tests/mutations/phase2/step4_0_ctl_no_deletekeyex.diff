@@ -1,0 +1,11 @@
+--- a/tests/_harness/desktopguard.py
++++ b/tests/_harness/desktopguard.py
+@@ -26,7 +26,7 @@
+ from tests._harness.desktop_backstop import blocked_command, spi_action, spi_address, spi_set
+ 
+ REGISTRY_NAMES = ("SetValueEx", "SetValue", "CreateKey", "CreateKeyEx", "DeleteValue",
+-                  "DeleteKey", "DeleteKeyEx")
++                  "DeleteKey")  # CONTROL: DeleteKeyEx not patched
+ 
+ _ORIG = {}
+ _state = {"armed": False, "hook": False}

@@ -3,12 +3,15 @@
 `class VarietyEngine(ImagingMixin, ...)` (S6r binding). The CSV `core/imaging`
 methods (`tests/core/method_allocation.csv`) move here from the GTK window
 with their bodies and run with the engine as `self`. Named edits (TP-3.2
-"Named edits at [3.2a]"): ImageMagick from `self.platform.tool_path("magick")`,
-"convert" when None (I-04, INV-DEFECT until 6.1); `self.platform.subprocess_kwargs()`
+"Named edits at [3.2a]"): ImageMagick from `self.platform.tool_path("magick")`;
+None runs no magick command and logs one WARNING per call (D-14b-1, `[6.1a]`;
+DL-17); `self.platform.subprocess_kwargs()`
 on each of the four magick runs; clock font files from
 `self.platform.find_font_file`, keyed by `fontspec.parse` of the GTK font
 option; a font placeholder with no file means no clock command and no run
-(C-24, DL-3); quotes drawn by the injected `self.quote_renderer` (P-1), one
+(C-24, DL-3); display geometry and the Pictures folder from `self.platform`
+(W2-SE2 F-2, `[6.1b1]`); filter placeholders replaced inside each token after
+`shlex.split` (D-14b-4, DL-19); quotes drawn by the injected `self.quote_renderer` (P-1), one
 WARNING per engine when it is None.
 
 Mixin bodies read engine fields (`options`, `platform`, `filters`, ...); the
@@ -38,9 +41,13 @@ class ImagingMixin:
     """Imaging methods of `VarietyEngine` (filters, clock, display mode, auto-rotate,
     quote, copy-to). Owner thread or the set-path worker, as upstream."""
 
-    def get_magick_cmd(self) -> str:
-        """Returns the path to the ImageMagick convert binary"""
-        return self.platform.tool_path("magick") or "convert"
+    def get_magick_cmd(self):
+        """Path of ImageMagick's `magick` from the platform, or None with one WARNING
+        (D-14b-1: no `convert` fallback; on Windows it is System32's FAT-to-NTFS tool)."""
+        magick = self.platform.tool_path("magick")
+        if magick is None:
+            logger.warning("ImageMagick not found: no magick command runs")
+        return magick
 
     def build_imagemagick_filter_cmd(self, filename, target_file):
         if not self.filters:
@@ -49,15 +56,21 @@ class ImagingMixin:
         filter_str = random.choice(self.filters).strip()
         if not filter_str:
             return None
+        magick = self.get_magick_cmd()
+        if magick is None:
+            return None
 
-        w, h = Util.get_primary_display_size()
-        args = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
+        w, h = self.platform.display_geometry().primary
+        args = [magick, filename, "-scale", f"{w}x{h}^"]
 
         logger.info(lambda: f"Applying filter: {filter_str}")
-        # Replace placeholders BEFORE splitting into a list
-        filter_str = filter_str.replace("%FILEPATH%", filename)
-        filter_str = filter_str.replace("%FILENAME%", os.path.basename(filename))
-        args.extend(shlex.split(filter_str))
+        # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+        # backslashes or spaces stays one token, verbatim
+        basename = os.path.basename(filename)
+        args.extend(
+            token.replace("%FILEPATH%", filename).replace("%FILENAME%", basename)
+            for token in shlex.split(filter_str)
+        )
 
         args.append(target_file)
 
@@ -67,10 +80,13 @@ class ImagingMixin:
     def build_imagemagick_clock_cmd(self, filename, target_file):
         if not (self.options.clock_enabled and self.options.clock_filter.strip()):
             return None
+        magick = self.get_magick_cmd()
+        if magick is None:
+            return None
 
-        w, h = Util.get_primary_display_size()
+        w, h = self.platform.display_geometry().primary
 
-        cmd = [self.get_magick_cmd(), filename, "-scale", f"{w}x{h}^"]
+        cmd = [magick, filename, "-scale", f"{w}x{h}^"]
 
         hoffset, voffset = Util.compute_trimmed_offsets(Util.get_size(filename), (w, h))
         clock_filter = self.options.clock_filter
@@ -176,10 +192,13 @@ class ImagingMixin:
     def apply_auto_rotate(self, to_set):
         try:
             if self.options.wallpaper_auto_rotate:
+                magick = self.get_magick_cmd()
+                if magick is None:
+                    return to_set
                 target_file = os.path.join(
                     self.wallpaper_folder, "wallpaper-auto-rotated-%s.jpg" % Util.random_hash()
                 )
-                cmd = [self.get_magick_cmd(), to_set, "-auto-orient", target_file]
+                cmd = [magick, to_set, "-auto-orient", target_file]
                 logger.info(lambda: f"ImageMagick auto-rotate cmd: {cmd}")
 
                 result = subprocess.run(cmd, check=False, **self.platform.subprocess_kwargs())
@@ -217,10 +236,13 @@ class ImagingMixin:
                     return mode_data.fixed_image_path, mode_data.set_wallpaper_param
                 if not mode_data.imagemagick_cmd:
                     return to_set, mode_data.set_wallpaper_param
+                magick = self.get_magick_cmd()
+                if magick is None:
+                    return to_set, "os"
                 target_file = os.path.join(
                     self.wallpaper_folder, "wallpaper-zoomed-%s.jpg" % Util.random_hash()
                 )
-                cmd = [self.get_magick_cmd(), to_set, *shlex.split(mode_data.imagemagick_cmd), target_file]
+                cmd = [magick, to_set, *shlex.split(mode_data.imagemagick_cmd), target_file]
                 logger.info(lambda: f"ImageMagick display mode cmd: {cmd}")
 
                 result = subprocess.run(cmd, check=False, **self.platform.subprocess_kwargs())
@@ -234,7 +256,7 @@ class ImagingMixin:
             return to_set, mode
         except Exception:
             logger.exception(lambda: "Could not apply display mode logic:")
-            return to_set
+            return to_set, "os"
 
     def apply_quote(self, to_set):
         try:
@@ -308,10 +330,8 @@ class ImagingMixin:
     def get_actual_copyto_folder(self, option=None):
         option = option or self.options.copyto_folder
         if option == "Default":
-            return (
-                Util.get_xdg_pictures_folder()
-                if not Util.is_home_encrypted()
-                else "/usr/share/backgrounds"
-            )
+            # the pictures folder (known_folders()["pictures"]); D-14b-3 removed the
+            # is_home_encrypted -> /usr/share/backgrounds branch
+            return self.platform.known_folders()["pictures"]
         else:
             return os.path.normpath(option)

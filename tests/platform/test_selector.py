@@ -93,22 +93,43 @@ def test_ps02_cached_until_reset(reselect):
     assert reselect.get_platform() is not a
 
 
+# Members whose Windows body has landed (Phase 2 owner table, TP-4.1b); the rest still raise.
+WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_hook",
+                  "set_lock_screen", "display_geometry", "capabilities",  # [4.1b]
+                  "acquire_instance", "ipc_serve", "ipc_send",  # [5.1c1]
+                  "get_autostart", "set_autostart",  # [5.2a]
+                  "open_path", "open_url", "edit_file", "trash",  # [5.2b]
+                  "run_hook",  # [5.3a]
+                  "tool_path", "subprocess_kwargs", "find_font_file")  # [6.1a]
+
+
 def test_ps03_windows_skeleton(reselect, monkeypatch):
-    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members raises NotImplementedError."""
+    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members outside
+    WINDOWS_BODIES raises NotImplementedError when called; each name in WINDOWS_BODIES resolves
+    to a function with a body (the MR-02 rule, `tests/_harness/member_body.py`) and is not
+    called: a real `set_wallpaper("C:/w.jpg", "zoom")` reaches `winreg.SetValueEx` and the
+    desktop guard; the bodies have their own rows (S8 FIX-2)."""
+    from tests._harness.member_body import has_body
+
     assert set(ARGS) == set(MEMBERS_20)
+    assert set(WINDOWS_BODIES) <= set(MEMBERS_20)
     monkeypatch.setenv("VARIETY_PLATFORM", "windows")
     reselect.reset_platform()
     p = reselect.get_platform()
     assert type(p).__name__ == "WindowsPlatform"
     assert type(p).__module__.startswith("variety.platform.windows")
-    not_raising = []
+    not_raising, no_body = [], []
     for name in MEMBERS_20:
+        if name in WINDOWS_BODIES:
+            if not has_body(getattr(type(p), name)):
+                no_body.append(name)
+            continue
         try:
             getattr(p, name)(*ARGS[name])
         except NotImplementedError:
             continue
         not_raising.append(name)
-    assert not_raising == []
+    assert (not_raising, no_body) == ([], []), (not_raising, no_body)
 
 
 def test_ps04_non_windows_host(reselect, monkeypatch):

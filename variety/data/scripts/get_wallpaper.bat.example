@@ -1,0 +1,10 @@
+@echo off
+REM Variety get_wallpaper hook (example). To use it, copy this file to get_wallpaper.bat
+REM in the same folder and edit it. Variety runs get_wallpaper.bat (or .cmd, .ps1, .py)
+REM with no arguments and a 10 second limit, and reads the path of the current wallpaper from
+REM its output. Exit code 0 with a non-empty output: Variety uses that path. Otherwise Variety
+REM reads the wallpaper from Windows.
+REM
+REM Example: print a fixed path.
+REM echo C:\Users\Public\Pictures\wallpaper.jpg
+exit /b 1

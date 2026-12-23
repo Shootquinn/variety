@@ -23,8 +23,8 @@ from variety_lib import varietyconfig
 class VarietyOptionParser(optparse.OptionParser):
     """Override optparse.OptionParser to allow for errors in options without exiting"""
 
-    def __init__(self, usage, version, report_errors=True):
-        optparse.OptionParser.__init__(self, usage=usage, version=version)
+    def __init__(self, usage, version, report_errors=True, prog=None):
+        optparse.OptionParser.__init__(self, usage=usage, version=version, prog=prog)
         self.report_errors = report_errors
 
     def print_help(self, file=None):
@@ -57,8 +57,8 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
 """
     )
 
-    parser = VarietyOptionParser(
-        usage=usage, version="%%prog %s" % varietyconfig.get_version(), report_errors=report_errors
+    parser = VarietyOptionParser(prog="variety", usage=usage,
+        version="%%prog %s" % varietyconfig.get_version(), report_errors=report_errors
     )
 
     parser.add_option(
@@ -67,9 +67,9 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
         dest="profile",
         help=_(
             "Profile name or full path to the configuration folder Variety should use. "
-            "If not specified, this is ~/.config/variety/. "
+            "If not specified, this is the default profile folder. "
             "If just a name is used instead of a full path, the profile folder will be "
-            "~/.config/variety-profiles/<name>. "
+            "the folder <name> in the profiles folder. "
             "Use only when initially starting Variety - changing the profile path requires "
             "restart. Several instances of Variety can be started when using different profiles, "
             "each with its own separate configuration. This can be used for example to control "
@@ -259,7 +259,7 @@ To set a specific wallpaper: %prog --set /some/local/image.jpg
         help=_(
             "Sets and applies an option. "
             "The option names are the same that are used in Variety's config file "
-            "~/.config/variety/variety.conf. "
+            "variety.conf in the profile folder. "
             "Multiple options can be set in a single command. "
             "Example: 'variety --set-option icon Dark --set-option clock_enabled True'. "
             "USE WITH CAUTION: You are changing the settings file directly in an unguarded way."

@@ -1,7 +1,8 @@
-"""HL-01..HL-03: the headless host `py -m variety.core.headless` (TP-3.3; SE F-1; W2-SE F-1,
-F-5, N-6; W2-SE1 F-4, F-5, N-5).
+"""HL-01..HL-03: the headless host `py -m variety.headless` (TP-3.3; TP-5.1b; SE F-1; W2-SE
+F-1, F-5, N-6; W2-SE1 F-4, F-5, N-5).
 
-The host (3.3b production, `variety/core/headless.py`): `--profile <p>`, the usual
+The host (3.3b production; out of core at [5.1b]: `variety/headless.py` on
+`variety.host.run`): `--profile <p>`, the usual
 command-line flags; order `set_profile_path(p)` → `set_current(s)` (ThreadScheduler) →
 `VarietyEngine(None, s, ui, get_platform())` (logging UIPort, no quote renderer) →
 `start(argv)`; it logs the platform and scheduler class names, `current() is
@@ -9,49 +10,60 @@ engine.scheduler`, `engine.platform is get_platform()` and `profile_key(engine.c
 == profile_key(<--profile>)`; `--quit` → `on_quit` on the owner → loop exits →
 `engine.stop()` → `scheduler.stop()`; exit 0 within 15 s (`Util.start_force_exit_thread(15)`).
 
+Every host child starts through `tests/_harness/child.py` (TP-5.1a, rule 13 (c); GS-06):
+HL-01 and HP-01 as `child.py -c <driver>`, HL-02 and HL-03 as `child.py --net-report <json>
+-m <module>`.
+
 HL-01 runs the module as `__main__` through a driver (`runpy`) that wraps every public
 Platform member of `get_platform()` with a recorder, so the members called from start to
 `--quit` (FakePlatform `calls` plus the unrecorded ones) are written to
 `tmp_path / "hl01_platform_members.txt"`; the path is printed (`-rP` evidence run copies
 it to cr_scratch\\step3_logs\\hl01_platform_members.txt, the Step 4 open input).
-HL-02/HL-03 run through `tests/core/fixtures/run_guarded.py` (3.3b production):
-`run_guarded.py --report <json> -m <module> [args...]` writes `{"events": []}` at start,
-installs a `sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records
-each non-loopback event as `[event, host]`, rewrites the report and raises
-`GuardBlocked(OSError)` before the lookup or connect (loopback = `is_loopback` or
-`localhost`; host None allowed), runs the module as `__main__` and exits with its code
-(S14 C-53). The driver rewrites the member file on each new name. No test writes outside
-tmp_path.
+HL-02/HL-03: `child.py --net-report <json> -m <module> [args...]` (the `run_guarded.py`
+contract, which it absorbs at `[5.1a]`) writes `{"events": []}` at start, installs a
+`sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records each
+non-loopback event as `[event, host]`, rewrites the report and raises `GuardBlocked(OSError)`
+before the lookup or connect (loopback = `is_loopback` or `localhost`; host None allowed),
+runs the module as `__main__` and exits with its code (S14 C-53). The driver rewrites the
+member file on each new name. No test writes outside tmp_path.
 
-Backstop (S16 F-26, C-61): `tests/core/fixtures/net_backstop.py` `install()` adds an audit
-hook that writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked` on a
-non-loopback lookup or connect. The HL-01 driver installs it before `run_module` (HL-01 runs
-outside the guard); the HL-03 probe installs it behind the guard. Both tests assert
-`net backstop:` absent.
+Backstop (S16 F-26, C-61): `child.py` installs `tests/core/fixtures/net_backstop.py` after its
+network hook; it writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked`
+on a non-loopback lookup or connect the hook let through. The HL-03 probe installs it again
+behind the hook. HL-01..HL-03 assert `net backstop:` absent.
+
+Desktop backstop (TP-4.0 rule 10, S4 FIX-5): `child.py` calls
+`tests._harness.desktop_backstop.install()` after its network layers, so a host child that
+reaches a registry write, an SPI set or a blocked process (System32 `convert.exe` through
+the bare `convert` fallback, ER-4 §0 correction 3) stops and writes `desktop backstop:` to
+stderr. HL-01..HL-03 assert the line absent.
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 CLONE = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 HEADLESS_CONF = FIXTURES / "headless.conf"
-RUN_GUARDED = FIXTURES / "run_guarded.py"
+CHILD = CLONE / "tests" / "_harness" / "child.py"
 TIMEOUT_S = 20
 
 _DRIVER = r'''
 import runpy, sys
-clone, out = sys.argv[1], sys.argv[2]
-sys.path.insert(0, clone)
-sys.argv = ["variety.core.headless"] + sys.argv[3:]
-from tests.core.fixtures.net_backstop import install
-install()
+out = sys.argv[1]  # child.py -c: sys.argv = ["-c", out, host args...]
+sys.argv = ["variety.headless"] + sys.argv[2:]
 from variety.platform import base, get_platform
 platform = get_platform()
+import json, os
+for key, path in json.loads(os.environ.get("HP01_FOLDERS", "{}")).items():
+    platform.set_folder(key, path)  # HP-01: FakePlatform roots under tmp_path
 called = set()
 
 
@@ -75,7 +87,7 @@ for name in dir(base.Platform):
         setattr(platform, name, _wrap(name, getattr(platform, name)))
 code = 0
 try:
-    runpy.run_module("variety.core.headless", run_name="__main__", alter_sys=True)
+    runpy.run_module("variety.headless", run_name="__main__", alter_sys=True)
 except SystemExit as e:
     code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
 finally:
@@ -106,8 +118,8 @@ def _env(tmp_path):
 
 
 def _require_host():
-    assert (CLONE / "variety" / "core" / "headless.py").is_file(), \
-        "No module named 'variety.core.headless' (3.3b)"
+    assert (CLONE / "variety" / "headless.py").is_file(), \
+        "No module named 'variety.headless' ([5.1b])"
 
 
 def test_hl01_headless_host(tmp_path):
@@ -117,17 +129,18 @@ def test_hl01_headless_host(tmp_path):
     _require_host()
     profile = _profile(tmp_path)
     members = tmp_path / "hl01_platform_members.txt"
-    r = subprocess.run([sys.executable, "-c", _DRIVER, str(CLONE), str(members),
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _DRIVER, str(members),
                         "--profile", str(profile), "--quit"],
                        capture_output=True, text=True, cwd=tmp_path, env=_env(tmp_path),
                        timeout=TIMEOUT_S)
     log = r.stdout + r.stderr
     assert "net backstop:" not in log, log
+    assert "desktop backstop:" not in r.stderr, log
     assert r.returncode == 0, log
     for needle in ("FakePlatform", "ThreadScheduler", "current() is engine.scheduler True",
-                   "engine.platform is get_platform() True",
-                   "profile_key(engine.config_folder) == profile_key(--profile) True"):
+                   "engine.platform is get_platform() True"):
         assert needle in log, (needle, log)
+    assert IDENTITY_NEEDLE in log, log
     assert members.is_file(), log
     names = members.read_text(encoding="utf-8").split()
     assert names, "empty member record"
@@ -135,10 +148,74 @@ def test_hl01_headless_host(tmp_path):
     print("HL-01 platform members:", members)
 
 
+# The host's identity line, exact (TP-4.1a Host; S6 FIX-4). Its right-hand side reads
+# `profile_key(--profile)` through [4.1a] D-13-5 and `profile_key(get_profile_path())` from
+# [4.1a] Profile roots.
+IDENTITY_NEEDLE = ("headless: profile_key(engine.config_folder) == "
+                   "profile_key(get_profile_path()) True")
+PROFILE_LINE = re.compile(r"headless: profile (.+?)'?\s*$", re.MULTILINE)  # log wraps in '
+
+
+def _profile_files(target):
+    """Profile files at `target` (created): variety.conf, `.firstrun`, `.version`."""
+    from variety_lib import varietyconfig
+
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(HEADLESS_CONF, target / "variety.conf")
+    (target / ".firstrun").write_text("", encoding="utf-8")
+    (target / ".version").write_text(varietyconfig.get_version(), encoding="utf-8")
+    return target
+
+
+@pytest.mark.parametrize("case", ["native_abs", "name", "default"])
+def test_hp01_host_profile_roots(case, tmp_path):
+    """HP-01 (TP-4.1a; W2-SE2 F-3; PP-1): the host resolves `--profile` against the
+    Platform's roots. The driver sets FakePlatform `config` and `profiles` under tmp_path.
+    [native_abs] `--profile <tmp>\\p` → `<tmp>\\p/` (passes today through `_profile_arg`:
+    the evidence that deleting it keeps the behavior; commit 2); [name] `--profile work` →
+    `<profiles>/work/`; [default] no `--profile` → `<config>/` (commit 3; RED-B: upstream
+    roots today). Exit 0 within 20 s; the logged profile, compared by `profile_key`, is the
+    expected one; identity line True; the profile directory exists. The tmp home also holds
+    both upstream-root profiles, so a run on the upstream roots stays offline and the red
+    reason is the logged path."""
+    from variety.platform.base import profile_key
+
+    _require_host()
+    config = tmp_path / "roots" / "config"
+    profiles = tmp_path / "roots" / "variety-profiles"
+    env = _env(tmp_path)
+    env["HP01_FOLDERS"] = json.dumps({"config": str(config), "profiles": str(profiles)})
+    home = Path(env["USERPROFILE"])
+    _profile_files(home / ".config" / "variety")
+    _profile_files(home / ".config" / "variety-profiles" / "work")
+    if case == "native_abs":
+        target = _profile_files(tmp_path / "p")
+        args = ["--profile", str(target)]
+        assert "\\" in args[1] and "/" not in args[1], args
+    elif case == "name":
+        target = _profile_files(profiles / "work")
+        args = ["--profile", "work"]
+    else:
+        target = _profile_files(config)
+        args = []
+    members = tmp_path / "hp01_platform_members.txt"
+    r = subprocess.run([sys.executable, str(CHILD), "-c", _DRIVER, str(members), *args,
+                        "--quit"], capture_output=True, text=True, cwd=tmp_path, env=env,
+                       timeout=TIMEOUT_S)
+    log = r.stdout + r.stderr
+    assert "net backstop:" not in log and "desktop backstop:" not in r.stderr, log
+    assert r.returncode == 0, log
+    logged = PROFILE_LINE.findall(log)
+    assert len(logged) == 1, log
+    assert profile_key(logged[0]) == profile_key(str(target)), (logged[0], str(target))
+    assert IDENTITY_NEEDLE in log, log
+    assert target.is_dir(), target
+
+
 def _guarded(tmp_path, module, *args):
-    assert RUN_GUARDED.is_file(), "fixture missing: %s (3.3b)" % RUN_GUARDED
+    assert CHILD.is_file(), "missing: %s ([5.1a])" % CHILD
     report = tmp_path / "guard_report.json"
-    r = subprocess.run([sys.executable, str(RUN_GUARDED), "--report", str(report), "-m", module,
+    r = subprocess.run([sys.executable, str(CHILD), "--net-report", str(report), "-m", module,
                         *args], capture_output=True, text=True, cwd=tmp_path,
                        env=_env(tmp_path), timeout=TIMEOUT_S)
     assert report.is_file(), r.stdout + r.stderr
@@ -146,18 +223,19 @@ def _guarded(tmp_path, module, *args):
 
 
 def test_hl02_headless_no_network(tmp_path):
-    """HL-02: the HL-01 run through run_guarded.py → exit 0, 0 network events."""
+    """HL-02: the HL-01 run through child.py --net-report → exit 0, 0 network events."""
     _require_host()
     profile = _profile(tmp_path)
-    r, rep = _guarded(tmp_path, "variety.core.headless", "--profile", str(profile), "--quit")
+    r, rep = _guarded(tmp_path, "variety.headless", "--profile", str(profile), "--quit")
     assert r.returncode == 0, r.stdout + r.stderr
+    assert "desktop backstop:" not in r.stderr, r.stdout + r.stderr
     assert rep["events"] == [], rep
 
 
 def test_hl03_guard_reports_lookup(tmp_path):
     """HL-03 (known-bad for HL-02; S14 F-23): fixture module with `getaddrinfo("example.com",
     80)`, a direct-IP `connect(("192.0.2.1", 80))` and `getaddrinfo("127.0.0.1", 80)` through
-    run_guarded.py → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
+    child.py --net-report → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
     guard; the loopback lookup runs; the backstop (S16 F-26) sees nothing."""
     r, rep = _guarded(tmp_path, "tests.core.fixtures.hl03_net_probe")
     assert rep["events"] == [["socket.getaddrinfo", "example.com"],
@@ -166,3 +244,4 @@ def test_hl03_guard_reports_lookup(tmp_path):
                    "loopback ran"):
         assert needle in r.stdout, (needle, r.stdout + r.stderr)
     assert "net backstop:" not in r.stderr, r.stdout + r.stderr
+    assert "desktop backstop:" not in r.stderr, r.stdout + r.stderr

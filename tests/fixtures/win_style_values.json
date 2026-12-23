@@ -1,0 +1,45 @@
+{
+  "zoom": {
+    "style": "10",
+    "tile": "0",
+    "type": "REG_SZ",
+    "name": "Fill",
+    "source": "survey §6 (DECLARED); Learn \"Theme File Format\" CONFIRMED (FC §3.1); type REG_SZ MEASURED (FC-2, probe 3b)"
+  },
+  "scaled": {
+    "style": "6",
+    "tile": "0",
+    "type": "REG_SZ",
+    "name": "Fit",
+    "source": "survey §6 (DECLARED); Learn \"Theme File Format\" CONFIRMED (FC §3.1); type REG_SZ MEASURED (FC-2, probe 3b)"
+  },
+  "stretched": {
+    "style": "2",
+    "tile": "0",
+    "type": "REG_SZ",
+    "name": "Stretch",
+    "source": "survey §6 (DECLARED); Learn \"Theme File Format\" CONFIRMED (FC §3.1); type REG_SZ MEASURED (FC-2, probe 3b)"
+  },
+  "centered": {
+    "style": "0",
+    "tile": "0",
+    "type": "REG_SZ",
+    "name": "Center",
+    "source": "survey §6 (DECLARED); Learn \"Theme File Format\" CONFIRMED (FC §3.1); type REG_SZ MEASURED (FC-2, probe 3b)"
+  },
+  "wallpaper": {
+    "style": "0",
+    "tile": "1",
+    "type": "REG_SZ",
+    "name": "Tile",
+    "source": "survey §6 (DECLARED); Learn \"Theme File Format\" CONFIRMED (FC §3.1); type REG_SZ MEASURED (FC-2, probe 3b)"
+  },
+  "spanned": {
+    "style": "22",
+    "tile": "0",
+    "type": "REG_SZ",
+    "name": "Span",
+    "status": "MEASURED",
+    "source": "MEASURED Q-6 2026-12-09, cr_scratch/step4_logs/q6_span.txt (Settings > Background > Span: WallpaperStyle '22' REG_SZ, TileWallpaper '0' REG_SZ); survey §6 DECLARED; FC-1"
+  }
+}
