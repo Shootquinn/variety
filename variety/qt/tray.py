@@ -204,7 +204,7 @@ class Tray:
         a["show_origin"].setVisible(bool(state.origin_label))
         a["show_origin"].setEnabled(state.origin_enabled)
         if state.origin_label:
-            # the engine doubles `_` in a folder label (GTK escaping, `engine.py:696`)
+            # the engine doubles `_` in a folder label (GTK escaping, `engine.py:688`)
             a["show_origin"].setText(_plain(state.origin_label.replace("__", "_")))
         a["show_author"].setVisible(bool(state.author_label))
         a["show_author"].setEnabled(bool(state.author_label))
