@@ -13,8 +13,10 @@ Notifications (TP-6.3b NT-01, NT-02; DR-8 default; upstream `VarietyWindow.py:16
 port holds `tray_icon`, a hidden `QSystemTrayIcon` (the 6.4a tray reuses it). `notify` calls
 `tray_icon.showMessage(title, message, Information, 5000)`, `Warning` with `important=True`
 (upstream urgency LOW / NORMAL); the `icon` argument is not used (the balloon shows the tray's
-icon). When `tray_available()` is False it logs the title and message at INFO and returns.
-`tray_available()` is the module seam over `QSystemTrayIcon.isSystemTrayAvailable()`.
+icon). When `tray_available()` is False, or the icon is hidden, it logs the title and message at
+INFO and returns (S14 FIX-1: `QSystemTrayIcon::showMessage` makes no call for a hidden icon,
+`qsystemtrayicon.cpp:391-397` at Qt `v6.12.1`). `tray_available()` is the module seam over
+`QSystemTrayIcon.isSystemTrayAvailable()`.
 """
 
 import logging
@@ -51,6 +53,9 @@ class QtUIPort:
         self._on_gui_thread("notify")
         if not tray_available():
             logger.info("notification (no system tray): %s: %s", title, message)
+            return
+        if not self.tray_icon.isVisible():
+            logger.info("notification (tray icon hidden): %s: %s", title, message)
             return
         kind = (QSystemTrayIcon.MessageIcon.Warning if important
                 else QSystemTrayIcon.MessageIcon.Information)

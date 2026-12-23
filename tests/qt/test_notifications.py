@@ -5,7 +5,9 @@ Interface this suite fixes (DECLARED, red stage S11): `QtUIPort(scheduler)` hold
 hidden `QSystemTrayIcon` (the 6.4a tray reuses it); `variety.qt.ui_port.tray_available()` returns
 `QSystemTrayIcon.isSystemTrayAvailable()` and is the seam NT-01 and NT-02 replace. `notify`
 calls `tray_icon.showMessage(title, message, <MessageIcon>, 5000)`: `Information`, or `Warning`
-with `important=True`. When `tray_available()` is False it logs the title at INFO and returns.
+with `important=True`. When `tray_available()` is False, or the tray icon is hidden, it logs the
+title at INFO and returns (S14 FIX-1: `QSystemTrayIcon::showMessage` does nothing unless the
+icon is visible, `qsystemtrayicon.cpp:391-397` at Qt `v6.12.1`); NT-01 patches `isVisible` True.
 Every row replaces `showMessage` on the instance with a spy: no native toast (the platform is
 offscreen in any case, `tests/qt/conftest.py`).
 """
@@ -55,15 +57,18 @@ def test_nt01_notify(case, port_spy, monkeypatch):
 
     port, spy, ui_port_mod = port_spy
     monkeypatch.setattr(ui_port_mod, "tray_available", lambda: True)
+    monkeypatch.setattr(port.tray_icon, "isVisible", lambda: True)
     port.notify("t", "m", important=(case == "important"))
     kind = (QSystemTrayIcon.MessageIcon.Warning if case == "important"
             else QSystemTrayIcon.MessageIcon.Information)
     assert spy.calls == [(("t", "m", kind, 5000), {})], spy.calls
 
 
-def test_nt02_no_tray(port_spy, monkeypatch):
-    """NT-02: `tray_available()` False → INFO line with the title, spy not called (it fails on
-    any call), no raise. Prints the real offscreen value (P-7 record; probe 6e: False)."""
+@pytest.mark.parametrize("case", ["no_tray", "hidden"])
+def test_nt02_no_tray(case, port_spy, monkeypatch):
+    """NT-02 [no_tray] `tray_available()` False; [hidden] (S14 FIX-1) tray available, icon hidden
+    (the port's state after construction) → INFO line with the title, spy not called (it fails
+    on any call), no raise. Prints the real offscreen value (P-7 record; probe 6e: False)."""
     from PySide6.QtWidgets import QSystemTrayIcon
 
     port, _spy, ui_port_mod = port_spy
@@ -71,7 +76,9 @@ def test_nt02_no_tray(port_spy, monkeypatch):
           % QSystemTrayIcon.isSystemTrayAvailable())
     failing = _Spy(fail=True)
     monkeypatch.setattr(port.tray_icon, "showMessage", failing)
-    monkeypatch.setattr(ui_port_mod, "tray_available", lambda: False)
+    monkeypatch.setattr(ui_port_mod, "tray_available", lambda: case == "hidden")
+    if case == "hidden":
+        assert not port.tray_icon.isVisible()
     records = []
 
     class _H(logging.Handler):
