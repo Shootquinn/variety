@@ -3,14 +3,15 @@
 `update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
 at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
 
-Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(engine, ui_port)` is
-built on the GUI thread after the port. It uses `ui_port.tray_icon` (6.3b) as `Tray.icon`, sets
+Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(facade, ui_port,
+platform)` (S16r F-1) is built on the GUI thread after the port. It uses `ui_port.tray_icon`
+(6.3b) as `Tray.icon`, sets
 `Tray.menu` (a `QMenu`) as its context menu and attaches itself as `ui_port.tray`;
 `QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions` maps each spec
 `id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
 `QAction` of the submenu. `Tray.icon_path` is the file of the last icon set. The slideshow
-entries exist when `engine.platform.capabilities().slideshow`. Actions call `EngineFacade`
-members on `engine` (`manual=True` where upstream passed a widget, Seams note). `activated`
+entries exist when `platform.capabilities().slideshow`. Actions call `EngineFacade`
+members on `facade` (`manual=True` where upstream passed a widget, Seams note). `activated`
 with reason `Trigger` calls `Tray.menu.popup(<pos>)`.
 
 The spec is `tests/qt/indicator_menu_spec.json` (written S13 from `indicator.py`, `source` =
@@ -21,6 +22,7 @@ import ast
 import dataclasses
 import json
 import shutil
+import typing
 from pathlib import Path
 
 import pytest
@@ -79,14 +81,17 @@ class _Platform:
 
 
 class _Engine:
-    """Facade recorder: any public member call is recorded as (name, args, kwargs)."""
+    """Facade recorder: a call of an `EngineFacade` member is recorded as (name, args, kwargs);
+    any other name raises `AttributeError` (S16r F-1 e)."""
 
-    def __init__(self, platform):
-        self.platform = platform
+    def __init__(self):
+        from variety.core.facade import EngineFacade
+
+        self.members = set(typing.get_protocol_members(EngineFacade))
         self.calls = []
 
     def __getattr__(self, name):
-        if name.startswith("_"):
+        if name.startswith("_") or name not in self.members:
             raise AttributeError(name)
 
         def record(*args, **kwargs):
@@ -105,8 +110,8 @@ def rig():
     s = QtScheduler()
     s.start()
     port = QtUIPort(s)
-    engine = _Engine(_Platform())
-    tray = Tray(engine, port)
+    engine = _Engine()
+    tray = Tray(engine, port, _Platform())
     yield tray, port, engine
     tray.icon.hide()
     s.stop(1)

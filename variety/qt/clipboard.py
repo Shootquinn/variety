@@ -2,13 +2,14 @@
 `register_clipboard` and `:2963-2968` `quote_copy_to_clipboard` at `07dab4c`;
 `tests/core/method_allocation.csv:14`, `:172`).
 
-`ClipboardWatcher(engine, clipboard)` connects `clipboard.dataChanged` (GTK `owner-change`
-upstream); `close()` disconnects it. On a change with `engine.options.clipboard_enabled`, the
-lines of `clipboard.text()` that pass `ImageFetcher.url_ok(url, clipboard_use_whitelist,
-clipboard_hosts)` go to `engine.process_urls(valid, verbose=False)` through
-`engine.scheduler.call_soon`. `copy_quote(engine, clipboard)` sets `quote + " - " + author` when
-`engine.quote` is set; upstream's `clipboard.store()` has no call here (the Windows platform
-plugin flushes the clipboard at exit, DECLARED). Both run on the GUI thread.
+`ClipboardWatcher(facade, clipboard, scheduler)` (S16r F-1) connects `clipboard.dataChanged`
+(GTK `owner-change` upstream); `close()` disconnects it. On a change with
+`facade.options.clipboard_enabled`, the lines of `clipboard.text()` that pass
+`ImageFetcher.url_ok(url, clipboard_use_whitelist, clipboard_hosts)` go to
+`facade.process_urls(valid, verbose=False)` through `scheduler.call_soon`.
+`copy_quote(facade, clipboard)` sets `quote + " - " + author` when `facade.quote` is set;
+upstream's `clipboard.store()` has no call here (the Windows platform plugin flushes the
+clipboard at exit, DECLARED). Both run on the GUI thread.
 """
 
 import functools
@@ -20,9 +21,10 @@ logger = logging.getLogger("variety")
 
 
 class ClipboardWatcher:
-    def __init__(self, engine, clipboard):
-        self._engine = engine
+    def __init__(self, facade, clipboard, scheduler):
+        self._facade = facade
         self._clipboard = clipboard
+        self._scheduler = scheduler
         clipboard.dataChanged.connect(self._on_changed)
 
     def close(self):
@@ -33,7 +35,7 @@ class ClipboardWatcher:
 
     def _on_changed(self):
         try:
-            options = self._engine.options
+            options = self._facade.options
             if not options.clipboard_enabled:
                 return
             text = self._clipboard.text()
@@ -49,14 +51,14 @@ class ClipboardWatcher:
             ]
             if valid:
                 logger.info("Received clipboard URLs: %s", valid)
-                self._engine.scheduler.call_soon(
-                    functools.partial(self._engine.process_urls, valid, verbose=False)
+                self._scheduler.call_soon(
+                    functools.partial(self._facade.process_urls, valid, verbose=False)
                 )
         except Exception:
             logger.exception("Exception when processing clipboard:")
 
 
-def copy_quote(engine, clipboard):
-    quote = engine.quote
+def copy_quote(facade, clipboard):
+    quote = facade.quote
     if quote:
         clipboard.setText(quote["quote"] + " - " + quote["author"])

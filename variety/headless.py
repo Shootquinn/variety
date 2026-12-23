@@ -6,8 +6,8 @@ is `variety.host.run`.
 
 `main(argv=None)` builds and starts a `ThreadScheduler` (the shell starts its scheduler;
 `host.run` never does, S6), then `sys.exit(host.run(argv, scheduler=..., make_ui=...,
-run_loop=...))` with `make_ui` → `HeadlessUIPort(quit_event)` and `run_loop` →
-`wait_loop(engine, quit_event)`. `--quit` (or Ctrl-C) → `engine.on_quit` on the owner →
+run_loop=...))` with `make_ui` → `HeadlessUIPort(quit_event)` and `run_loop(engine, ui,
+platform)` → `wait_loop(engine, quit_event)`. `--quit` (or Ctrl-C) → `engine.on_quit` on the owner →
 `UIPort.quit` sets the Event → the wait returns → the host tears down.
 `Util.start_force_exit_thread(15)` in `on_quit` stays (upstream).
 
@@ -105,7 +105,7 @@ def main(argv=None):
     try:
         code = host.run(argv, scheduler=scheduler,
                         make_ui=lambda: HeadlessUIPort(quit_event),
-                        run_loop=lambda engine: wait_loop(engine, quit_event))
+                        run_loop=lambda engine, ui, platform: wait_loop(engine, quit_event))
     finally:
         scheduler.stop(host.STOP_SCHEDULER_S)  # a no-op after host.run; covers --help/--version
     sys.exit(code)

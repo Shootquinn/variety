@@ -3,10 +3,11 @@
 `tests/core/method_allocation.csv:14`, `:172`).
 
 Interface this suite fixes (DECLARED, red stage S11): `variety.qt.clipboard.ClipboardWatcher(
-engine, clipboard)` connects `clipboard.dataChanged`; `close()` disconnects it. With
+facade, clipboard, scheduler)` (S16r F-1) connects `clipboard.dataChanged`; `close()`
+disconnects it. With
 `engine.options.clipboard_enabled`, the lines of `clipboard.text()` that pass
 `ImageFetcher.url_ok(url, clipboard_use_whitelist, clipboard_hosts)` go to
-`engine.process_urls(valid, verbose=False)` through `engine.scheduler.call_soon`.
+`facade.process_urls(valid, verbose=False)` through `scheduler.call_soon`.
 `copy_quote(engine, clipboard)` sets `quote + " - " + author` when `engine.quote` is set.
 
 Every row uses `QApplication.clipboard()` on the offscreen platform, Qt's in-process
@@ -41,11 +42,10 @@ def _write(fn, *args):
 
 
 class _Engine:
-    """Engine stub: `scheduler`, `options` (Options defaults), `quote`, `process_urls`
-    recorder (urls, verbose, thread ident)."""
+    """Engine stub: `options` (Options defaults), `quote`, `process_urls` recorder (urls,
+    verbose, thread ident). No `scheduler`: the watcher takes it by constructor (S16r F-1)."""
 
-    def __init__(self, scheduler, options):
-        self.scheduler = scheduler
+    def __init__(self, options):
         self.options = options
         self.quote = None
         self.calls = []
@@ -56,7 +56,7 @@ class _Engine:
 
 @pytest.fixture
 def rig():
-    """(engine, clipboard, ClipboardWatcher class) with a started `QtScheduler`."""
+    """(engine, clipboard, `variety.qt.clipboard`, scheduler) with a started `QtScheduler`."""
     from PySide6.QtWidgets import QApplication
 
     from variety.Options import Options
@@ -67,8 +67,8 @@ def rig():
     s.start()
     options = Options()
     options.set_defaults()
-    engine = _Engine(s, options)
-    yield engine, QApplication.clipboard(), clipboard_mod
+    engine = _Engine(options)
+    yield engine, QApplication.clipboard(), clipboard_mod, s
     s.stop(1)
 
 
@@ -79,7 +79,7 @@ def test_cb02_clipboard_monitor(case, rig):
     no call; [no_url] (zero) `hello` → no call; [not_whitelisted]
     `https://example.invalid/x.jpg` with the whitelist on → no call. Every case: `dataChanged`
     emitted at least once after the `setText` (S12 FIX-1)."""
-    engine, clipboard, clipboard_mod = rig
+    engine, clipboard, clipboard_mod, scheduler = rig
     text = {"whitelisted": "https://wallhaven.cc/w/x.jpg",
             "disabled": "https://wallhaven.cc/w/x.jpg",
             "no_url": "hello",
@@ -92,7 +92,7 @@ def test_cb02_clipboard_monitor(case, rig):
         changed.append(1)
 
     clipboard.dataChanged.connect(count)
-    watcher = clipboard_mod.ClipboardWatcher(engine, clipboard)
+    watcher = clipboard_mod.ClipboardWatcher(engine, clipboard, scheduler)
     try:
         _write(clipboard.setText, text)
         if case == "whitelisted":
@@ -113,7 +113,7 @@ def test_cb02_clipboard_monitor(case, rig):
 def test_cb03_quote_copy(case, rig):
     """CB-03 [copy] `engine.quote = {"quote": "q", "author": "a"}` → clipboard text `q - a`;
     [no_quote] `quote` None → text unchanged."""
-    engine, clipboard, clipboard_mod = rig
+    engine, clipboard, clipboard_mod, _scheduler = rig
     _write(clipboard.setText, "sentinel-CB03")
     engine.quote = {"quote": "q", "author": "a"} if case == "copy" else None
     _write(clipboard_mod.copy_quote, engine, clipboard)

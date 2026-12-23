@@ -3,15 +3,16 @@
 `:369-407`; `VarietyWindow.py` at `07dab4c`: `update_favorites_menuitems` `:695-722`,
 `update_indicator` `:724-919`, `update_indicator_icon` `:2570-2586`).
 
-`Tray(engine, ui_port)` is built on the GUI thread after the port. It uses `ui_port.tray_icon`
-(6.3b) as `Tray.icon`, sets `Tray.menu` as its context menu and attaches itself as
-`ui_port.tray`; `QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions`
+`Tray(facade, ui_port, platform)` (S16r F-1) is built on the GUI thread after the port. It
+uses `ui_port.tray_icon` (6.3b) as `Tray.icon`, sets `Tray.menu` as its context menu and
+attaches itself as `ui_port.tray`; `QtUIPort.refresh_tray(state)` then calls
+`Tray.refresh(state)`. `Tray.actions`
 maps each `tests/qt/indicator_menu_spec.json` `id` (the upstream `Indicator` attribute) to its
 `QAction`; a submenu id maps to the `QAction` of the submenu. Labels are the upstream `_()`
 strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist when
-`engine.platform.capabilities().slideshow` (upstream `indicator.py:283`).
+`platform.capabilities().slideshow` (upstream `indicator.py:283`).
 
-Actions call `EngineFacade` members on `engine`, `manual=True` where upstream passed a widget.
+Actions call `EngineFacade` members on `facade`, `manual=True` where upstream passed a widget.
 UI-side handlers: Copy to Clipboard → `clipboard.copy_quote`; History, Wallpaper Selector,
 Recent Downloads → `ui_port.thumbs_toggle(kind)` (windows at 8.3; the check mark follows
 `Tray.thumbs_showing(kind)`, False until then); Preferences, Quote Preferences, Where is it
@@ -57,9 +58,10 @@ def _plain(text):
 
 
 class Tray:
-    def __init__(self, engine, ui_port):
-        self.engine = engine
+    def __init__(self, facade, ui_port, platform):
+        self.facade = facade
         self.ui_port = ui_port
+        self.platform = platform
         self.icon = ui_port.tray_icon
         self.icon_path = None
         self.actions = {}
@@ -92,7 +94,7 @@ class Tray:
             logger.exception("tray: %s failed", name)
 
     def _build(self):
-        e, m, add = self.engine, self.menu, self._add
+        e, m, add = self.facade, self.menu, self._add
         add(m, "next_main", _("_Next").replace("_", "&"),
             lambda: e.next_wallpaper(manual=True))
         add(m, "prev_main", _("_Previous").replace("_", "&"),
@@ -160,7 +162,7 @@ class Tray:
             lambda checked: self._thumbs("selector"), check=True)
         add(m, "downloads", _("Recent _Downloads").replace("_", "&"),
             lambda checked: self._thumbs("downloads"), check=True)
-        if e.platform.capabilities().slideshow:
+        if self.platform.capabilities().slideshow:
             m.addSeparator()
             add(m, "slideshow", _("Start Slideshow"), lambda: e.on_start_slideshow())
         m.addSeparator()
@@ -175,7 +177,7 @@ class Tray:
 
     def _donate(self):
         self.ui_port.show_preferences()
-        self.engine.platform.open_url(DONATE_URL)
+        self.platform.open_url(DONATE_URL)
 
     def _activated(self, reason):
         if reason == QSystemTrayIcon.ActivationReason.Trigger:
@@ -291,10 +293,10 @@ class Tray:
     def _set_rating(self, file, rating, checked=False):
         try:
             Util.set_rating(file, rating)
-            self.engine.on_rating_changed(file)
+            self.facade.on_rating_changed(file)
         except Exception:
             logger.exception("Could not set EXIF rating")
-            self.engine.show_notification(_("Could not set EXIF rating"))
+            self.facade.show_notification(_("Could not set EXIF rating"))
 
     def _set_icon(self, icon):
         """Upstream `update_indicator_icon` and `Indicator.set_icon` (`indicator.py:369-407`)."""

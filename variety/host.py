@@ -19,7 +19,7 @@ the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S
   `VarietyEngine(None, scheduler, ui, platform,
   quote_renderer=QuoteWriter.make_renderer(platform))` (TP-6.2) → the Step 4 identity lines →
   `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
-  exception is logged at WARNING; the host runs without IPC) → `run_loop(engine)` →
+  exception is logged at WARNING; the host runs without IPC) → `run_loop(engine, ui, platform)` →
   `server.close()` → `engine.stop()`.
 Then on every path after `set_current(scheduler)`: `scheduler.stop(5)` → `set_current(None)` →
 `lock.release()` → the log handlers. The teardown is a `finally` chain: a raise in one step
@@ -189,7 +189,7 @@ def _run_primary(argv, platform, profile, scheduler, make_ui, run_loop):
         except Exception as e:
             logger.warning("host: ipc_serve failed, running without IPC: %s: %s",
                            type(e).__name__, e)
-        run_loop(engine)
+        run_loop(engine, ui, platform)
     finally:
         try:
             if server is not None:

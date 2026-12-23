@@ -1,5 +1,5 @@
 """The EngineFacade seam: what the UI and plugins read from the engine
-(TP-2.1; frozen at S4: 10 attributes + 40 methods).
+(TP-2.1; frozen at S4: 10 attributes + 40 methods; S16r: + `process_urls`).
 
 The member set is the AL-08 union of names read from outside VarietyWindow at
 07dab4c (62, five access paths) less 15 exclusions, plus 3 attributes read
@@ -16,7 +16,7 @@ Thread partition (W2-SE F-3; Step 2 S14 ruling): the 17 `ANY_THREAD` members
 (the 10 attributes, `size_ok`, `show_notification`, `get_source`,
 `get_folder_of_source`, `determine_favorites_operation`,
 `get_actual_copyto_folder`, `get_display_modes`) may be read or called from
-any thread; the other 33 members are owner-only.
+any thread; the other 34 members are owner-only.
 
 Signatures frozen at S6 (TP-2.1): where upstream read `widget is None` as
 "automatic" (`next_wallpaper`, `prev_wallpaper`, `move_to_trash`) the method
@@ -153,6 +153,11 @@ class EngineFacade(Protocol):
 
     def google_image_search(self) -> None:
         """:3051"""
+        ...
+
+    def process_urls(self, urls: List[str], verbose: bool = True) -> None:
+        """:2588; the Qt clipboard watcher posts it with `verbose=False` (SWE ruling S16r,
+        W2-SE1 F-1; `tests/core/method_allocation.csv` row 14)."""
         ...
 
     # ---------------------------------------------------------------- quotes

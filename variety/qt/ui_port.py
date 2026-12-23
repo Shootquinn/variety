@@ -1,9 +1,10 @@
 """`QtUIPort`: the UIPort of the Qt shell (TP-6.3a UP-01, AL-01; `variety/core/ui_port.py`
 `UIPort`, 15 members; W2-SE1 N-2).
 
-`QtUIPort(scheduler)` is built without the engine. Every member asserts that it runs on the
-scheduler's owner thread (the GUI thread; Threading rule, the `ThreadCheckingUIPort` rule at the
-Qt layer). `alert` shows `QMessageBox.warning` (`warning=True`, upstream `VarietyWindow.py:2068`)
+`QtUIPort(scheduler)` is built without the engine. Every member raises `AssertionError` from an
+`if` test unless it runs on the scheduler's owner thread (the GUI thread; Threading rule, the
+`ThreadCheckingUIPort` rule at the Qt layer; no `assert` statement, which `python -O` removes,
+S16r F-6). `alert` shows `QMessageBox.warning` (`warning=True`, upstream `VarietyWindow.py:2068`)
 or `QMessageBox.information` (`:2446`) with OK; `QMessageBox` is a module name here so AL-01 can
 replace it. `quit` ends the application's event loop. `refresh_tray` passes the state to
 `tray.refresh` once `variety.qt.tray.Tray` has attached itself as `tray` (6.4a); before that it
@@ -43,9 +44,10 @@ class QtUIPort:
 
     def _on_gui_thread(self, member):
         owner = self._scheduler.owner_thread()
-        assert threading.get_ident() == owner, (
-            "QtUIPort.%s called on thread %s; the thread rule requires the GUI thread %s"
-            % (member, threading.get_ident(), owner))
+        if threading.get_ident() != owner:
+            raise AssertionError(
+                "QtUIPort.%s called on thread %s; the thread rule requires the GUI thread %s"
+                % (member, threading.get_ident(), owner))
 
     def _log(self, member, *args):
         self._on_gui_thread(member)

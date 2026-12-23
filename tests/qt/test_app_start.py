@@ -2,9 +2,11 @@
 W2-SE1 N-2; `variety/host.py` `run`).
 
 Interface this suite fixes (DECLARED, red stage S9b): `variety.qt.app` binds `host` (the
-`variety.host` module) and has `main(argv=None)`, `run_loop(engine, app)` (builds the parts
-that need the engine, then `exec_app(app)`) and `exec_app(app)` (`app.exec()`; the rows replace
-it). `main` reuses `QApplication.instance()` when one exists, starts a `QtScheduler`, calls
+`variety.host` module) and has `main(argv=None)`, `run_loop(engine, ui, platform, app,
+scheduler)` (builds the parts that need the engine, then `exec_app(app)`; `host.run` calls its
+`run_loop` argument as `run_loop(engine, ui, platform)`, S16r F-1) and `exec_app(app)`
+(`app.exec()`; the rows replace it). `main` reuses `QApplication.instance()` when one exists,
+starts a `QtScheduler`, calls
 `host.run(argv, scheduler=..., make_ui=..., run_loop=..., quiet_stream=True)` and leaves by
 `sys.exit` with its result. In-process runs replace `variety.Util.Util.start_force_exit_thread`
 (the engine's 15 s `os.kill`; the class `engine.py` imports) with a no-op (S10 FIX-1).
@@ -28,21 +30,26 @@ def _app():
 
 def test_ap01_order(monkeypatch):
     """AP-01 [order]: `host.run` once with a `QtScheduler` started on the GUI thread,
-    `make_ui()` → `QtUIPort`, `quiet_stream=True`; `run_loop(engine)` calls `exec_app` once;
-    `main` exits 0."""
+    `make_ui()` → `QtUIPort`, `quiet_stream=True`; `run_loop(object(), <that port>,
+    <FakePlatform>)` builds a `Tray` on that port and calls `exec_app` once (S16r F-1); `main`
+    exits 0."""
     app_mod = _app()
+    from variety.platform import get_platform
     from variety.qt.scheduler import QtScheduler
+    from variety.qt.tray import Tray
     from variety.qt.ui_port import QtUIPort
 
-    calls, execs = [], []
+    calls, execs, ports = [], [], []
 
     def run(argv, **kw):
         calls.append((list(argv), kw))
         s = kw["scheduler"]
         assert isinstance(s, QtScheduler), type(s)
         assert s.owner_thread() == threading.get_ident()
-        assert isinstance(kw["make_ui"](), QtUIPort)
-        kw["run_loop"](object())
+        ports.append(kw["make_ui"]())
+        assert isinstance(ports[0], QtUIPort)
+        assert ports[0].tray is None
+        kw["run_loop"](object(), ports[0], get_platform())
         return 0
 
     monkeypatch.setattr(app_mod.host, "run", run)
@@ -53,6 +60,7 @@ def test_ap01_order(monkeypatch):
     assert len(calls) == 1, calls
     assert calls[0][0] == ["--profile", "x"] and calls[0][1].get("quiet_stream") is True, calls
     assert len(execs) == 1, execs
+    assert isinstance(ports[0].tray, Tray), ports[0].tray
 
 
 @pytest.fixture
@@ -71,10 +79,10 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     real_stop = VarietyEngine.stop
     state = {"order": [], "stops": []}
 
-    def run_loop(engine, app):
+    def run_loop(engine, ui, platform, app, scheduler):
         state["order"].append("run_loop")
         QTimer.singleShot(500, engine.on_quit)
-        return real_run_loop(engine, app)
+        return real_run_loop(engine, ui, platform, app, scheduler)
 
     def exec_app(app):
         state["order"].append("exec")

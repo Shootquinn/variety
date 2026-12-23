@@ -157,6 +157,7 @@ def host_rig(tmp_path, monkeypatch):
 
     def run(argv=None, *, loop=None, host_kw=None, **platform_kw):
         platform = _rec_platform(rec, tmp_path / "fake", **platform_kw)
+        run.platforms.append(platform)
 
         def get_platform():
             # Recorded once: the host calls it again for the Step 4 identity line
@@ -194,10 +195,12 @@ def host_rig(tmp_path, monkeypatch):
 
         def make_ui(*args, **kwargs):
             rec.append("make_ui")
-            return object()
+            run.uis.append(object())
+            return run.uis[-1]
 
-        def run_loop(engine):
+        def run_loop(engine, ui, platform):
             rec.append("run_loop")
+            run.loop_args.append((engine, ui, platform))
             if loop is not None:  # TP-6.1b OF-01 [host]
                 loop(engine)
 
@@ -206,6 +209,7 @@ def host_rig(tmp_path, monkeypatch):
         return host.run(argv, scheduler=_Scheduler(rec),
                         make_ui=make_ui, run_loop=run_loop, **(host_kw or {}))
 
+    run.platforms, run.uis, run.loop_args = [], [], []  # S16r F-1: what run_loop received
     return run, rec
 
 
@@ -214,10 +218,14 @@ def host_rig(tmp_path, monkeypatch):
 
 def test_hm01_host_order(host_rig):
     """HM-01 (RED-B: no `variety.host`): primary instance → the recorded sequence equals
-    `HOST_ORDER` exactly; return 0."""
+    `HOST_ORDER` exactly; return 0. `run_loop` received (engine, the `make_ui()` result, the
+    platform) (S16r F-1)."""
     run, rec = host_rig
     assert run() == 0, rec
     assert rec == HOST_ORDER, rec
+    (engine, ui, platform), = run.loop_args
+    assert type(engine).__name__ == "EngineRec", engine
+    assert ui is run.uis[0] and platform is run.platforms[0], run.loop_args
 
 
 # ---------------------------------------------------------------- HM-02
@@ -550,7 +558,7 @@ def hq_rig(tmp_path, monkeypatch):
         def body():
             result["code"] = host.run(["--profile", profile, *extra], scheduler=sched,
                                       make_ui=lambda: headless.HeadlessUIPort(ev),
-                                      run_loop=lambda e: headless.wait_loop(e, ev, poll=0.05))
+                                      run_loop=lambda e, u, p: headless.wait_loop(e, ev, poll=0.05))
         t = threading.Thread(target=body, daemon=True)
         t.start()
         return t, result

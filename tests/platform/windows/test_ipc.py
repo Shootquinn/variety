@@ -319,7 +319,7 @@ def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, 
         monkeypatch.setattr(host, "set_current", lambda s: None)
         capsys.readouterr()
         code = host.run(["--profile", profile, "--next"], scheduler=_HostScheduler(),
-                        make_ui=object, run_loop=lambda engine: None)
+                        make_ui=object, run_loop=lambda engine, ui, platform: None)
         err = capsys.readouterr().err
         assert code == 2, err
         assert len(err.strip().splitlines()) == 1, err
