@@ -1,10 +1,13 @@
-"""CS-01..CS-06: `scripts/qt/capture_screens.py` (TP-6.4b; `tests/qt/affordance_standard.md`
+"""CS-01..CS-07: `scripts/qt/capture_screens.py` (TP-6.4b; `tests/qt/affordance_standard.md`
 part A; gameplan Step Details "Dialog affordance standard"; Manager §4 item 15, P-5). Offscreen
 only; every file goes under `tmp_path`.
 
 Interface this suite fixes (DECLARED, red stage S15b):
-- CLI `capture_screens.py --step N_k --out DIR [--scale S] [--platform offscreen|windows]`;
-  `--out DIR` is required (S16). With no `--scale` it runs one child per scale (1.0, 1.5),
+- CLI `capture_screens.py --step N_k --out DIR [--scales A,B,...] [--scale S]
+  [--platform offscreen|windows]`; `--out DIR` is required (S16). `--scales` lists the scales
+  of one run, each from `SWEEP` (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0), default `1.0,1.5`; any
+  other value exits 2; `--scale` accepts each `SWEEP` value (S18 FIX-2). The file-name scale
+  is the percent. With no `--scale` it runs one child per scale of `--scales`,
   the environment of `scale_env(S)` (per-screen factor 2, `QT_SCALE_FACTOR` S / 2; S17b) set
   before the child's `QApplication`; `child_argv(platform, scale, rest)`
   is the child's argv (S16r F-5 c). With no `--platform` it runs offscreen; `--platform
@@ -39,6 +42,7 @@ SCRIPT = CLONE / "scripts" / "qt" / "capture_screens.py"
 HERE = Path(__file__).resolve().parent
 STATES = ("defaults", "all_on")
 SCALES = {"100": 1.0, "150": 1.5}
+SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)
 TIMEOUT_S = 120
 FORBIDDEN = ("grabWindow", "ImageGrab", "showMessage", "clipboard", "QClipboard", "QScreen",
              "popup", "exec", "exec_")
@@ -281,7 +285,10 @@ def test_cs06_platform_choice(case, tmp_path):
     environment → exit 0, every sidecar at both scales reads `platform` `offscreen`; [refused]
     (known-bad) `--platform windows` under `child.py` → exit 2, stderr names
     `QT_QPA_PLATFORM`, the output folder holds no file; [argv] `child_argv("offscreen", ...)`
-    holds the `child.py` path at index 1, `child_argv("windows", ...)` holds no `child.py`."""
+    holds the `child.py` path at index 1, `child_argv("windows", ...)` holds no `child.py`;
+    for each sweep scale S, `scale_env(S)` holds 8 per-screen factors, none equal to 1,
+    `float(QT_SCALE_FACTOR)` x that factor = S, and the rounding policy `PassThrough` (S18
+    FIX-1: a per-screen factor of 1 passes offscreen and fails on a host at 150 %)."""
     out = tmp_path / "out"
     if case == "argv":
         module = _module()
@@ -293,6 +300,13 @@ def test_cs06_platform_choice(case, tmp_path):
         assert native[0] == sys.executable and Path(native[1]) == SCRIPT, native
         assert native[2:4] == ["--scale", "1.5"] and native[4:] == rest, native
         assert not any("child.py" in part for part in native), native
+        for scale in SWEEP:
+            env = module.scale_env(scale)
+            factors = [float(f) for f in env["QT_SCREEN_SCALE_FACTORS"].split(";")]
+            assert len(factors) == 8 and 1.0 not in factors, (scale, factors)
+            products = [float(env["QT_SCALE_FACTOR"]) * f for f in factors]
+            assert all(abs(p - scale) < 1e-9 for p in products), (scale, env)
+            assert env["QT_SCALE_FACTOR_ROUNDING_POLICY"] == "PassThrough", (scale, env)
         return
     if case == "refused":
         r = _cli("fixture", out, "--platform", "windows")
@@ -306,3 +320,64 @@ def test_cs06_platform_choice(case, tmp_path):
     assert len(sides) == len(STATES) * len(SCALES), sides
     assert {_load(side)["platform"] for side in sides} == {"offscreen"}
     assert {_load(side)["scale"] for side in sides} == set(SCALES.values())
+
+
+# ---- CS-07 (S18 FIX-2; standard part E) -------------------------------------------------------
+
+def _intersections(rects):
+    """The number of pairs of `[x, y, w, h]` rectangles that share area."""
+    count = 0
+    for i, (ax, ay, aw, ah) in enumerate(rects):
+        for bx, by, bw, bh in rects[i + 1:]:
+            if ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
+                count += 1
+    return count
+
+
+@pytest.mark.timeout(300)
+def test_cs07_scale_sweep(tmp_path):
+    """CS-07: control first, two planted overlapping rectangles -> 1 intersection (and two
+    that share an edge -> 0). Then `--step 6_4 --scales <the seven>` offscreen -> exit 0; 35
+    PNG + 35 sidecars (5 menus x 7 scales). Per sidecar: `device_pixel_ratio` = scale;
+    `image_size` = the PNG size = `size_hint` x scale +- 1 px; every entry rectangle is
+    non-empty and lies inside `[0, 0, size_hint]`; no two entry rectangles intersect; the
+    visible non-separator entries equal the table rows of that menu and state (label, enabled,
+    checked), in order; the PNG is not one colour. Columns are allowed."""
+    assert _intersections([[0, 0, 10, 10], [5, 5, 10, 10]]) == 1
+    assert _intersections([[0, 0, 10, 10], [10, 0, 10, 10], [0, 10, 10, 10]]) == 0
+    spec = _load(HERE / "indicator_menu_spec.json")
+    table = _load(HERE / "tray_expected_states.json")
+    r = _cli("6_4", tmp_path, "--scales", ",".join(str(s) for s in SWEEP),
+             "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    files = {p.name: p for p in sorted(tmp_path.iterdir())}
+    menus = {"main": [], "image": ["&Image"], "quote": ["&Quote"]}
+    screens = [("main", "defaults"), ("image", "defaults"), ("main", "all_on"),
+               ("image", "all_on"), ("quote", "all_on")]
+    stems = {"tray_%s_%s_%d" % (tab, state, round(scale * 100)): (tab, state, scale)
+             for tab, state in screens for scale in SWEEP}
+    want = sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems])
+    assert len(stems) == 35 and sorted(files) == want, sorted(files)
+    for stem, (tab, state, scale) in stems.items():
+        side = _load(files[stem + ".widgets.json"])
+        assert side["scale"] == scale and side["device_pixel_ratio"] == scale, (
+            stem, side["scale"], side["device_pixel_ratio"])
+        size = _png_size(files[stem + ".png"])
+        hint = side["size_hint"]
+        assert tuple(side["image_size"]) == size, (stem, side["image_size"], size)
+        assert all(abs(got - want_px * scale) <= 1 for got, want_px in zip(size, hint)), (
+            stem, size, hint)
+        geometry = [w["geometry"] for w in side["widgets"]]
+        for x, y, width, height in geometry:
+            assert width > 0 and height > 0, (stem, [x, y, width, height])
+            assert x >= 0 and y >= 0 and x + width <= hint[0] and y + height <= hint[1], (
+                stem, [x, y, width, height], hint)
+        assert _intersections(geometry) == 0, (stem, "intersecting entries", geometry)
+        rows = {row["id"]: row for row in table["states"][state]["rows"]}
+        ids = [e["id"] for e in spec["entries"] if e["path"] == menus[tab] and e["id"]]
+        want_rows = [(rows[i]["label"], rows[i]["enabled"], rows[i]["checked"])
+                     for i in ids if rows[i]["visible"]]
+        got_rows = [(w["text"], w["enabled"], w["checked"]) for w in side["widgets"]
+                    if w["kind"] != "separator"]
+        assert got_rows == want_rows, (stem, got_rows, want_rows)
+        assert not _uniform(files[stem + ".png"]), stem

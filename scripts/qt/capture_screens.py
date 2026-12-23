@@ -1,7 +1,7 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4} --out DIR [--scale S]
+Usage: capture_screens.py --step {fixture,6_4} --out DIR [--scales A,B,...] [--scale S]
        [--platform {offscreen,windows}]
 
 Writes `{dialog}_{tab}_{state}_{scale}.png` and, beside each, `.widgets.json` (the sidecar of
@@ -11,7 +11,8 @@ states. `--step 6_4`: the tray menu and its Image and Quote submenus, each state
 `file_basename` in a temp profile); a menu listed under `not_captured` is skipped. The tray is
 `Tray(<FakeEngine>, <QtUIPort>, <FakePlatform>)`.
 
-With no `--scale` the script starts one child per scale (1.0, 1.5) with the argv of
+With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
+value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
 `child_argv`: under `offscreen` through `tests/_harness/child.py` (armed; it sets
 `QT_QPA_PLATFORM=offscreen`), under `windows` (a named run, after its notice) as a plain
 `sys.executable` child. A scale child sets the environment of `scale_env(S)` before it builds
@@ -44,7 +45,8 @@ if str(CLONE) not in sys.path:
 SCRIPT = Path(__file__).resolve()
 CHILD = CLONE / "tests" / "_harness" / "child.py"
 TABLE = CLONE / "tests" / "qt" / "tray_expected_states.json"
-SCALES = (1.0, 1.5)
+SCALES = (1.0, 1.5)  # the visual-gate scales, the default of `--scales`
+SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # standard part E
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
@@ -253,11 +255,24 @@ def _run_scale(args):
     return 1 if failures else 0
 
 
+def _scales(text):
+    """`--scales`: a comma list of `SWEEP` values."""
+    try:
+        scales = tuple(float(part) for part in text.split(","))
+    except ValueError:
+        scales = ()
+    if not scales or any(scale not in SWEEP for scale in scales):
+        raise argparse.ArgumentTypeError(
+            "%r: a comma list of %s" % (text, ", ".join(str(scale) for scale in SWEEP)))
+    return scales
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Capture screens and sidecars (part A).")
     parser.add_argument("--step", required=True, choices=STEPS)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--scale", type=float, choices=SCALES)
+    parser.add_argument("--scales", type=_scales, default=SCALES)
+    parser.add_argument("--scale", type=float, choices=SWEEP)
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "windows"))
     args = parser.parse_args(argv)
     if args.platform == "windows" and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
@@ -268,7 +283,7 @@ def main(argv=None):
     if args.scale is not None:
         return _run_scale(args)
     rest = ["--step", args.step, "--out", os.path.abspath(args.out), "--platform", args.platform]
-    for scale in SCALES:
+    for scale in args.scales:
         code = subprocess.run(child_argv(args.platform, scale, rest), cwd=str(CLONE),
                               env=dict(os.environ, VARIETY_PLATFORM="fake")).returncode
         if code:
