@@ -9,6 +9,13 @@ every due handle in `(due, seq)` order, then arms one single-shot `QTimer` of ty
 at 48.5 ms, MEASURED S10; a timer that fires before the due time re-arms). `cancel` marks the
 handle; it never runs. `stop(timeout)` drops every pending handle; later posts raise
 `SchedulerStopped`. A raising callback is logged and the loop goes on (`_Queue._run`).
+
+Run to completion (TP-7.1a QS-02; SCH-1): the drain is not reentrant. While a callback runs,
+`_draining` is True; a wake or a timer shot delivered by a nested event loop (a modal `exec`
+inside the callback) returns at once, and the handles it would have run wait for the callback
+to return. The outer drain then runs every due handle and arms the timer. `_draining` is
+cleared in a `finally`; a drain that an exception ends before the timer is armed posts one
+wake when the queue is not empty.
 """
 
 import math
@@ -46,6 +53,7 @@ class QtScheduler(_Queue):
         super().__init__()
         self._owner = None
         self._stopped = False
+        self._draining = False
         self._waker = _Waker(self._drain)
 
     def owner_thread(self):
@@ -87,7 +95,25 @@ class QtScheduler(_Queue):
         return self._submit(delay_ms, fn, args)
 
     def _drain(self):
-        """GUI thread: run the due handles in order, then arm the timer for the next one."""
+        """GUI thread: one drain at a time (SCH-1). A call that arrives while a callback runs
+        returns; the running drain picks up what it would have run."""
+        if self._draining:
+            return
+        self._draining = True
+        armed = False
+        try:
+            self._run_due()
+            armed = True
+        finally:
+            self._draining = False
+            if not armed:
+                with self._cond:
+                    pending = bool(self._heap) and not self._stopped
+                if pending:
+                    self._waker.wake.emit()
+
+    def _run_due(self):
+        """Run the due handles in order, then arm the timer for the next one."""
         while True:
             with self._cond:
                 if self._stopped:

@@ -37,3 +37,39 @@ def host_state(monkeypatch):
     previous = scheduler_mod.current()
     yield
     scheduler_mod.set_current(previous)
+
+
+WATCHDOG_MS = 5000
+
+
+@pytest.fixture
+def watchdog():
+    """Harness rule 16 (phase 3 plan header): armed before any row that reaches `exec` or leaves
+    a dialog open. A `QTimer` rejects every visible top-level each 5 s (a second modal opened
+    after the first shot is rejected by the next one); the test then fails at teardown with the
+    class names it found. Teardown also closes any top-level a row left visible."""
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+
+    fired = []
+
+    def _visible():
+        return [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+
+    def _reject_all():
+        tops = _visible()
+        if tops:
+            fired.append([type(w).__name__ for w in tops])
+        for w in tops:
+            getattr(w, "reject", w.close)()
+
+    timer = QTimer()
+    timer.timeout.connect(_reject_all)
+    timer.start(WATCHDOG_MS)
+    yield timer
+    timer.stop()
+    for w in _visible():
+        w.close()
+    if fired:
+        pytest.fail("watchdog: top-levels still open after %d ms: %r" % (WATCHDOG_MS, fired),
+                    pytrace=False)

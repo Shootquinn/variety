@@ -381,3 +381,21 @@ def test_cs07_scale_sweep(tmp_path):
                     if w["kind"] != "separator"]
         assert got_rows == want_rows, (stem, got_rows, want_rows)
         assert not _uniform(files[stem + ".png"]), stem
+
+
+@pytest.mark.timeout(150)
+def test_cs07_bad_scale(tmp_path):
+    """CS-07 [bad_scale] (TP-7.1a; invariant at `f0fece5`, `scripts/qt/capture_screens.py`
+    `_scales`): control first, `--step fixture --scales 1.0,1.25` → exit 0, 4 PNG + 4 sidecars
+    at 100 and 125; then `--scales 1.0,1.1` → exit 2, stderr names the value, no file under
+    `--out`."""
+    good, bad = tmp_path / "good", tmp_path / "bad"
+    r = _cli("fixture", good, "--scales", "1.0,1.25", "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    stems = ["fixture_main_%s_%d" % (state, scale) for state in STATES for scale in (100, 125)]
+    want = sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems])
+    assert sorted(p.name for p in good.iterdir()) == want, sorted(good.iterdir())
+    r = _cli("fixture", bad, "--scales", "1.0,1.1", "--platform", "offscreen")
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert "1.0,1.1" in r.stderr, r.stderr
+    assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())

@@ -79,3 +79,86 @@ def test_qs01_stop(sched):
     assert ran == [], ran
     with pytest.raises(SchedulerStopped):
         sched.call_soon(lambda: ran.append("after"))
+
+
+# ---- QS-02 (TP-7.1a; SCH-1) -------------------------------------------------------------------
+# Interface this suite fixes (DECLARED, red stage S3): `QtScheduler._drain` holds `_draining`
+# (False outside a drain). A wake or a timer shot that arrives while it is True returns at once;
+# the outer drain clears it in a `finally` and posts one wake when the queue is not empty.
+
+def _nest(ms):
+    """Spin a nested `QEventLoop` for `ms` (driven: a single-shot timer quits it)."""
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
+
+
+def test_qs02_nested(sched):
+    """QS-02 [nested]: A posts B with `call_soon`, then spins a nested `QEventLoop` for 50 ms →
+    order `A-enter, A-exit, B` (at `f0fece5`: `A-enter, B, A-exit`, MEASURED S16r)."""
+    order = []
+
+    def a():
+        order.append("A-enter")
+        sched.call_soon(lambda: order.append("B"))
+        _nest(50)
+        order.append("A-exit")
+
+    sched.call_soon(a)
+    assert spin(lambda: len(order) == 3), order
+    assert order == ["A-enter", "A-exit", "B"], order
+
+
+def test_qs02_nested_later(sched):
+    """QS-02 [nested_later]: `call_later(10, B)` falls due inside A's 50 ms nested loop → B runs
+    after A-exit; `call_later(120, C)` posted inside A, due after A returns, still runs, no
+    earlier than 119 ms after its post (the timer is armed again by the outer drain)."""
+    order, at = [], {}
+
+    def a():
+        order.append("A-enter")
+        at["post"] = time.monotonic()
+        sched.call_later(10, lambda: order.append("B"))
+        sched.call_later(120, lambda: (order.append("C"), at.setdefault("C", time.monotonic())))
+        _nest(50)
+        order.append("A-exit")
+
+    sched.call_soon(a)
+    assert spin(lambda: len(order) == 4), order
+    assert order == ["A-enter", "A-exit", "B", "C"], order
+    assert at["C"] - at["post"] >= 0.119, at
+
+
+class _Escape(BaseException):
+    """Passes `_Queue._run`, which catches `Exception` (`variety/core/scheduler.py:157-162`)."""
+
+
+def test_qs02_raises(sched):
+    """QS-02 [raises] (zero): A raises inside the drain → B, posted behind it, still runs and a
+    later C runs; `_draining` is False. Then A2 raises a `BaseException` that leaves `_drain`
+    through its `finally` → B2 still runs; `_draining` is False."""
+    order = []
+
+    def a():
+        order.append("A")
+        raise RuntimeError("QS-02 [raises]")
+
+    sched.call_soon(a)
+    sched.call_soon(lambda: order.append("B"))
+    assert spin(lambda: len(order) == 2), order
+    sched.call_soon(lambda: order.append("C"))
+    assert spin(lambda: len(order) == 3), order
+    assert order == ["A", "B", "C"], order
+    assert sched._draining is False
+
+    def a2():
+        order.append("A2")
+        raise _Escape("QS-02 [raises]")
+
+    sched.call_soon(a2)
+    sched.call_soon(lambda: order.append("B2"))
+    assert spin(lambda: len(order) == 5), order
+    assert order[3:] == ["A2", "B2"], order
+    assert sched._draining is False
