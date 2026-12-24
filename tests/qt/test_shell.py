@@ -8,7 +8,8 @@ Interface this suite fixes (DECLARED, red stage S3; the S6r rows at S7):
   names and calls each once: `Shell.watcher` (on `app.clipboard()`), `Shell.tray`,
   `Shell.tray_icon`. It builds `Tray(facade, platform, scheduler, tray_icon, shell)` and sets
   `ui_port.shell` to itself. The `Tray` holds the icon (`Tray.icon`) and the Shell
-  (`Tray.shell`) and no port; the port holds no `tray` (S6r, `[7.1a2] fix` 2). `Shell.close()`
+  (`Tray.shell`) and no port; the port holds no `tray` (S6r, `[7.1a2] fix` 2) and no
+  `tray_icon` (`[7.1b]`). `Shell.close()`
   hides the tray icon, then closes the watcher; a second call does nothing.
 - `Shell` members the port forwards to, one per `UIPort` member (15): `notify(title, message,
   icon, important)`, `refresh_tray(state)`, `alert(title, message, important)`,
@@ -110,6 +111,7 @@ def test_qsh01_parts(tmp_path, monkeypatch):
         assert not hasattr(tray, "ui_port"), tray.ui_port
         assert not shell.tray_icon.isVisible()
         assert port.shell is shell and not hasattr(port, "tray"), vars(port)
+        assert not hasattr(port, "tray_icon"), vars(port)  # S6r FIX-17, from `[7.1b]`
         assert tray.facade is r.engine and tray.platform is r.platform
         assert tray.scheduler is r.scheduler
         missing = [m for m in _members() if not callable(getattr(shell, m, None))]

@@ -3,14 +3,14 @@
 `update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
 at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
 
-Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(facade, ui_port,
-platform)` (S16r F-1) is built on the GUI thread after the port, by the `Shell` (7.1a2; the
-rig is the one of `tests/qt/_builder.py`). It uses `ui_port.tray_icon` (6.3b) as `Tray.icon`,
-sets
-`Tray.menu` (a `QMenu`) as its context menu and attaches itself as `ui_port.tray`;
-`QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions` maps each spec
+Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(facade, platform,
+scheduler, icon, shell)` (S16r F-1; S6r, W2-SE1 F-1) is built on the GUI thread by the `Shell`
+(7.1a2; the rig is the one of `tests/qt/_builder.py`). It takes the Shell's tray icon as
+`Tray.icon` and sets `Tray.menu` (a `QMenu`) as its context menu;
+`QtUIPort.refresh_tray(state)` reaches `Tray.refresh(state)` through the Shell. `Tray.actions` maps each spec
 `id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
-`QAction` of the submenu. `Tray.icon_path` is the file of the last icon set. The slideshow
+`QAction` of the submenu. `Tray.icon_path` is the file of the last icon set: the bundled
+`.svg` of a name (TI-1, 7.1b), a user file as given. The slideshow
 entries exist when `platform.capabilities().slideshow`. Actions call `EngineFacade`
 members on `facade` (`manual=True` where upstream passed a widget, Seams note). `activated`
 with reason `Trigger` calls `Tray.menu.popup(<pos>)`.
@@ -332,10 +332,16 @@ def test_tm04_actions_reach_facade(case, rig):
     assert engine.calls == [(member, (), kwargs)], engine.calls
 
 
+BUNDLED = {"Light": "variety-indicator.svg", "Dark": "variety-indicator-dark.svg",
+           "1": "variety-indicator-num1.svg", "2": "variety-indicator-num2.svg",
+           "3": "variety-indicator-num3.svg", "4": "variety-indicator-num4.svg"}
+
+
 @pytest.mark.parametrize("case", ["light", "dark", "num1", "current"])
 def test_tm05_icon_file(case, rig, tmp_path):
-    """TM-05: `TrayState.icon` "Light" / "Dark" / "1" → the bundled `variety-indicator*.png`;
-    a readable image path → that file (upstream `indicator.py:369-407`)."""
+    """TM-05 (rewritten at 7.1b, TI-1): `TrayState.icon` "Light" / "Dark" / "1" → the bundled
+    `variety-indicator*.svg`; a readable image path → that file, loaded as given (upstream
+    `indicator.py:369-407`)."""
     tray, port, _engine = rig
     if case == "current":
         image = tmp_path / "current.png"
@@ -343,11 +349,45 @@ def test_tm05_icon_file(case, rig, tmp_path):
         icon, want = str(image), image
     else:
         icon = {"light": "Light", "dark": "Dark", "num1": "1"}[case]
-        want = MEDIA / {"light": "variety-indicator.png", "dark": "variety-indicator-dark.png",
-                        "num1": "variety-indicator-num1.png"}[case]
+        want = MEDIA / BUNDLED[icon]
     port.refresh_tray(_state(icon=icon))
     assert Path(tray.icon_path).resolve() == want.resolve(), tray.icon_path
     assert not tray.icon.icon().isNull()
+
+
+@pytest.mark.parametrize("icon", list(BUNDLED))
+def test_tm05_hidpi(icon, rig):
+    """TM-05 [hidpi] (TI-1; probe 7b; S6 FIX-7): per bundled name, the icon the tray holds
+    (`tray.icon.icon()`) gives `actualSize(QSize(48, 48))` = 48 x 48 and a 48 x 48 pixmap
+    that holds more than one color; `Tray.icon_path` is the `.svg` of the name. On the PNG:
+    22 x 22 (MEASURED S18)."""
+    from PySide6.QtCore import QSize
+
+    tray, port, _engine = rig
+    port.refresh_tray(_state(icon=icon))
+    loaded = tray.icon.icon()
+    assert not loaded.isNull()
+    size = loaded.actualSize(QSize(48, 48))
+    assert (size.width(), size.height()) == (48, 48), (tray.icon_path, size)
+    image = loaded.pixmap(48, 48).toImage()
+    assert (image.width(), image.height()) == (48, 48), (image.width(), image.height())
+    colors = {image.pixel(x, y) for x in range(image.width()) for y in range(image.height())}
+    assert len(colors) > 1, colors
+    assert Path(tray.icon_path).resolve() == (MEDIA / BUNDLED[icon]).resolve(), tray.icon_path
+
+
+def test_tm05_svg_plugin(tmp_path):
+    """TM-05 [svg_plugin] (invariant; probe 7b: `qsvg.dll`, `qsvgicon.dll`): `svg` is a
+    supported image format and the Light SVG gives a 48 x 48 pixmap. Control: a `.svg` path
+    that does not exist → `pixmap(48, 48).isNull()` True."""
+    from PySide6.QtGui import QIcon, QImageReader
+
+    formats = [bytes(f.data()) for f in QImageReader.supportedImageFormats()]
+    assert b"svg" in formats, formats
+    light = QIcon(str(MEDIA / BUNDLED["Light"]))
+    assert not light.isNull()
+    assert not light.pixmap(48, 48).isNull()
+    assert QIcon(str(tmp_path / "missing.svg")).pixmap(48, 48).isNull()
 
 
 def test_tm06_left_click_opens_menu(rig, monkeypatch):

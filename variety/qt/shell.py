@@ -3,7 +3,7 @@ QO-1; W2-SE1 F-1, F-2, F-4).
 
 `Shell(facade, ui_port, platform, scheduler, app)` is built on the GUI thread after the port,
 once, by `variety.qt.app.run_loop`. It builds and holds `tray_icon` (a hidden
-`QSystemTrayIcon`, also set as `ui_port.tray_icon` until `[7.1b]`), `watcher` (the
+`QSystemTrayIcon`), `watcher` (the
 `ClipboardWatcher` on `app.clipboard()`) and `tray` (`Tray(facade, platform, scheduler,
 tray_icon, self)`), then sets `ui_port.shell` to itself. Each part takes its collaborators by
 constructor; a part holds no port and reaches another part through the `Shell` (S6r, F-1).
@@ -12,14 +12,23 @@ alert boxes (each closed and destroyed), the tray icon (hidden), the watcher; a 
 does nothing.
 
 `QtUIPort` forwards its 15 members here, each on the GUI thread:
-- `notify(title, message, icon, important)`: `tray_icon.showMessage(title, message,
-  Information, NOTIFY_MS)`, `Warning` with `important` (upstream urgency LOW / NORMAL,
-  `VarietyWindow.py:1681-1696`); the `icon` argument is not used (the balloon shows the tray's
-  icon). When `ui_port.tray_available()` is False, or the icon is hidden, it logs the title and
-  message at INFO and returns (S14 FIX-1: `QSystemTrayIcon::showMessage` makes no call for a
-  hidden icon, `qsystemtrayicon.cpp:391-397` at Qt `v6.12.1`). `tray_available` and
-  `NOTIFY_MS` are read through `variety.qt.ui_port`, the seam the notification rows replace.
-- `refresh_tray(state)`: `tray.refresh(state)`.
+- `notify(title, message, icon, important)` (TP-7.1b): `tray.hold_visible(NOTIFY_MS +
+  HIDE_MARGIN_MS)`, then `tray_icon.showMessage(title, message, Information, NOTIFY_MS)`,
+  `Warning` with `important` (upstream urgency LOW / NORMAL, `VarietyWindow.py:1681-1696`);
+  the `icon` argument is not used (the balloon shows the tray's icon).
+  `QSystemTrayIcon::showMessage` makes no call for a hidden icon (`qsystemtrayicon.cpp:391-397`
+  at Qt `v6.12.1`) and the Windows plugin installs no icon without an image
+  (`qwindowssystemtrayicon.cpp:266-267`), so the hold comes first: with the `icon` option
+  "None" the `Tray` shows the bundled Light icon for the window and hides it after
+  (mechanism (i); declared difference NT-1). This is the one `showMessage` call site (NT-06).
+  Before the first `refresh_tray` the notification joins `pending`, a list of `(title,
+  message, important)` of at most `PENDING_MAX` entries; a later arrival drops the oldest
+  entry and logs its title at INFO (mechanism (iii)). When `tray_available()` is False it
+  logs the title and message at INFO and returns; the list is not used. `tray_available`,
+  `NOTIFY_MS`, `HIDE_MARGIN_MS` and `PENDING_MAX` are names of this module, read at the
+  call (the seam the notification rows replace).
+- `refresh_tray(state)`: `tray.refresh(state)`; the first one then shows the pending
+  notifications in post order.
 - `alert(title, message, important=False)`: non-blocking (alert form, ruled S1). One
   `QMessageBox` with OK, icon `Warning` when `important`, else `Information` (upstream
   `VarietyWindow.py:2068`, `:2446`), kept in `alerts` until it emits `finished`, then
@@ -27,7 +36,8 @@ does nothing.
   `QApplication.allWidgets()`, 5 widgets an alert), shown with `open()`. The scheduler
   queue is never held by an alert. Declared difference AL-1: in `edit_prefs_file` the editor
   starts while the notice is still on screen.
-- `quit()`: ends the application's event loop.
+- `quit()`: logs each pending notification's title at INFO, then ends the application's
+  event loop.
 - `add_sources`, `show_welcome`, `ask_privacy`, `show_preferences`: log and return (0, None,
   False, None); the dialogs land at 7.1d and 7.2.
 - `options_changed`, `server_status_changed` (7.2) and `thumbs_mark_active`, `thumbs_add`,
@@ -45,6 +55,9 @@ dialog closes, so inside one (`scheduler.in_callback()` True) it raises `Runtime
 the dialog shows, unless `hold_queue=True` (the two first-run dialogs, which run inside
 `engine.start`). A scheduler with no `in_callback` is read as not in a callback. It returns
 the dialog's code; 0 is the dismiss path for every caller.
+
+One writer (S6r, W2-SE1 F-6): the `Tray` owns the tray icon's image and visibility. `Shell`
+calls `show()` and `setIcon` nowhere, and `hide()` only in `close()`.
 """
 
 import functools
@@ -54,11 +67,18 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
 
 from variety.qt import _blocking
-from variety.qt import ui_port as ui_port_mod
 from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.tray import Tray
 
 logger = logging.getLogger("variety")
+
+NOTIFY_MS = 5000  # the balloon time passed to `showMessage`
+HIDE_MARGIN_MS = 1000  # the icon stays this long after the balloon time
+PENDING_MAX = 8  # notifications kept before the first tray refresh
+
+
+def tray_available():
+    return QSystemTrayIcon.isSystemTrayAvailable()
 
 
 class Shell:
@@ -69,9 +89,10 @@ class Shell:
         self.scheduler = scheduler
         self.app = app
         self.alerts = []
+        self.pending = []
+        self._refreshed = False
         self._closed = False
         self.tray_icon = QSystemTrayIcon()
-        ui_port.tray_icon = self.tray_icon
         self.watcher = ClipboardWatcher(facade, app.clipboard(), scheduler)
         self.tray = Tray(facade, platform, scheduler, self.tray_icon, self)
         ui_port.shell = self
@@ -99,18 +120,32 @@ class Shell:
     # ---- members `QtUIPort` forwards to -------------------------------------------------------
 
     def notify(self, title, message="", icon=None, important=False):
-        if not ui_port_mod.tray_available():
+        if not tray_available():
             logger.info("notification (no system tray): %s: %s", title, message)
             return
-        if not self.tray_icon.isVisible():
-            logger.info("notification (tray icon hidden): %s: %s", title, message)
+        if not self._refreshed:
+            if len(self.pending) >= PENDING_MAX:
+                dropped = self.pending.pop(0)
+                logger.info("notification dropped (%d pending before the first tray "
+                            "refresh): %s", PENDING_MAX, dropped[0])
+            self.pending.append((title, message, important))
             return
+        self._show(title, message, important)
+
+    def _show(self, title, message, important):
+        self.tray.hold_visible(NOTIFY_MS + HIDE_MARGIN_MS)
         kind = (QSystemTrayIcon.MessageIcon.Warning if important
                 else QSystemTrayIcon.MessageIcon.Information)
-        self.tray_icon.showMessage(title, message, kind, ui_port_mod.NOTIFY_MS)
+        self.tray_icon.showMessage(title, message, kind, NOTIFY_MS)
 
     def refresh_tray(self, state):
         self.tray.refresh(state)
+        if not self._refreshed:
+            self._refreshed = True
+            waiting = list(self.pending)
+            del self.pending[:]
+            for title, message, important in waiting:
+                self._show(title, message, important)
 
     def alert(self, title, message, important=False):
         icon = QMessageBox.Icon.Warning if important else QMessageBox.Icon.Information
@@ -166,5 +201,9 @@ class Shell:
         logger.info("qt shell: show_about()")
 
     def quit(self):
+        for title, _message, _important in self.pending:
+            logger.info("notification not shown (quit before the first tray refresh): %s",
+                        title)
+        del self.pending[:]
         logger.info("qt shell: quit()")
         QCoreApplication.quit()

@@ -6,40 +6,28 @@
 `ThreadCheckingUIPort` rule at the Qt layer; no `assert` statement, which `python -O` removes,
 S16r F-6).
 
-The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and `tray_icon` (the
-Shell's `QSystemTrayIcon`, read by the committed NT-01 and NT-02 until `[7.1b]`); it holds no
-other part (S6r, W2-SE1 F-1). All 15 members forward to the Shell and return its value:
+The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and no other part
+(S6r, W2-SE1 F-1; `tray_icon` left at `[7.1b]`). All 15 members forward to the Shell and return its value:
 `alert` passes `warning` as the Shell's third argument and `thumbs_add` passes `at_front` as
 its third. With no Shell attached each logs at INFO and returns its default (`add_sources` 0,
 `ask_privacy` False, as `HeadlessUIPort.ask_privacy`); `alert` shows no box (a box with no
 owner would hold the scheduler queue); `quit` still ends the application's event loop (the
-host's failed-start path, `variety/host.py` `_start`).
-
-`tray_available()` is the module seam over `QSystemTrayIcon.isSystemTrayAvailable()` and
-`NOTIFY_MS` the balloon time; `Shell.notify` reads both through this module (TP-6.3b NT-01,
-NT-02; DR-8 default).
+host's failed-start path, `variety/host.py` `_start`). `tray_available` and `NOTIFY_MS` are
+names of `variety/qt/shell.py` from `[7.1b]`.
 """
 
 import logging
 import threading
 
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtWidgets import QSystemTrayIcon
 
 logger = logging.getLogger("variety")
-
-NOTIFY_MS = 5000
-
-
-def tray_available():
-    return QSystemTrayIcon.isSystemTrayAvailable()
 
 
 class QtUIPort:
     def __init__(self, scheduler):
         self._scheduler = scheduler
         self.shell = None
-        self.tray_icon = None
 
     def _on_gui_thread(self, member):
         owner = self._scheduler.owner_thread()

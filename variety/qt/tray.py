@@ -23,11 +23,22 @@ Quote Preferences → `shell.show_preferences(page="quotes_box")`, Where is it f
 
 `refresh(state)` is the UI half of `update_indicator` and `update_indicator_icon`: one pass over
 the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
-`variety-indicator*.png`; a readable image path is used as the icon. After an automatic change
+`variety-indicator*.svg` (TI-1: 48 x 48 at a 48 px request, where the PNG of each name gives
+22 x 22; probe 7b); a readable image path is used as the icon, loaded as given. After an automatic change
 Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
 values of the latest state; the delay is one `scheduler.call_later` handle, cancelled by the
 next refresh (no `QTimer` here, QB-02). The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
 cleared and refilled on each refresh with `deleteable`; without it the entry has no menu.
+
+One writer (TP-7.1b; S6r, W2-SE1 F-6): the `Tray` owns the icon's image and visibility while
+the `Shell` lives. `hold_visible(ms)` is the notification's entry (mechanism (i)): it sets the
+bundled Light icon when the tray icon has none, calls `show()` and posts one
+`scheduler.call_later(ms, <release>)`; a hold that is pending is cancelled first, so the
+window restarts. The release calls `hide()` when the user's choice is still None. While a
+hold is pending `_set_icon(None)` records the choice and does not hide (a `NIM_DELETE`
+inside the window, `qwindowssystemtrayicon.cpp:160-165`, `:284-293` at Qt `v6.12.1`); a
+refresh that turns the icon on cancels the pending release. Declared difference NT-1: with
+`icon` "None" the tray icon and its menu are in the notification area for the window.
 
 Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
 events to a tray icon on Windows (S14 SC-1, `qwindowssystemtrayicon.cpp:370-423` at Qt
@@ -53,6 +64,10 @@ DONATE_URL = (
     "&item_name=Variety+Wallpaper+Changer&currency_code=EUR"
 )
 THUMBS = ("history", "selector", "downloads")  # tray entry id = `thumbs_toggle` kind
+ICON_LIGHT = "variety-indicator.svg"
+ICON_FILES = {"Light": ICON_LIGHT, "Dark": "variety-indicator-dark.svg",
+              "1": "variety-indicator-num1.svg", "2": "variety-indicator-num2.svg",
+              "3": "variety-indicator-num3.svg", "4": "variety-indicator-num4.svg"}
 
 
 def _plain(text):
@@ -71,6 +86,8 @@ class Tray:
         self.actions = {}
         self._state = None
         self._reenable = None  # the pending `call_later` handle of the 2 s re-enable
+        self._hold = None  # the pending release of `hold_visible`
+        self._choice = None  # the `TrayState.icon` of the latest refresh
         self.menu = QMenu()
         self._build()
         self.icon.setContextMenu(self.menu)
@@ -311,21 +328,43 @@ class Tray:
             self.facade.show_notification(_("Could not set EXIF rating"))
 
     def _set_icon(self, icon):
-        """Upstream `update_indicator_icon` and `Indicator.set_icon` (`indicator.py:369-407`)."""
+        """Upstream `update_indicator_icon` and `Indicator.set_icon` (`indicator.py:369-407`).
+        The one place that records the user's choice."""
+        self._choice = icon
         if icon is None:
-            self.icon.hide()
+            if self._hold is None:  # a notification's window is open: its release hides
+                self.icon.hide()
             return
-        if icon == "Light":
-            path = varietyconfig.get_data_file("media", "variety-indicator.png")
-        elif icon == "Dark":
-            path = varietyconfig.get_data_file("media", "variety-indicator-dark.png")
-        elif icon in ("1", "2", "3", "4"):
-            path = varietyconfig.get_data_file("media", "variety-indicator-num%s.png" % icon)
+        self._cancel_hold()
+        if icon in ICON_FILES:
+            path = varietyconfig.get_data_file("media", ICON_FILES[icon])
         elif icon and os.access(icon, os.R_OK) and Util.is_image(icon):
             path = icon
         else:
-            path = varietyconfig.get_data_file("media", "variety-indicator.png")
+            path = varietyconfig.get_data_file("media", ICON_LIGHT)
+        self._load(path)
+        self.icon.show()
+
+    def _load(self, path):
         if path != self.icon_path:
             self.icon.setIcon(QIcon(path))
             self.icon_path = path
+
+    def _cancel_hold(self):
+        if self._hold is not None:
+            self.scheduler.cancel(self._hold)
+            self._hold = None
+
+    def hold_visible(self, ms):
+        """Keep the tray icon in the notification area for `ms` from now (mechanism (i)):
+        `QSystemTrayIcon.showMessage` needs a visible icon with an image."""
+        self._cancel_hold()
+        if self.icon.icon().isNull():
+            self._load(varietyconfig.get_data_file("media", ICON_LIGHT))
         self.icon.show()
+        self._hold = self.scheduler.call_later(ms, self._release)
+
+    def _release(self):
+        self._hold = None
+        if self._choice is None:
+            self.icon.hide()
