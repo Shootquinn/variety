@@ -10,8 +10,12 @@ other code does (QB-02; review S14 FIX-65).
   is built only with `caps.slideshow` (upstream `:84-85`). Each page is a `page.Page` (a
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
   scrolls by itself (standard row Fit). The tab bar is the notebook's one Tab stop; a page is
-  a Tab stop only while it scrolls. A page outside `bindings.DONE_TABS` is empty. A page
-  module fills its page: `wallpaper.build(dialog, page)` (FIX-69).
+  a Tab stop only while it scrolls. A page module fills its page (FIX-69):
+  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for the first half of
+  General (`[7.2b1]`; the page joins `bindings.DONE_TABS` at `[7.2b3]`). Every other page
+  is empty.
+- `options_changed()`: `change_enabled` shows `facade.options.change_enabled`; no apply is
+  posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`). `find(id)` gives
   the part of an id, else the widget named by it, else `KeyError` (FIX-66).
 - `footer`: `status_message` (`.ui:4425`), then the box `dialog-action_area1` with `save`
@@ -47,7 +51,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
-from variety.qt.preferences import bindings, wallpaper
+from variety.qt.preferences import bindings, general, wallpaper
 from variety.qt.preferences.page import Page
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -61,7 +65,7 @@ PAGES = (("general_tab_box", "General"), ("effects_box", "Wallpaper"), ("quotes_
          ("tips_and_tricks_box", "Tips"), ("changelog_box", "Changelog"),
          ("donate_box", "Donate"))
 SMART_URL = "%SMART_PROFILE_URL%"
-BUILDERS = {"effects_box": wallpaper.build}
+BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build}
 
 
 class PreferencesDialog(BaseDialog):
@@ -100,9 +104,17 @@ class PreferencesDialog(BaseDialog):
     # ---- pages --------------------------------------------------------------------------------
 
     def _retab(self):
-        chain = [self.rotate, self.mode] + list(self.filters.boxes.values())
-        for first, second in zip(chain, chain[1:]):
-            QWidget.setTabOrder(first, second)
+        for chain in (general.tab_chain(self),
+                      [self.rotate, self.mode] + list(self.filters.boxes.values())):
+            for first, second in zip(chain, chain[1:]):
+                QWidget.setTabOrder(first, second)
+
+    def options_changed(self):
+        """`Shell.options_changed` (upstream `VarietyWindow.py:1695` → `:306-313`): the
+        engine changed `change_enabled`; the box shows it and no apply is posted."""
+        options = self.shell.facade.options
+        if options is not None:
+            self.binder.show("change_enabled", options.change_enabled)
 
     def find(self, name):
         """The part of the id `name`, else the widget named `name` (the `find` of the

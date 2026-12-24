@@ -33,6 +33,18 @@ controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filter
 `part` row on `filters_grid`: upstream sets the flag of each `options.filters` entry in
 place (`:1088-1089`).
 
+General page, first half (TP-7.2b, `[7.2b1]`; the page joins `DONE_TABS` at `[7.2b3]`):
+- `AUTOSTART_ROW` (source `platform`, no option): the load checks `autostart` with
+  `platform.get_autostart(get_profile_path())` and keeps the value in `state`; the save
+  calls `platform.set_autostart(checked, get_profile_path())` only when the box differs
+  from the value loaded or last set (upstream `:1155-1164` writes a `.desktop` file).
+- `text_size_system` (`check`) and `TEXT_SIZE_ROW` (`custom`), the two `ADDED_OPTIONS`
+  ([Q-20]): the save writes `text_size_percent` only while the box is unchecked; the row's
+  `after` calls `shell.apply_text_size()`. `show_text_size(binder)` sets what the slider and
+  `text_size_value` show.
+- `change_enabled`, `change_interval` (`time`, `slow`), `change_on_start`,
+  `internet_enabled`, `favorites_folder` (`part`, the `FolderChooser`).
+
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
@@ -52,6 +64,7 @@ the part) of an id; `shell` gives the facade, the scheduler and `alert`.
   delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
   `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard.
   Delays are milliseconds on `shell.scheduler`.
+- `show(attr, value)`: the row of `attr` shows `value`; no apply is posted.
 - `options`: the last `Options` read.
 """
 
@@ -60,6 +73,7 @@ import logging
 from typing import Any, Callable, Optional, Tuple
 
 from variety.Options import Options
+from variety.profile import get_profile_path
 
 logger = logging.getLogger("variety")
 
@@ -68,8 +82,9 @@ SLOW_MS = 1000  # upstream `delayed_apply_slow`, 1 s
 LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom")
-ADDED_OPTIONS = ()
+ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
 DONE_TABS = ("effects_box",)
+GENERAL = "general_tab_box"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -86,12 +101,74 @@ class Row:
     after: Optional[Callable[..., Any]] = None
 
 
+def _autostart_load(binder, options):
+    value = bool(binder.shell.platform.get_autostart(get_profile_path()))
+    binder.state["autostart"] = value
+    binder.find("autostart").setChecked(value)
+
+
+def _autostart_save(binder, options):
+    checked = binder.find("autostart").isChecked()
+    if checked != binder.state.get("autostart"):
+        binder.shell.platform.set_autostart(checked, get_profile_path())
+        binder.state["autostart"] = checked
+
+
+def show_text_size(binder):
+    """The slider and `text_size_value` show the system percent while `text_size_system` is
+    checked, else the user's percent. No apply is posted."""
+    slider = binder.find("text_size_percent")
+    if binder.find("text_size_system").isChecked():
+        percent = round(binder.shell.platform.text_scale() * 100)
+    else:
+        percent = binder.state.get("text_size_percent", slider.value())
+    slider.blockSignals(True)
+    slider.setValue(percent)
+    slider.blockSignals(False)
+    binder.find("text_size_value").setText("%d %%" % slider.value())
+
+
+def _percent_load(binder, options):
+    binder.state["text_size_percent"] = options.text_size_percent
+    show_text_size(binder)
+
+
+def _percent_save(binder, options):
+    if not binder.find("text_size_system").isChecked():
+        percent = binder.find("text_size_percent").value()
+        options.text_size_percent = binder.state["text_size_percent"] = percent
+
+
+def _percent_after(binder, options):
+    binder.shell.apply_text_size()
+
+
+AUTOSTART_ROW = Row(None, ("autostart",), GENERAL, "custom", source="platform",
+                    load=_autostart_load, save=_autostart_save)
+TEXT_SIZE_ROW = Row("text_size_percent", ("text_size_percent",), GENERAL, "custom",
+                    source="added", load=_percent_load, save=_percent_save,
+                    after=_percent_after)
 TABLE = [
+    AUTOSTART_ROW,
+    Row("text_size_system", ("text_size_system",), GENERAL, "check", source="added"),
+    TEXT_SIZE_ROW,  # after `text_size_system`: its load reads the box
+    Row("change_enabled", ("change_enabled",), GENERAL, "check"),
+    Row("change_interval", ("change_interval_text", "change_interval_time_unit"), GENERAL,
+        "time", apply="slow"),
+    Row("change_on_start", ("change_on_start",), GENERAL, "check"),
+    Row("internet_enabled", ("internet_enabled",), GENERAL, "check"),
+    Row("favorites_folder", ("favorites_folder_chooser",), GENERAL, "part"),
     Row("wallpaper_auto_rotate", ("wallpaper_auto_rotate",), "effects_box", "check"),
     Row("wallpaper_display_mode", ("wallpaper_display_mode",), "effects_box", "combo"),
     Row("filters", ("filters_grid",), "effects_box", "part"),
 ]
-SENSITIVITY = []
+SENSITIVITY = [
+    # upstream `on_change_enabled_toggled`, `:1166-1168`
+    ("change_interval_text", ("change_enabled",), lambda v: v["change_enabled"]),
+    ("change_interval_time_unit", ("change_enabled",), lambda v: v["change_enabled"]),
+    # [Q-20]: the slider holds the user's value; it is off while the system value is used
+    ("text_size_percent", ("text_size_system",), lambda v: not v["text_size_system"]),
+]
 
 
 class Binder:
@@ -154,11 +231,24 @@ class Binder:
         self._guard = None
         self.loading = False
 
+    def show(self, attr, value):
+        """The row of `attr` shows `value` and no apply is posted (a change the engine
+        made: `Shell.options_changed`)."""
+        loading, self.loading = self.loading, True
+        try:
+            for row in self.table:
+                if row.attr == attr and row.kind != "custom":
+                    self._show_row(row, value)
+        finally:
+            self.loading = loading
+
     def _load_row(self, row, options):
         if row.kind == "custom":
             row.load(self, options)
-            return
-        value = getattr(options, row.attr)
+        else:
+            self._show_row(row, getattr(options, row.attr))
+
+    def _show_row(self, row, value):
         if row.kind == "check":
             self.find(row.ids[0]).setChecked(bool(value))
         elif row.kind == "combo":

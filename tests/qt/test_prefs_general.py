@@ -1,0 +1,349 @@
+"""AU-01, GEN-01, OC-01, TSP-01: the General page of Preferences, first half (TP-7.2b,
+`[7.2b1]`; `variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` time units; upstream
+`variety/PreferencesVarietyDialog.py:133-140` load, `:402-472` add menu, `:956-968` apply,
+`:1155-1168` autostart and the interval's sensitivity, `:1189-1192` internet toggle;
+`variety/platform/base.py:240`, `:247` autostart members; `variety/qt/shell.py:230-244` text
+size; [Q-20]). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`
+and shown offscreen alone (harness rules 16-18).
+
+Interface this suite fixes (DECLARED, red stage S13b; review S14 FIX-86), on top of
+`tests/qt/_prefs.py`:
+- The dialog is the `Shell`'s (`Shell.preferences()`; `rig.prefs`). `dialog.find(id)` gives
+  the part of an id (`dialog.parts`), else the widget; `dialog.caps` is the platform's
+  capabilities.
+- Page `general_tab_box` holds by `objectName`: `autostart`, `change_enabled`,
+  `change_on_start`, `internet_enabled` (`QCheckBox`; the GtkSwitch is a check box, A7),
+  `change_interval_text` (`QLineEdit`), `change_interval_time_unit` (`QComboBox`; item texts
+  seconds, minutes, hours, days with item data 1, 60, 3600, 86400) and
+  `favorites_folder_chooser` (`QPushButton` under a `FolderChooser`, the part of that id).
+  The sources table and its buttons join at `[7.2b2]`, `add_button` at `[7.2b3]`
+  (`tests/qt/test_prefs_sources.py`).
+- Text size ([Q-20], no Glade origin), below `autostart`: `text_size_system` (`QCheckBox` "Use
+  the Windows text size"), `text_size_label` (`QLabel` "Text size:", buddy of the slider),
+  `text_size_percent` (`QSlider`, 100 to 225, single step 5, page step 25), `text_size_value`
+  (`QLabel`, "<percent> %"). Box checked: the slider is disabled and shows the system
+  percent. Box unchecked: the slider is enabled and holds `options.text_size_percent`. The
+  enabled state is the `bindings.SENSITIVITY` row `("text_size_percent",
+  ("text_size_system",), <predicate>)` (review S14 FIX-81).
+- `bindings.TABLE` rows on `general_tab_box` at `[7.2b1]`: `change_enabled`,
+  `change_on_start`, `internet_enabled` (`check`), `change_interval` (`time`, `slow`, minimum
+  5), `favorites_folder` (`part`), `text_size_system` and `text_size_percent` (source
+  `added`), and one `custom` row with `attr` None, ids `("autostart",)`, source `platform`.
+  `bindings.ADDED_OPTIONS` is `("text_size_system", "text_size_percent")`. A `custom` row's
+  `load` and `save` take `(binder, options)`.
+- Autostart: `Binder.load()` checks the box with `platform.get_autostart(get_profile_path())`;
+  `Binder.save()` calls `platform.set_autostart(checked, get_profile_path())` only when the
+  box differs from the value loaded or last set (kept in `binder.state`).
+- `Binder.save()` writes `text_size_percent` only while `text_size_system` is unchecked and,
+  after `reload_config` (the row's `after`), calls `shell.apply_text_size()`.
+- `Shell.options_changed()`: an open Preferences dialog shows `facade.options.change_enabled`
+  in `change_enabled`; no apply is posted.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+
+from tests.qt import _dialogs, _prefs
+from tests.qt._util import spin, watchdog  # noqa: F401 (fixture)
+
+CLONE = Path(__file__).resolve().parents[2]
+QT = CLONE / "variety" / "qt"
+PAGE = "general_tab_box"
+UNITS = [("seconds", 1), ("minutes", 60), ("hours", 3600), ("days", 86400)]
+BANNED = ("get_autostart_file_path", "is_home_encrypted")
+
+
+@pytest.fixture
+def make(tmp_path, watchdog):  # noqa: F811
+    """`make(conf="", **kwargs)` → a `build_prefs` rig on a `ManualScheduler` with the General
+    page current; every rig is closed at teardown."""
+    from variety.core.scheduler import ManualScheduler
+
+    rigs = []
+
+    def _make(conf="", **kwargs):
+        kwargs.setdefault("scheduler", ManualScheduler())
+        r = _prefs.rig(tmp_path / "profile", conf=conf, **kwargs)
+        rigs.append(r)
+        r.prefs.select_page(PAGE)
+        return r
+
+    yield _make
+    for r in rigs:
+        r.close()
+
+
+def _loaded(rig):
+    """The dialog once the load guard is over."""
+    from variety.qt.preferences import bindings
+
+    rig.scheduler.advance(bindings.LOADING_MS)
+    assert rig.prefs.binder.loading is False
+    return rig.prefs
+
+
+def _sets(rig):
+    return [call for call in rig.platform.calls if call[0] == "set_autostart"]
+
+
+def banned_names(root):
+    """`(file, line, name)` per name of `BANNED` in the `*.py` files under `root`: a bare
+    name, an attribute or an imported name."""
+    found = []
+    for path in sorted(Path(root).rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+            names = [getattr(node, "id", None), getattr(node, "attr", None)]
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = [a.name.split(".")[-1] for a in node.names]
+            found += [(path.relative_to(root).as_posix(), node.lineno, name)
+                      for name in names if name in BANNED]
+    return sorted(found)
+
+
+@pytest.mark.parametrize("case", ["load", "on", "unchanged", "ast"])
+def test_au01_autostart(case, make, tmp_path, monkeypatch):
+    """AU-01 (RED-B). [load] `autostart` shows `FakePlatform.get_autostart` of the process
+    profile at each `reload()`. [on] box checked → one `set_autostart(True, <profile>)` at
+    the apply; a second apply with the box as it is → no further call. [unchanged] an apply
+    with the box untouched → one `write`, no `set_autostart`, for the stored value False and
+    True. [ast] control first: a planted import of `get_autostart_file_path` and a planted
+    `Util.is_home_encrypted()` are named; `variety/qt/**` holds neither name; the table
+    holds one row with ids `("autostart",)`, `attr` None and source `platform`."""
+    from variety.qt.preferences import bindings
+
+    if case == "ast":
+        planted = tmp_path / "planted"
+        planted.mkdir()
+        (planted / "planted.py").write_text(
+            "from variety.profile import get_autostart_file_path\n"
+            "if Util.is_home_encrypted():\n    pass\n", encoding="utf-8")
+        assert banned_names(planted) == [("planted.py", 1, "get_autostart_file_path"),
+                                         ("planted.py", 2, "is_home_encrypted")]
+        assert banned_names(QT) == []
+        rows = [row for row in bindings.TABLE if row.ids == ("autostart",)]
+        assert [(row.attr, row.source, row.tab) for row in rows] == [
+            (None, "platform", PAGE)], rows
+        return
+    import variety.profile as profile_module
+    from PySide6.QtWidgets import QCheckBox
+
+    rig = make()
+    profile = profile_module.get_profile_path()
+    dialog = _loaded(rig)
+    box = _dialogs.child(dialog, "autostart", QCheckBox)
+    writes = _prefs.count_writes(monkeypatch)
+    clock = rig.scheduler
+    assert box.isChecked() is False and _sets(rig) == []
+    if case == "load":
+        rig.platform.set_autostart(True, profile)
+        dialog.reload()
+        assert box.isChecked() is True
+        rig.platform.set_autostart(False, profile)
+        dialog.reload()
+        assert box.isChecked() is False
+        clock.advance(5000)
+        assert len(writes) == 0 and len(_sets(rig)) == 2  # the two calls of this test
+    elif case == "on":
+        box.setChecked(True)
+        clock.advance(bindings.FAST_MS - 1)
+        assert _sets(rig) == []
+        clock.advance(1)
+        assert _sets(rig) == [("set_autostart", (True, profile))], rig.platform.calls
+        assert rig.platform.get_autostart(profile) is True
+        dialog.binder.post(bindings.FAST_MS)
+        clock.advance(bindings.FAST_MS)
+        assert (len(writes), len(_sets(rig))) == (2, 1), (writes, _sets(rig))
+    else:
+        dialog.binder.post(bindings.FAST_MS)
+        clock.advance(bindings.FAST_MS)
+        assert (len(writes), _sets(rig)) == (1, [])
+        rig.platform.set_autostart(True, profile)
+        dialog.reload()
+        clock.advance(bindings.LOADING_MS)
+        dialog.binder.post(bindings.FAST_MS)
+        clock.advance(bindings.FAST_MS)
+        assert (len(writes), len(_sets(rig))) == (2, 1)  # the one call of this test
+        assert box.isChecked() is True
+
+
+@pytest.mark.parametrize("case", ["units", "favorites"])
+def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
+    """GEN-01 (RED-B). [units] `change_interval_time_unit` holds seconds, minutes, hours,
+    days with 1, 60, 3600, 86400; a file with 7200 s shows "2" and hours, the default 300 s
+    shows "5" and minutes. [favorites] a click on `favorites_folder_chooser` with
+    `_blocking.get_existing_directory` replaced → `favorites_folder` in the file is the
+    picked folder after 100 ms; a canceled pick (`""`) posts nothing. The case [internet]
+    is `test_gen01_internet_menu` in `tests/qt/test_prefs_sources.py`, commit `[7.2b3]`
+    (review S14 FIX-78)."""
+    from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
+
+    from variety.qt.preferences import bindings
+
+    if case == "units":
+        rig = make("change_interval = 7200\n")
+        text = _dialogs.child(rig.prefs, "change_interval_text", QLineEdit)
+        unit = _dialogs.child(rig.prefs, "change_interval_time_unit", QComboBox)
+        assert [(unit.itemText(i), unit.itemData(i)) for i in range(unit.count())] == UNITS
+        assert (text.text(), unit.currentData()) == ("2", 3600)
+        rig.conf.write_text("", encoding="utf-8")
+        rig.prefs.reload()
+        assert (text.text(), unit.currentData()) == ("5", 60)
+        return
+    import os
+
+    from variety.qt import _blocking
+
+    rig = make()
+    dialog = _loaded(rig)
+    button = _dialogs.child(dialog, "favorites_folder_chooser", QPushButton)
+    picked = tmp_path / "picked favorites"
+    picked.mkdir()
+    answers, asked = ["", str(picked)], []
+
+    def get_existing_directory(parent, title, folder):
+        asked.append((parent, title))
+        return answers.pop(0)
+
+    monkeypatch.setattr(_blocking, "get_existing_directory", get_existing_directory)
+    writes = _prefs.count_writes(monkeypatch)
+    button.click()
+    rig.scheduler.advance(5000)
+    assert (len(asked), len(writes)) == (1, 0)
+    button.click()
+    rig.scheduler.advance(bindings.FAST_MS - 1)
+    assert len(writes) == 0
+    rig.scheduler.advance(1)
+    assert (len(asked), len(writes)) == (2, 1) and asked[1][0] is dialog, asked
+    saved = os.path.expanduser(_prefs.file_options().favorites_folder)
+    assert os.path.normcase(os.path.normpath(saved)) == os.path.normcase(str(picked)), saved
+
+
+def test_oc01_engine_side_toggle(make, monkeypatch):
+    """OC-01 [change_enabled] (RED-B; S6r; W2-SE1 F-2; `variety/core/commands.py:329`).
+    Preferences open, the engine's `options.change_enabled` flipped,
+    `ui_port.options_changed()` → the box shows the engine's value and no apply is posted (0
+    `write` after 1,000 ms); a later apply of another control writes the engine's value."""
+    from PySide6.QtWidgets import QCheckBox
+
+    from variety.qt.preferences import bindings
+
+    rig = make("change_enabled = True\n")
+    dialog = _loaded(rig)
+    dialog.show()
+    box = _dialogs.child(dialog, "change_enabled", QCheckBox)
+    other = _dialogs.child(dialog, "change_on_start", QCheckBox)
+    writes = _prefs.count_writes(monkeypatch)
+    assert box.isChecked() is True and rig.engine.options.change_enabled is True
+    rig.engine.options.change_enabled = False
+    rig.port.options_changed()
+    assert box.isChecked() is False
+    rig.scheduler.advance(1000)
+    assert len(writes) == 0
+    assert _prefs.file_options().change_enabled is True
+    other.setChecked(not other.isChecked())
+    rig.scheduler.advance(bindings.FAST_MS)
+    assert len(writes) == 1
+    now = _prefs.file_options()
+    assert (now.change_enabled, now.change_on_start) == (False, other.isChecked())
+
+
+def _text_controls(dialog):
+    from PySide6.QtWidgets import QCheckBox, QLabel, QSlider
+
+    return (_dialogs.child(dialog, "text_size_system", QCheckBox),
+            _dialogs.child(dialog, "text_size_label", QLabel),
+            _dialogs.child(dialog, "text_size_percent", QSlider),
+            _dialogs.child(dialog, "text_size_value", QLabel))
+
+
+@pytest.mark.parametrize("case", ["controls", "sensitivity", "live", "follow_again",
+                                  "system_shown"])
+def test_tsp01_text_size(case, make, monkeypatch):
+    """TSP-01 (RED-B; [Q-20]; TP-7.1e). [controls] the four ids with their classes; the
+    slider runs 100 to 225 with single step 5 and page step 25 and is the label's buddy;
+    the box reads "Use the Windows text size" and is checked with default options; the
+    value label reads "100 %". [sensitivity] `bindings.SENSITIVITY` holds one row for
+    `text_size_percent`, controller `text_size_system`, enabled while the box is unchecked
+    (review S14 FIX-81); box unchecked → the slider is enabled; checked → disabled.
+    [live] box unchecked, slider to 150 → 100 ms later the application font is
+    base × 1.5 with the dialog open, the file holds False and 150, and no General control
+    in view is clipped. [follow_again] from that state, box checked → the font is base ×
+    the fake system factor (1.25). [system_shown] fake system factor 1.5, box checked → the
+    slider and the value label show 150, and an apply leaves `text_size_percent` in the file
+    at 100."""
+    from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QSlider, QWidget
+
+    from variety.qt.preferences import bindings
+
+    rig = make()
+    if case == "system_shown":
+        rig.platform.set_text_scale(1.5)
+        rig.prefs.reload()
+    dialog = _loaded(rig)
+    box, label, slider, value = _text_controls(dialog)
+    clock = rig.scheduler
+    if case == "controls":
+        assert (type(box), type(label), type(slider), type(value)) == (
+            QCheckBox, QLabel, QSlider, QLabel)
+        assert (slider.minimum(), slider.maximum(), slider.singleStep(),
+                slider.pageStep()) == (100, 225, 5, 25)
+        assert label.buddy() is slider and label.text().replace("&", "") == "Text size:"
+        assert box.text().replace("&", "") == "Use the Windows text size"
+        assert (box.isChecked(), slider.value(), value.text()) == (True, 100, "100 %")
+        assert slider.isEnabled() is False
+        page = dialog.pages[PAGE]
+        assert all(page.isAncestorOf(w) for w in (box, label, slider, value))
+        return
+    if case == "sensitivity":
+        rows = [row for row in bindings.SENSITIVITY if row[0] == "text_size_percent"]
+        assert [tuple(row[1]) for row in rows] == [("text_size_system",)], rows
+        assert (rows[0][2]({"text_size_system": True}),
+                rows[0][2]({"text_size_system": False})) == (False, True)
+        box.setChecked(False)
+        assert slider.isEnabled() is True
+        box.setChecked(True)
+        assert slider.isEnabled() is False
+        return
+    if case == "system_shown":
+        assert (box.isChecked(), slider.value(), value.text()) == (True, 150, "150 %")
+        dialog.binder.post(bindings.FAST_MS)
+        clock.advance(bindings.FAST_MS)
+        now = _prefs.file_options()
+        assert (now.text_size_system, now.text_size_percent) == (True, 100)
+        return
+    # the engine of a running host holds the options the apply wrote (`reload_config`)
+    monkeypatch.setattr(rig.engine, "reload_config", lambda *args, **kwargs: setattr(
+        rig.engine, "options", _prefs.file_options()), raising=False)
+    base = QApplication.font().pointSizeF()
+    assert base > 0
+    dialog.show()
+    spin(timeout=0.05)
+    box.setChecked(False)
+    slider.setValue(150)
+    clock.advance(bindings.FAST_MS)
+    now = _prefs.file_options()
+    assert (now.text_size_system, now.text_size_percent) == (False, 150)
+    assert abs(QApplication.font().pointSizeF() - base * 1.5) < 0.01, QApplication.font()
+    assert dialog.isVisible() and value.text() == "150 %"
+    if case == "live":
+        spin(timeout=0.05)
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "capture_screens_for_tsp01", CLONE / "scripts" / "qt" / "capture_screens.py")
+        capture_screens = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(capture_screens)
+        page = dialog.pages[PAGE]
+        clipped = [w.objectName() or type(w).__name__ for w in page.findChildren(QWidget)
+                   if w.isVisibleTo(dialog) and capture_screens._in_viewport(w, dialog)
+                   and capture_screens._text_clipped(w)]
+        assert clipped == [], clipped
+        return
+    rig.platform.set_text_scale(1.25)
+    box.setChecked(True)
+    clock.advance(bindings.FAST_MS)
+    assert _prefs.file_options().text_size_system is True
+    assert abs(QApplication.font().pointSizeF() - base * 1.25) < 0.01, QApplication.font()
+    assert (slider.isEnabled(), slider.value(), value.text()) == (False, 125, "125 %")

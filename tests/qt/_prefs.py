@@ -9,13 +9,14 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
 - `FAST_MS` 100, `SLOW_MS` 1000, `LOADING_MS` 1000 (upstream `delayed_apply`,
   `delayed_apply_slow`, the load guard; `PreferencesVarietyDialog.py:938-944`, `:364-373`).
 - `Row(attr, ids, tab, kind, apply="fast", source="options", load=None, save=None,
-  minimum=5)`: one binding. `kind` is one of `KINDS` (`check`, `combo`, `folder`, `time`,
-  `custom`); `apply` `fast` or `slow`; `source` `options`, `platform` or `added`.
+  minimum=5, after=None)`: one binding. `kind` is one of `KINDS` (`check`, `combo`, `time`,
+  `part`, `custom`); `apply` `fast` or `slow`; `source` `options`, `platform` or `added`.
   `check`: `ids[0]` is a `QCheckBox`. `combo`: `ids[0]` is a `QComboBox` whose item data is
-  the option value. `folder`: `find(ids[0])` is a `FolderChooser`. `time`: `ids` is (the
+  the option value. `part`: `find(ids[0])` is a part (`FolderChooser`, `FilterGrid`).
+  `time`: `ids` is (the
   `QLineEdit`, the unit `QComboBox` whose item data is the unit in seconds: 1, 60, 3600,
-  86400); `minimum` is the least number of seconds. `custom`: `load(find, options)` sets the
-  widgets and `save(find, options)` writes the option.
+  86400); `minimum` is the least number of seconds. `custom`: `load(binder, options)` sets
+  the widgets and `save(binder, options)` writes the option (review S14 FIX-86).
 - `TABLE` (the rows of the done tabs), `SENSITIVITY` (rows `(dependent id, controller ids,
   predicate)`; `predicate(values)` takes {controller id: its checked state} and returns the
   dependent's enabled state), `DONE_TABS` (the notebook page ids whose controls are bound:
@@ -87,6 +88,10 @@ This module:
   `variety/PreferencesVarietyDialog.py:1088-1089`). The option list stays the 57
   assignment targets (PO-01); a row of the table binds an `IN_PLACE` option with no row
   in the file (ruled S12s FIX-51).
+- `OPEN_TABS` (review S14 FIX-77): the page ids whose controls are bound in part, outside
+  `DONE_TABS`. PFT-01 [empty_pages], PFC-01 [no_extra] and PFS-01 [done_tabs] accept
+  widgets, rows and sensitivity rows on an open tab; PFC-01 [done_tabs] holds it apart
+  from `DONE_TABS`.
 - `missing(table, done_tabs, listed, in_place=None)`: the option attrs of `listed` (rows
   of `upstream_pref_options.txt`) and of `in_place` (default `IN_PLACE`) on a done tab
   that no row of `table` binds.
@@ -112,6 +117,9 @@ TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading",
 STEP_8 = ("slideshow_box", "fetch_box", "filtering_box", "customize_box",
           "tips_and_tricks_box", "changelog_box", "donate_box")
 IN_PLACE = {"filters": "effects_box"}
+# review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bind controls of
+# General; the page joins `bindings.DONE_TABS` at `[7.2b3]`, where this becomes `()`.
+OPEN_TABS = ("general_tab_box",)
 
 
 def _manifest():

@@ -59,7 +59,9 @@ scheduler handle that a part posted is pending (S8 FIX-1).
 - `server_status_changed()`: the open Preferences dialog shows the status message again
   (`update_status()`); with no dialog nothing is done.
 - `add_sources`: logs and returns 0; it lands at 7.2b.
-- `options_changed` (7.2) and `thumbs_mark_active`, `thumbs_add`,
+- `options_changed()` (`[7.2b1]`, OC-01): the Preferences dialog, when one is built, shows
+  the engine's `change_enabled` (`PreferencesDialog.options_changed`); no apply is posted.
+- `thumbs_mark_active`, `thumbs_add`,
   `thumbs_remove`, `thumbs_toggle`, `thumbs_repaint` (8.3): log and return until their part
   lands (S6r, F-2).
 
@@ -318,7 +320,9 @@ class Shell:
         logger.info("qt shell: thumbs_repaint()")
 
     def options_changed(self):
-        logger.info("qt shell: options_changed()")
+        preferences = self.preferences(create=False)
+        if preferences is not None:
+            preferences.options_changed()
 
     def server_status_changed(self):
         preferences = self.preferences(create=False)

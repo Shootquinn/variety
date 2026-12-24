@@ -187,7 +187,8 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
     `status_message`), the entries and hand rows of the done tabs, and the page root of
     every other tab; the repeated row `filter_<name>` stands for one check box per
     `options.filters` entry. [forward] 0 missing, 0 wrong class, and the set holds the
-    Wallpaper ids. [reverse] 0 extra; control first: the walk of a fixture `QTabWidget`
+    Wallpaper ids. [reverse] 0 extra, the widgets of a tab of `_prefs.OPEN_TABS` that have
+    an entry left out (review S14 FIX-77); control first: the walk of a fixture `QTabWidget`
     holds no `QToolButton`, while `findChildren(QToolButton)` gives the two scroll
     buttons Qt puts in a `QTabBar` (`_dialogs.walk` leaves out every child of a
     `QTabBar`; review S12s FIX-52). [handlers] the handlers
@@ -229,7 +230,9 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
             assert [w for w in walked if w["class"] == "QToolButton"] == [], walked
             assert {"fixture_tabs"} <= {w["objectName"] for w in walked}
             assert [w for w in walked if w["class"] == "QTabBar"] != [], walked
-            assert extra == [], extra
+            # review S14 FIX-77: a widget of an open tab that has an entry is no extra one
+            open_ids = {row["id"] for row in _prefs.entries(_prefs.OPEN_TABS)}
+            assert [name for name in extra if name not in open_ids] == [], extra
         else:
             listed = sorted((row["id"], h["signal"]) for row in rows
                             if glade_trace.needs_widget(row["class"])
@@ -245,3 +248,4 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
             assert combo.receivers(SIGNAL("currentIndexChanged(int)")) >= 2
     finally:
         rig.close()
+

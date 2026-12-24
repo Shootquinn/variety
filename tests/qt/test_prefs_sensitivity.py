@@ -5,6 +5,8 @@ controller ids, predicate)`, and `Binder.evaluate()` is the one function that se
 dependent's enabled state, after every load and every change of a controller.
 """
 
+import ast
+
 import pytest
 
 from tests.qt import _prefs
@@ -13,6 +15,23 @@ from tests.qt._util import watchdog  # noqa: F401 (fixture)
 ENTRY = {"id": "dep", "kind": "widget", "controllers": {"ctl": [True, False]},
          "cases": [{"when": {"ctl": True}, "enabled": True},
                    {"when": {"ctl": False}, "enabled": False}]}
+PREFERENCES = _prefs.CLONE / "variety" / "qt" / "preferences"
+
+
+def enable_calls(root):
+    """`(file, line, name)` per call of `setEnabled` or `setDisabled` in a `*.py` file under
+    `root` other than `bindings.py` (review S14 FIX-81: `Binder.evaluate()` is the one
+    function that sets the enabled state of a Preferences control)."""
+    found = []
+    for path in sorted(root.rglob("*.py")):
+        if path.name == "bindings.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        found += [(path.relative_to(root).as_posix(), node.lineno, node.func.attr)
+                  for node in ast.walk(tree)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr in ("setEnabled", "setDisabled")]
+    return sorted(found)
 
 
 @pytest.mark.parametrize("case", ["done_tabs", "known_bad"])
@@ -20,17 +39,32 @@ def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
     """PFS-01 (RED-B). [done_tabs] the manifest holds 23 `sensitivity` entries and each
     dependent id has a tab. The dependents of `SENSITIVITY` on the done tabs equal the
     dependents of the manifest entries on the done tabs (Wallpaper: 0 entries, so 0 rows),
-    and no row names a dependent of another tab. With entries on a done tab, each case of
+    and no row names a dependent of another tab; a row whose dependent sits on a tab of
+    `_prefs.OPEN_TABS`, or is an id of a table row with the source `added`
+    (`text_size_percent`), is left out of the comparison (review S14 FIX-77, FIX-81).
+    With entries on a done tab, each case of
     each entry, driven on the built dialog, gives the dependent's `isEnabled()`.
     [known_bad] a fixture dialog with a check box `ctl` and a line edit `dep`, a fixture
     entry and a fixture row: both cases hold through `Binder.connect()` and `evaluate()`;
     with the row dropped the case `ctl` False names `dep`; a case whose controller state is
-    no bool is named as having no driver."""
+    no bool is named as having no driver. AST read (review S14 FIX-81; 12 f): a planted
+    `setEnabled` and a planted `setDisabled` in a fixture page module are named; under
+    `variety/qt/preferences/` the two are called in `bindings.py` alone."""
     from variety.core.scheduler import ManualScheduler
     from variety.qt.preferences import bindings
 
     if case == "known_bad":
         from PySide6.QtWidgets import QCheckBox, QDialog, QLineEdit
+
+        planted = tmp_path / "planted"
+        planted.mkdir()
+        (planted / "bindings.py").write_text("w.setEnabled(True)\n", encoding="utf-8")
+        (planted / "general.py").write_text(
+            "def build(dialog, page):\n    dialog.slider.setEnabled(False)\n"
+            "    dialog.box.setDisabled(True)\n", encoding="utf-8")
+        assert enable_calls(planted) == [("general.py", 2, "setEnabled"),
+                                         ("general.py", 3, "setDisabled")]
+        assert enable_calls(PREFERENCES) == []
 
         rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), dialog=False)
         try:
@@ -63,13 +97,16 @@ def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
     assert len(manifest["sensitivity"]) == 23, len(manifest["sensitivity"])
     wanted = _prefs.sens_entries(bindings.DONE_TABS)
     everywhere = {s["id"] for s in manifest["sensitivity"]}
-    held = {row[0] for row in bindings.SENSITIVITY}
+    # review S14 FIX-77, FIX-81: a row whose dependent sits on an open tab, or is an id of a
+    # table row with the source `added`, is no row of a done tab
+    added = {name for row in bindings.TABLE if row.source == "added" for name in row.ids}
+    open_ids = {s["id"] for s in _prefs.sens_entries(_prefs.OPEN_TABS)}
+    held = {row[0] for row in bindings.SENSITIVITY} - added - open_ids
     assert held == {s["id"] for s in wanted}, (sorted(held), sorted(s["id"] for s in wanted))
     assert held <= everywhere
     if "effects_box" in bindings.DONE_TABS:
         assert [s["id"] for s in _prefs.sens_entries(("effects_box",))] == []
     if not wanted:
-        assert list(bindings.SENSITIVITY) == []
         return
     from PySide6.QtWidgets import QWidget
 
@@ -85,3 +122,46 @@ def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
         assert _prefs.sens_failures(wanted, find) == []
     finally:
         rig.close()
+
+# ---- PFS-01, General (TP-7.2b; GM-05) ----------------------------------------------------------
+# `[7.2b1]`: the two entries a check box drives. The eight entries the `sources` selection and
+# the add menu drive join at `[7.2b2]`.
+
+
+@pytest.mark.parametrize("line", [1167, 1168])
+def test_pfs01_general(line, tmp_path, watchdog):  # noqa: F811
+    """PFS-01 General (RED-B; upstream `variety/PreferencesVarietyDialog.py:1166-1168`). The
+    manifest entry of that upstream line (`change_interval_text` at `:1167`,
+    `change_interval_time_unit` at `:1168`, controller `change_enabled`) has a row in
+    `SENSITIVITY`, and each of its cases, driven on the built dialog, gives the
+    dependent's `isEnabled()`. A file with `change_enabled` False shows the dependent
+    disabled at the load."""
+    import json
+
+    from PySide6.QtWidgets import QWidget
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    manifest = json.loads(_prefs.MANIFEST.read_text(encoding="utf-8"))
+    entries = [s for s in manifest["sensitivity"] if s["line"] == line]
+    assert len(entries) == 1 and list(entries[0]["controllers"]) == ["change_enabled"]
+    entry = entries[0]
+    assert entry["id"] == {1167: "change_interval_text", 1168: "change_interval_time_unit"}[line]
+    rows = [row for row in bindings.SENSITIVITY if row[0] == entry["id"]]
+    assert [tuple(row[1]) for row in rows] == [("change_enabled",)], rows
+    rig = _prefs.rig(tmp_path / "profile", conf="change_enabled = False\n",
+                     scheduler=ManualScheduler())
+    try:
+        def find(name):
+            found = rig.prefs.findChildren(QWidget, name)
+            assert len(found) == 1, (name, len(found))
+            return found[0]
+
+        assert find("change_enabled").isChecked() is False
+        assert find(entry["id"]).isEnabled() is False
+        rig.scheduler.advance(bindings.LOADING_MS)
+        assert _prefs.sens_failures([entry], find) == []
+    finally:
+        rig.close()
+

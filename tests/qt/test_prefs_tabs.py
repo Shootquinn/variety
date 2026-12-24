@@ -80,7 +80,8 @@ def test_pft01_dialog_shell(case, make, tmp_path):
     widget; the dialog's `caps` equals the platform's capabilities.
     [title] a profile that is not the default → "Variety Preferences (Profile:
     <name>)"; the default profile → "Variety Preferences". [empty_pages] every page outside
-    `DONE_TABS` holds no child widget, and the seven pages of Step 8 are among them."""
+    `DONE_TABS` and `_prefs.OPEN_TABS` (review S14 FIX-77) holds no child widget, and the
+    seven pages of Step 8 are among them."""
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QWidget
 
     from variety.qt.preferences import bindings
@@ -139,7 +140,8 @@ def test_pft01_dialog_shell(case, make, tmp_path):
         assert outside == ["save"], outside
         assert (status.isHidden(), status.text()) == (True, "")
     else:
-        later = [page for page in pages if page.objectName() not in bindings.DONE_TABS]
+        later = [page for page in pages
+                 if page.objectName() not in bindings.DONE_TABS + _prefs.OPEN_TABS]
         held = {page.objectName(): [w.objectName() or type(w).__name__
                                     for w in (page.widget().findChildren(QWidget)
                                               if page.widget() is not None else [])]
