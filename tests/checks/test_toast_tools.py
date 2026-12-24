@@ -1,0 +1,167 @@
+"""TN-01: the toast run's tools (TP-7.1f1; [Q-23]; plan rule 19; probe 7n, ER-7 §0b). No Qt
+import; no toast, no observer process and no read of the host's notification database.
+
+Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/toast_run.py` imports with
+no PySide6 and no Win32 call at module level, and holds:
+- `verdict(record) -> "SEEN" | "IMAGE" | "DELIVERED" | "NONE"` for one notification's observer
+  record `{"token": str, "o1_texts": [str, ...], "o2_rows": int, "o3_crop": str | None}`:
+  SEEN when a text of O1 holds the token; IMAGE when O1 read no text and O3 saved a crop;
+  DELIVERED when neither holds and O2 found the entry; else NONE.
+- `run_verdict(verdicts) -> "PASS" | "FAIL"`: PASS when the list is not empty and every
+  verdict is SEEN or IMAGE.
+- `stop_reason(state, toast_enabled) -> str | None` (S10 FIX-10), the one stop rule: None
+  when `state` is 5 (`QUNS_ACCEPTS_NOTIFICATIONS`) and `toast_enabled` (the `ToastEnabled`
+  value, None when absent) is not 0; else a text that names the state or `ToastEnabled`.
+- `db_uri(path) -> str`: the SQLite URI of the notification database, `file:` form with
+  `mode=ro`.
+- `query_notifications(path, token) -> [{"Order": int, "Id": int, "HandlerId": int,
+  "PrimaryId": str}, ...]`, by `Order`: the rows of `Notification` whose `Payload` holds the
+  token as UTF-8 or as UTF-16-LE bytes, joined to `NotificationHandler` on `HandlerId` =
+  `RecordId`. It opens `toast_run.sqlite3.connect(db_uri(path), uri=True)` and closes it.
+- Every `grabWindow` call in `toast_run.py` passes five arguments (window 0 and four
+  rectangle integers). Neither `toast_run.py` nor `toast_observe.ps1` holds `ImageGrab` or
+  `CopyFromScreen`.
+"""
+
+import ast
+import importlib.util
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+CLONE = Path(__file__).resolve().parents[2]
+SCRIPT = CLONE / "scripts" / "qt" / "toast_run.py"
+OBSERVER = CLONE / "scripts" / "qt" / "toast_observe.ps1"
+TOKEN, OTHER = "9f3a1c7e", "0b5d2e44"
+FULL_GRAB_TEXT = ("ImageGrab", "CopyFromScreen")
+# probe 7n (`cr_scratch/step7_logs/probes/p7n.out.txt:167`, `:179`)
+SCHEMA = """
+CREATE TABLE [NotificationHandler] ( [RecordId] INTEGER PRIMARY KEY, [PrimaryId] TEXT NOT NULL
+ COLLATE NOCASE, [WNSId] TEXT COLLATE NOCASE, [HandlerType] TEXT, [WNFEventName] INT64,
+ [SystemDataPropertySet] BLOB, [CreatedTime] DATETIME, [ModifiedTime] DATETIME, [ParentId] TEXT
+ COLLATE NOCASE, [ContainerSid] TEXT COLLATE NOCASE);
+CREATE TABLE [Notification]( [Order] INTEGER NOT NULL PRIMARY KEY, [Id] INTEGER NOT NULL,
+ [HandlerId] INTEGER CONSTRAINT[NotificationToHandler] REFERENCES[NotificationHandler]([RecordId])
+ ON DELETE CASCADE ON UPDATE CASCADE, [ActivityId] GUID,[Type] TEXT NOT NULL, [Payload] BLOB,
+ [Tag] TEXT, [Group] TEXT, [ExpiryTime] INT64, [ArrivalTime] INT64, [DataVersion] INT64 DEFAULT
+ '0', [PayloadType] TEXT NOT NULL, [BootId] INT64 DEFAULT '0', [ExpiresOnReboot] BOOLEAN DEFAULT
+ 'FALSE', UNIQUE([Id]) ON CONFLICT REPLACE);
+"""
+
+
+def _module():
+    assert SCRIPT.is_file(), "missing: %s" % SCRIPT
+    before = {name for name in sys.modules if name.startswith("PySide6")}
+    spec = importlib.util.spec_from_file_location("toast_run_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    loaded = {name for name in sys.modules if name.startswith("PySide6")} - before
+    assert loaded == set(), "toast_run.py imports Qt at module level: %s" % sorted(loaded)[:3]
+    return module
+
+
+def full_grabs(py_text, other_texts=()):
+    """`(line, text)` of every `grabWindow` call without five arguments in `py_text`, and of
+    every `ImageGrab` or `CopyFromScreen` in it or in `other_texts` (line 0 for the others)."""
+    hits = []
+    for node in ast.walk(ast.parse(py_text)):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "grabWindow"
+                and (len(node.args) + len(node.keywords) != 5
+                     or any(isinstance(a, ast.Starred) for a in node.args))):
+            hits.append((node.lineno, "grabWindow"))
+    for number, line in enumerate(py_text.splitlines(), 1):
+        hits += [(number, word) for word in FULL_GRAB_TEXT if word in line]
+    for text in other_texts:
+        hits += [(0, word) for word in FULL_GRAB_TEXT if word in text]
+    return sorted(hits)
+
+
+def _database(path):
+    payload = "<toast><visual><binding><text>Variety %s</text></binding></visual></toast>"
+    db = sqlite3.connect(str(path))
+    db.executescript(SCHEMA)
+    db.execute("INSERT INTO NotificationHandler (RecordId, PrimaryId) VALUES (7, 'python.exe')")
+    rows = [(1, 101, (payload % TOKEN).encode("utf-8")),
+            (2, 102, (payload % TOKEN).encode("utf-16-le")),
+            (3, 103, (payload % OTHER).encode("utf-8")),
+            (4, 104, None)]
+    db.executemany("INSERT INTO Notification ([Order], Id, HandlerId, Type, Payload, "
+                   "PayloadType) VALUES (?, ?, 7, 'toast', ?, 'Xml')", rows)
+    db.commit()
+    db.close()
+
+
+@pytest.mark.parametrize("case", ["verdict", "db_query", "no_full_grab"])
+def test_tn01_toast_tools(case, tmp_path, monkeypatch):
+    """TN-01 (RED-B). [verdict] four fixture observer records → SEEN, IMAGE, DELIVERED, NONE;
+    a text of O1 without the token gives no SEEN and blocks IMAGE; the run verdict is PASS
+    for [SEEN, IMAGE] alone, FAIL with DELIVERED or NONE in the list and for an empty list;
+    `stop_reason`: (5, absent) and (5, 1) → None, (5, 0) → a text naming `ToastEnabled`,
+    (4, absent) → a text naming 4 (S10 FIX-10).
+    [db_query] a fixture SQLite file with the two tables of probe 7n and four `Payload` rows
+    (the token as UTF-8, as UTF-16-LE, another token, NULL) → rows 101 and 102 alone, with
+    the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds `mode=ro` with
+    `uri=True`; the file's bytes are unchanged. [no_full_grab] control first: three plants →
+    3 hits (a one-argument `grabWindow`, `ImageGrab`, `CopyFromScreen` in the observer text)
+    and a five-argument `grabWindow` → 0; then the two scripts → 0 hits, with at least one
+    `grabWindow` call in `toast_run.py`."""
+    if case == "no_full_grab":
+        planted = ("pixmap = screen.grabWindow(0)\n"
+                   "from PIL import ImageGrab\n"
+                   "crop = screen.grabWindow(0, x, y, w, h)\n")
+        assert full_grabs(planted, ["$g.CopyFromScreen(0, 0, 0, 0, $size)"]) == [
+            (0, "CopyFromScreen"), (1, "grabWindow"), (2, "ImageGrab")]
+        assert full_grabs("crop = screen.grabWindow(0, x, y, w, h)\n") == []
+        assert SCRIPT.is_file() and OBSERVER.is_file(), (SCRIPT, OBSERVER)
+        text = SCRIPT.read_text(encoding="utf-8")
+        assert full_grabs(text, [OBSERVER.read_text(encoding="utf-8")]) == []
+        assert "grabWindow" in text
+        return
+    toast_run = _module()
+    if case == "verdict":
+        records = [
+            {"token": TOKEN, "o1_texts": ["Variety " + TOKEN, "body"], "o2_rows": 1,
+             "o3_crop": None},
+            {"token": TOKEN, "o1_texts": [], "o2_rows": 0, "o3_crop": "A_crop.png"},
+            {"token": TOKEN, "o1_texts": [], "o2_rows": 1, "o3_crop": None},
+            {"token": TOKEN, "o1_texts": [], "o2_rows": 0, "o3_crop": None},
+        ]
+        verdicts = [toast_run.verdict(r) for r in records]
+        assert verdicts == ["SEEN", "IMAGE", "DELIVERED", "NONE"], verdicts
+        other = {"token": TOKEN, "o1_texts": ["Variety " + OTHER], "o2_rows": 0,
+                 "o3_crop": "B_crop.png"}
+        assert toast_run.verdict(other) == "NONE"
+        assert toast_run.run_verdict(verdicts[:2]) == "PASS"
+        assert toast_run.run_verdict(["SEEN", "SEEN", "IMAGE", "SEEN"]) == "PASS"
+        assert toast_run.run_verdict(verdicts[:3]) == "FAIL"
+        assert toast_run.run_verdict(verdicts) == "FAIL"
+        assert toast_run.run_verdict([]) == "FAIL"
+        assert toast_run.stop_reason(5, None) is None
+        assert toast_run.stop_reason(5, 1) is None
+        assert "ToastEnabled" in toast_run.stop_reason(5, 0)
+        assert "4" in toast_run.stop_reason(4, None)
+        return
+    path = tmp_path / "wpndatabase.db"
+    _database(path)
+    before = path.read_bytes()
+    seen, real = [], toast_run.sqlite3.connect
+
+    def connect(target, *args, **kwargs):
+        seen.append((target, kwargs.get("uri")))
+        return real(target, *args, **kwargs)
+
+    monkeypatch.setattr(toast_run.sqlite3, "connect", connect)
+    rows = toast_run.query_notifications(str(path), TOKEN)
+    monkeypatch.undo()
+    assert [(r["Order"], r["Id"], r["HandlerId"], r["PrimaryId"]) for r in rows] == [
+        (1, 101, 7, "python.exe"), (2, 102, 7, "python.exe")], rows
+    assert len(seen) == 1 and seen[0][1] is True, seen
+    uri = seen[0][0]
+    assert uri == toast_run.db_uri(str(path)), (uri, toast_run.db_uri(str(path)))
+    assert uri.startswith("file:") and "mode=ro" in uri.split("?", 1)[1].split("&"), uri
+    assert toast_run.query_notifications(str(path), "ffffffff") == []
+    assert path.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["wpndatabase.db"]
