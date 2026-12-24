@@ -8,7 +8,8 @@ Usage: contrast_run.py --state FILE --timeout S -- <child command>
 `wrap(host, state_path, child_argv, timeout_s)`:
 1. reads `SPI_GETHIGHCONTRAST`; contrast already on → 4, nothing set;
 2. writes the state file `{"status": "captured", "captured": <host.capture()>, "differs":
-   []}` and reads it back equal; a file that cannot be written → 4, nothing set;
+   [], "recorded_changed": []}` and reads it back equal; a file that cannot be written → 4,
+   nothing set;
 3. starts the detached watchdog with deadline `timeout_s + WATCHDOG_MARGIN_S`;
 4. sets `flags | HCF_HIGHCONTRASTON` with the scheme as read. `fWinIni` is `SPIF_SENDCHANGE`
    alone, so the change is not written to the user profile;
@@ -23,7 +24,11 @@ It returns the child's exit code unless 3, 4, 5 or 6 applies. A `KeyboardInterru
 child wait leaves `wrap` after the restore.
 
 `restore(host, state_path)` is step 7 from a fresh process; `verify(host, state_path)`
-compares and sets nothing (0 or 3). `watchdog(host, state_path, deadline_s)` waits
+compares and sets nothing (0 or 3). Both write `recorded_changed` to the state file, the
+sorted `RECORDED` keys whose value is not the captured one, and print one line that names
+them; no exit code depends on it (review S10s FIX-9: Windows stores the scheme name at a
+switch, and a set call with the captured name leaves it).
+`watchdog(host, state_path, deadline_s)` waits
 `deadline_s`, then reads the state file: `restored` → 0, no call; `restoring` → it waits up to
 `DEFER_S` for `restored`, then restores; anything else → it restores at once.
 
@@ -82,18 +87,27 @@ def _wait_on(host, before):
         host.sleep(POLL_S)
 
 
+def _recorded_changed(captured, now):
+    """The sorted `RECORDED` keys whose value in `now` is not the captured one; one stdout
+    line names them."""
+    changed = host_state.differs(captured, now, RECORDED)
+    _say("recorded, not compared: %s" % (", ".join(changed) if changed else "no change"))
+    return changed
+
+
 def restore(host, state_path):
     """Step 7. 0 with the file marked `restored`, or 3 with `differs` written."""
     state = host_state.read_state(state_path)
     captured = state["captured"]
     state["status"] = "restoring"
     host_state.write_state(state_path, state)
-    start, differs = host.now(), []
+    start, differs, now = host.now(), [], {}
     for attempt in (1, 2):
         host.set(captured["flags"], captured["default_scheme"])
         end = host.now() + RESTORE_WAIT_S
         while True:
-            differs = host_state.differs(captured, host.capture())
+            now = host.capture()
+            differs = host_state.differs(captured, now)
             if not differs or host.now() >= end:
                 break
             host.sleep(POLL_S)
@@ -101,6 +115,7 @@ def restore(host, state_path):
             _say("restored after %.1f s, %d set call(s)" % (host.now() - start, attempt))
             break
     state["differs"] = differs
+    state["recorded_changed"] = _recorded_changed(captured, now)
     if not differs:
         state["status"] = "restored"
     host_state.write_state(state_path, state)
@@ -111,7 +126,12 @@ def restore(host, state_path):
 
 
 def verify(host, state_path):
-    differs = host_state.differs(host_state.read_state(state_path)["captured"], host.capture())
+    """0 when every `COMPARED` item equals its captured value, else 3. Sets nothing; writes
+    `recorded_changed` alone to the state file."""
+    state, now = host_state.read_state(state_path), host.capture()
+    state["recorded_changed"] = _recorded_changed(state["captured"], now)
+    host_state.write_state(state_path, state)
+    differs = host_state.differs(state["captured"], now, COMPARED)
     if differs:
         _say("differs from the captured state: %s" % ", ".join(differs), error=True)
         return 3
@@ -124,7 +144,8 @@ def wrap(host, state_path, child_argv, timeout_s):
     if read["flags"] & HCF_HIGHCONTRASTON:
         _say("contrast is already on; nothing set", error=True)
         return 4
-    state = {"status": "captured", "captured": host.capture(), "differs": []}
+    state = {"status": "captured", "captured": host.capture(), "differs": [],
+             "recorded_changed": []}
     try:
         host_state.write_state(state_path, state)
     except OSError as e:

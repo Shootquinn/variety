@@ -5,8 +5,8 @@ this module: the host-state read (`capture`), the state file (`write_state`, `re
 the comparison after the run (`differs`). Every function reads; none writes to Windows. The
 one `SPI_SETHIGHCONTRAST` call is in `contrast_run.py` (CW-02). No Win32 call at import time.
 
-`capture()` → the ten `COMPARED` keys and the four `RECORDED` keys (HKCU unless noted):
-- `flags`, `default_scheme`: `dwFlags` and `lpszDefaultScheme` of `SPI_GETHIGHCONTRAST`;
+`capture()` → the nine `COMPARED` keys and the six `RECORDED` keys (HKCU unless noted):
+- `flags`: `dwFlags` of `SPI_GETHIGHCONTRAST`;
 - `registry_flags`: `Flags` (a `REG_SZ`) under `Control Panel\Accessibility\HighContrast`;
 - `current_theme`: `CurrentTheme` under `Software\Microsoft\Windows\CurrentVersion\Themes`;
 - `wallpaper`, `wallpaper_style`: `WallPaper`, `WallpaperStyle` under `Control Panel\Desktop`;
@@ -14,7 +14,11 @@ one `SPI_SETHIGHCONTRAST` call is in `contrast_run.py` (CW-02). No Win32 call at
   `SystemUsesLightTheme` under `...\Themes\Personalize`;
 - `accent_color`: `AccentColor` under `Software\Microsoft\Windows\DWM`;
 - `sys_colors`: `GetSysColor(0)` .. `GetSysColor(30)`, 31 integers;
-- recorded, not compared (Windows writes them at a contrast switch, probe 7m):
+- recorded, not compared (Windows writes them at a contrast switch and no set call puts
+  them back; probes 7m, 7o; review S10s FIX-8): `default_scheme` (`lpszDefaultScheme` of
+  `SPI_GETHIGHCONTRAST`; empty → `High Contrast Black` at the first switch on the Step 7
+  host), `high_contrast_key` (every value of `...\HighContrast` as name → [type, data],
+  read with `winreg.EnumValue`; binary data as a hex string),
   `high_contrast_scheme` (`High Contrast Scheme`) and `previous_high_contrast_scheme`
   (`Previous High Contrast Scheme MUI Value`) under `...\HighContrast`,
   `last_high_contrast_theme` (`LastHighContrastTheme` under `...\Themes`),
@@ -27,11 +31,10 @@ import os
 
 SPI_GETHIGHCONTRAST = 0x0042
 SYS_COLOR_COUNT = 31
-COMPARED = ("flags", "default_scheme", "registry_flags", "current_theme", "wallpaper",
-            "wallpaper_style", "apps_use_light_theme", "system_uses_light_theme",
-            "accent_color", "sys_colors")
-RECORDED = ("high_contrast_scheme", "previous_high_contrast_scheme",
-            "last_high_contrast_theme", "pre_high_contrast_scheme")
+COMPARED = ("flags", "registry_flags", "current_theme", "wallpaper", "wallpaper_style",
+            "apps_use_light_theme", "system_uses_light_theme", "accent_color", "sys_colors")
+RECORDED = ("default_scheme", "high_contrast_scheme", "previous_high_contrast_scheme",
+            "last_high_contrast_theme", "pre_high_contrast_scheme", "high_contrast_key")
 HIGH_CONTRAST_KEY = r"Control Panel\Accessibility\HighContrast"
 THEMES_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes"
 REGISTRY_ITEMS = {
@@ -98,10 +101,27 @@ def read_value(key, name):
     return value
 
 
+def read_key(key):
+    """Every value of one HKCU key as `{name: [type, data]}` (binary data as a hex string),
+    or None when the key is absent."""
+    import winreg
+
+    values = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as handle:
+            for index in range(winreg.QueryInfoKey(handle)[1]):
+                name, data, kind = winreg.EnumValue(handle, index)
+                values[name] = [kind, data.hex() if isinstance(data, bytes) else data]
+    except FileNotFoundError:
+        return None
+    return dict(sorted(values.items()))
+
+
 def capture():
     items = read_high_contrast()
     for item, (key, name) in REGISTRY_ITEMS.items():
         items[item] = read_value(key, name)
+    items["high_contrast_key"] = read_key(HIGH_CONTRAST_KEY)
     dll = user32()
     items["sys_colors"] = [int(dll.GetSysColor(index)) for index in range(SYS_COLOR_COUNT)]
     return items

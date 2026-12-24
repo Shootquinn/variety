@@ -6,22 +6,28 @@ Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/contrast_run.py
 with no PySide6 and no Win32 call at module level, and holds:
 - Constants `SPI_GETHIGHCONTRAST` 0x42, `SPI_SETHIGHCONTRAST` 0x43, `HCF_HIGHCONTRASTON` 1,
   `SPIF_SENDCHANGE` 2, `ON_WAIT_S` 30, `HOLD_S` 2, `RESTORE_WAIT_S` 60,
-  `WATCHDOG_MARGIN_S` 60, `DEFER_S` 150; `RECORDED`, the captured keys that are recorded and
-  not compared (`high_contrast_scheme`, `previous_high_contrast_scheme`,
-  `last_high_contrast_theme`, `pre_high_contrast_scheme`); `COMPARED`, the ten keys compared
-  after a restore (S10 FIX-9; plan 7.1f2 step 2).
+  `WATCHDOG_MARGIN_S` 60, `DEFER_S` 150; `RECORDED`, the six captured keys that are recorded
+  and not compared (`default_scheme`, `high_contrast_scheme`,
+  `previous_high_contrast_scheme`, `last_high_contrast_theme`, `pre_high_contrast_scheme`,
+  `high_contrast_key`); `COMPARED`, the nine keys compared after a restore (S10 FIX-9, then
+  S10s FIX-8 from probe 7o: Windows stores the scheme name at the first switch and no set
+  call puts it back, so `default_scheme` is recorded; plan 7.1f2 step 2).
 - The host object (the real one is built in `main` alone):
   `get() -> {"flags": int, "default_scheme": str}` (`SPI_GETHIGHCONTRAST`);
   `set(flags, default_scheme)` (the one `SPI_SETHIGHCONTRAST` site; it passes the constant
   `SPIF_SENDCHANGE` as `fWinIni`, which CW-02 resolves by AST; S10 FIX-7);
-  `capture() -> dict` (`flags`, `default_scheme`, `registry_flags`, `current_theme`,
-  `wallpaper`, `wallpaper_style`, `apps_use_light_theme`, `system_uses_light_theme`,
-  `accent_color`, `sys_colors` (31 integers) and the `RECORDED` keys);
+  `capture() -> dict` (`flags`, `registry_flags`, `current_theme`, `wallpaper`,
+  `wallpaper_style`, `apps_use_light_theme`, `system_uses_light_theme`, `accent_color`,
+  `sys_colors` (31 integers) and the `RECORDED` keys; `high_contrast_key` is every value of
+  the `HighContrast` registry key as name → [type, data]);
   `start_watchdog(state_path, deadline_s)`; `start_child(argv)` → an object with
   `wait(timeout)` (the exit code; `subprocess.TimeoutExpired` past the timeout) and `kill()`;
   `now() -> float` seconds and `sleep(seconds)`, the wrapper's one clock.
 - The state file, JSON: `{"status": "captured" | "restoring" | "restored", "captured":
-  <capture() before the change>, "differs": [<key>, ...]}`.
+  <capture() before the change>, "differs": [<key>, ...], "recorded_changed": [<key>, ...]}`.
+  `recorded_changed` (S10s FIX-9) is the sorted `RECORDED` keys whose value differs from
+  the captured one; `restore` and `verify` write it and print one stdout line that names
+  the keys. No exit code depends on it.
 - `wrap(host, state_path, child_argv, timeout_s) -> int`: steps 1-7. 0 or the child's exit
   code; 3 a captured item differs after two restores (stderr and `differs` name each); 4
   (S10 FIX-8: step 5 waits until `SPI_GETHIGHCONTRAST` reads on and the system colors,
@@ -89,8 +95,12 @@ class FakeChild:
 class FakeHost:
     """The host object of `contrast_run`: flags, captured items, a clock; every call logged."""
 
-    def __init__(self, flags=FLAGS, child=0, never_on=False, stuck=None, on_lag=0, off_lag=0):
+    def __init__(self, flags=FLAGS, child=0, never_on=False, stuck=None, on_lag=0, off_lag=0,
+                 scheme_at_switch=None):
         self.flags, self.scheme, self.t = flags, "", T0
+        # S10s FIX-10 (probe 7o): Windows stores this name at the first switch on, and a
+        # set call with the captured empty name leaves it
+        self.scheme_at_switch = scheme_at_switch
         self.child, self.never_on, self.stuck = child, never_on, stuck
         # S10 FIX-8: the system colors trail a set call by `on_lag` / `off_lag` seconds
         self.on_lag, self.off_lag = on_lag, off_lag
@@ -114,6 +124,8 @@ class FakeHost:
                 return
             self.changed = True
             self.recorded = "High Contrast White"  # Windows writes it at a switch
+            if self.scheme_at_switch is not None:
+                self.scheme = self.scheme_at_switch
             self.arriving = (self.t + self.on_lag, list(ON_COLORS))
         else:
             self.arriving = (self.t + self.off_lag, list(OFF_COLORS))
@@ -131,7 +143,9 @@ class FakeHost:
                  "sys_colors": list(self.colors),
                  "high_contrast_scheme": self.recorded,
                  "previous_high_contrast_scheme": "", "last_high_contrast_theme": "",
-                 "pre_high_contrast_scheme": ""}
+                 "pre_high_contrast_scheme": "",
+                 "high_contrast_key": {"Flags": [1, str(self.flags)],
+                                       "High Contrast Scheme": [1, self.recorded]}}
         if self.stuck and self.changed:
             items[self.stuck] = "hcblack.theme"
         return items
@@ -187,7 +201,10 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
     [restore_ok] child exit 0 → the last `set` is (126, the read scheme), exit 0, state
     `restored`, with a `RECORDED` key changed by the switch; the captured keys equal
     `COMPARED` | `RECORDED` (S10 FIX-9); with the colors back 20 s after the restore call:
-    exactly two `set` calls, exit 0, `differs` empty (S10 FIX-8); [restore_child_fail] child exit
+    exactly two `set` calls, exit 0, `differs` empty (S10 FIX-8); `recorded_changed` names
+    the recorded keys the switch changed, on stdout too, and with a host whose scheme name
+    goes "" → `High Contrast Black` at the first switch and stays: exit 0, `differs` empty,
+    `recorded_changed` holds `default_scheme` (S10s FIX-10); [restore_child_fail] child exit
     1 → restore, exit 1; [restore_timeout] → `wait(600)`, one `kill`, restore, exit 5;
     [restore_interrupt] `KeyboardInterrupt` in the wait → restore, state `restored`, the
     interrupt leaves `wrap`; [already_on] (zero) flags 127 → exit 4, 0 `set`, no watchdog, no
@@ -197,7 +214,8 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
     earlier than `RESTORE_WAIT_S` after the second (S10 FIX-8), exit 3, stderr and
     `differs` name it, state not `restored`; [restore_mode] then `verify` → 3, 0 `set`, and
     with the item back `restore` → one `set` of the stored flags, exit 0, `restored`,
-    `verify` → 0; [watchdog_started] timeout 600 → deadline 660, timeout 45 → 105.
+    `verify` → 0, each `verify` writing `recorded_changed` and leaving `status` and
+    `differs`; [watchdog_started] timeout 600 → deadline 660, timeout 45 → 105.
     [watchdog_restores] state `captured` at the deadline → one `set` (126, "") no earlier
     than the deadline, state `restored`; [watchdog_noop] (zero) state `restored` → 0 `set`;
     [watchdog_defers] state `restoring`: marked `restored` 100 s past the deadline → 0 `set`;
@@ -209,10 +227,14 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
             cr.DEFER_S) == (30, 2, 60, 60, 150)
     state = tmp_path / "contrast_state.json"
     on, off = (FLAGS | 1, ""), (FLAGS, "")
-    compared = {"flags", "default_scheme", "registry_flags", "current_theme", "wallpaper",
+    compared = {"flags", "registry_flags", "current_theme", "wallpaper",
                 "wallpaper_style", "apps_use_light_theme", "system_uses_light_theme",
                 "accent_color", "sys_colors"}
-    assert set(cr.COMPARED) == compared and len(cr.COMPARED) == 10, cr.COMPARED
+    recorded = {"default_scheme", "high_contrast_scheme", "previous_high_contrast_scheme",
+                "last_high_contrast_theme", "pre_high_contrast_scheme", "high_contrast_key"}
+    assert set(cr.COMPARED) == compared and len(cr.COMPARED) == 9, cr.COMPARED
+    assert set(cr.RECORDED) == recorded and len(cr.RECORDED) == 6, cr.RECORDED
+    switched = ["high_contrast_key", "high_contrast_scheme"]  # what the fake's switch changes
 
     if case in WATCHDOG_CASES:
         host = FakeHost()
@@ -281,18 +303,26 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
         assert host.sets[2][0] >= host.sets[1][0] + cr.RESTORE_WAIT_S, host.sets
         saved = _status(state)
         assert saved["status"] != "restored" and saved["differs"] == ["current_theme"], saved
+        assert saved["recorded_changed"] == switched, saved
         assert "current_theme" in capsys.readouterr().err
         if case == "restore_mode":
             fresh = FakeHost(flags=FLAGS | 1, stuck="current_theme")
             fresh.changed = True
+            fresh.recorded = "hc2"
+            fresh.scheme = "High Contrast #2"
             assert cr.verify(fresh, str(state)) == 3
             assert fresh.sets == [], fresh.sets
+            after = _status(state)
+            assert after == dict(saved, recorded_changed=["default_scheme"] + switched), after
+            out = capsys.readouterr().out
+            assert all(key in out for key in ["default_scheme"] + switched), out
             fresh.stuck = None
             assert cr.restore(fresh, str(state)) == 0
             assert [s[1:] for s in fresh.sets] == [off], fresh.sets
             assert _status(state)["status"] == "restored"
             assert cr.verify(fresh, str(state)) == 0
             assert len(fresh.sets) == 1, fresh.sets
+            assert _status(state) == dict(after, status="restored", differs=[]), _status(state)
         return
 
     child = {"restore_child_fail": 1, "restore_timeout": "timeout",
@@ -327,9 +357,9 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
         assert host.sets[0][2:] == ("",), host.sets
     elif case == "restore_ok":
         saved = _status(state)
-        assert saved["differs"] == [], saved
-        assert set(cr.RECORDED) == {"high_contrast_scheme", "previous_high_contrast_scheme",
-                                    "last_high_contrast_theme", "pre_high_contrast_scheme"}
+        assert saved["differs"] == [] and saved["recorded_changed"] == switched, saved
+        out = capsys.readouterr().out
+        assert all(key in out for key in switched) and "default_scheme" not in out, out
         assert host.recorded == "High Contrast White"
         assert saved["captured"]["high_contrast_scheme"] == "High Contrast Black", saved
         assert set(saved["captured"]) == set(cr.COMPARED) | set(cr.RECORDED), saved
@@ -337,6 +367,15 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
         assert cr.wrap(slow, str(state), CHILD_ARGV, 600) == 0
         assert [s[1:] for s in slow.sets] == [on, off], slow.sets
         assert _status(state) == dict(saved, status="restored", differs=[]), _status(state)
+        named = FakeHost(scheme_at_switch="High Contrast Black")
+        assert cr.wrap(named, str(state), CHILD_ARGV, 600) == 0
+        assert [s[1:] for s in named.sets] == [on, off], named.sets
+        assert named.scheme == "High Contrast Black" and named.flags == FLAGS
+        kept = _status(state)
+        assert kept["status"] == "restored" and kept["differs"] == [], kept
+        assert kept["captured"]["default_scheme"] == "", kept
+        assert kept["recorded_changed"] == ["default_scheme"] + switched, kept
+        assert "default_scheme" in capsys.readouterr().out
 
 
 # ---- CW-02 ------------------------------------------------------------------------------------
