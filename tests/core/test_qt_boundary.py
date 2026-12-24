@@ -128,7 +128,10 @@ WAIVERS = CLONE / "tests" / "qt" / "glade_waivers.csv"
 TESTS_QT = CLONE / "tests" / "qt"
 SCRIPTS_QT = CLONE / "scripts" / "qt"
 OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
-         "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py"}
+         "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py",
+         # TP-7.1d window route: a top-level window class is constructed in `shell.py` only
+         "AboutDialog": "shell.py", "WelcomeDialog": "shell.py",
+         "PrivacyNoticeDialog": "shell.py"}
 NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",

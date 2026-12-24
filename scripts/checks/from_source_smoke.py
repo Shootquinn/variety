@@ -10,7 +10,8 @@ working directory (`child.py` puts the clone first on `sys.path` in every child)
 Step 2: `child.py -c <driver>` with `VARIETY_PLATFORM=fake`, `QT_QPA_PLATFORM=offscreen`: the
 driver creates the `QApplication`, arms `QTimer.singleShot(2000, QApplication.quit)` and calls
 `variety.qt.app.main(["--profile", <temp profile>])` → exit 0 within 60 s and `variety.log` in
-the temp profile (removed afterwards).
+the temp profile (removed afterwards). The profile holds `.firstrun` before the start, so the
+run opens no first-run dialog (TP-7.1d; `variety/core/engine.py` `start`).
 Prints `step <n>: ok|FAIL <detail>` per step; exit 0 when both pass, else 1. Stdlib only.
 """
 
@@ -77,6 +78,9 @@ def step1(path_fix):
 def step2():
     with tempfile.TemporaryDirectory(prefix="variety-smoke-") as tmp:
         profile = os.path.join(tmp, "profile")
+        os.makedirs(profile)
+        with open(os.path.join(profile, ".firstrun"), "w", encoding="utf-8"):
+            pass
         try:
             r = subprocess.run([sys.executable, str(CHILD), "-c", DRIVER, profile],
                                capture_output=True, text=True, encoding="utf-8",

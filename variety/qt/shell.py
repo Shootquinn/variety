@@ -39,8 +39,14 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   starts while the notice is still on screen.
 - `quit()`: logs each pending notification's title at INFO, then ends the application's
   event loop.
-- `add_sources`, `show_welcome`, `ask_privacy`, `show_preferences`: log and return (0, None,
-  False, None); the dialogs land at 7.1d and 7.2.
+- `show_welcome()` (TP-7.1d; upstream `VarietyWindow.py:2414-2424`): the Welcome dialog,
+  modal through `run_modal(dialog, hold_queue=True)`, destroyed after; returns None.
+- `ask_privacy()` (`VarietyWindow.py:2426-2443`): the Privacy Notice dialog the same way;
+  returns the `internet_enabled` state when the dialog was accepted. `reject_button`, the
+  window's close button and code 0 (the application quit with the dialog open) raise
+  `PrivacyRejected`, which passes through `engine.start` to the host's start handler: the
+  process exits 1 and `.firstrun` is not written (upstream `sys.exit(1)`, `:2433-2435`).
+- `add_sources`, `show_preferences`: log and return (0, None); they land at 7.2.
 - `options_changed`, `server_status_changed` (7.2) and `thumbs_mark_active`, `thumbs_add`,
   `thumbs_remove`, `thumbs_toggle`, `thumbs_repaint` (8.3): log and return until their part
   lands (S6r, F-2).
@@ -49,6 +55,16 @@ Members the tray entries call (S6r, F-1): `show_preferences(page=None, focus_cur
 (`page` a notebook page id, `"quotes_box"` or `"donate_box"`; `focus_current` for "Where is it
 from?", upstream `VarietyWindow.py:342-345`), `show_about()`, `thumbs_toggle(kind)` and
 `thumbs_showing(kind)` (False until 8.3).
+
+Window route (TP-7.1d; ruled S6r; W2-SE1 F-3, F-4). `_windows` maps a name to its top-level
+window. `_open_once(name, factory)` builds the window at the first request and shows,
+raises and activates it at every request (upstream `VarietyWindow.py:185-200`).
+`show_about()` is `_open_once("about", ...)`, non-modal. A top-level window class is
+constructed in this module only (QB-02) and has no parent. Every dialog's
+`link_activated` is connected to `open_url`, which calls `Platform.open_url` and logs an
+`OSError` or `ValueError` at WARNING. `close()` hides and destroys every window of
+`_windows` (`deleteLater()`) and empties the map; `hide()` runs no close handler, so
+nothing is applied or written and no engine member is called.
 
 `run_modal(dialog, *, hold_queue=False)` is the one caller of `_blocking.run_modal` (S6r, F-4;
 QSH-06). A modal `exec` inside a scheduler callback holds every posted callback until the
@@ -80,10 +96,11 @@ import logging
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
 
 from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
+from variety.qt.dialogs import about, privacy, welcome
 from variety.qt.tray import Tray
 
 logger = logging.getLogger("variety")
@@ -98,6 +115,10 @@ def tray_available():
     return QSystemTrayIcon.isSystemTrayAvailable()
 
 
+class PrivacyRejected(Exception):
+    """The Privacy Notice was rejected or closed: the start ends, exit code 1."""
+
+
 class Shell:
     def __init__(self, facade, ui_port, platform, scheduler, app):
         self.facade = facade
@@ -107,6 +128,7 @@ class Shell:
         self.app = app
         self.alerts = []
         self.pending = []
+        self._windows = {}
         self._refreshed = False
         self._closed = False
         self._base_font = QFont(QApplication.font())
@@ -132,6 +154,10 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
+        for window in self._windows.values():
+            window.hide()
+            window.deleteLater()
+        self._windows.clear()
         self.tray.close()
         self.watcher.close()
 
@@ -143,6 +169,48 @@ class Shell:
                 "holds every posted callback until it closes (pass hold_queue=True to accept "
                 "that)")
         return _blocking.run_modal(dialog)
+
+    # ---- windows and dialogs ------------------------------------------------------------------
+
+    def _open_once(self, name, factory):
+        window = self._windows.get(name)
+        if window is None:
+            window = self._windows[name] = factory()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return window
+
+    def _linked(self, dialog):
+        dialog.link_activated.connect(self.open_url)
+        return dialog
+
+    def open_url(self, url):
+        try:
+            self.platform.open_url(url)
+        except (OSError, ValueError) as e:
+            logger.warning("qt shell: could not open %s: %s: %s", url, type(e).__name__, e)
+
+    def show_about(self):
+        self._open_once("about", lambda: self._linked(about.AboutDialog()))
+
+    def show_welcome(self):
+        dialog = self._linked(welcome.WelcomeDialog())
+        try:
+            self.run_modal(dialog, hold_queue=True)
+        finally:
+            dialog.deleteLater()
+
+    def ask_privacy(self):
+        dialog = self._linked(privacy.PrivacyNoticeDialog())
+        try:
+            code = self.run_modal(dialog, hold_queue=True)
+            enabled = dialog.internet_enabled.isChecked()
+        finally:
+            dialog.deleteLater()
+        if code != QDialog.DialogCode.Accepted:
+            raise PrivacyRejected("the Privacy Notice was rejected")
+        return enabled
 
     # ---- text size ----------------------------------------------------------------------------
 
@@ -242,18 +310,8 @@ class Shell:
         logger.info("qt shell: add_sources%r", (source_type, list(locations)))
         return 0
 
-    def show_welcome(self):
-        logger.info("qt shell: show_welcome()")
-
-    def ask_privacy(self):
-        logger.info("qt shell: ask_privacy()")
-        return False
-
     def show_preferences(self, page=None, focus_current=False):
         logger.info("qt shell: show_preferences%r", (page, focus_current))
-
-    def show_about(self):
-        logger.info("qt shell: show_about()")
 
     def quit(self):
         for title, _message, _important in self.pending:

@@ -67,7 +67,10 @@ def test_ap01_order(monkeypatch):
 def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     """`go(order)`: `app.main(["--profile", <tmp>])` in-process on FakePlatform; `run_loop`
     arms `QTimer.singleShot(500, engine.on_quit)`; `order` records run_loop, exec and
-    engine.start. Returns (exit code, seconds, engine.stop results, new threads alive)."""
+    engine.start. Returns (exit code, seconds, engine.stop results, new threads alive). The
+    profile holds `.firstrun` before the start (review S10s FIX-19): from `[7.1d1]` a new
+    profile opens the Welcome and Privacy Notice dialogs inside `engine.start`; the first
+    run through the host is DL-03 [reject_host]."""
     from PySide6.QtCore import QTimer
 
     from variety.Util import Util
@@ -108,6 +111,8 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     monkeypatch.setattr(VarietyEngine, "stop", stop)
 
     def go():
+        (tmp_path / "p").mkdir()
+        (tmp_path / "p" / ".firstrun").write_text("", encoding="utf-8")
         before = set(threading.enumerate())
         t0 = time.monotonic()
         with pytest.raises(SystemExit) as ex:

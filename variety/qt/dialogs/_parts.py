@@ -1,0 +1,169 @@
+"""Shared parts of the dialogs (TP-7.1d; SW-1; standard part E rows Fit, Text, Keys).
+
+- `BaseDialog(name, title, parent=None)`: a `QDialog` whose `objectName` is the Glade id of the
+  `.ui` root, with the Variety window icon and one child, `scroll` (a `ScrollBody`); widgets go
+  into `self.body`, laid out by `self.rows` (a `QVBoxLayout`). `link_activated(str)` carries
+  every link a label of the dialog activates; the opener connects it to `Platform.open_url`.
+  No dialog opens a link itself (`openExternalLinks()` False).
+- `ScrollBody`: a frameless `QScrollArea` whose `sizeHint()` is its content's, so a dialog at
+  its natural size shows no scroll bar, and whose `minimumSizeHint()` stays small, so the
+  dialog fits a 640 x 312 screen (standard row Fit) and any text size: the content scrolls.
+  It takes the keyboard (arrows, Page Up, Page Down) only while a scroll bar has a range.
+- `LinkLabel`: a `QLabel` whose links take the mouse and the keyboard and that is one Tab
+  stop (standard row Keys: Tab visits every interactive widget once). Entered by Tab it
+  marks its first link, by Shift+Tab its last; the arrow keys move the mark between its
+  links; Enter opens the marked link through `linkActivated`; Tab and Shift+Tab leave. A
+  plain `QLabel` takes the focus first and a link only at the next Tab, and on Shift+Tab
+  finds a link at position 0 again (probe 7q, MEASURED S11b).
+- `rich(text)`: Pango markup as Qt rich text: `<span ...>` tags out, a newline as `<br>`.
+  `heading(text)`: that text bold and one step larger, relative to the widget's font (no
+  point size is set: QB-05).
+"""
+
+import re
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import QDialog, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
+
+from variety_lib import varietyconfig
+
+_SPAN = re.compile(r"</?span\b[^>]*>")
+
+
+def rich(text):
+    return _SPAN.sub("", text).replace("\n", "<br>")
+
+
+def heading(text):
+    return "<big><b>%s</b></big>" % rich(text)
+
+
+def bold(label):
+    """The label's font in bold; the size stays the application's."""
+    font = label.font()
+    font.setBold(True)
+    label.setFont(font)
+    return label
+
+
+def _tab_stop(widget, top):
+    return bool(widget.focusPolicy() & Qt.FocusPolicy.TabFocus and widget.isEnabled()
+                and widget.isVisibleTo(top))
+
+
+class LinkLabel(QLabel):
+    def __init__(self, text, parent, wrap=True):
+        super().__init__(text, parent)
+        self._marked = -1  # the index of the link that holds the focus mark
+        self.setWordWrap(wrap)
+        self.setOpenExternalLinks(False)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
+                                     | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def _links(self):
+        return self.text().count("<a ")
+
+    def _mark(self, forward):
+        """Move the focus mark one link on; False at either end. `QLabel.focusNextPrevChild`
+        is called only while a link is left in that direction, where it marks that link."""
+        target = self._marked + 1 if forward else self._marked - 1
+        if not 0 <= target < self._links():
+            return False
+        super().focusNextPrevChild(forward)
+        self._marked = target
+        return True
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        if event.reason() == Qt.FocusReason.TabFocusReason:
+            self._marked = -1
+            self._mark(True)
+        elif event.reason() == Qt.FocusReason.BacktabFocusReason and self._links():
+            super().focusNextPrevChild(False)  # with no mark Qt takes the last link
+            self._marked = self._links() - 1
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        if event.reason() not in (Qt.FocusReason.ActiveWindowFocusReason,
+                                  Qt.FocusReason.PopupFocusReason):
+            self._marked = -1
+
+    def keyPressEvent(self, event):
+        forward = event.key() in (Qt.Key.Key_Right, Qt.Key.Key_Down)
+        if forward or event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Up):
+            self._mark(forward)
+            return
+        super().keyPressEvent(event)
+
+    def focusNextPrevChild(self, forward):
+        widget = self
+        while True:
+            widget = widget.nextInFocusChain() if forward else widget.previousInFocusChain()
+            if widget is self:
+                return False
+            if _tab_stop(widget, self.window()):
+                widget.setFocus(Qt.FocusReason.TabFocusReason if forward
+                                else Qt.FocusReason.BacktabFocusReason)
+                return True
+
+
+class ScrollBody(QScrollArea):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.body = QWidget()
+        self.setWidget(self.body)
+        for bar in (self.horizontalScrollBar(), self.verticalScrollBar()):
+            bar.rangeChanged.connect(self._range_changed)
+        self._range_changed()
+
+    def sizeHint(self):
+        return self.body.sizeHint()
+
+    def _range_changed(self, *_range):
+        scrolls = self.horizontalScrollBar().maximum() or self.verticalScrollBar().maximum()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if scrolls else Qt.FocusPolicy.NoFocus)
+
+
+class BaseDialog(QDialog):
+    link_activated = Signal(str)
+
+    def __init__(self, name, title, parent=None):
+        super().__init__(parent)
+        self.setObjectName(name)
+        self.setWindowTitle(title)
+        self.setWindowIcon(QIcon(varietyconfig.get_data_file("media", "variety.svg")))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroll = ScrollBody(self)
+        outer.addWidget(self.scroll)
+        self.body = self.scroll.body
+        self.rows = QVBoxLayout(self.body)
+
+    def add(self, widget, name=None, layout=None, **place):
+        """`widget` named `name` (a Glade id, or None for a widget with no Glade origin) at
+        the end of `layout` (default: the dialog's rows)."""
+        if name:
+            widget.setObjectName(name)
+        (self.rows if layout is None else layout).addWidget(widget, **place)
+        return widget
+
+    def label(self, text, name=None, wrap=False, layout=None, **place):
+        """A text label; one whose text holds a link is a `LinkLabel` wired to
+        `link_activated`."""
+        if "<a " in text:
+            label = LinkLabel(text, self.body, wrap)
+            label.linkActivated.connect(self.link_activated)
+        else:
+            label = QLabel(text, self.body)
+            label.setWordWrap(wrap)
+        return self.add(label, name, layout, **place)
+
+    def picture(self, file, name=None):
+        """A centered image of `variety/data/media`."""
+        label = QLabel(self.body)
+        label.setPixmap(QPixmap(varietyconfig.get_data_file("media", file)))
+        return self.add(label, name, alignment=Qt.AlignmentFlag.AlignHCenter)
