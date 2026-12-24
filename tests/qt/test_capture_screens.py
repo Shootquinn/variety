@@ -769,14 +769,17 @@ def _focus_failures(widgets):
     comes later when it starts below the bottom of the one before, or shares rows with it
     and starts to its right. A pair is read only when both widgets are in view: the
     rectangle of a widget scrolled out of its viewport (`in_viewport` False) is no place on
-    the screen, and from `[7.1d1] fix` the button row sits below the scroll area (S13)."""
+    the screen, and from `[7.1d1] fix` the button row sits below the scroll area (S13).
+    Returns `(lines, skipped)`: one line per defect and the count of pairs not read
+    (review S12s FIX-44)."""
     chain = sorted((w for w in widgets if w["focus_index"] is not None),
                    key=lambda w: w["focus_index"])
-    out = []
+    out, skipped = [], 0
     if [w["focus_index"] for w in chain] != list(range(len(chain))):
         out.append("focus_index values %r" % [w["focus_index"] for w in chain])
     for a, b in zip(chain, chain[1:]):
         if a.get("in_viewport") is False or b.get("in_viewport") is False:
+            skipped += 1
             continue
         (ax, ay, _aw, ah), (bx, by, _bw, bh) = a["geometry"], b["geometry"]
         below = by >= ay + ah
@@ -784,7 +787,16 @@ def _focus_failures(widgets):
         if not (below or (same_rows and bx > ax)):
             out.append("%s %r before %s %r" % (a["objectName"], a["geometry"],
                                                b["objectName"], b["geometry"]))
-    return out
+    return out, skipped
+
+
+def _focus_skips(sides):
+    """{stem: skipped pairs} over the `defaults` and `all_on` sidecars of `sides`
+    ({stem: sidecar}) that skip a pair: at its natural size a dialog shows every widget
+    of its focus chain, so each pair is read there (review S12s FIX-44)."""
+    return {stem: count for stem, side in sides.items()
+            if side["state"] in ("defaults", "all_on")
+            and (count := _focus_failures(side["widgets"])[1])}
 
 
 @pytest.fixture(scope="module")
@@ -843,8 +855,11 @@ def test_cs09_step_7_1(case, sweep_71):
     `fit` sidecar, six dialogs × seven scales, holds at least one `QPushButton` entry and
     each has `in_viewport` True and a rectangle inside the image. [focus]
     control first (a chain that goes up the screen → 1 line; with the first widget scrolled
-    out of view → 0; with every widget in view → 1); then `focus_index` order
-    equals reading order in every sidecar at 1.0, and each dialog numbers at least one
+    out of view → 0 lines and 1 skipped pair; with every widget in view → 1; with the
+    middle widget out of view → 2 skipped pairs; a `defaults` fixture sidecar that skips
+    a pair is named by `_focus_skips`, a `fit` one is not); then `focus_index` order
+    equals reading order in every sidecar at 1.0, no `defaults` or `all_on` sidecar at
+    1.0 skips a pair (review S12s FIX-44), and each dialog numbers at least one
     widget. [keys] every sidecar holds the top-level keys with `size_hint`,
     `minimum_size_hint` and `screen` as two positive integers, `color_scheme_requested`
     `light`, `palette` with the eight roles of `PALETTE_71` as `#rrggbb` (S10s FIX-18) and
@@ -909,14 +924,24 @@ def test_cs09_step_7_1(case, sweep_71):
               {"objectName": "high", "focus_index": 1, "geometry": [0, 0, 50, 20]},
               {"objectName": "right", "focus_index": 2, "geometry": [60, 0, 50, 20]},
               {"objectName": "label", "focus_index": None, "geometry": [0, 50, 50, 20]}]
-        assert len(_focus_failures(up)) == 1, _focus_failures(up)
+        assert [len(_focus_failures(up)[0]), _focus_failures(up)[1]] == [1, 0], (
+            _focus_failures(up))
         scrolled = [dict(w, in_viewport=w["objectName"] != "low") for w in up]
-        assert _focus_failures(scrolled) == [], _focus_failures(scrolled)
-        assert len(_focus_failures([dict(w, in_viewport=True) for w in up])) == 1
+        assert _focus_failures(scrolled) == ([], 1), _focus_failures(scrolled)
+        lines, skipped = _focus_failures([dict(w, in_viewport=True) for w in up])
+        assert (len(lines), skipped) == (1, 0), (lines, skipped)
+        middle = [dict(w, in_viewport=w["objectName"] != "high") for w in up]
+        assert _focus_failures(middle) == ([], 2), _focus_failures(middle)
+        planted = {"x_main_defaults_100": {"state": "defaults", "widgets": scrolled},
+                   "x_main_all_on_100": {"state": "all_on", "widgets": up},
+                   "x_main_fit_100": {"state": "fit", "widgets": middle}}
+        assert _focus_skips(planted) == {"x_main_defaults_100": 1}, _focus_skips(planted)
         sides = _sides_71(sweep_71, ("defaults", "all_on", "fit"), only=1.0)
         failures = {stem: found for stem, (side, _png, _scale) in sides.items()
-                    if (found := _focus_failures(side["widgets"]))}
+                    if (found := _focus_failures(side["widgets"])[0])}
         assert failures == {}, failures
+        skips = _focus_skips({stem: side for stem, (side, _png, _scale) in sides.items()})
+        assert skips == {}, skips
         numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
                     for stem, (side, _png, _scale) in sides.items() if "_defaults_" in stem}
         assert all(numbered.values()) and len(numbered) == len(DIALOGS_71), numbered

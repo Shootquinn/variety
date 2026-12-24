@@ -236,7 +236,10 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     `chrome.exe` window → `ValueError`, 0 `grabWindow` calls, no file, no folder; on the
     host window → one five-argument call. `observer_handles`: a host handle in the walk, a
     host handle gone from it and a `chrome.exe` handle → the first alone; the newest
-    `HANDLES_LIMIT`.
+    `HANDLES_LIMIT`. Review S12s FIX-43: a visible `explorer.exe` window of the host's
+    class fails `is_toast_host`, gives `not_shown` as a `window_changes` entry and None
+    from `crop_choice`; `_crop` on it raises `ValueError` with 0 grabs; its handle is
+    left out of `observer_handles`.
     [db_query] a fixture SQLite file with the two tables of probe 7n and four `Payload` rows
     (the token as UTF-8, as UTF-16-LE, another token, NULL) → rows 101 and 102 alone, with
     the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds `mode=ro` with
@@ -357,6 +360,19 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
         many = [_window(100 + i, *HOST) for i in range(toast_run.HANDLES_LIMIT + 5)]
         assert toast_run.observer_handles([w["handle"] for w in many] + [gone["handle"]],
                                           many) == [w["handle"] for w in many[5:]]
+        # review S12s FIX-43: the host's class on a visible window of another process
+        shell = _window(14, "explorer.exe", HOST[1], pid=701)
+        other_app, raised = _GrabCounter(), False
+        try:
+            toast_run._crop(other_app, shell, tmp_path / "crops2" / "A_crop.png")
+        except ValueError:
+            raised = True
+        got = (toast_run.is_toast_host(shell),
+               toast_run.diagnose(_run2_a(_entry("explorer.exe", HOST[1]))),
+               toast_run.crop_choice([shell], {14}, {1}), raised, other_app.grabs,
+               (tmp_path / "crops2").exists(),
+               toast_run.observer_handles([14, 12], [shell, host]))
+        assert got == (False, "not_shown", None, True, [], False, [12]), got
         return
     path = tmp_path / "wpndatabase.db"
     _database(path)

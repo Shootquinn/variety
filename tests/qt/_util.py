@@ -54,6 +54,29 @@ def offscreen_screen_args(config):
     return ["-platform", "offscreen:configfile=" + config]
 
 
+def _luminance(color):
+    """WCAG 2 relative luminance of a `QColor`."""
+    parts = []
+    for value in (color.redF(), color.greenF(), color.blueF()):
+        parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio of two `QColor`s, 1.0 .. 21.0."""
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def best_row_contrast(image, background):
+    """The contrast against the `QColor` `background` of the best pixel row of the
+    `QImage` `image`: per row the lowest ratio over the middle half of the columns, then
+    the highest row (review S12 FIX-34; S12s FIX-46: DL-05 and the S15 listing)."""
+    columns = range(image.width() // 4, max(image.width() * 3 // 4, image.width() // 4 + 1))
+    return max(min(contrast(image.pixelColor(x, y), background) for x in columns)
+               for y in range(image.height()))
+
+
 WATCHDOG_MS = 5000
 
 

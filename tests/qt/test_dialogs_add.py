@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from tests.qt import _dialogs
-from tests.qt._util import spin, watchdog  # noqa: F401 (fixture)
+from tests.qt._util import best_row_contrast, contrast, spin, watchdog  # noqa: F401 (fixture)
 
 RESET_TEXT = "Downloaded:Copy\nFetched:Move\nOthers:Copy"
 
@@ -22,29 +22,6 @@ def rig(tmp_path, watchdog):  # noqa: F811
     r = _builder.build(tmp_path / "profile")
     yield r
     r.close()
-
-
-def _luminance(color):
-    """WCAG 2 relative luminance of a `QColor`."""
-    parts = []
-    for value in (color.redF(), color.greenF(), color.blueF()):
-        parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
-
-
-def contrast(a, b):
-    """WCAG 2 contrast ratio of two `QColor`s, 1.0 .. 21.0."""
-    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
-
-
-def line_contrast(widget, background):
-    """The contrast against `background` of the best pixel row of `widget`'s grab: per row
-    the lowest ratio over the middle half of its pixels, then the highest row."""
-    image = widget.grab().toImage()
-    columns = range(image.width() // 4, max(image.width() * 3 // 4, image.width() // 4 + 1))
-    return max(min(contrast(image.pixelColor(x, y), background) for x in columns)
-               for y in range(image.height()))
 
 
 # ---- DL-04 ------------------------------------------------------------------------------------
@@ -185,13 +162,16 @@ def test_dl05_add_wallhaven(case, rig):
             line = _dialogs.child(dialog, "wallhaven_separator", QFrame)
             window = dialog.palette().color(QPalette.ColorRole.Window)
             assert line.width() > 100 and line.height() >= 1, line.geometry()
-            ratio = line_contrast(line, window)
+            ratio = best_row_contrast(line.grab().toImage(), window)
             assert ratio >= 3, (ratio, window.name(), _style_name())
+            flat = line.grab().toImage()
+            flat.fill(window)
+            assert round(best_row_contrast(flat, window), 2) == 1.0
             native = QStyleFactory.create("windows11")  # None where Qt lacks the style
             if native is not None:
                 line.setStyle(native)
                 spin(timeout=0.05)
-                ratio = line_contrast(line, window)
+                ratio = best_row_contrast(line.grab().toImage(), window)
                 assert ratio >= 3, (ratio, window.name(), "windows11")
         _dialogs.child(dialog, "apikey", QLineEdit).setText("  typed-key ")
         _dialogs.child(dialog, "query", QLineEdit).setText("landscape")
