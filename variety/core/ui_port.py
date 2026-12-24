@@ -61,8 +61,10 @@ class UIPort(Protocol):
         ...
 
     def alert(self, title: str, message: str, *, warning: bool = False) -> None:
-        """Modal message + OK (upstream Gtk.MessageDialog): WARNING at :2068
-        (`warning=True`), INFO at :2446."""
+        """Show a message with an OK button (upstream Gtk.MessageDialog): WARNING at :2068
+        (`warning=True`), INFO at :2446. Returns no value and may return before the user
+        dismisses the message (the Qt shell's does); a caller sequences no work on the
+        answer (SEAM-7-1)."""
         ...
 
     def thumbs_mark_active(self, file: str, position: Optional[int] = None) -> None:

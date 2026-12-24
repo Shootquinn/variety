@@ -231,7 +231,7 @@ def test_cs05_tray_capture(tmp_path):
     `tray_expected_states.json` rows of that menu and state with `visible` true (label, enabled,
     checked) in spec order; entry `y` strictly increasing, each `w` and `h` > 0, the last
     bottom ≤ the `size_hint` height; `image_size` = `size_hint` × scale ± 1 px = the PNG's
-    size; the PNG is not one colour; `state_values` equal the table's."""
+    size; the PNG is not one color; `state_values` equal the table's."""
     spec = _load(HERE / "indicator_menu_spec.json")
     table = _load(HERE / "tray_expected_states.json")
     files = _capture("6_4", tmp_path)
@@ -342,7 +342,7 @@ def test_cs07_scale_sweep(tmp_path):
     `image_size` = the PNG size = `size_hint` x scale +- 1 px; every entry rectangle is
     non-empty and lies inside `[0, 0, size_hint]`; no two entry rectangles intersect; the
     visible non-separator entries equal the table rows of that menu and state (label, enabled,
-    checked), in order; the PNG is not one colour. Columns are allowed."""
+    checked), in order; the PNG is not one color. Columns are allowed."""
     assert _intersections([[0, 0, 10, 10], [5, 5, 10, 10]]) == 1
     assert _intersections([[0, 0, 10, 10], [10, 0, 10, 10], [0, 10, 10, 10]]) == 0
     spec = _load(HERE / "indicator_menu_spec.json")

@@ -15,7 +15,9 @@ Run to completion (TP-7.1a QS-02; SCH-1): the drain is not reentrant. While a ca
 inside the callback) returns at once, and the handles it would have run wait for the callback
 to return. The outer drain then runs every due handle and arms the timer. `_draining` is
 cleared in a `finally`; a drain that an exception ends before the timer is armed posts one
-wake when the queue is not empty.
+wake when the queue is not empty. Count rule (QS-02 [idle]; S6 C-12): the drains that pass
+the guard = submissions + timer shots + at most one per such exception; an idle queue with
+a handle 10 s ahead runs no drain.
 """
 
 import math

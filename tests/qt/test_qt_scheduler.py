@@ -83,8 +83,11 @@ def test_qs01_stop(sched):
 
 # ---- QS-02 (TP-7.1a; SCH-1) -------------------------------------------------------------------
 # Interface this suite fixes (DECLARED, red stage S3): `QtScheduler._drain` holds `_draining`
-# (False outside a drain). A wake or a timer shot that arrives while it is True returns at once;
-# the outer drain clears it in a `finally` and posts one wake when the queue is not empty.
+# (False outside a drain). A wake or a timer shot that arrives while it is True returns at once.
+# The outer drain runs every handle that fell due while a callback ran (`_run_due`), arms the
+# timer for the next one and clears the flag in a `finally`; it posts a wake only when an
+# exception ended it before the timer was armed and handles are left (S6 C-12). Drains that
+# pass the guard = submissions + timer shots + at most one per such exception (QS-02 [idle]).
 
 def _nest(ms):
     """Spin a nested `QEventLoop` for `ms` (driven: a single-shot timer quits it)."""
@@ -162,3 +165,24 @@ def test_qs02_raises(sched):
     assert spin(lambda: len(order) == 5), order
     assert order[3:] == ["A2", "B2"], order
     assert sched._draining is False
+
+
+def test_qs02_idle(sched, monkeypatch):
+    """QS-02 [idle] (S6 FIX-2, C-12; invariant at `ea13e32`): one handle 10 s ahead and
+    nothing due → in 300 ms at most 3 drains pass the guard (1 as built: the submission).
+    Known-bad: a wake after every drain with a handle pending, 21,330 drains
+    (`cr_scratch/step7_logs/S5_drain_count.txt`). The handle is then cancelled."""
+    from variety.qt.scheduler import QtScheduler
+
+    drains, real = [], QtScheduler._run_due
+
+    def counted(self):
+        drains.append(time.monotonic())
+        return real(self)
+
+    monkeypatch.setattr(QtScheduler, "_run_due", counted)  # `_drain` calls it through `self`
+    handle = sched.call_later(10000, lambda: None)
+    spin(timeout=0.3)
+    print("QS-02 [idle] drains in 300 ms: %d" % len(drains))
+    assert 1 <= len(drains) <= 3, len(drains)
+    assert sched.cancel(handle) is True

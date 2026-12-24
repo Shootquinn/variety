@@ -109,3 +109,44 @@ def test_qal01_two(rig):
     second.close()
     assert spin(lambda: shell.alerts == []), shell.alerts
     assert _boxes() == [], _boxes()
+
+
+def _widget_census():
+    """(count of `QApplication.allWidgets()`, count of `QMessageBox` among them) once the
+    deferred deletes have run."""
+    import gc
+
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    spin(timeout=0.05)
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
+    widgets = QApplication.allWidgets()
+    return len(widgets), len([w for w in widgets if isinstance(w, QMessageBox)])
+
+
+def test_qal01_cycles(rig):
+    """QAL-01 [cycles] (S6 FIX-1; AB-2): 20 alerts, each closed by OK, then 3 left open and
+    `Shell.close()`. Once the deferred deletes have run, `QApplication.allWidgets()` holds no
+    `QMessageBox` and as many widgets as before the first alert. At `ea13e32`: 20 boxes and
+    100 widgets left after the 20 alerts (`S6_p_alert_cycles.out.txt`)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    shell = rig.shell
+    before = _widget_census()
+    assert before[1] == 0, before
+    for n in range(20):
+        shell.alert("t%d" % n, "m")
+        box = shell.alerts[-1]
+        box.button(QMessageBox.StandardButton.Ok).click()
+        del box
+        assert spin(lambda: shell.alerts == []), shell.alerts
+    after_ok = _widget_census()
+    assert after_ok == before, (before, after_ok)
+    for n in range(3):
+        shell.alert("open%d" % n, "m")
+    assert len(_boxes()) == 3, _boxes()
+    shell.close()
+    after_close = _widget_census()
+    assert after_close == before, (before, after_close)

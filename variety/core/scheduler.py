@@ -4,6 +4,11 @@ One owner thread runs every callback. Any thread may submit work with
 `call_soon` / `call_later`; the owner runs it. UIPort and EngineFacade
 callbacks run only on the owner thread.
 
+Run to completion (SEAM-7-2): a callback runs to completion before the next
+callback starts. `ThreadScheduler` runs one loop thread; `QtScheduler._drain`
+is non-reentrant; `ManualScheduler` runs callbacks only from `advance` and
+`run_pending`, which a callback must not call.
+
 Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
 
 - `ManualScheduler`: virtual clock, runs nothing until `advance(ms)` or
@@ -101,11 +106,13 @@ class Handle:
 @runtime_checkable
 class Scheduler(Protocol):
     def call_soon(self, fn: Callable[..., Any], *args: Any) -> Handle:
-        """Run `fn(*args)` on the owner thread as soon as possible. Callable from any thread."""
+        """Run `fn(*args)` on the owner thread as soon as possible, after every callback
+        that is running or already due has returned (SEAM-7-2). Callable from any thread."""
         ...
 
     def call_later(self, delay_ms: int, fn: Callable[..., Any], *args: Any) -> Handle:
-        """Run `fn(*args)` on the owner thread after `delay_ms` milliseconds."""
+        """Run `fn(*args)` on the owner thread after `delay_ms` milliseconds; never inside
+        another callback (SEAM-7-2)."""
         ...
 
     def cancel(self, handle: Handle) -> bool:

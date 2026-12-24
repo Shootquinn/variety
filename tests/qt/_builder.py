@@ -9,7 +9,8 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   `dispatch(argv, initial_run)` is recorded: the pair `variety.host.make_ipc_handler` calls.
 - `build(profile, *, slideshow=False)` → a rig with `app` (the running `QApplication`),
   `scheduler` (a started `QtScheduler`), `engine`, `platform` (`FakePlatform` rooted at
-  `profile`, `slideshow` as its capability), `port` (`QtUIPort`), `shell`
+  `profile`; `lock_screen` False as `WindowsPlatform.capabilities()`, `slideshow` as
+  passed), `port` (`QtUIPort`), `shell`
   (`Shell(engine, port, platform, scheduler, app)`), `profile` and `close()` (`shell.close()`,
   then `scheduler.stop(1)`). In a test `profile` is a folder under `tmp_path`.
 No `WindowsPlatform` is built here.
@@ -64,7 +65,8 @@ def build(profile, *, slideshow=False):
     scheduler.start()
     engine = FakeEngine(scheduler)
     platform = FakePlatform(str(profile))
-    platform.set_capabilities(slideshow=slideshow)
+    # S6 FIX-4 (C-17): the capabilities of `WindowsPlatform.capabilities()`
+    platform.set_capabilities(lock_screen=False, slideshow=slideshow)
     port = QtUIPort(scheduler)
     shell = Shell(engine, port, platform, scheduler, app)
 

@@ -6,8 +6,8 @@ once, by `variety.qt.app.run_loop`. It builds and holds `tray_icon` (a hidden
 `QSystemTrayIcon`, also set as `ui_port.tray_icon`), `watcher` (the `ClipboardWatcher` on
 `app.clipboard()`) and `tray` (the `Tray`, which attaches itself as `ui_port.tray`), then sets
 `ui_port.shell` to itself. `alerts` holds every alert box still open. `close()` closes the
-parts in reverse order: the alert boxes, the tray icon (hidden), the watcher; a second call
-does nothing.
+parts in reverse order: the alert boxes (each closed and destroyed), the tray icon (hidden),
+the watcher; a second call does nothing.
 
 `QtUIPort` forwards 8 members here, each on the GUI thread:
 - `notify(title, message, icon, important)`: `tray_icon.showMessage(title, message,
@@ -20,8 +20,10 @@ does nothing.
 - `refresh_tray(state)`: `tray.refresh(state)`.
 - `alert(title, message, important=False)`: non-blocking (alert form, ruled S1). One
   `QMessageBox` with OK, icon `Warning` when `important`, else `Information` (upstream
-  `VarietyWindow.py:2068`, `:2446`), kept in `alerts` until it emits `finished`, shown with
-  `open()`. The scheduler queue is never held by an alert. Declared difference AL-1: in
+  `VarietyWindow.py:2068`, `:2446`), kept in `alerts` until it emits `finished`, then
+  destroyed with `deleteLater()` (S6 FIX-1: a closed box stayed in
+  `QApplication.allWidgets()`, 5 widgets an alert), shown with `open()`. The scheduler
+  queue is never held by an alert. Declared difference AL-1: in
   `edit_prefs_file` the editor starts while the notice is still on screen.
 - `quit()`: ends the application's event loop.
 - `add_sources`, `show_welcome`, `ask_privacy`, `show_preferences`: log and return (0, None,
@@ -61,7 +63,8 @@ class Shell:
             return
         self._closed = True
         for box in list(self.alerts):
-            box.close()
+            box.close()  # emits `finished`: `_alert_finished` destroys it
+            box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
         self.tray_icon.hide()
         self.watcher.close()
@@ -92,6 +95,7 @@ class Shell:
     def _alert_finished(self, box, _code=None):
         if box in self.alerts:
             self.alerts.remove(box)
+            box.deleteLater()
 
     def add_sources(self, source_type, locations):
         logger.info("qt shell: add_sources%r", (source_type, list(locations)))

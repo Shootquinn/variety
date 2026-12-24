@@ -32,11 +32,14 @@ def host_state(monkeypatch):
         monkeypatch.setattr(profile_mod, name, getattr(profile_mod, name))
     log = logging.getLogger("variety")
     monkeypatch.setattr(log, "handlers", list(log.handlers))
-    monkeypatch.setattr(log, "level", log.level)
+    level = log.level
     monkeypatch.setattr(Options, "folders_provider", Options.folders_provider)
     previous = scheduler_mod.current()
     yield
     scheduler_mod.set_current(previous)
+    # S6 FIX-3: `setLevel` clears the logger's `isEnabledFor` cache; an attribute patch of
+    # `level` leaves the answer a test cached (`b86b6ae`)
+    log.setLevel(level)
 
 
 WATCHDOG_MS = 5000

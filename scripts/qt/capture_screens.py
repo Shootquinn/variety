@@ -26,7 +26,7 @@ holds `QT_QPA_PLATFORM=offscreen` (every pytest run and every `child.py` child).
 
 Every image is `QWidget.grab()` or `QMenu.grab()` of a widget that is never shown. The script
 checks each grab: its device pixel ratio equals the scale, a menu image equals `sizeHint()` ×
-scale ± 1 px, and no image is one colour; a failure prints the screen name and the exit code
+scale ± 1 px, and no image is one color; a failure prints the screen name and the exit code
 is 1. The sidecar key `device_pixel_ratio` records the ratio of the grab. The tray icon is
 hidden before exit. `sidecar_widgets(top)` is the in-process entry (CS-02).
 """
@@ -130,7 +130,7 @@ def _grab(top):
     return top.grab()
 
 
-def _one_colour(image):
+def _one_color(image):
     first = image.pixel(0, 0)
     return all(image.pixel(x, y) == first
                for x in range(0, image.width(), 3) for y in range(0, image.height(), 3))
@@ -165,8 +165,8 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
         if failure is None and not fits:
             failure = "%s: image %r is not sizeHint %r x %s" % (stem, size, side["size_hint"],
                                                                args.scale)
-    if failure is None and (pixmap.isNull() or _one_colour(pixmap.toImage())):
-        failure = "%s: image is one colour" % stem
+    if failure is None and (pixmap.isNull() or _one_color(pixmap.toImage())):
+        failure = "%s: image is one color" % stem
     side["widgets"] = sidecar_widgets(top)
     if not pixmap.save(str(out / (stem + ".png")), "PNG"):
         failure = failure or "%s: image not written" % stem
