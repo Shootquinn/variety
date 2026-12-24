@@ -65,7 +65,7 @@ class AbstractAddByQueryDialog(BaseDialog):
         self.error.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.error.setTextFormat(Qt.TextFormat.PlainText)
         self.rows.addStretch(1)
-        self.buttonbox = self.add(QDialogButtonBox(self.body), "buttonbox")
+        self.buttonbox = self.button_box("buttonbox")
         self.btn_ok = self.buttonbox.addButton(QDialogButtonBox.StandardButton.Ok)
         self.btn_ok.setObjectName("btn_ok")
         self.btn_cancel = self.buttonbox.addButton(QDialogButtonBox.StandardButton.Cancel)

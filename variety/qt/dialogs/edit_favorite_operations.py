@@ -43,7 +43,7 @@ class EditFavoriteOperationsDialog(BaseDialog):
         label3 = self.label(_(LABEL3), "label3", wrap=True)
         for label in (label2, label3):
             label.setTextFormat(Qt.TextFormat.PlainText)
-        box = self.add(QDialogButtonBox(self.body), "dialog-action_area1")
+        box = self.button_box("dialog-action_area1")
         reset = box.addButton(_("Reset to Default"), QDialogButtonBox.ButtonRole.ResetRole)
         reset.setObjectName("reset")
         ok = box.addButton(QDialogButtonBox.StandardButton.Ok)

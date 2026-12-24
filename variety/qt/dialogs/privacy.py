@@ -67,7 +67,7 @@ class PrivacyNoticeDialog(BaseDialog):
         self.internet_enabled.setAccessibleName(_plain(_(INTERNET).split("\n")[0]).rstrip(":"))
         label.setBuddy(self.internet_enabled)
         row.addStretch(1)
-        box = self.add(QDialogButtonBox(self.body), "action-area")
+        box = self.button_box("action-area")
         accept = box.addButton(_("Accept and Continue"), QDialogButtonBox.ButtonRole.AcceptRole)
         accept.setObjectName("accept_button")
         reject = box.addButton(_("Reject and Quit"), QDialogButtonBox.ButtonRole.RejectRole)

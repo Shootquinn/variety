@@ -1,10 +1,15 @@
 """Shared parts of the dialogs (TP-7.1d; SW-1; standard part E rows Fit, Text, Keys).
 
 - `BaseDialog(name, title, parent=None)`: a `QDialog` whose `objectName` is the Glade id of the
-  `.ui` root, with the Variety window icon and one child, `scroll` (a `ScrollBody`); widgets go
-  into `self.body`, laid out by `self.rows` (a `QVBoxLayout`). `link_activated(str)` carries
-  every link a label of the dialog activates; the opener connects it to `Platform.open_url`.
-  No dialog opens a link itself (`openExternalLinks()` False).
+  `.ui` root, with the Variety window icon, `scroll` (a `ScrollBody`) and below it `footer`
+  (a `QVBoxLayout` with the margins of `rows`). Content widgets go into `self.body`, laid
+  out by `self.rows` (a `QVBoxLayout`). `button_box(name)` builds the dialog's
+  `QDialogButtonBox` as a child of the dialog and puts it in `footer`, so the button row
+  is in view at any dialog size while the content above it scrolls (review S12 FIX-29; D1
+  Fit). A dialog calls it after its content, which keeps the buttons last in the Tab
+  order. `link_activated(str)` carries every link a label of the dialog activates; the
+  opener connects it to `Shell.open_url`. No dialog opens a link itself
+  (`openExternalLinks()` False).
 - `ScrollBody`: a frameless `QScrollArea` whose `sizeHint()` is its content's, so a dialog at
   its natural size shows no scroll bar, and whose `minimumSizeHint()` stays small, so the
   dialog fits a 640 x 312 screen (standard row Fit) and any text size: the content scrolls.
@@ -24,7 +29,8 @@ import re
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtWidgets import QDialog, QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QLabel, QScrollArea
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from variety_lib import varietyconfig
 
@@ -138,10 +144,22 @@ class BaseDialog(QDialog):
         self.setWindowIcon(QIcon(varietyconfig.get_data_file("media", "variety.svg")))
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
         self.scroll = ScrollBody(self)
         outer.addWidget(self.scroll)
         self.body = self.scroll.body
         self.rows = QVBoxLayout(self.body)
+        self.footer = QVBoxLayout()
+        self.footer.setContentsMargins(self.rows.contentsMargins())
+        outer.addLayout(self.footer)
+
+    def button_box(self, name):
+        """The dialog's `QDialogButtonBox` named `name`: a child of the dialog, in `footer`,
+        below the scroll area."""
+        box = QDialogButtonBox(self)
+        box.setObjectName(name)
+        self.footer.addWidget(box)
+        return box
 
     def add(self, widget, name=None, layout=None, **place):
         """`widget` named `name` (a Glade id, or None for a widget with no Glade origin) at

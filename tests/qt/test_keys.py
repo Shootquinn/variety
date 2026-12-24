@@ -10,6 +10,13 @@ from the widget that holds the focus once the dialog is shown and active. One li
 defect: no focus widget at the start; a Tab that does not land on the next widget of the
 chain; the walk not back at the first widget after one Tab per widget; the same for
 Shift+Tab against the reversed chain.
+
+`link_keys(dialog, name)` (review S12 FIX-31; standard row Keys, the `LinkLabel` form). The
+label `name` holds two links. The keys, each from the widget that holds the focus: Tab
+from the widget before the label in the chain, Enter; Right, Enter; Right, Enter (the mark
+stays on the last link); Left, Enter; then Shift+Tab from the widget after the label,
+Enter. It returns one `(step, focus on the label, the addresses `linkActivated` emitted at
+that Enter, the marked link's text)` per Enter.
 """
 
 import pytest
@@ -81,13 +88,66 @@ def tab_failures(dialog):
     return out
 
 
+# label → its links in reading order as (address, text): `privacy.MAINTEXT`,
+# `add_wallhaven.NOTICE` (both links of the notice hold one address)
+ACCOUNT = "https://wallhaven.cc/settings/account"
+LINKS = {
+    "privacy": ("maintext", [
+        ("https://www.gnu.org/licenses/gpl-3.0.en.html", "GNU GPLv3 license"),
+        ("https://help.unsplash.com/en/articles/2511245-unsplash-api-guidelines",
+         "Unsplash")]),
+    "add_wallhaven": ("wallhaven_nsfw_notice", [
+        (ACCOUNT, "Wallhaven API key"), (ACCOUNT, "Account Settings")]),
+}
+
+
+def link_keys(dialog, name):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    label = _dialogs.child(dialog, name)
+    chain, _start = focus_chain(dialog)
+    at = chain.index(label)
+    before, after = chain[at - 1], chain[(at + 1) % len(chain)]
+    emitted, out = [], []
+    label.linkActivated.connect(emitted.append)
+
+    def press(key, modifier=Qt.KeyboardModifier.NoModifier):
+        QTest.keyClick(dialog.focusWidget() or dialog, key, modifier)
+        spin(timeout=0.02)
+
+    def enter(step):
+        del emitted[:]
+        press(Qt.Key.Key_Return)
+        out.append((step, dialog.focusWidget() is label, list(emitted),
+                    label.selectedText()))
+
+    before.setFocus()
+    spin(timeout=0.02)
+    press(Qt.Key.Key_Tab)
+    enter("Tab")
+    for step, key in (("Right", Qt.Key.Key_Right), ("Right at the end", Qt.Key.Key_Right),
+                      ("Left", Qt.Key.Key_Left)):
+        press(key)
+        enter(step)
+    after.setFocus()
+    spin(timeout=0.02)
+    press(Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
+    enter("Shift+Tab")
+    return out
+
+
 def test_kb01_small(rig):
     """KB-01 [small] (RED-B). Control first, a fixture dialog shown offscreen with a line
     edit, a `QPlainTextEdit` and two buttons: Tab stops in the text box (it takes the key)
     and the row names it; with `setTabChangesFocus(True)` the walk passes, four widgets in
     the chain. Then each of the six dialogs: at least one widget in the set and no line;
     Space on the focused `internet_enabled` of Privacy Notice unchecks it and a second Space
-    checks it; Esc hides About."""
+    checks it; Esc hides About. Link keys (review S12 FIX-31) on Privacy Notice `maintext`
+    and Add Wallhaven `wallhaven_nsfw_notice`, two links each: Tab in, Enter →
+    `linkActivated` once with the first link's address; Right, Enter → the second; Right
+    again, Enter → the second; Left, Enter → the first; Shift+Tab in from the next widget,
+    Enter → the last; the focus stays on the label and the dialog stays open."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import (QCheckBox, QDialog, QLineEdit, QPlainTextEdit, QPushButton,
@@ -127,6 +187,14 @@ def test_kb01_small(rig):
                     spin(timeout=0.02)
                     states.append(check.isChecked())
                 assert states == [True, False, True], states
+            if name in LINKS:
+                label, ((first, text1), (second, text2)) = LINKS[name]
+                assert link_keys(dialog, label) == [
+                    ("Tab", True, [first], text1), ("Right", True, [second], text2),
+                    ("Right at the end", True, [second], text2),
+                    ("Left", True, [first], text1),
+                    ("Shift+Tab", True, [second], text2)], name
+                assert dialog.isVisible(), name
             if name == "about":
                 QTest.keyClick(dialog.focusWidget() or dialog, Qt.Key.Key_Escape)
                 assert spin(lambda: not dialog.isVisible()), "Esc left About visible"

@@ -30,7 +30,7 @@ class WelcomeDialog(BaseDialog):
         self.picture("tray-screenshot.png", "image1")
         self.label(rich(_(MESSAGE2)), "message2", wrap=True)
         self.label(rich(_(MESSAGE3)), "message3", wrap=True)
-        box = self.add(QDialogButtonBox(self.body), "dialog-action_area1")
+        box = self.button_box("dialog-action_area1")
         button = box.addButton(_("Continue"), QDialogButtonBox.ButtonRole.AcceptRole)
         button.setObjectName("continue_button")
         box.accepted.connect(self.accept)

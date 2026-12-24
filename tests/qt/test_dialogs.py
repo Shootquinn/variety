@@ -20,6 +20,7 @@ Added here (DECLARED, red stage S10e2):
 """
 
 import ast
+import logging
 import os
 import subprocess
 import sys
@@ -66,14 +67,16 @@ def _plain(text):
 # ---- DL-02 ------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("case", ["fields", "tray", "shell_close"])
-def test_dl02_about(case, rig):
+def test_dl02_about(case, rig, caplog):
     """DL-02 (RED-B). [fields] one label each equal to the `.ui` program name, copyright and
     comments; one label that holds the website as a link; `about_license_label` shows the
     hand row's sentence and links `gpl-3.0.html`; the dialog's buttons are `about_close`
     alone (no License, no Credits); the website label and `about_license_label` do not open
     links themselves (`openExternalLinks()` False), take the keyboard
     (`LinksAccessibleByKeyboard`, a focus policy with `TabFocus`) and `linkActivated` of the
-    website label reaches `Platform.open_url` once (S10s FIX-13). [tray] a trigger of the
+    website label reaches `Platform.open_url` once (S10s FIX-13); with a platform whose
+    `open_url` raises `OSError`, `Shell.open_url` raises nothing and logs one WARNING that
+    names the address, by a direct call and by `linkActivated` (S12 FIX-32). [tray] a trigger of the
     tray `about` entry shows the one About dialog of `Shell._windows`; a second trigger
     leaves that one dialog (no spy: S10s FIX-12).
     [shell_close] (W2-SE1 F-3) About open, `Shell.close()` → once the deferred deletes have
@@ -122,6 +125,20 @@ def test_dl02_about(case, rig):
         spin(timeout=0.05)
         opened = [c for c in rig.platform.calls if c[0] == "open_url"]
         assert opened == [("open_url", (prop["website"],))], opened
+
+        def refuse(url):
+            raise OSError("no application is registered for %s" % url)
+
+        rig.platform.open_url = refuse
+        with caplog.at_level(logging.WARNING, logger="variety"):
+            caplog.clear()
+            shell.open_url(prop["website"])
+            website_label.linkActivated.emit(prop["website"])
+            spin(timeout=0.05)
+            records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+        assert [r.levelno for r in records] == [logging.WARNING] * 2, records
+        assert all(prop["website"] in r.getMessage() and "OSError" in r.getMessage()
+                   for r in records), [r.getMessage() for r in records]
         buttons = dialog.findChildren(QAbstractButton)
         assert [b.objectName() for b in buttons] == ["about_close"], buttons
         assert buttons[0].text().replace("&", "") == "Close", buttons[0].text()

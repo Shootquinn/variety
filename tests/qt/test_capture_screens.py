@@ -699,7 +699,9 @@ def _sweep_failures(side, png_size):
 
 
 def _fit_failures(side):
-    """The standing row Fit on one `fit` sidecar; one line per defect."""
+    """The standing row Fit on one `fit` sidecar; one line per defect. A `QPushButton` entry
+    is in view without scrolling: `in_viewport` True and its rectangle inside 640 × 312
+    logical px, the image (review S12 FIX-29)."""
     out, scale = [], side["scale"]
     if side.get("screen") != list(FIT):
         out.append("screen %r is not %r" % (side.get("screen"), list(FIT)))
@@ -710,6 +712,8 @@ def _fit_failures(side):
     if any(abs(got - px) > 1 for got, px in zip(side["image_size"], want)):
         out.append("image_size %r is not %r" % (side["image_size"], want))
     for w in side["widgets"]:
+        if w["class"] == "QPushButton" and w["in_viewport"] is not True:
+            out.append("%s: button outside the viewport" % (w["objectName"] or w["class"]))
         if w["in_viewport"] is False:
             continue
         if not _inside(w["geometry"], [0, 0, FIT[0], FIT[1]]):
@@ -722,13 +726,17 @@ def _fit_failures(side):
 def _focus_failures(widgets):
     """Standard A9: consecutive widgets of the focus chain against reading order. A widget
     comes later when it starts below the bottom of the one before, or shares rows with it
-    and starts to its right."""
+    and starts to its right. A pair is read only when both widgets are in view: the
+    rectangle of a widget scrolled out of its viewport (`in_viewport` False) is no place on
+    the screen, and from `[7.1d1] fix` the button row sits below the scroll area (S13)."""
     chain = sorted((w for w in widgets if w["focus_index"] is not None),
                    key=lambda w: w["focus_index"])
     out = []
     if [w["focus_index"] for w in chain] != list(range(len(chain))):
         out.append("focus_index values %r" % [w["focus_index"] for w in chain])
     for a, b in zip(chain, chain[1:]):
+        if a.get("in_viewport") is False or b.get("in_viewport") is False:
+            continue
         (ax, ay, _aw, ah), (bx, by, _bw, bh) = a["geometry"], b["geometry"]
         below = by >= ay + ah
         same_rows = by < ay + ah and ay < by + bh
@@ -789,8 +797,12 @@ def test_cs09_step_7_1(case, sweep_71):
     `resize(640, 312)`, fails on `minimum_size_hint` and on the image size, one with a
     100 × 50 minimum passes and the same on an 800 × 800 screen fails on `screen`; then the
     standing row Fit on every `fit` sidecar, `screen` `[640, 312]` in each (rule 20; S10s
-    FIX-18). [focus]
-    control first (a chain that goes up the screen → 1 line); then `focus_index` order
+    FIX-18); planted entries (S12 FIX-29): a `QPushButton` with `in_viewport` False → 1
+    line, one that leaves 640 × 312 → 1 line, one inside and a label out of view → 0; every
+    `fit` sidecar, six dialogs × seven scales, holds at least one `QPushButton` entry and
+    each has `in_viewport` True and a rectangle inside the image. [focus]
+    control first (a chain that goes up the screen → 1 line; with the first widget scrolled
+    out of view → 0; with every widget in view → 1); then `focus_index` order
     equals reading order in every sidecar at 1.0, and each dialog numbers at least one
     widget. [keys] every sidecar holds the top-level keys with `size_hint`,
     `minimum_size_hint` and `screen` as two positive integers, `color_scheme_requested`
@@ -827,9 +839,22 @@ def test_cs09_step_7_1(case, sweep_71):
         assert _fit_failures(_fit_fixture((100, 50))) == []
         other = _fit_failures(dict(_fit_fixture((100, 50)), screen=[800, 800]))
         assert len(other) == 1 and other[0].startswith("screen"), other
-        failures = {stem: found for stem, (side, _png, _scale)
-                    in _sides_71(sweep_71, ("fit",)).items() if (found := _fit_failures(side))}
+        low = {"objectName": "low", "class": "QPushButton", "geometry": [500, 300, 80, 24],
+               "in_viewport": True, "text_clipped": False}
+        below = dict(low, objectName="below", geometry=[500, 400, 80, 24], in_viewport=False)
+        planted = _fit_failures(dict(_fit_fixture((100, 50)), widgets=[
+            below, low, dict(low, objectName="ok", geometry=[500, 280, 80, 24]),
+            dict(below, objectName="label", **{"class": "QLabel"})]))
+        assert planted == ["below: button outside the viewport",
+                           "low: [500, 300, 80, 24] outside (640, 312)"], planted
+        sides = _sides_71(sweep_71, ("fit",))
+        failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                    if (found := _fit_failures(side))}
         assert failures == {}, failures
+        buttons = {stem: sum(w["class"] == "QPushButton" for w in side["widgets"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert all(buttons.values()), buttons
+        assert len(buttons) == len(DIALOGS_71) * len(SWEEP), len(buttons)
         return
     if case == "focus":
         up = [{"objectName": "low", "focus_index": 0, "geometry": [0, 100, 50, 20]},
@@ -837,6 +862,9 @@ def test_cs09_step_7_1(case, sweep_71):
               {"objectName": "right", "focus_index": 2, "geometry": [60, 0, 50, 20]},
               {"objectName": "label", "focus_index": None, "geometry": [0, 50, 50, 20]}]
         assert len(_focus_failures(up)) == 1, _focus_failures(up)
+        scrolled = [dict(w, in_viewport=w["objectName"] != "low") for w in up]
+        assert _focus_failures(scrolled) == [], _focus_failures(scrolled)
+        assert len(_focus_failures([dict(w, in_viewport=True) for w in up])) == 1
         sides = _sides_71(sweep_71, ("defaults", "all_on", "fit"), only=1.0)
         failures = {stem: found for stem, (side, _png, _scale) in sides.items()
                     if (found := _focus_failures(side["widgets"]))}
@@ -893,7 +921,9 @@ def test_cs09_step_7_1_runs(case, tmp_path):
     1.0,3.0` → exit 0; the eight `defaults` and `all_on` screens per child named with
     `_t150` and `_t225`, no `fit` screen (the fit row runs at text factor 1.0); the standing
     row Sweep on each; `application_font.point_size` = 9 × the factor and
-    `text_size.effective` = the factor. [dark] (S10s FIX-17) `--color-scheme dark --scales
+    `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 every sidecar's
+    `minimum_size_hint` lies within 640 × 312 (S12 FIX-30: the button row of
+    `BaseDialog.footer` at 20.25 pt). [dark] (S10s FIX-17) `--color-scheme dark --scales
     1.0` → exit 0, the file set of one scale, every sidecar `color_scheme_requested` `dark`
     and `color_scheme` `Unknown` (the offscreen platform reports no scheme, MEASURED S10e:
     the native Dark set proves the scheme); the script's `scheme_void` is True for
@@ -925,7 +955,7 @@ def test_cs09_step_7_1_runs(case, tmp_path):
         return
     run = _run_71(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
                   timeout=240)
-    failures = {}
+    failures, over = {}, {}
     for factor in (1.5, 2.25):
         sides = _sides_71((run[0], {n: p for n, p in run[1].items()
                                     if "_t%d." % round(factor * 100) in n
@@ -938,7 +968,11 @@ def test_cs09_step_7_1_runs(case, tmp_path):
                 found.append("application_font %r" % side["application_font"])
             if side["text_size"]["effective"] != factor:
                 found.append("text_size %r" % side["text_size"])
+            hint = side["minimum_size_hint"]
+            if (factor, _scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
+                over[stem] = hint
             if found:
                 failures[stem] = found
     assert failures == {}, failures
     assert len(run[1]) == 2 * 2 * 2 * len(_screens_71(fit=False)) + len(ICONS_71), len(run[1])
+    assert over == {}, over  # `minimum_size_hint` within 640 × 312 at text factor 2.25

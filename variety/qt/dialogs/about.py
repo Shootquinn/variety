@@ -37,7 +37,7 @@ class AboutDialog(BaseDialog):
             '<a href="%s">%s</a>' % (
                 LICENSE_URL, _("GNU General Public License, version 3 or later")))
         self.label(terms, "about_license_label", wrap=True).setAlignment(center)
-        box = self.add(QDialogButtonBox(self.body), "dialog-action_area1")
+        box = self.button_box("dialog-action_area1")
         close = box.addButton(QDialogButtonBox.StandardButton.Close)
         close.setObjectName("about_close")
         box.rejected.connect(self.reject)
