@@ -739,10 +739,13 @@ def _sweep_failures(side, png_size):
     return out
 
 
-def _fit_failures(side):
+def _fit_failures(side, in_page=()):
     """The standing row Fit on one `fit` sidecar; one line per defect. A `QPushButton` entry
     is in view without scrolling: `in_viewport` True and its rectangle inside 640 × 312
-    logical px, the image (review S12 FIX-29)."""
+    logical px, the image (review S12 FIX-29). `in_page` names the buttons that are
+    controls of a scroll page: the standard's rule is the dialog's button row, below the
+    scroll area, and a page control out of view is reached by the page's scroll bar
+    (ER-7 §S15b correction 3)."""
     out, scale = [], side["scale"]
     if side.get("screen") != list(FIT):
         out.append("screen %r is not %r" % (side.get("screen"), list(FIT)))
@@ -753,7 +756,8 @@ def _fit_failures(side):
     if any(abs(got - px) > 1 for got, px in zip(side["image_size"], want)):
         out.append("image_size %r is not %r" % (side["image_size"], want))
     for w in side["widgets"]:
-        if w["class"] == "QPushButton" and w["in_viewport"] is not True:
+        if (w["class"] == "QPushButton" and w["in_viewport"] is not True
+                and w["objectName"] not in in_page):
             out.append("%s: button outside the viewport" % (w["objectName"] or w["class"]))
         if w["in_viewport"] is False:
             continue
@@ -1192,3 +1196,265 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
         if found:
             failures[stem] = found
     assert failures == {}, failures
+
+
+# ---- CS-11 (TP-7.2b, `[7.2b2]`; capture step `7_2` whole) ---------------------------------------
+# Interface CS-11 fixes (DECLARED, red stage S13c):
+# - The file set of a `--step 7_2` run, per scale: the set of `--step 7_1` (the screens of
+#   `_screens_71` and, once a run, the 24 tray icon files) and `preferences_<tab>_<state>` for
+#   the tabs `general` and `wallpaper` in the states `defaults`, `all_on` and `fit`; no other
+#   file. A text-size child writes no `fit` screen.
+# - `preferences_general_*`: the dialog of CS-10 with the General page current, `tab`
+#   `general`. `defaults`: a new profile, no `sources` row selected. `all_on`: `autostart`,
+#   `change_enabled`, `change_on_start` and `internet_enabled` checked, every `sources` row
+#   enabled and the first row selected. `state_values` holds the four check states by id,
+#   `sources` (one `[enabled, type]` per row) and `sources_selected` (row numbers).
+# - Sidecar: `manifest_id` is the `objectName` for an id of `_prefs.entries(DONE_TABS)`; the
+#   four text size ids carry null. `not_captured` of each `preferences_general_*` sidecar is
+#   one `{"menu", "rule"}` row for `add_menu` and one for `remove_menu` (review S14 FIX-84:
+#   the two menus are open in no capture).
+# - `_capture_preferences` loops over the pages of `bindings.DONE_TABS` (W2-SE2 N-8): `all_on`
+#   checks every `QCheckBox` of the page and every check cell of an item view of the page.
+
+TABS_72 = ("general", "wallpaper")
+GENERAL_CHECKS = ("autostart", "change_enabled", "change_on_start", "internet_enabled")
+GENERAL_CONTROLS = GENERAL_CHECKS + (
+    "change_interval_text", "change_interval_time_unit", "sources", "add_button",
+    "open_folder", "edit_source", "remove_sources", "use_button", "favorites_folder_chooser")
+TEXT_SIZE_72 = ("text_size_system", "text_size_label", "text_size_percent", "text_size_value")
+SELECTION_BUTTONS = ("open_folder", "edit_source", "remove_sources", "use_button")
+GENERAL_MENUS = ("add_menu", "remove_menu")  # review S14 FIX-84: open in no capture
+
+
+def _names_72(scales, suffix="", fit=True):
+    """The sorted file names of a `--step 7_2` run over `scales`."""
+    states = PREFS_STATES if fit else STATES
+    stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+             for tab in TABS_72 for state in states for scale in scales]
+    stems += ["%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix)
+              for dialog, state in _screens_71(fit) for scale in scales]
+    return _names_71(stems)
+
+
+def _sides_prefs(run, states, scales=SWEEP, suffix="", fit=True, tabs=TABS_72, only=None):
+    """{stem: (sidecar, PNG path, scale)} of the Preferences screens of `tabs` in `states`
+    (at the scale `only`, when given) of a `7_2` run over `scales` that exited 0. The run's
+    file set is checked first against `_names_72`."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    names = _names_72(scales, suffix, fit)
+    assert sorted(files) == names, sorted(set(files) ^ set(names))[:12]
+    out = {}
+    for tab in tabs:
+        for state in states:
+            for scale in scales:
+                if only not in (None, scale):
+                    continue
+                stem = "preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+                out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _general_failures(side, state):
+    """The General rules of CS-11 [sweep] on one `defaults` or `all_on` sidecar."""
+    out = []
+    for name in GENERAL_CONTROLS:
+        if _entry_72(side, name)["manifest_id"] != name:
+            out.append("%s: manifest_id %r" % (name, _entry_72(side, name)["manifest_id"]))
+    out += ["%s: manifest_id %r" % (name, _entry_72(side, name)["manifest_id"])
+            for name in TEXT_SIZE_72 if _entry_72(side, name)["manifest_id"] is not None]
+    out += ["%s: in_viewport False" % (w["objectName"] or w["class"])
+            for w in side["widgets"] if w["in_viewport"] is False]
+    checks = {name: _entry_72(side, name)["checked"] for name in GENERAL_CHECKS}
+    buttons = {name: _entry_72(side, name)["enabled"] for name in SELECTION_BUTTONS}
+    values = side["state_values"]
+    if {name: values.get(name) for name in GENERAL_CHECKS} != checks:
+        out.append("state_values %r, the check boxes %r" % (values, checks))
+    if state == "defaults":
+        want = dict.fromkeys(GENERAL_CHECKS, False)
+        want.update(change_enabled=True, internet_enabled=True)
+        if checks != want or any(buttons.values()) or values.get("sources_selected") != []:
+            out.append("defaults: %r, buttons %r, selected %r"
+                       % (checks, buttons, values.get("sources_selected")))
+    else:
+        rows = values.get("sources") or []
+        if (not all(checks.values()) or not rows or not all(row[0] for row in rows)
+                or values.get("sources_selected") != [0]
+                or not (buttons["open_folder"] and buttons["use_button"])):
+            out.append("all_on: %r, rows %r, selected %r, buttons %r"
+                       % (checks, rows, values.get("sources_selected"), buttons))
+    if _entry_72(side, "text_size_percent")["enabled"] is not False:
+        out.append("text_size_percent enabled with the box checked")
+    return out
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
+def test_cs11_step_7_2(case, sweep_72):
+    """CS-11 (RED-B), on the `--step 7_2` run over the seven sweep scales that CS-10 reads.
+    The file set is `_names_72`: per scale the screens of `7_1` and six Preferences
+    screens, with the 24 tray icon files. [sweep] `preferences_general_defaults` and
+    `_all_on` at each scale: the standing row Sweep, no PNG of one color, `dialog`
+    `preferences`, `tab` `general`, the top-level keys of 7.1; the 13 upstream controls are
+    listed with their `manifest_id`, the four text size ids with null; no widget entry has
+    `in_viewport` False; `defaults`: `change_enabled` and `internet_enabled` checked,
+    `autostart` and `change_on_start` not, no row selected, the four selection buttons
+    disabled; `all_on`: the four checked, every `sources` row enabled, row 0 selected,
+    `open_folder` and `use_button` enabled; `text_size_percent` disabled in both. Control:
+    a planted `defaults` sidecar with `autostart` checked gives one line. [fit]
+    `preferences_general_fit` at each scale: the standing row Fit, where a button of
+    `GENERAL_CONTROLS` may be out of view inside the page (control: a planted sidecar with
+    `use_button` out of view gives no line with `in_page` and one without; `save` out of
+    view gives one line); `save`, `status_message`
+    and the `QTabBar` in view inside 640 x 312; the page `general_tab_box` inside 640 x
+    312 between the tab bar and `status_message`; every General control in view lies
+    inside the page. [focus] the Preferences sidecars of both tabs and three states at
+    1.0: `focus_index` order equals reading order; no `defaults` or `all_on` sidecar skips
+    a pair (review S12s FIX-44, §9); each numbers at least two widgets."""
+    if case == "sweep":
+        def entry(name, **over):
+            return dict({"objectName": name, "class": "QWidget", "manifest_id": name,
+                         "in_viewport": True, "checked": False, "enabled": False}, **over)
+
+        widgets = [entry(name) for name in GENERAL_CONTROLS]
+        widgets += [entry(name, manifest_id=None) for name in TEXT_SIZE_72]
+        for w in widgets:
+            w["checked"] = w["objectName"] in ("change_enabled", "internet_enabled")
+        values = {name: name in ("change_enabled", "internet_enabled")
+                  for name in GENERAL_CHECKS}
+        planted = {"image": "planted", "widgets": widgets,
+                   "state_values": dict(values, sources=[[True, "fetched"]],
+                                        sources_selected=[])}
+        assert _general_failures(planted, "defaults") == []
+        widgets[0]["checked"] = planted["state_values"]["autostart"] = True
+        bad = _general_failures(planted, "defaults")
+        assert len(bad) == 1 and bad[0].startswith("defaults:"), bad
+        failures = {}
+        for state in ("defaults", "all_on"):
+            sides = _sides_prefs(sweep_72, (state,), tabs=("general",))
+            assert len(sides) == len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+                assert (side["step"], side["dialog"], side["tab"], side["state"],
+                        side["scale"]) == ("7_2", "preferences", "general", state, scale), stem
+                found = _sweep_failures(side, _png_size(png))
+                if _uniform(png):
+                    found.append("one color")
+                found += _general_failures(side, state)
+                menus = [row.get("menu") for row in side["not_captured"]]
+                if menus != list(GENERAL_MENUS):  # review S14 FIX-84
+                    found.append("not_captured %r" % side["not_captured"])
+                if found:
+                    failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        def button(name, in_viewport):
+            return {"objectName": name, "class": "QPushButton", "in_viewport": in_viewport,
+                    "geometry": [0, 0, 80, 24], "text_clipped": False}
+
+        planted = {"scale": 1.0, "screen": list(FIT), "minimum_size_hint": [100, 100],
+                   "image_size": list(FIT),
+                   "widgets": [button("save", True), button("use_button", False)]}
+        assert _fit_failures(planted, in_page=GENERAL_CONTROLS) == []
+        assert _fit_failures(planted) == ["use_button: button outside the viewport"]
+        planted["widgets"][0]["in_viewport"] = False
+        assert _fit_failures(planted, in_page=GENERAL_CONTROLS) == [
+            "save: button outside the viewport"]
+        failures = {}
+        sides = _sides_prefs(sweep_72, ("fit",), tabs=("general",))
+        assert len(sides) == len(SWEEP)
+        for stem, (side, _png, _scale) in sides.items():
+            found = _fit_failures(side, in_page=GENERAL_CONTROLS)
+            whole = [0, 0, FIT[0], FIT[1]]
+            bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
+            if len(bars) != 1:
+                found.append("%d QTabBar entries" % len(bars))
+            status = _entry_72(side, "status_message")
+            outside = bars + [_entry_72(side, "save"), status]
+            for name in ("ScrollLeftButton", "ScrollRightButton"):  # review S14 FIX-64
+                buttons = [w for w in side["widgets"] if w["objectName"] == name]
+                if len(buttons) != 1:
+                    found.append("%d %s entries" % (len(buttons), name))
+                outside += buttons
+            if [row.get("menu") for row in side["not_captured"]] != list(GENERAL_MENUS):
+                found.append("not_captured %r" % side["not_captured"])
+            for w in outside:
+                if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
+                    found.append("%s: %r not in view" % (w["objectName"] or w["class"],
+                                                        w["geometry"]))
+            page = _entry_72(side, "general_tab_box")["geometry"]
+            if not _inside(page, whole):
+                found.append("general_tab_box: %r outside %r" % (page, FIT))
+            if bars and not (bars[0]["geometry"][1] + bars[0]["geometry"][3] <= page[1]
+                             and page[1] + page[3] <= status["geometry"][1]):
+                found.append("general_tab_box %r is not between the tab bar and "
+                             "status_message" % page)
+            controls = [w for w in side["widgets"] if w["objectName"] in GENERAL_CONTROLS]
+            if len(controls) != len(GENERAL_CONTROLS):
+                found.append("%d of the 13 General controls listed" % len(controls))
+            found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"], page)
+                      for w in controls
+                      if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    sides = _sides_prefs(sweep_72, PREFS_STATES, only=1.0)
+    assert len(sides) == len(TABS_72) * len(PREFS_STATES), sorted(sides)
+    failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                if (found := _focus_failures(side["widgets"])[0])}
+    assert failures == {}, failures
+    skips = _focus_skips({stem: side for stem, (side, _png, _scale) in sides.items()})
+    assert skips == {}, skips
+    numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
+                for stem, (side, _png, _scale) in sides.items()}
+    assert all(count >= 2 for count in numbered.values()), numbered
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize("case", ["text_sweep", "dark"])
+def test_cs11_step_7_2_runs(case, tmp_path):
+    """CS-11 (RED-B), one run per case. [text_sweep] `--text-scales 1.5,2.25 --scales
+    1.0,3.0` → exit 0; per child the `defaults` and `all_on` screens of both Preferences
+    tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each
+    Preferences sidecar the standing row Sweep, `application_font.point_size` = 9 × the
+    factor and `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 each
+    `minimum_size_hint` lies within 640 × 312 (the tab bar scrolls and each page scrolls).
+    [dark] `--color-scheme dark --scales 1.0` → exit 0, the file set of one scale, and
+    every Preferences sidecar reads `color_scheme_requested` `dark` and `color_scheme`
+    `Unknown` (standard row Dark offscreen)."""
+    def run(out, *extra, timeout=TIMEOUT_S):
+        r = _cli("7_2", out, *extra, "--platform", "offscreen", timeout=timeout)
+        return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+    if case == "dark":
+        sides = _sides_prefs(run(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0",
+                                 timeout=240), PREFS_STATES, scales=(1.0,))
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert len(schemes) == 6 and set(schemes.values()) == {("dark", "Unknown")}, schemes
+        return
+    r, files = run(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                   timeout=360)
+    failures, over, count = {}, {}, 0
+    for factor in (1.5, 2.25):
+        suffix = "_t%d" % round(factor * 100)
+        part = {n: p for n, p in files.items()
+                if suffix + "." in n or n.startswith("tray_icon_")}
+        sides = _sides_prefs((r, part), STATES, scales=(1.0, 3.0), suffix=suffix, fit=False)
+        count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
+        for stem, (side, png, scale) in sides.items():
+            found = _sweep_failures(side, _png_size(png))
+            if side["application_font"]["point_size"] != 9 * factor:
+                found.append("application_font %r" % side["application_font"])
+            if side["text_size"]["effective"] != factor:
+                found.append("text_size %r" % side["text_size"])
+            hint = side["minimum_size_hint"]
+            if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
+                over[stem] = hint
+            if found:
+                failures[stem] = found
+    assert failures == {}, failures
+    assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
+    assert over == {}, over

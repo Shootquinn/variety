@@ -33,14 +33,20 @@ runs with `QT_QPA_FONTDIR` = the Windows fonts folder and the application font
 `NATIVE_FONT`, the native font metrics (standard part E, row Native fonts offscreen); on a
 host without that folder the offscreen font stays.
 
-`--step 7_2` (TP-7.2a CS-10): the Preferences dialog, built by `tests/qt/_builder.py`
-`build_prefs` with the slideshow capability (11 pages) on a new profile and never shown,
-the Wallpaper page current, dialog `preferences`, tab `wallpaper`. States: `defaults`,
-`all_on` (`wallpaper_auto_rotate` and every filter check box checked) and, from the `fit`
-child, `fit` (640 x 312, with the status message `FIT_STATUS`). The
-children, the font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is
-set for the ids of `_prefs.entries(DONE_TABS)` and for the filter check boxes. The pages
-of 7.2b and Step 8 join the step's set as they land.
+`--step 7_2` (TP-7.2a CS-10, TP-7.2b CS-11): the Preferences dialog, built by
+`tests/qt/_builder.py` `build_prefs` with the slideshow capability (11 pages) on a new
+profile and never shown, then the set of `7_1`. One loop over the pages of
+`bindings.DONE_TABS` (`PREFS_TABS` gives the `tab`: `general`, `wallpaper`), the page
+current, dialog `preferences`. States: `defaults`, `all_on` (every `QCheckBox` of the page
+checked, every check cell of an item view of the page checked and its first row selected)
+and, from the `fit` child, `fit` (640 x 312, with the status message `FIT_STATUS`).
+`state_values`: each check box of the page by id (the filter boxes under `filters`), per
+item view `<id>` (one `[enabled, type]` per row) and `<id>_selected`, and
+`status_message`. `not_captured`: one `{"menu", "rule"}` row per named menu of the page
+(`add_menu`, `remove_menu`: a menu is open in no capture). The children, the font and the
+two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
+`_prefs.entries(DONE_TABS)` and for the filter check boxes (the four text size ids carry
+null). The pages of Step 8 join the loop as they land.
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -130,6 +136,8 @@ STATES = ("defaults", "all_on")
 STEPS = ("fixture", "6_4", "7_1", "7_2")
 DIALOG_STEPS = ("7_1", "7_2")  # the steps with a `fit` child and the native font
 FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
+PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper"}  # page id: `tab`
+MENU_CLOSED = "a menu is open in no capture; AM-01 reads its entries (review S14 FIX-84)"
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 # step 7_1: capture name -> (module of `variety.qt.dialogs`, class, `.ui` file)
@@ -501,8 +509,48 @@ def _capture_dialogs(app, out, args, rig, _profile):
     return failures
 
 
-def _capture_preferences(app, out, args, rig, _profile):
-    from PySide6.QtWidgets import QCheckBox
+def _check_cells(view, check=None):
+    """The check cells of `view`'s model, one `[row, checked]` per cell; with `check` each
+    cell is first set to that state through `setData`, the route of a click."""
+    from PySide6.QtCore import Qt
+
+    model, cells = view.model(), []
+    for row in range(model.rowCount()):
+        for column in range(model.columnCount()):
+            index = model.index(row, column)
+            if not model.flags(index) & Qt.ItemFlag.ItemIsUserCheckable:
+                continue
+            if check is not None:
+                model.setData(index, Qt.CheckState.Checked if check else Qt.CheckState.Unchecked,
+                              Qt.ItemDataRole.CheckStateRole)
+            cells.append([row, Qt.CheckState(index.data(Qt.ItemDataRole.CheckStateRole))
+                          == Qt.CheckState.Checked])
+    return cells
+
+
+def _page_values(top, boxes, views):
+    """`state_values` of one Preferences page: each check box by id (the filter boxes under
+    `filters`), per item view `<id>` (one `[enabled, type]` per row) and `<id>_selected`
+    (row numbers), and `status_message`."""
+    values, filters = {}, {}
+    for box in boxes:
+        name = box.objectName()
+        (filters if name.startswith("filter_") else values)[name] = box.isChecked()
+    if filters:
+        values["filters"] = filters
+    for view in views:
+        model, name = view.model(), view.objectName()
+        values[name] = [[checked, model.index(row, 1).data()]
+                        for row, checked in _check_cells(view)]
+        values[name + "_selected"] = sorted(
+            index.row() for index in view.selectionModel().selectedRows())
+    values["status_message"] = top.status_message.text()
+    return values
+
+
+def _capture_preferences(app, out, args, rig, profile):
+    from PySide6.QtCore import QItemSelectionModel
+    from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView, QMenu
 
     from tests.qt import _prefs
     from variety.qt.preferences import bindings
@@ -511,29 +559,40 @@ def _capture_preferences(app, out, args, rig, _profile):
         return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
                 % args.text_size["effective"]]
     top = rig.prefs
-    top.select_page("effects_box")
-    boxes = [box for box in top.findChildren(QCheckBox)
-             if box.objectName().startswith("filter_")]
     ids = ({row["id"] for row in _prefs.entries(bindings.DONE_TABS)}
-           | {box.objectName() for box in boxes})
+           | {box.objectName() for box in top.findChildren(QCheckBox)
+              if box.objectName().startswith("filter_")})
     failures = []
-    for state in (("fit",) if args.fit else STATES):
-        if state == "all_on":
-            for box in boxes + [top.find("wallpaper_auto_rotate")]:
-                box.setChecked(True)
-        if state == "fit":
-            rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
-            top.update_status()
-            top.resize(*FIT)
-        else:
-            top.resize(top.sizeHint())
-        _settle(app, top)
-        values = {"wallpaper_auto_rotate": top.find("wallpaper_auto_rotate").isChecked(),
-                  "filters": {box.objectName(): box.isChecked() for box in boxes},
-                  "status_message": top.status_message.text()}
-        failures.append(_write(app, out, args, "preferences", "wallpaper", state, top,
-                               values, ids=ids, not_captured=[]))
-    return failures
+    for page_id in bindings.DONE_TABS:
+        page = top.pages[page_id]
+        top.select_page(page_id)
+        boxes = page.findChildren(QCheckBox)
+        # a header shares the model of its view; the popup list of a combo box holds no
+        # check cell
+        views = [view for view in page.findChildren(QAbstractItemView)
+                 if not isinstance(view, QHeaderView) and _check_cells(view)]
+        skipped = [{"menu": menu.objectName(), "rule": MENU_CLOSED}
+                   for menu in page.findChildren(QMenu) if menu.objectName()]
+        for state in (("fit",) if args.fit else STATES):
+            if state == "all_on":
+                for box in boxes:
+                    box.setChecked(True)
+                for view in views:
+                    _check_cells(view, True)
+                    view.selectionModel().select(
+                        view.model().index(0, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect
+                        | QItemSelectionModel.SelectionFlag.Rows)
+            if state == "fit":
+                rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
+                top.update_status()
+                top.resize(*FIT)
+            else:
+                top.resize(top.sizeHint())
+            _settle(app, top)
+            failures.append(_write(app, out, args, "preferences", PREFS_TABS[page_id], state,
+                                   top, _page_values(top, boxes, views), ids=ids,
+                                   not_captured=skipped))
+    return failures + _capture_dialogs(app, out, args, rig, profile)
 
 
 CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs,
