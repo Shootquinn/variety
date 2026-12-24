@@ -222,8 +222,8 @@ def test_pfw01_wallpaper_tab(case, make):
                                   "shell_close"])
 def test_psp01_show_preferences(case, make, monkeypatch):
     """PSP-01 (RED-B). [once] two `Shell.show_preferences()` → one dialog, visible, the
-    `preferences` window of `Shell._windows`; hidden, `show_preferences(focus_current=True)`
-    shows that one (review S12s FIX-57; the source row is selected from `[7.2b2]`).
+    `preferences` window of `Shell._windows`; hidden, a third request shows that one
+    (`focus_current=True` is SRC-01 [focus] from `[7.2b2]`; review S14 FIX-83).
     `Shell.preferences()` is that dialog and its `link_activated` has one receiver; the
     `prefs` of a rig built with its dialog is the `Shell`'s, unshown, with one receiver, and
     `show_preferences()` leaves it the one Preferences top-level; `preferences(create=False)`
@@ -281,7 +281,7 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         assert rig.shell.preferences() is dialog and rig.shell.preferences(create=False) is dialog
         assert dialog.receivers(SIGNAL("link_activated(QString)")) == 1
         dialog.hide()
-        rig.shell.show_preferences(focus_current=True)
+        rig.shell.show_preferences()
         assert _tops(stale) == [dialog] and dialog.isVisible()
         rig.close()
         _dialogs.census()

@@ -173,3 +173,69 @@ def test_pfr01_round_trip_general(case, tmp_path, monkeypatch, watchdog):  # noq
     finally:
         rig.close()
 
+
+# ---- PFR-01, `sources` (TP-7.2b, `[7.2b2]`; interface in `tests/qt/test_prefs_sources.py`) -----
+
+
+def test_pfr01_round_trip_sources(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 `sources` (RED-B; upstream `variety/PreferencesVarietyDialog.py:289-295`,
+    `:966-976`). The table binds `sources` on `general_tab_box` with one `part`, `fast`
+    row (review S14 FIX-79), and `general_tab_box` is in `DONE_TABS` or, until `[7.2b3]`,
+    in `_prefs.OPEN_TABS` (FIX-77). The table shows the file's rows. One row
+    toggled → one write at 100 ms and the flag in the file; one row added through
+    `add_sources` → a second write and the row in the file, after the rows the table held;
+    one row removed through the remove menu → a third write and the row gone. After each
+    write a fresh `Options` read equals the table's rows in order, a `Texts.SOURCES` type
+    with its untranslated text, followed by the entry of the unsupported type; one
+    `reload_config` per write."""
+    import os
+
+    from variety import Texts
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler())
+    try:
+        dialog, clock = rig.prefs, rig.scheduler
+        rows = {attr: row for attr, row in _prefs.bound(bindings.TABLE).items()
+                if attr == "sources"}
+        assert [(row.tab, row.kind, row.apply, row.source) for row in rows.values()] == [
+            ("general_tab_box", "part", "fast", "options")], rows
+        assert "general_tab_box" in bindings.DONE_TABS + _prefs.OPEN_TABS, bindings.DONE_TABS
+        view = _prefs.sources_view(dialog)
+        start = [list(s) for s in _prefs.file_options().sources]
+        assert len(start) == 8 and start[6] == [True, "gone_type", "kept"], start
+
+        def want():
+            shown = [[enabled, kind, Texts.SOURCES[kind][0] if kind in Texts.SOURCES else text]
+                     for enabled, kind, text in _prefs.table_rows(view)]
+            return shown + [[True, "gone_type", "kept"]]
+
+        assert sorted(map(repr, want())) == sorted(map(repr, start))
+        clock.advance(bindings.LOADING_MS)
+        writes = _prefs.count_writes(monkeypatch)
+
+        def applied(count):
+            clock.advance(bindings.FAST_MS - 1)
+            assert len(writes) == count - 1, len(writes)
+            clock.advance(1)
+            assert (len(writes), _prefs.calls(rig, "reload_config")) == (count, count)
+            got = [list(s) for s in _prefs.file_options().sources]
+            assert got == want(), got
+            return got
+
+        _prefs.set_row_enabled(view, "folder_b", True)
+        got = applied(1)
+        assert [True, "folder", fx.locations["folder_b"]] in got
+        new = tmp_path / "fixture" / "walls new"
+        new.mkdir()
+        assert dialog.add_sources("folder", [str(new)]) == 1
+        got = applied(2)
+        assert got[7] == [True, "folder", os.path.normpath(str(new))] and len(got) == 9, got
+        _prefs.select_rows(view, ["folder_a"])
+        _prefs.finder(dialog)("remove_menu_keep_files").trigger()
+        got = applied(3)
+        assert len(got) == 8 and [s for s in got if s[2] == fx.locations["folder_a"]] == []
+    finally:
+        rig.close()

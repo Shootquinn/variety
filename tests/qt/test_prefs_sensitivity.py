@@ -35,7 +35,7 @@ def enable_calls(root):
 
 
 @pytest.mark.parametrize("case", ["done_tabs", "known_bad"])
-def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
+def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     """PFS-01 (RED-B). [done_tabs] the manifest holds 23 `sensitivity` entries and each
     dependent id has a tab. The dependents of `SENSITIVITY` on the done tabs equal the
     dependents of the manifest entries on the done tabs (Wallpaper: 0 entries, so 0 rows),
@@ -43,7 +43,9 @@ def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
     `_prefs.OPEN_TABS`, or is an id of a table row with the source `added`
     (`text_size_percent`), is left out of the comparison (review S14 FIX-77, FIX-81).
     With entries on a done tab, each case of
-    each entry, driven on the built dialog, gives the dependent's `isEnabled()`.
+    each entry, driven on the built dialog, gives the dependent's `isEnabled()`; from 7.2b
+    the dialog holds the rows of `_prefs.source_fixture` and a state of the sources table
+    is set by `_prefs.sources_driver`.
     [known_bad] a fixture dialog with a check box `ctl` and a line edit `dep`, a fixture
     entry and a fixture row: both cases hold through `Binder.connect()` and `evaluate()`;
     with the row dropped the case `ctl` False names `dep`; a case whose controller state is
@@ -108,20 +110,17 @@ def test_pfs01_sensitivity(case, tmp_path, watchdog):  # noqa: F811
         assert [s["id"] for s in _prefs.sens_entries(("effects_box",))] == []
     if not wanted:
         return
-    from PySide6.QtWidgets import QWidget
-
-    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    # 7.2b: the entries of the sources table need the fixture rows and a driver
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler(),
+                     slideshow=True)
     try:
         rig.scheduler.advance(bindings.LOADING_MS)
-
-        def find(name):
-            found = rig.prefs.findChildren(QWidget, name)
-            assert len(found) == 1, (name, len(found))
-            return found[0]
-
-        assert _prefs.sens_failures(wanted, find) == []
+        find = _prefs.finder(rig.prefs)
+        assert _prefs.sens_failures(wanted, find, _prefs.sources_driver(rig.prefs)) == []
     finally:
         rig.close()
+
 
 # ---- PFS-01, General (TP-7.2b; GM-05) ----------------------------------------------------------
 # `[7.2b1]`: the two entries a check box drives. The eight entries the `sources` selection and
@@ -165,3 +164,52 @@ def test_pfs01_general(line, tmp_path, watchdog):  # noqa: F811
     finally:
         rig.close()
 
+
+# ---- PFS-01, General, the entries of the sources table and its menus (TP-7.2b, `[7.2b2]`) ------
+
+SOURCE_LINES = {504: "remove_menu_delete_files", 797: "use_button",
+                805: "edit_source", 807: "open_folder", 816: "edit_source",
+                829: "remove_sources", 832: "remove_sources"}
+
+
+@pytest.mark.parametrize("line", sorted(SOURCE_LINES))
+def test_pfs01_general_sources(line, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFS-01 General (RED-B; upstream `variety/PreferencesVarietyDialog.py:464-466`,
+    `:504`, `:792-832`). The manifest entry of that upstream line has one row in
+    `SENSITIVITY` whose controllers are the entry's, the dependent itself left out
+    (`sources` for a selection state, `internet_enabled`). On the dialog built from
+    `_prefs.source_fixture`, each case of the entry gives the dependent's `isEnabled()`: a
+    selection state selects the rows `_prefs.SELECTIONS` names, an add-menu state reads the
+    entry of `_prefs.MENU_ITEMS`, and every state of the entry that is no bool was driven.
+    At the load, with no selection, the four buttons of the table are disabled."""
+    import json
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    manifest = json.loads(_prefs.MANIFEST.read_text(encoding="utf-8"))
+    entries = [s for s in manifest["sensitivity"] if s["line"] == line]
+    assert len(entries) == 1 and entries[0]["id"] == SOURCE_LINES[line], entries
+    entry = entries[0]
+    states = {(controller, state) for case in entry["cases"]
+              for controller, state in case["when"].items() if not isinstance(state, bool)}
+    assert states and all(state in _prefs.SELECTIONS or state in _prefs.MENU_ITEMS
+                          for _controller, state in states), states
+    rows = [row for row in bindings.SENSITIVITY if row[0] == entry["id"]]
+    assert [sorted(row[1]) for row in rows] == [
+        sorted(set(entry["controllers"]) - {entry["id"]})], rows
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler())
+    try:
+        find = _prefs.finder(rig.prefs)
+        assert {name: find(name).isEnabled() for name in (
+            "use_button", "edit_source", "open_folder", "remove_sources")} == {
+                "use_button": False, "edit_source": False, "open_folder": False,
+                "remove_sources": False}
+        rig.scheduler.advance(bindings.LOADING_MS)
+        driven = []
+        drive = _prefs.sources_driver(rig.prefs, driven)
+        assert _prefs.sens_failures([entry], find, drive) == []
+        assert set(driven) == states, (sorted(driven), sorted(states))
+    finally:
+        rig.close()

@@ -26,9 +26,13 @@ holds:
   adds, named in `ADDED_OPTIONS`).
 
 `SENSITIVITY` holds `(dependent id, controller ids, predicate)`: `predicate(values)` takes
-{controller id: its checked state} and returns the dependent's enabled state.
-`Binder.evaluate()` is the one function that sets the enabled state of a dependent, after
-every load and every change of a controller. `DONE_TABS` names the notebook pages whose
+{controller id: its state} and returns the dependent's enabled state. The state of a check
+box is its checked state; a controller that is a part gives `state()` and calls its
+`on_state` (set by `connect()`) when that may have changed (review S14 FIX-81; the `sources`
+part, `sources.Sources`). `Binder.evaluate()` is the one function that sets the enabled state
+of a dependent, after every load and every change of a controller; a dependent with
+`dependents()` stands for the objects that call returns. No other module under
+`variety/qt/preferences/` calls `setEnabled`. `DONE_TABS` names the notebook pages whose
 controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filters` row is a
 `part` row on `filters_grid`: upstream sets the flag of each `options.filters` entry in
 place (`:1088-1089`).
@@ -44,6 +48,8 @@ General page, first half (TP-7.2b, `[7.2b1]`; the page joins `DONE_TABS` at `[7.
   `text_size_value` show.
 - `change_enabled`, `change_interval` (`time`, `slow`), `change_on_start`,
   `internet_enabled`, `favorites_folder` (`part`, the `FolderChooser`).
+- `[7.2b2]`: `sources` (`part`, `sources.Sources`) and the five `SENSITIVITY` rows of the
+  sources table (upstream `:792-832`, `:504`).
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
@@ -64,7 +70,10 @@ the part) of an id; `shell` gives the facade, the scheduler and `alert`.
   delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
   `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard.
   Delays are milliseconds on `shell.scheduler`.
-- `show(attr, value)`: the row of `attr` shows `value`; no apply is posted.
+- `show(attr, value)`: the row of `attr` shows `value`; no apply is posted. `held(attr)`:
+  the value the widgets of a `check` or `time` row hold.
+- `write(attr, value)` (`[7.2b2]`): one option no row binds is written now, on the calling
+  (GUI) thread, with one `facade.reload_config()`.
 - `options`: the last `Options` read.
 """
 
@@ -157,17 +166,45 @@ TABLE = [
         "time", apply="slow"),
     Row("change_on_start", ("change_on_start",), GENERAL, "check"),
     Row("internet_enabled", ("internet_enabled",), GENERAL, "check"),
+    Row("sources", ("sources",), GENERAL, "part"),
     Row("favorites_folder", ("favorites_folder_chooser",), GENERAL, "part"),
     Row("wallpaper_auto_rotate", ("wallpaper_auto_rotate",), "effects_box", "check"),
     Row("wallpaper_display_mode", ("wallpaper_display_mode",), "effects_box", "combo"),
     Row("filters", ("filters_grid",), "effects_box", "part"),
 ]
+
+
+def _use(v):  # upstream `:794-797`
+    return bool(v["sources"].selected) and set(v["sources"].selected) != set(v["sources"].enabled)
+
+
+def _edit(v):  # `:805`, `:816`
+    types = v["sources"].types
+    return (len(types) == 1 and types[0] in Options.get_editable_source_types()
+            and v["internet_enabled"])
+
+
+def _remove(v):  # `:827-832`
+    types = v["sources"].types
+    return bool(types) and all(t in Options.get_removable_source_types() for t in types)
+
+
+def _delete_files(v):  # `:477-482`, `:504`
+    return any(t in Options.get_editable_source_types() for t in v["sources"].types)
+
+
 SENSITIVITY = [
     # upstream `on_change_enabled_toggled`, `:1166-1168`
     ("change_interval_text", ("change_enabled",), lambda v: v["change_enabled"]),
     ("change_interval_time_unit", ("change_enabled",), lambda v: v["change_enabled"]),
     # [Q-20]: the slider holds the user's value; it is off while the system value is used
     ("text_size_percent", ("text_size_system",), lambda v: not v["text_size_system"]),
+    # the sources table: upstream `on_sources_selection_changed`, `:792-832`, and `:504`
+    ("remove_menu_delete_files", ("sources",), _delete_files),
+    ("use_button", ("sources",), _use),
+    ("edit_source", ("internet_enabled", "sources"), _edit),
+    ("open_folder", ("sources",), lambda v: len(v["sources"].selected) == 1),
+    ("remove_sources", ("sources",), _remove),
 ]
 
 
@@ -197,14 +234,34 @@ class Binder:
             elif row.kind == "time":
                 self.find(row.ids[0]).textChanged.connect(slot)
                 self.find(row.ids[1]).currentIndexChanged.connect(slot)
+        names = []
         for _dependent, controllers, _predicate in self.sensitivity:
-            for name in controllers:
-                self.find(name).toggled.connect(lambda *_args: self.evaluate())
+            names += [name for name in controllers if name not in names]
+        for name in names:
+            controller = self.find(name)
+            if hasattr(controller, "toggled"):
+                controller.toggled.connect(lambda *_args: self.evaluate())
+            else:
+                controller.on_state = self.evaluate
+
+    @staticmethod
+    def _state(controller):
+        """The state a predicate reads: the checked state of a check box, `state()` of a
+        part."""
+        return controller.isChecked() if hasattr(controller, "isChecked") else controller.state()
+
+    @staticmethod
+    def _set(dependent, enabled):
+        """The one writer of an enabled state: the widget or menu entry itself, or each
+        object of `dependents()` for a part that stands for several."""
+        targets = dependent.dependents() if hasattr(dependent, "dependents") else (dependent,)
+        for target in targets:
+            target.setEnabled(enabled)
 
     def evaluate(self):
         for dependent, controllers, predicate in self.sensitivity:
-            values = {name: self.find(name).isChecked() for name in controllers}
-            self.find(dependent).setEnabled(bool(predicate(values)))
+            values = {name: self._state(self.find(name)) for name in controllers}
+            self._set(self.find(dependent), bool(predicate(values)))
 
     # ---- load ---------------------------------------------------------------------------------
 
@@ -280,14 +337,43 @@ class Binder:
             part = self.find(row.ids[0])
             setattr(options, row.attr, part.save(getattr(options, row.attr)))
         elif row.kind == "time":
-            text, unit = self.find(row.ids[0]), self.find(row.ids[1])
-            try:
-                seconds = int(text.text()) * unit.currentData()
-            except (TypeError, ValueError):
+            seconds = self._seconds(row)
+            if seconds is None:
                 logger.warning("preferences: could not read the interval %r of %s; the "
-                               "option keeps its value", text.text(), row.attr)
+                               "option keeps its value", self.find(row.ids[0]).text(), row.attr)
                 return
             setattr(options, row.attr, max(seconds, row.minimum))
+
+    def _seconds(self, row):
+        text, unit = self.find(row.ids[0]), self.find(row.ids[1])
+        try:
+            return int(text.text()) * unit.currentData()
+        except (TypeError, ValueError):
+            return None
+
+    def held(self, attr):
+        """The value the widgets of the `check` or `time` row of `attr` hold now; None for
+        a time whose text is no number."""
+        row = [r for r in self.table if r.attr == attr and r.kind in ("check", "time")][0]
+        return self.find(row.ids[0]).isChecked() if row.kind == "check" else self._seconds(row)
+
+    def write(self, attr, value):
+        """One option no row binds, written now (the Wallhaven key of the add dialog,
+        review S14 FIX-73, FIX-80): a fresh `Options()` read, the option set, `write()`, then
+        `facade.reload_config()` when `facade.running`. A pending apply stays posted."""
+        facade = self.shell.facade
+        try:
+            options = Options()
+            options.read()
+            setattr(options, attr, value)
+            options.write()
+            if facade.running:
+                facade.reload_config()
+        except Exception:
+            logger.exception("Error while writing the option %s", attr)
+            if facade.running:
+                self.shell.alert("Oops", "An error occurred while saving preferences.\n"
+                                 "Please run with the -v flag and try again.", True)
 
     def save(self):
         self._pending = None

@@ -50,15 +50,18 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   `VarietyWindow.py:229-243` at `07dab4c`): the Preferences dialog through
   `_open_once("preferences", ...)`, non-modal. A request while the dialog is hidden calls
   its `reload()` first; a request while it is visible raises it with its controls as they
-  are. `page` selects that notebook page. `focus_current` selects the source row of the
-  current image from `[7.2b2]`.
+  are. `page` selects that notebook page. `focus_current` (`[7.2b2]`; upstream
+  `VarietyWindow.py:2019-2027` at `07dab4c`): with `facade.get_source()` None, one
+  `facade.show_notification("Current wallpaper is not in the image sources")` and no
+  dialog; else the dialog's `focus_source(source)` after the show.
 - `preferences(create=True)` (review S14 FIX-65; W2-SE2 F-1): the Preferences dialog, the
   `preferences` window of `_windows`. The first call builds it unshown, linked to
   `open_url`; this is the one call of `PreferencesDialog(` (QB-02), and the test builder and
   `capture_screens.py` take the dialog here. With `create=False` and no dialog: None.
 - `server_status_changed()`: the open Preferences dialog shows the status message again
   (`update_status()`); with no dialog nothing is done.
-- `add_sources`: logs and returns 0; it lands at 7.2b.
+- `add_sources(source_type, locations) -> int` (`[7.2b2]`): the Preferences dialog's
+  `add_sources`, the dialog built unshown when there is none.
 - `options_changed()` (`[7.2b1]`, OC-01): the Preferences dialog, when one is built, shows
   the engine's `change_enabled` (`PreferencesDialog.options_changed`); no apply is posted.
 - `thumbs_mark_active`, `thumbs_add`,
@@ -118,6 +121,7 @@ from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.dialogs import about, privacy, welcome
 from variety.qt.preferences.dialog import PreferencesDialog
 from variety.qt.tray import Tray
+from variety.Util import _
 
 logger = logging.getLogger("variety")
 
@@ -336,19 +340,23 @@ class Shell:
         return preferences
 
     def add_sources(self, source_type, locations):
-        logger.info("qt shell: add_sources%r", (source_type, list(locations)))
-        return 0
+        return self.preferences().add_sources(source_type, list(locations))
 
     def show_preferences(self, page=None, focus_current=False):
+        source = None
+        if focus_current:
+            source = self.facade.get_source()
+            if source is None:
+                self.facade.show_notification(_("Current wallpaper is not in the image sources"))
+                return
         preferences = self.preferences(create=False)
         if preferences is not None and not preferences.isVisible():
             preferences.reload()
         preferences = self._open_once("preferences", self.preferences)
         if page is not None:
             preferences.select_page(page)
-        if focus_current:
-            logger.info("qt shell: show_preferences(focus_current=True): the source row "
-                        "is selected from [7.2b2]")
+        if source is not None:
+            preferences.focus_source(source)
 
     def quit(self):
         for title, _message, _important in self.pending:

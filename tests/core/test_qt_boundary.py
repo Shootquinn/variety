@@ -136,7 +136,9 @@ NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",
               "setMinimumSize", "setMaximumSize", "setMinimumWidth", "setMaximumWidth",
-              "setMinimumHeight", "setMaximumHeight"}
+              "setMinimumHeight", "setMaximumHeight",
+              # `[7.2b2]` (TP-7.2b Check): the column and section sizes of an item view
+              "setColumnWidth", "resizeSection", "setDefaultSectionSize"}
 COLOR_SETTERS = {"setColor", "setBrush"}
 COLOR_TEXT = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(")
 COLOR_PROPERTY = re.compile(r"(?<![\w-])(?:[a-z-]*color|background)\s*:(?!\s*palette\()")
@@ -404,10 +406,12 @@ def test_qb03_fixed_sizes(tmp_path):
     """QB-03 (invariant at `f0fece5`): controls first, three planted calls → 3 hits, a call
     sized from `sizeHint()` → none; `[7.1a2] fix` 2 (S6r; W2-SE1 F-9): four planted
     `setMinimumWidth`, `setMaximumWidth`, `setMinimumHeight`, `setMaximumHeight` calls → 4
-    more. A waiver row `variety/qt/<file>:<line>:<call>` for one planted call → 6 hits; a
-    row whose call name differs from the call on its line and a row with no call name
-    waive nothing. Then `variety/qt/**` with the waivers of `tests/qt/glade_waivers.csv`:
-    0 hits."""
+    more; `[7.2b2]` (TP-7.2b): planted `setColumnWidth`, `resizeSection` and
+    `setDefaultSectionSize` calls → 3 more, a `resizeSection` sized from `sizeHint()` with
+    a named column → none. A waiver row `variety/qt/<file>:<line>:<call>` for one planted
+    call → one hit fewer; a row whose call name differs from the call on its line and a row
+    with no call name waive nothing. Then `variety/qt/**` with the waivers of
+    `tests/qt/glade_waivers.csv`: 0 hits."""
     root = _planted_tree(tmp_path, "w.setFixedSize(320, 160)\n"
                                    "w.resize(QSize(640, 312))\n"
                                    "w.setMinimumSize(width, 200)\n"
@@ -416,14 +420,21 @@ def test_qb03_fixed_sizes(tmp_path):
                                    "w.setMaximumWidth(2 * 200)\n"
                                    "w.setMinimumHeight(100)\n"
                                    "w.setMaximumHeight(100)\n"
-                                   "w.setMinimumWidth(w.sizeHint().width())\n")
+                                   "w.setMinimumWidth(w.sizeHint().width())\n"
+                                   "w.setColumnWidth(COLUMN, 120)\n"
+                                   "h.resizeSection(COLUMN, 48)\n"
+                                   "h.setDefaultSectionSize(24)\n"
+                                   "h.resizeSection(COLUMN, w.sizeHint().width())\n")
     planted = [f for f in fixed_sizes(root) if f[0] == "planted.py"]
     assert planted == [("planted.py", 1, "setFixedSize"), ("planted.py", 2, "resize"),
                        ("planted.py", 3, "setMinimumSize"),
                        ("planted.py", 5, "setMinimumWidth"),
                        ("planted.py", 6, "setMaximumWidth"),
                        ("planted.py", 7, "setMinimumHeight"),
-                       ("planted.py", 8, "setMaximumHeight")], planted
+                       ("planted.py", 8, "setMaximumHeight"),
+                       ("planted.py", 10, "setColumnWidth"),
+                       ("planted.py", 11, "resizeSection"),
+                       ("planted.py", 12, "setDefaultSectionSize")], planted
     rows = tmp_path / "waivers.csv"
     rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
                     "scroll_tip,r,c,a,6.4a\n"
@@ -432,7 +443,7 @@ def test_qb03_fixed_sizes(tmp_path):
                     "variety/qt/planted.py:3,r,c,a,7.1a\n", encoding="utf-8")
     assert waivers(rows) == {("planted.py", 2, "resize"), ("planted.py", 1, "resize")}
     waived = [f for f in fixed_sizes(root, waivers(rows)) if f[0] == "planted.py"]
-    assert [line for _file, line, _text in waived] == [1, 3, 5, 6, 7, 8], waived
+    assert [line for _file, line, _text in waived] == [1, 3, 5, 6, 7, 8, 10, 11, 12], waived
     assert ("planted.py", 2, "resize") in waivable(root)
     findings = fixed_sizes(QT, waivers())
     assert findings == [], findings

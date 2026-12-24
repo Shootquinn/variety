@@ -98,7 +98,13 @@ This module:
 - `entries(done_tabs)`: the manifest entries and hand rows the trace expects of the dialog:
   those outside every tab, those of a done tab, and the page root of each other tab.
 - `filter_names(options)`: `{"filter_<name>": [the filter names]}` for the trace.
-- `sens_entries(done_tabs)`, `sens_failures(entries, find, tab_of=None)`: PFS-01.
+  `repeated_names(options)` (7.2b): those and `add_menu_<name>`, the four names of
+  `ADD_FIXED` then the names of `Options.CONFIGURABLE_IMAGE_SOURCES`, sorted.
+- `sens_entries(done_tabs)`, `sens_failures(entries, find, drive=None)`: PFS-01.
+- 7.2b, the sources table: `ConfigSource`, `SOURCE_ROWS`, `ROW`, `SELECTIONS`,
+  `MENU_ITEMS`, `source_fixture(monkeypatch, folder, downloaders=())`, `finder(dialog)`,
+  `sources_view(dialog)`, `select_rows`, `selected_rows`, `table_rows`, `set_row_enabled`
+  and `sources_driver(dialog, driven=None)`, each described at its definition.
 """
 
 import importlib
@@ -208,6 +214,20 @@ def filter_names(options):
     return {"filter_<name>": [f[1] for f in options.filters]}
 
 
+# the fixed entries of the add menu (upstream `variety/PreferencesVarietyDialog.py:405-431`)
+ADD_FIXED = ("Images", "Folders", "Sequential Albums (order by filename)",
+             "Sequential Albums (order by date)")
+
+
+def repeated_names(options):
+    from variety.Options import Options
+
+    names = filter_names(options)
+    names["add_menu_<name>"] = list(ADD_FIXED) + sorted(
+        s.get_source_name() for s in Options.CONFIGURABLE_IMAGE_SOURCES)
+    return names
+
+
 def _tabs_by_id():
     tabs = {e["id"]: e["tab"]["id"] for e in _manifest()["entries"]
             if e["file"] == UI and e["tab"]}
@@ -223,21 +243,203 @@ def sens_entries(done_tabs):
     return [s for s in _manifest()["sensitivity"] if tabs[s["id"]] in done_tabs]
 
 
-def sens_failures(sens, find):
+def sens_failures(sens, find, drive=None):
     """One line per case of `sens` whose dependent's `isEnabled()` differs from the case
-    after the controllers were set. A controller state that is no bool has no driver before
-    7.2b and is one line itself."""
+    after the controllers were set. A controller state that is no bool goes to
+    `drive(entry, controller, state)` (7.2b: `sources_driver`), which sets it and returns
+    the id of the dependent to read, or None for the entry's id; with no `drive` such a
+    state is one line itself."""
     out = []
     for entry in sens:
         for case in entry["cases"]:
-            driven = True
+            driven, dependent = True, entry["id"]
             for controller, state in case["when"].items():
-                if not isinstance(state, bool):
+                if isinstance(state, bool):
+                    find(controller).setChecked(state)
+                elif drive is None:
                     out.append("%s: no driver for %s=%r" % (entry["id"], controller, state))
                     driven = False
-                    continue
-                find(controller).setChecked(state)
-            if driven and find(entry["id"]).isEnabled() is not case["enabled"]:
+                else:
+                    dependent = drive(entry, controller, state) or dependent
+            if driven and find(dependent).isEnabled() is not case["enabled"]:
                 out.append("%s: enabled %r with %r" % (entry["id"], not case["enabled"],
                                                        case["when"]))
     return out
+
+
+# ---- 7.2b: the sources fixture and the drivers of PFS-01 General (TP-7.2b, `[7.2b2]`) ----------
+
+class ConfigSource:
+    """A configurable image source of the fixture: the members the add menu, the sources
+    table and the two add dialogs call. `validate` gives an error for the query `bad`."""
+
+    def __init__(self, name, source_type, online):
+        self.name, self.source_type, self.online = name, source_type, online
+        self.validated = []
+
+    def needs_internet(self):
+        return self.online
+
+    def get_source_name(self):
+        return self.name
+
+    def get_source_type(self):
+        return self.source_type
+
+    def get_description(self):
+        return "The %s source" % self.name
+
+    def get_ui_short_description(self):  # the add menu's text (upstream `:445`)
+        return "Images from %s" % self.name
+
+    def get_ui_instruction(self):
+        return "Type a <b>%s</b> search." % self.name
+
+    def get_ui_short_instruction(self):
+        return "%s search:" % self.name
+
+    def validate(self, query, **kwargs):
+        self.validated.append((query, kwargs))
+        return query.strip(), ("No images for that search" if query.strip() == "bad" else None)
+
+
+# the rows the fixture file gives the table, in order: (key, enabled, type)
+SOURCE_ROWS = (("favorites", True, "favorites"), ("folder_a", True, "folder"),
+               ("folder_b", False, "folder"), ("image", True, "image"),
+               ("online", False, "online"), ("wallhaven", False, "wallhaven"),
+               ("fetched", True, "fetched"))
+ROW = {key: i for i, (key, _enabled, _type) in enumerate(SOURCE_ROWS)}
+# manifest selection state -> the rows selected (`glade_manifest.json` `sensitivity`)
+SELECTIONS = {
+    "no_selection": (),
+    "selection_equals_enabled_rows": ("favorites", "folder_a", "image", "fetched"),
+    "selection_differs_from_enabled_rows": ("folder_b",),
+    "one_row_of_an_editable_type": ("online",),
+    "other_selection": ("folder_a",),
+    "one_row_selected": ("folder_a",),
+    "none_or_several_selected": ("folder_a", "folder_b"),
+    "every_selected_row_removable": ("folder_a", "image", "online"),
+    "a_selected_row_not_removable": ("favorites", "folder_a"),
+    "selection_holds_an_editable_type": ("folder_a", "online"),
+    "selection_holds_no_editable_type": ("folder_a", "image"),
+}
+MENU_ITEMS = {"needs_internet": "add_menu_Online", "no_internet_needed": "add_menu_Local"}
+
+
+def source_fixture(monkeypatch, folder, downloaders=()):
+    """Three configurable sources on `Options` (Online and Wallhaven need the internet,
+    Local does not; types `online`, `wallhaven`, `localsrc`) and `downloaders` as
+    `Options.SIMPLE_DOWNLOADERS` (an engine built earlier in the process leaves its own
+    lists on the class, `variety/core/engine.py:361-368`), two folders and one image
+    file under `folder`, and the text of a `variety.conf` whose `[sources]` section holds
+    the rows of `SOURCE_ROWS` and, between `wallhaven` and `fetched`, one row of a type
+    no source supports (`gone_type`). Returns a namespace: `conf`, `sources` ({type:
+    `ConfigSource`}), `locations` ({row key: the location in the file}), `shown` ({row
+    key: the text of the Location column})."""
+    import types
+
+    from variety import Texts
+    from variety.Options import Options
+
+    folder.mkdir(parents=True, exist_ok=True)
+    sources = [ConfigSource("Online", "online", True), ConfigSource("Local", "localsrc", False),
+               ConfigSource("Wallhaven", "wallhaven", True)]
+    monkeypatch.setattr(Options, "CONFIGURABLE_IMAGE_SOURCES", sources)
+    monkeypatch.setattr(Options, "IMAGE_SOURCES", list(sources))
+    monkeypatch.setattr(Options, "SIMPLE_DOWNLOADERS", list(downloaders))
+    monkeypatch.setattr(Options, "CONFIGURABLE_IMAGE_SOURCES_MAP",
+                        {s.get_source_type(): s for s in sources})
+    for name in ("walls a", "walls b"):
+        (folder / name).mkdir(exist_ok=True)
+    image = folder / "one.jpg"
+    image.write_bytes(b"\xff\xd8\xff\xd9")
+    locations = {"favorites": "The Favorites folder", "folder_a": str(folder / "walls a"),
+                 "folder_b": str(folder / "walls b"), "image": str(image),
+                 "online": "sunsets", "wallhaven": "mountains",
+                 "fetched": "The Fetched folder"}
+    lines = ["[sources]"]
+    for i, (key, enabled, kind) in enumerate(SOURCE_ROWS, 1):
+        if key == "fetched":
+            lines.append("src%d = True|gone_type|kept" % i)
+        lines.append("src%d%s = %s|%s|%s" % (i, "b" if key == "fetched" else "", enabled, kind,
+                                           locations[key]))
+    shown = dict(locations, favorites=Texts.SOURCES["favorites"][1],
+                 fetched=Texts.SOURCES["fetched"][1])
+    return types.SimpleNamespace(conf="\n".join(lines) + "\n", locations=locations, shown=shown,
+                                 sources={s.get_source_type(): s for s in sources})
+
+
+def finder(dialog):
+    """`find(name)`: the one widget of `dialog` with that `objectName`, else its one
+    `QAction` (a menu entry)."""
+    from PySide6.QtGui import QAction
+    from PySide6.QtWidgets import QWidget
+
+    def find(name):
+        found = dialog.findChildren(QWidget, name) or dialog.findChildren(QAction, name)
+        assert len(found) == 1, (name, len(found))
+        return found[0]
+
+    return find
+
+
+def sources_view(dialog):
+    from PySide6.QtWidgets import QAbstractItemView
+
+    found = dialog.findChildren(QAbstractItemView, "sources")
+    assert len(found) == 1, "%d item views named 'sources'" % len(found)
+    return found[0]
+
+
+def select_rows(view, rows):
+    """Select whole rows of `view` (row numbers or keys of `ROW`), no other."""
+    from PySide6.QtCore import QItemSelectionModel
+
+    flags = QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows
+    view.selectionModel().clearSelection()
+    for row in rows:
+        view.selectionModel().select(view.model().index(ROW.get(row, row), 0), flags)
+
+
+def selected_rows(view):
+    return sorted({index.row() for index in view.selectionModel().selectedIndexes()})
+
+
+def table_rows(view):
+    """`[(enabled, type, location text)]` of the view's model, in order."""
+    from PySide6.QtCore import Qt
+
+    model = view.model()
+
+    def checked(r):
+        # `data` gives the state as an int (2) or as a `Qt.CheckState`; None with no state
+        state = model.index(r, 0).data(Qt.ItemDataRole.CheckStateRole)
+        return state is not None and Qt.CheckState(state) == Qt.CheckState.Checked
+
+    return [(checked(r), model.index(r, 1).data(), model.index(r, 2).data())
+            for r in range(model.rowCount())]
+
+
+def set_row_enabled(view, row, enabled):
+    """The user's click on the check cell of `row`: `setData` with `CheckStateRole`."""
+    from PySide6.QtCore import Qt
+
+    state = Qt.CheckState.Checked if enabled else Qt.CheckState.Unchecked
+    assert view.model().setData(view.model().index(ROW.get(row, row), 0), state,
+                                Qt.ItemDataRole.CheckStateRole)
+
+
+def sources_driver(dialog, driven=None):
+    """The `drive` of `sens_failures` on a dialog built from `source_fixture`: a state of
+    `SELECTIONS` selects its rows in `sources`; a state of `MENU_ITEMS` names the add-menu
+    entry to read. `driven` collects `(controller, state)`."""
+    def drive(entry, controller, state):
+        if driven is not None:
+            driven.append((controller, state))
+        if controller == "sources":
+            select_rows(sources_view(dialog), SELECTIONS[state])
+            return None
+        assert controller == entry["id"] == "add_menu_<name>", (entry["id"], controller)
+        return MENU_ITEMS[state]
+
+    return drive

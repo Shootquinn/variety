@@ -11,13 +11,15 @@ other code does (QB-02; review S14 FIX-65).
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
   scrolls by itself (standard row Fit). The tab bar is the notebook's one Tab stop; a page is
   a Tab stop only while it scrolls. A page module fills its page (FIX-69):
-  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for the first half of
-  General (`[7.2b1]`; the page joins `bindings.DONE_TABS` at `[7.2b3]`). Every other page
-  is empty.
+  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for General (`[7.2b1]`,
+  `[7.2b2]`; the page joins `bindings.DONE_TABS` at `[7.2b3]`). Every other page is empty.
 - `options_changed()`: `change_enabled` shows `facade.options.change_enabled`; no apply is
   posted (OC-01).
-- `parts`: {id: part} of the parts the page modules made (`filters_grid`). `find(id)` gives
-  the part of an id, else the widget named by it, else `KeyError` (FIX-66).
+- `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
+  `favorites_folder_chooser`). `find(id)` gives the part of an id, else the widget named by
+  it, else the menu entry named by it, else `KeyError` (FIX-66).
+- `add_sources(type, locations) -> int` and `focus_source(source)` (`[7.2b2]`): the `sources`
+  part's `add` and, with the General page made current, its `focus`.
 - `footer`: `status_message` (`.ui:4425`), then the box `dialog-action_area1` with `save`
   ("Close", `.ui:144`).
 - `binder`: the `bindings.Binder` of the dialog over `bindings.TABLE`.
@@ -47,6 +49,7 @@ leaves the id in the file. Declared difference (review S14 FIX-59): upstream wri
 import logging
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
@@ -117,14 +120,23 @@ class PreferencesDialog(BaseDialog):
             self.binder.show("change_enabled", options.change_enabled)
 
     def find(self, name):
-        """The part of the id `name`, else the widget named `name` (the `find` of the
-        binder)."""
+        """The part of the id `name`, else the widget named `name`, else the menu entry
+        (`QAction`) named `name` (the `find` of the binder)."""
         if name in self.parts:
             return self.parts[name]
-        widget = self.findChild(QWidget, name)
-        if widget is None:
+        found = self.findChild(QWidget, name) or self.findChild(QAction, name)
+        if found is None:
             raise KeyError(name)
-        return widget
+        return found
+
+    # ---- the sources table (upstream `add_sources`, `focus_source_and_image`) -----------------
+
+    def add_sources(self, source_type, locations):
+        return self.sources.add(source_type, list(locations))
+
+    def focus_source(self, source):
+        self.select_page("general_tab_box")
+        self.sources.focus(source)
 
     def select_page(self, page_id):
         page = self.pages.get(page_id)
