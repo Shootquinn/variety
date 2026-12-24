@@ -36,7 +36,7 @@ class AddWallhavenDialog(AddConfigurableDialog):
         self._api_key = ""
         line = self.add(QFrame(self.body), "wallhaven_separator", self.extra)
         line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
+        line.setFrameShadow(QFrame.Shadow.Plain)
         self.label(heading(_(TITLE)), "title1", layout=self.extra)
         notice = self.label(rich(_(NOTICE)), "wallhaven_nsfw_notice", wrap=True,
                             layout=self.extra)

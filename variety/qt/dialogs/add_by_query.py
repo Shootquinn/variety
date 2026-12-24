@@ -6,7 +6,10 @@ files share: `title`, `instruction`, `short_instruction` (the buddy of `query`),
 `message`, `spinner` (the GtkSpinner as a busy `QProgressBar`, standard A7), `error`,
 `buttonbox`, `btn_ok`, `btn_cancel`. A subclass adds rows to `self.extra`, between the query
 and the message, and supplies `validate(query) -> (final_query, error or None)` and
-`commit(final_query)`.
+`commit(final_query)`. `btn_ok` is the default button (`has_default`,
+`AddConfigurableDialog.ui:50`, `AddWallhavenDialog.ui:53`): Return in `query` starts the
+run (`activates_default`, `:136`, `:133`). DECLARED difference (review S12 FIX-33): Return
+in any other line edit of a subclass does the same in Qt.
 
 `btn_ok` with an empty query closes the dialog (`:56-58`). Else `set_busy(True)` disables
 `buttonbox` and `query` and shows `message` and `spinner` (`:65-72`), and `validate` runs on a
@@ -70,6 +73,7 @@ class AbstractAddByQueryDialog(BaseDialog):
         self.btn_ok.setObjectName("btn_ok")
         self.btn_cancel = self.buttonbox.addButton(QDialogButtonBox.StandardButton.Cancel)
         self.btn_cancel.setObjectName("btn_cancel")
+        self.btn_ok.setDefault(True)
         self.btn_ok.clicked.connect(self.on_btn_ok_clicked)
         self.btn_cancel.clicked.connect(self.on_btn_cancel_clicked)
         self.finished.connect(self._finished)

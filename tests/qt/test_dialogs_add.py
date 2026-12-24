@@ -24,6 +24,29 @@ def rig(tmp_path, watchdog):  # noqa: F811
     r.close()
 
 
+def _luminance(color):
+    """WCAG 2 relative luminance of a `QColor`."""
+    parts = []
+    for value in (color.redF(), color.greenF(), color.blueF()):
+        parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(a, b):
+    """WCAG 2 contrast ratio of two `QColor`s, 1.0 .. 21.0."""
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def line_contrast(widget, background):
+    """The contrast against `background` of the best pixel row of `widget`'s grab: per row
+    the lowest ratio over the middle half of its pixels, then the highest row."""
+    image = widget.grab().toImage()
+    columns = range(image.width() // 4, max(image.width() * 3 // 4, image.width() // 4 + 1))
+    return max(min(contrast(image.pixelColor(x, y), background) for x in columns)
+               for y in range(image.height()))
+
+
 # ---- DL-04 ------------------------------------------------------------------------------------
 
 def _fixture_dialog(rig, validate):
@@ -60,8 +83,13 @@ def test_dl04_add_by_query(case, rig):
     disabled, `message` and `spinner` visible and the dialog open; released → closed.
     [invalid] the error text shows in `error`, the dialog stays open, `buttonbox` and
     `query` enabled, `message` and `spinner` hidden, no `commit`. [valid] `commit` once with
-    the final query on the GUI thread, then closed. [edited_row] `set_edited_row(row)`
-    writes `row[2]` to `query` and keeps the row."""
+    the final query on the GUI thread, then closed; `btn_ok` is the default button of the
+    built, unshown dialog and of the shown one, `btn_cancel` is not, and the run starts
+    with Return in `query`, no click (review S12 FIX-33; `AddConfigurableDialog.ui:50`,
+    `:136`). [edited_row] `set_edited_row(row)` writes `row[2]` to `query` and keeps the
+    row."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit
 
     gui = threading.get_ident()
@@ -71,10 +99,13 @@ def test_dl04_add_by_query(case, rig):
                "valid": lambda q: ("final " + q, None)}
     dialog = _fixture_dialog(rig, answers.get(case, lambda q: (q, None)))
     try:
-        dialog.show()
-        spin(timeout=0.05)
         query = _dialogs.child(dialog, "query", QLineEdit)
         ok = _dialogs.child(dialog, "btn_ok", QAbstractButton)
+        cancel = _dialogs.child(dialog, "btn_cancel", QAbstractButton)
+        built = (ok.isDefault(), cancel.isDefault())  # what an unshown grab draws
+        dialog.show()
+        dialog.activateWindow()
+        spin(timeout=0.05)
         assert _busy(dialog) == (True, True, False, False), _busy(dialog)
         if case == "edited_row":
             row = [True, "fixture", "a stored location"]
@@ -82,7 +113,13 @@ def test_dl04_add_by_query(case, rig):
             assert query.text() == "a stored location" and dialog.edited_row is row
             return
         query.setText("   " if case == "empty" else "  a query ")
-        ok.click()
+        if case == "valid":
+            assert built == (True, False), built
+            assert (ok.isDefault(), cancel.isDefault()) == (True, False)
+            query.setFocus()
+            QTest.keyClick(query, Qt.Key.Key_Return)
+        else:
+            ok.click()
         if case == "empty":
             assert spin(lambda: not dialog.isVisible()), "an empty query left the dialog open"
             spin(timeout=0.1)
@@ -115,19 +152,47 @@ def test_dl04_add_by_query(case, rig):
 
 # ---- DL-05, DL-06, DL-07 ----------------------------------------------------------------------
 
+def _style_name():
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.style().name()
+
+
 @pytest.mark.parametrize("case", ["saved", "invalid_key"])
 def test_dl05_add_wallhaven(case, rig):
     """DL-05 (RED-B; `AddWallhavenDialog.py:34-41`). [saved] a valid run passes the typed key
     to `source.validate(query, api_key=...)`, writes it to `options.wallhaven_api_key`,
-    calls `options.write()` once and commits. [invalid_key] `validate` returning an error
-    leaves the option and `write()` untouched, shows the error and keeps the dialog open."""
-    from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit
+    calls `options.write()` once and commits; before the run the grab of
+    `wallhaven_separator` on the shown dialog holds a pixel row whose contrast against
+    `palette.window` is at least 3, under the style of the test process (`fusion`) and
+    under the `windows11` style set on the line (review S12 FIX-34; probe 7t; control:
+    `contrast` of black on white is 21, of `#dadada` on `#f3f3f3` under 1.3).
+    [invalid_key] `validate` returning
+    an error leaves the option and `write()` untouched, shows the error and keeps the
+    dialog open."""
+    from PySide6.QtGui import QColor, QPalette
+    from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QLineEdit, QStyleFactory
 
     added, options = [], _dialogs.fake_options("stored-key")
     source = _dialogs.FakeSource(error=None if case == "saved" else "Bad API key")
     dialog = _dialogs.make("add_wallhaven", rig, added=added, options=options, source=source)
     try:
         dialog.show()
+        if case == "saved":
+            assert round(contrast(QColor("#000000"), QColor("#ffffff")), 1) == 21.0
+            assert contrast(QColor("#dadada"), QColor("#f3f3f3")) < 1.3
+            spin(timeout=0.05)
+            line = _dialogs.child(dialog, "wallhaven_separator", QFrame)
+            window = dialog.palette().color(QPalette.ColorRole.Window)
+            assert line.width() > 100 and line.height() >= 1, line.geometry()
+            ratio = line_contrast(line, window)
+            assert ratio >= 3, (ratio, window.name(), _style_name())
+            native = QStyleFactory.create("windows11")  # None where Qt lacks the style
+            if native is not None:
+                line.setStyle(native)
+                spin(timeout=0.05)
+                ratio = line_contrast(line, window)
+                assert ratio >= 3, (ratio, window.name(), "windows11")
         _dialogs.child(dialog, "apikey", QLineEdit).setText("  typed-key ")
         _dialogs.child(dialog, "query", QLineEdit).setText("landscape")
         _dialogs.child(dialog, "btn_ok", QAbstractButton).click()
@@ -186,21 +251,31 @@ def test_dl06_add_configurable(case, rig):
 @pytest.mark.parametrize("case", ["reset", "roundtrip"])
 def test_dl07_edit_favorite_operations(case, rig):
     """DL-07 (RED-B; `EditFavoriteOperationsDialog.py:62-64`). [reset] `reset` writes the
-    three-line default and leaves the dialog open. [roundtrip] for three texts: text in,
-    `btn_ok`, `result_text()` equals it."""
+    three-line default and leaves the dialog open; the dialog is shown at its size hint
+    and with the three lines the vertical scroll bar of `text` is hidden with `maximum()`
+    0 (review S12 FIX-35), while 200 lines show it (control). [roundtrip] for three texts:
+    text in, `btn_ok`, `result_text()` equals it."""
     from PySide6.QtWidgets import QAbstractButton, QPlainTextEdit
 
     texts = ["something else"] if case == "reset" else [RESET_TEXT, "", "A:Copy\n\nB:Move\n"]
     for value in texts:
         dialog = _dialogs.make("edit_favorite_operations", rig, text=value)
         try:
+            dialog.resize(dialog.sizeHint())
             dialog.show()
             text = _dialogs.child(dialog, "text", QPlainTextEdit)
             assert text.toPlainText() == value, text.toPlainText()
             if case == "reset":
+                bar = text.verticalScrollBar()
+                text.setPlainText("\n".join("Folder %d:Copy" % n for n in range(200)))
+                spin(timeout=0.05)
+                assert bar.isVisible() and bar.maximum() > 0, (bar.isVisible(), bar.maximum())
                 _dialogs.child(dialog, "reset", QAbstractButton).click()
                 assert text.toPlainText() == RESET_TEXT, text.toPlainText()
                 assert dialog.isVisible()
+                spin(timeout=0.05)
+                assert (bar.isVisible(), bar.maximum()) == (False, 0), (
+                    bar.isVisible(), bar.maximum(), text.size())
                 continue
             _dialogs.child(dialog, "btn_ok", QAbstractButton).click()
             assert spin(lambda: not dialog.isVisible()), "the dialog stayed open"
