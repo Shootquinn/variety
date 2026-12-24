@@ -56,12 +56,18 @@ GLOBAL_CALLS = {"current", "current_scheduler", "set_current", "get_platform"}
 UTIL_DELEGATES = {"get_primary_display_size", "get_multimonitor_display_size",
                   "get_xdg_pictures_folder"}
 OPTIONS_PY = CORE.parent / "Options.py"
+QUOTE_WRITER_PY = CORE.parent / "QuoteWriter.py"
+# E16-02 (TP-7.2a; review S12s FIX-47): the two hits of `variety/QuoteWriter.py` that stay
+# until 8.4, as (file, hit text). `QuoteWriter.write_quote` is the seam of the frozen GTK
+# window (`variety/VarietyWindow.py:290`) and reads the platform through `get_platform()`.
+E16_KEPT = (("variety/QuoteWriter.py", "import get_platform"),
+            ("variety/QuoteWriter.py", "get_platform()"))
 
 
 def e16_scope(options_py=OPTIONS_PY):
     """E-16 scan set: `variety/core/**` minus `scheduler.py`, plus `variety/Options.py` (or the
-    given copy of it)."""
-    return _core_modules(exclude=("scheduler.py",)) + [Path(options_py)]
+    given copy of it) and `variety/QuoteWriter.py` (TP-7.2a, E16-02)."""
+    return _core_modules(exclude=("scheduler.py",)) + [Path(options_py), QUOTE_WRITER_PY]
 
 
 def _rel_any(path):
@@ -127,6 +133,18 @@ def scan_process_globals(paths):
     return hits
 
 
+def scan_less_kept(paths, kept=E16_KEPT):
+    """The hits of `scan_process_globals(paths)` less one hit per pair of `kept` ((file, hit
+    text)): a second `get_platform()` call in a kept file stays a hit."""
+    left, kept = [], list(kept)
+    for hit in scan_process_globals(paths):
+        if (hit[0], hit[2]) in kept:
+            kept.remove((hit[0], hit[2]))
+        else:
+            left.append(hit)
+    return left
+
+
 def _engine_scanned(paths):
     assert ENGINE_PY in paths, "variety/core/engine.py missing: the checker's scope has no engine"
 
@@ -188,11 +206,12 @@ def test_e16_no_process_globals_zero():
     `Util` platform delegate call and no on_owner in variety/core except scheduler.py (the
     headless host left core at [5.1b] for variety/host.py; TP-5.1b, S6 FIX-4) and in
     variety/Options.py (TP-6.1b; RED-B until `[6.1b]`: `Options.py` `get_platform`, the
-    `imaging.py` delegate calls); engine.py and Options.py scanned."""
+    `imaging.py` delegate calls); engine.py and Options.py scanned. From 7.2a the set
+    holds `variety/QuoteWriter.py` and the scan is read less `E16_KEPT` (E16-02)."""
     paths = e16_scope()
     _engine_scanned(paths)
-    assert OPTIONS_PY in paths
-    assert scan_process_globals(paths) == []
+    assert OPTIONS_PY in paths and QUOTE_WRITER_PY in paths
+    assert scan_less_kept(paths) == []
 
 
 def test_e16_planted_global_flagged():
@@ -366,3 +385,34 @@ def test_e08_reload_config(case, tmp_path, monkeypatch, scheduler, ui):
         assert engine.image_count == 7
     assert len(tray) >= 1, ui.names()
     assert _thread_violations() == []
+
+
+# ---------------------------------------------------------------- E16-02 (TP-7.2a; GP-2)
+
+def test_e16_02_quote_writer(tmp_path):
+    """E16-02 (TP-7.2a opening row; GP-2; INV with control, ruled S12s FIX-47;
+    `variety/QuoteWriter.py:46`, `:250`). Control first: a scratch copy of the file with a
+    second `get_platform()` call → `scan_less_kept` leaves one `get_platform()` hit; the
+    file as it is → none. Then: `e16_scope()` holds the file, so E-16 [zero] scans it; its
+    hits equal the two of `E16_KEPT`; the one `get_platform()` call lies inside
+    `write_quote` (AST); `variety/VarietyWindow.py` names `QuoteWriter.write_quote` (when
+    it no longer does, this node fails and `E16_KEPT` goes)."""
+    source = QUOTE_WRITER_PY.read_text(encoding="utf-8")
+    scratch = tmp_path / "QuoteWriter.py"
+    scratch.write_text(source.rstrip("\n") + "\n_e16_planted = get_platform()\n",
+                       encoding="utf-8")
+    kept = [(scratch.as_posix(), text) for _file, text in E16_KEPT]
+    left = scan_less_kept([scratch], kept)
+    assert [h[2] for h in left] == ["get_platform()"], left
+    scratch.write_text(source, encoding="utf-8")
+    assert scan_less_kept([scratch], kept) == []
+    assert QUOTE_WRITER_PY in e16_scope(), "variety/QuoteWriter.py is not in the E-16 scan set"
+    hits = scan_process_globals([QUOTE_WRITER_PY])
+    assert sorted((h[0], h[2]) for h in hits) == sorted(E16_KEPT), hits
+    spans = [(n.lineno, n.end_lineno) for n in ast.walk(ast.parse(source))
+             if isinstance(n, ast.FunctionDef) and n.name == "write_quote"]
+    calls = [h[1] for h in hits if h[2] == "get_platform()"]
+    assert len(spans) == 1 and len(calls) == 1, (spans, calls)
+    assert spans[0][0] <= calls[0] <= spans[0][1], (spans, calls)
+    window = (CORE.parent / "VarietyWindow.py").read_text(encoding="utf-8")
+    assert "QuoteWriter.write_quote" in window

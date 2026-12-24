@@ -28,10 +28,6 @@ POSIX = re.compile(r"(?:^|[\s|=:\"'])/(?:usr|etc|home|tmp|var|opt|bin)/|~/\.conf
 # (repo path, exact constant value or line text) -> reason. Each is listed by the S19 [zero]
 # run; reviewed by the SWE at S20 (TP-5.4c).
 EXCLUSIONS = {
-    # variety/plugins/builtin/display_modes/LegacyDisplayModesPlugin.py:23
-    ('variety/plugins/builtin/display_modes/LegacyDisplayModesPlugin.py',
-     'Display mode is controlled by your OS Appearance settings and by the logic for your desktop environment in ~/.config/variety/scripts/set_wallpaper. Provides compatibility with past Variety versions.'):
-        'user-facing description of the legacy OS display mode (Linux set_wallpaper script); text, never opened',
     # variety/profile.py:5
     ('variety/profile.py',
      '~/.config/variety/'):

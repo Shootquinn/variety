@@ -490,3 +490,131 @@ def test_qb05_one_font_writer(tmp_path):
     assert findings == [], findings
     sites = app_font_sites(QT)
     assert sites and {rel for rel, _line in sites} == {FONT_OWNER}, sites
+
+
+# ---- GP-03, QW-10 (TP-7.2a opening rows; GP-2; W2-SE1 F-3; review S12s FIX-47..FIX-49) ----
+# `variety/QuoteWriter.py` and the frozen `variety/VarietyWindow.py` do not change in Step 7
+# (Step 6 review S10 ruling 3): `QuoteWriter.write_quote` is the GTK window's seam, calls
+# `get_platform()` and leaves with the window at 8.4. GP-03 pins the eight call sites and
+# QW-10 pins the seam's one caller.
+# ---- GP-03 ----------------------------------------------
+# `get_platform_callers(root)`: `(file, enclosing function)` of every call `get_platform(...)`
+# (a bare name or the last attribute of a chain) in `<root>/**/*.py` outside `<root>/platform/`,
+# sorted, one entry per call; `file` is relative to the parent of `<root>`; a call at module
+# level reads `<module>`, one in a method `Class.method`.
+
+VARIETY = CLONE / "variety"
+GET_PLATFORM_CALLERS = [
+    ("variety/QuoteWriter.py", "QuoteWriter.write_quote"),  # the GTK window's seam, 8.4
+    ("variety/Util.py", "Util.get_multimonitor_display_size"),
+    ("variety/Util.py", "Util.get_primary_display_size"),
+    ("variety/Util.py", "Util.get_xdg_pictures_folder"),
+    ("variety/Util.py", "Util.subprocess_kwargs"),
+    ("variety/VarietyWindow.py", "VarietyWindow.__init__"),  # frozen GTK, leaves at 8.4
+    ("variety/host.py", "_run_primary"),
+    ("variety/host.py", "run"),
+]
+
+
+def get_platform_callers(root):
+    root = Path(root)
+    found = []
+
+    def visit(node, rel, stack):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            stack = stack + [node.name]
+        if isinstance(node, ast.Call) and _named(node.func) == "get_platform":
+            found.append((rel, ".".join(stack) or "<module>"))
+        for child in ast.iter_child_nodes(node):
+            visit(child, rel, stack)
+
+    for path in sorted(root.rglob("*.py")):
+        inside = path.relative_to(root).as_posix()
+        if inside.startswith("platform/"):
+            continue
+        visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)),
+              "%s/%s" % (root.name, inside), [])
+    return sorted(found)
+
+
+def test_gp03_get_platform_callers(tmp_path):
+    """GP-03 (INV with control, ruled S12s FIX-48: eight sites, `QuoteWriter.write_quote`
+    among them until 8.4). Control
+    first, a fixture tree: a call in a function, one in a method, one at module level and
+    one through an attribute chain are named; a call under `platform/` and a name that is
+    not called are not. Then `variety/**` outside `variety/platform/`: the callers equal
+    the eight sites of TP-7.2a by file and enclosing function."""
+    root = tmp_path / "variety"
+    (root / "platform").mkdir(parents=True)
+    (root / "platform" / "inner.py").write_text("p = get_platform()\n", encoding="utf-8")
+    (root / "planted.py").write_text(
+        "from variety.platform import get_platform\n"
+        "top = get_platform()\n"
+        "\n"
+        "\n"
+        "def f():\n"
+        "    return get_platform().known_folders()\n"
+        "\n"
+        "\n"
+        "class C:\n"
+        "    def m(self):\n"
+        "        factory = get_platform\n"
+        "        return variety.platform.get_platform()\n", encoding="utf-8")
+    assert get_platform_callers(root) == [("variety/planted.py", "<module>"),
+                                          ("variety/planted.py", "C.m"),
+                                          ("variety/planted.py", "f")]
+    callers = get_platform_callers(VARIETY)
+    assert callers == GET_PLATFORM_CALLERS, sorted(set(callers) ^ set(GET_PLATFORM_CALLERS))
+
+
+# ---- QW-10 ----
+WRITE_QUOTE_FILES = ["variety/QuoteWriter.py", "variety/VarietyWindow.py"]
+
+
+def write_quote_files(roots):
+    """The files under `roots` whose AST holds the name `write_quote` (a function
+    definition, an attribute, a bare name or an imported name), as `<root name>/<path>`,
+    sorted."""
+    found = set()
+    for root in (Path(r) for r in roots):
+        for path in sorted(root.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                names = [getattr(node, "name", None), getattr(node, "attr", None),
+                         getattr(node, "id", None)]
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    names = [a.name for a in node.names] + [a.asname for a in node.names]
+                if "write_quote" in names:
+                    found.add("%s/%s" % (root.name, path.relative_to(root).as_posix()))
+    return sorted(found)
+
+
+def test_qw10_write_quote_one_caller(tmp_path):
+    """QW-10 (INV with control, ruled S12s FIX-49; `variety/QuoteWriter.py:247-250`, `:253`;
+    `variety/VarietyWindow.py:290`; `variety/host.py:164`). Control first, a fixture tree:
+    the definition and the window's reference are named, and a third file that calls
+    `QuoteWriter.write_quote` is named too. Then `variety/**` and `scripts/**`: the name
+    is in `variety/QuoteWriter.py` and `variety/VarietyWindow.py` alone, and the one
+    `quote_renderer` keyword of `variety/host.py` is a call of
+    `QuoteWriter.make_renderer`."""
+    for folder in ("variety", "scripts"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "variety" / "QuoteWriter.py").write_text(
+        "class QuoteWriter:\n    @staticmethod\n    def write_quote(q):\n        return q\n",
+        encoding="utf-8")
+    (tmp_path / "variety" / "VarietyWindow.py").write_text(
+        "engine = Engine(quote_renderer=QuoteWriter.write_quote)\n", encoding="utf-8")
+    (tmp_path / "variety" / "other.py").write_text(
+        "text = 'write_quote'  # a string is no reference\n", encoding="utf-8")
+    roots = [tmp_path / "variety", tmp_path / "scripts"]
+    assert write_quote_files(roots) == WRITE_QUOTE_FILES
+    (tmp_path / "scripts" / "tool.py").write_text(
+        "from variety.QuoteWriter import QuoteWriter\nQuoteWriter.write_quote('q')\n",
+        encoding="utf-8")
+    assert write_quote_files(roots) == ["scripts/tool.py"] + WRITE_QUOTE_FILES
+    assert write_quote_files([VARIETY, CLONE / "scripts"]) == WRITE_QUOTE_FILES
+    host = ast.parse((VARIETY / "host.py").read_text(encoding="utf-8"))
+    renderers = [ast.unparse(keyword.value) for node in ast.walk(host)
+                 if isinstance(node, ast.Call) for keyword in node.keywords
+                 if keyword.arg == "quote_renderer"]
+    assert renderers == ["QuoteWriter.make_renderer(platform)"], renderers

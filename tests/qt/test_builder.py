@@ -75,3 +75,62 @@ def test_bl01_capture_uses():
     classes, imports = _builder_use(SCRIPT.read_text(encoding="utf-8"))
     assert classes == [], "capture_screens.py defines FakeEngine at line %r" % classes
     assert imports, "capture_screens.py does not import %s" % BUILDER
+
+
+# ---- BL-02 (TP-7.2a; W2-SE1 F-5; harness rules 15, 17) ------------------------------------------
+# The builder extension (DECLARED, red stage S13r; full text in `tests/qt/_prefs.py`):
+# `MODES`, `PrefsEngine`, `build_prefs(profile, *, conf="", modes=MODES, scheduler=None,
+# slideshow=False, dialog=True, default_profile=False)`. [profile] is a `[7.2a1]` node and
+# builds no dialog; [child] is a `[7.2a2]` node (review S12s FIX-50).
+
+
+@pytest.mark.timeout(120)
+@pytest.mark.parametrize("case", ["profile"])
+def test_bl02_preferences_builder(case, tmp_path):
+    """BL-02 (RED-B). [profile] `build_prefs(<tmp_path>/profile, dialog=False)`: `prefs` is
+    None; `conf` is `<tmp_path>/profile/variety.conf`; the engine's `Options` and a new
+    `Options()` read that file; the platform is a `FakePlatform` rooted at the profile;
+    the engine is `running`, gives three display modes, the first `os`, and records
+    `reload_config`; the path is outside the host roots of rule 15 while
+    `%LOCALAPPDATA%\\variety\\variety.conf` is inside, and the hook is installed; after
+    `close()` the three profile globals are the ones from before the build and a second
+    `close()` does nothing."""
+    import importlib
+    import os
+
+    importlib.import_module("variety.qt.preferences.bindings")
+    import variety.profile as profile_module
+    from tests._harness import hostroots
+    from tests.qt import _builder
+    from variety.Options import Options
+    from variety.platform.fake import FakePlatform
+
+    names = ("__profile_path", "__default_path", "__profiles_root")
+    before = [getattr(profile_module, name) for name in names]
+    profile = tmp_path / "profile"
+    rig = _builder.build_prefs(profile, dialog=False)
+    try:
+        def same(path):
+            return os.path.normcase(os.path.normpath(str(path)))
+
+        assert rig.prefs is None
+        assert same(rig.conf) == same(profile / "variety.conf") and rig.conf.is_file()
+        for options in (rig.engine.options, Options()):
+            assert same(options.configfile) == same(rig.conf), options.configfile
+        assert isinstance(rig.platform, FakePlatform) and same(rig.platform.root) == same(profile)
+        assert rig.engine.running is True and rig.engine.server_options == {}
+        modes = rig.engine.get_display_modes()
+        assert [m.id for m in modes][:1] == ["os"] and len(modes) == 3, modes
+        assert all(m.title and m.description for m in modes), modes
+        assert modes == list(_builder.MODES)
+        rig.engine.reload_config()
+        assert ("reload_config", (), {}) in rig.engine.calls
+        assert hostroots.under_roots(str(rig.conf)) is False
+        host = os.path.join(os.environ["LOCALAPPDATA"], "variety", "variety.conf")
+        assert hostroots.under_roots(host) is True
+        assert hostroots._state["hook"] is True
+    finally:
+        rig.close()
+    assert [getattr(profile_module, name) for name in names] == before
+    rig.close()
+    assert [getattr(profile_module, name) for name in names] == before

@@ -111,3 +111,40 @@ def test_cl01_cli_help():
     assert keys == [], keys
     r = _run()
     assert _hits(r) == [] and r.returncode == 0, (r.stdout, r.stderr)
+
+
+# ---------------------------------------------------------------- NP-02 (TP-7.2a)
+
+LEGACY = "variety/plugins/builtin/display_modes/LegacyDisplayModesPlugin.py"
+
+
+def test_np02_legacy_mode_text(tmp_path, monkeypatch):
+    """NP-02 (TP-7.2a; `LegacyDisplayModesPlugin.py:23-24`; `scripts/checks/no_posix_paths.py:
+    31-34`; RED-B): no string constant of the plugin module holds `~/.config`;
+    `no_posix_paths.EXCLUSIONS` holds no key for the module; the checker over the tree
+    exits 0 with no hit; the description the Wallpaper tab shows for the mode `os` names
+    the `scripts` folder of the profile in use (`variety.profile.get_profile_path()`)."""
+    import variety.profile as profile_module
+
+    source = (CLONE / LEGACY).read_text(encoding="utf-8")
+    constants = [n.value for n in ast.walk(ast.parse(source))
+                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    assert [c for c in constants if "~/.config" in c] == []
+    sys.path.insert(0, str(CLONE / "scripts" / "checks"))
+    try:
+        import no_posix_paths
+    finally:
+        sys.path.pop(0)
+    assert [k for k in no_posix_paths.EXCLUSIONS if k[0] == LEGACY] == []
+    r = _run()
+    assert _hits(r) == [] and r.returncode == 0, (r.stdout, r.stderr)
+    profile = (tmp_path / "np02 profile").as_posix() + "/"
+    monkeypatch.setattr(profile_module, "__profile_path", profile)
+    from variety.plugins.builtin.display_modes.LegacyDisplayModesPlugin import (
+        LegacyDisplayModesPlugin,
+    )
+
+    modes = LegacyDisplayModesPlugin().display_modes()
+    assert [m.id for m in modes] == ["os"], modes
+    text = modes[0].description.replace("\\", "/")
+    assert "~" not in text and profile + "scripts" in text, text

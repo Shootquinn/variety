@@ -17,6 +17,17 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   text factor in `__init__`, so a row sets the platform's factor, the scheduler and the
   engine's options before the build. A scheduler passed in is neither started nor stopped
   by the rig.
+- `MODES`: three display modes (`id`, `title`, `description`), the first `os`, one `zoom`.
+- `PrefsEngine(scheduler, options, modes)`: a `FakeEngine` with `running` True, `options`,
+  `server_options` {} and `get_display_modes()` → the modes (TP-7.2a BL-02).
+- `build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
+  dialog=True, default_profile=False)` → the rig of `build` on a `PrefsEngine`, plus `conf`
+  (`<profile>/variety.conf`, written with the text `conf` before the first `Options` read)
+  and `prefs` (a `PreferencesDialog(shell)`, unshown; None with `dialog=False`). It sets
+  the process profile path to `profile`, as the default profile with
+  `default_profile=True`. `close()` destroys `prefs`, closes the shell, stops a scheduler
+  the rig started and puts the three profile globals back; a second `close()` does
+  nothing. The dialog module is imported inside the `dialog=True` branch.
 No `WindowsPlatform` is built here.
 """
 
@@ -85,3 +96,76 @@ def build(profile, *, platform=None, scheduler=None, engine=None, slideshow=Fals
 
     return types.SimpleNamespace(app=app, scheduler=scheduler, engine=engine, platform=platform,
                                  port=port, shell=shell, profile=profile, close=close)
+
+
+def _mode(id_, title, description):
+    return types.SimpleNamespace(id=id_, title=title, description=description)
+
+
+MODES = (_mode("os", "Controlled by the OS", "The OS settings place the image."),
+         _mode("zoom", "Zoom", "The image fills the screen; its edges are cut."),
+         _mode("fit", "Fit", "The whole image shows; bars fill the rest."))
+PROFILE_GLOBALS = ("__profile_path", "__default_path", "__profiles_root")
+
+
+class PrefsEngine(FakeEngine):
+    def __init__(self, scheduler, options, modes):
+        super().__init__(scheduler)
+        self.options = options
+        self.running = True
+        self.server_options = {}
+        self._modes = list(modes)
+
+    def get_display_modes(self):
+        return list(self._modes)
+
+
+def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
+                dialog=True, default_profile=False):
+    import variety.profile as profile_module
+    from variety.Options import Options
+    from variety.platform.fake import FakePlatform
+
+    profile = Path(profile)
+    profile.mkdir(parents=True, exist_ok=True)
+    before = [getattr(profile_module, name) for name in PROFILE_GLOBALS]
+    text = profile.as_posix() + "/"
+    profile_module.set_profile_path(text, default=text if default_profile else None)
+    path = profile / "variety.conf"
+    path.write_text(conf, encoding="utf-8")
+    platform = FakePlatform(str(profile))
+    platform.set_capabilities(lock_screen=False, slideshow=slideshow)
+    options = Options()
+    options.read()
+    own_scheduler = scheduler is None
+    if own_scheduler:
+        from variety.qt.scheduler import QtScheduler
+
+        scheduler = QtScheduler()
+        scheduler.start()
+    engine = PrefsEngine(scheduler, options, modes)
+    rig = build(profile, platform=platform, scheduler=scheduler, engine=engine)
+    rig.conf = path
+    rig.prefs = None
+    if dialog:
+        from variety.qt.preferences.dialog import PreferencesDialog
+
+        rig.prefs = PreferencesDialog(rig.shell)
+    closed, close_rig = [], rig.close
+
+    def close():
+        if closed:
+            return
+        closed.append(True)
+        if rig.prefs is not None:
+            rig.prefs.binder.close()
+            rig.prefs.hide()
+            rig.prefs.deleteLater()
+        close_rig()
+        if own_scheduler:
+            scheduler.stop(1)
+        for name, value in zip(PROFILE_GLOBALS, before):
+            setattr(profile_module, name, value)
+
+    rig.close = close
+    return rig

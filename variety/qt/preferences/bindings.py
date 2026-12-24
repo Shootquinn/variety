@@ -1,0 +1,215 @@
+"""Preferences bindings (TP-7.2a, `[7.2a1]`; upstream `variety/PreferencesVarietyDialog.py`:
+`reload` `:124-373`, `apply` `:956-1153`, the apply timers `:938-954`, the time fields
+`:543-574`).
+
+`TABLE` is the one description of the bound controls. `Binder.load`, `Binder.save`, the round
+trip, coverage and sensitivity rows of the tests and the apply class all read it. A `Row`
+holds:
+- `attr`: the `Options` attribute, or None for a row that binds no option;
+- `ids`: the Glade ids of its widgets (or the ids of added widgets);
+- `tab`: the notebook page id;
+- `kind`, one of `KINDS`. `check`: `ids[0]` is a `QCheckBox`. `combo`: `ids[0]` is a
+  `QComboBox` whose item data is the option value. `folder`: `ids[0]` gives a
+  `FolderChooser`. `time`: `ids` is (a `QLineEdit`, a unit `QComboBox` whose item data is the
+  unit in seconds); `minimum` is the least number of seconds written (upstream `read_time`).
+  `custom`: `load(find, options)` sets the widgets and `save(find, options)` writes the
+  option;
+- `apply`: `fast` (the apply runs `FAST_MS` after a change) or `slow` (`SLOW_MS`, a text
+  entry);
+- `source`: `options`, `platform` (a value the Platform holds) or `added` (an option the port
+  adds, named in `ADDED_OPTIONS`).
+
+`SENSITIVITY` holds `(dependent id, controller ids, predicate)`: `predicate(values)` takes
+{controller id: its checked state} and returns the dependent's enabled state.
+`Binder.evaluate()` is the one function that sets the enabled state of a dependent, after
+every load and every change of a controller. `DONE_TABS` names the notebook pages whose
+controls are bound.
+
+`Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
+the part) of an id; `shell` gives the facade, the scheduler and `alert`.
+- `load()` (upstream `reload`): a fresh `Options()` read, every row's widgets set, then
+  `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
+  `:364-373`); a second `load()` inside that time starts the time again.
+- `save()` (upstream `apply`): a fresh `Options()` read, every row written, `write()`, then
+  `facade.reload_config()` when `facade.running` (`:1132-1137`). A failure is logged and,
+  when `facade.running`, shown through `shell.alert` (`:1141-1153`).
+- `connect()`: a user change of a `check`, `combo`, `folder` or `time` row calls
+  `changed(row)`; a change of a controller calls `evaluate()`. The part that owns the
+  widgets of a `custom` row calls `changed(row)` itself.
+- `changed(row)` posts `save` after `FAST_MS` or `SLOW_MS`; `post(delay_ms)` does it for a
+  delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
+  `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard.
+  Delays are milliseconds on `shell.scheduler`.
+- `options`: the last `Options` read.
+"""
+
+import dataclasses
+import logging
+import os
+from typing import Any, Callable, Optional, Tuple
+
+from variety.Options import Options
+
+logger = logging.getLogger("variety")
+
+FAST_MS = 100  # upstream `delayed_apply`, 0.1 s
+SLOW_MS = 1000  # upstream `delayed_apply_slow`, 1 s
+LOADING_MS = 1000  # the load guard
+TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
+KINDS = ("check", "combo", "folder", "time", "custom")
+ADDED_OPTIONS = ()
+DONE_TABS = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class Row:
+    attr: Optional[str]
+    ids: Tuple[str, ...]
+    tab: str
+    kind: str
+    apply: str = "fast"
+    source: str = "options"
+    load: Optional[Callable[..., Any]] = None
+    save: Optional[Callable[..., Any]] = None
+    minimum: int = 5
+
+
+TABLE = []
+SENSITIVITY = []
+
+
+class Binder:
+    def __init__(self, shell, find, table=None, sensitivity=None):
+        self.shell = shell
+        self.find = find
+        self.table = TABLE if table is None else table
+        self.sensitivity = SENSITIVITY if sensitivity is None else sensitivity
+        self.loading = False
+        self.options = None
+        self._pending = None
+        self._guard = None
+
+    # ---- wiring -------------------------------------------------------------------------------
+
+    def connect(self):
+        for row in self.table:
+            slot = (lambda *_args, row=row: self.changed(row))
+            if row.kind == "check":
+                self.find(row.ids[0]).toggled.connect(slot)
+            elif row.kind == "combo":
+                self.find(row.ids[0]).currentIndexChanged.connect(slot)
+            elif row.kind == "folder":
+                self.find(row.ids[0]).on_change = slot
+            elif row.kind == "time":
+                self.find(row.ids[0]).textChanged.connect(slot)
+                self.find(row.ids[1]).currentIndexChanged.connect(slot)
+        for _dependent, controllers, _predicate in self.sensitivity:
+            for name in controllers:
+                self.find(name).toggled.connect(lambda *_args: self.evaluate())
+
+    def evaluate(self):
+        for dependent, controllers, predicate in self.sensitivity:
+            values = {name: self.find(name).isChecked() for name in controllers}
+            self.find(dependent).setEnabled(bool(predicate(values)))
+
+    # ---- load ---------------------------------------------------------------------------------
+
+    def load(self):
+        self.loading = True
+        try:
+            self.options = Options()
+            self.options.read()
+            for row in self.table:
+                self._load_row(row, self.options)
+            self.evaluate()
+        finally:
+            if self._guard is not None:
+                self.shell.scheduler.cancel(self._guard)
+            self._guard = self.shell.scheduler.call_later(LOADING_MS, self._loaded)
+
+    def _loaded(self):
+        self._guard = None
+        self.loading = False
+
+    def _load_row(self, row, options):
+        if row.kind == "custom":
+            row.load(self.find, options)
+            return
+        value = getattr(options, row.attr)
+        if row.kind == "check":
+            self.find(row.ids[0]).setChecked(bool(value))
+        elif row.kind == "combo":
+            combo = self.find(row.ids[0])
+            combo.setCurrentIndex(combo.findData(value))
+        elif row.kind == "folder":
+            self.find(row.ids[0]).set_folder(os.path.expanduser(value))
+        elif row.kind == "time":
+            text, unit = self.find(row.ids[0]), self.find(row.ids[1])
+            seconds = max(int(value), TIME_SHOWN_MIN)
+            index = unit.count() - 1
+            while index > 0 and unit.itemData(index) > seconds:
+                index -= 1
+            text.setText(str(seconds // unit.itemData(index)))
+            unit.setCurrentIndex(index)
+
+    # ---- save ---------------------------------------------------------------------------------
+
+    def _save_row(self, row, options):
+        if row.kind == "custom":
+            row.save(self.find, options)
+        elif row.kind == "check":
+            setattr(options, row.attr, self.find(row.ids[0]).isChecked())
+        elif row.kind == "combo":
+            setattr(options, row.attr, self.find(row.ids[0]).currentData())
+        elif row.kind == "folder":
+            setattr(options, row.attr, self.find(row.ids[0]).get_folder())
+        elif row.kind == "time":
+            text, unit = self.find(row.ids[0]), self.find(row.ids[1])
+            try:
+                seconds = int(text.text()) * unit.currentData()
+            except (TypeError, ValueError):
+                logger.warning("preferences: could not read the interval %r of %s; the "
+                               "option keeps its value", text.text(), row.attr)
+                return
+            setattr(options, row.attr, max(seconds, row.minimum))
+
+    def save(self):
+        self._pending = None
+        facade = self.shell.facade
+        try:
+            options = Options()
+            options.read()
+            for row in self.table:
+                self._save_row(row, options)
+            self.options = options
+            options.write()
+            if facade.running:
+                facade.reload_config()
+        except Exception:
+            logger.exception("Error while applying preferences")
+            if facade.running:
+                self.shell.alert("Oops", "An error occurred while saving preferences.\n"
+                                 "Please run with the -v flag and try again.", True)
+
+    # ---- timing -------------------------------------------------------------------------------
+
+    def changed(self, row):
+        self.post(SLOW_MS if row.apply == "slow" else FAST_MS)
+
+    def post(self, delay_ms):
+        if self.loading:
+            return
+        self.cancel()
+        self._pending = self.shell.scheduler.call_later(delay_ms, self.save)
+
+    def cancel(self):
+        if self._pending is not None:
+            self.shell.scheduler.cancel(self._pending)
+            self._pending = None
+
+    def close(self):
+        """Drop the pending apply and the load guard: no handle of the binder stays posted."""
+        self.cancel()
+        if self._guard is not None:
+            self.shell.scheduler.cancel(self._guard)
+            self._guard = None
