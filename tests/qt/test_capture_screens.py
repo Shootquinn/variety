@@ -51,7 +51,8 @@ Interface CS-09 fixes (DECLARED, red stage S10e2; TP-7.1d, capture step `7_1`):
   640 × 312 offscreen screen of rule 20; text factor 1.0 only, so a run with a text suffix
   writes no `fit` screen). In `defaults` and `all_on` a top-level is grabbed at
   `resize(sizeHint())`.
-- Once per run: `tray_icon_<name>_48.png` for the six names of `variety.qt.tray.ICON_FILES`.
+- Once per run: `tray_icon_<name>_<px>.png` for the six names of `variety.qt.tray.ICON_FILES`
+  at the four sizes of `ICON_SIZES` (16, 24, 32, 48: review S12 FIX-36), 24 files.
 - Widget keys from 7.1: `manifest_id` (the `objectName` when it is a Glade id or hand-row
   id of the dialog, else null), `tooltip`, `buddy_of`, `focus_index`, `in_viewport`,
   `text_clipped`. Top-level keys: `size_hint`, `minimum_size_hint` (`[w, h]`, logical) and
@@ -575,7 +576,7 @@ def test_cs13_capture_arguments(case, tmp_path):
 
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["system_scheme", "void"])
-def test_cs14_contrast_arguments(case, tmp_path):
+def test_cs14_contrast_arguments(case, tmp_path, capsys):
     """CS-14 (RED-B; TP-7.1f2; offscreen, no contrast switch). [system_scheme] control
     first: `--step fixture --scales 1.0` → `color_scheme` `Unknown` and `high_contrast` False
     in both sidecars (the offscreen platform reports `Unknown` after `setColorScheme(Light)`;
@@ -584,7 +585,11 @@ def test_cs14_contrast_arguments(case, tmp_path):
     `color_scheme` one of Qt's three names in both; `--color-scheme sepia` → exit 2.
     [void] (known-bad) `--color-scheme system --require-high-contrast` → exit 1, stderr
     names `high_contrast`, no file under `--out`. Both cases: the child's stderr holds no
-    `desktop backstop` line (S10 FIX-5; ruling S10 4 (b): no Win32 read offscreen)."""
+    `desktop backstop` line (S10 FIX-5; ruling S10 4 (b): no Win32 read offscreen). [void]
+    also reads `_move_held(held, out)` in process (review S12 FIX-38), with `shutil.move`
+    replaced: two `PermissionError` per file → 0, every file in `out`, three calls per file;
+    a move that always raises for the last file → 1, stderr names that file, `out` holds
+    no file."""
     stems = ["fixture_main_%s_100" % state for state in STATES]
     if case == "void":
         out = tmp_path / "void"
@@ -594,6 +599,39 @@ def test_cs14_contrast_arguments(case, tmp_path):
         assert "desktop backstop" not in r.stderr, r.stderr
         assert "high_contrast" in r.stdout + r.stderr, (r.stdout, r.stderr)
         assert not out.exists() or list(out.iterdir()) == [], list(out.iterdir())
+        capture = _module()
+        names = ["a_100.png", "a_100.widgets.json", "b_100.png"]
+        real, calls, plan = capture.shutil.move, {}, {"first": 2, "stuck": None}
+
+        def move(source, target):
+            name = os.path.basename(source)
+            calls[name] = calls.get(name, 0) + 1
+            if calls[name] <= plan["first"] or name == plan["stuck"]:
+                raise PermissionError(13, "Access is denied")
+            return real(source, target)
+
+        capture.shutil.move = move
+        try:
+            for label, stuck, want in (("flaky", None, 0), ("stuck", "b_100.png", 1)):
+                held, moved = tmp_path / (label + "_held"), tmp_path / (label + "_out")
+                held.mkdir()
+                for name in names:
+                    (held / name).write_text(name, encoding="utf-8")
+                calls.clear()
+                plan["stuck"] = stuck
+                capsys.readouterr()
+                assert capture._move_held(str(held), str(moved)) == want, label
+                kept = sorted(p.name for p in moved.iterdir()) if moved.is_dir() else []
+                err = capsys.readouterr().err
+                if stuck is None:
+                    assert kept == sorted(names) and list(held.iterdir()) == [], (kept, label)
+                    assert calls == {name: 3 for name in names}, calls
+                    assert err == "", err
+                else:
+                    assert kept == [], kept
+                    assert calls[stuck] >= 3 and stuck in err, (calls, err)
+        finally:
+            capture.shutil.move = real
         return
     light, system, bad = tmp_path / "light", tmp_path / "system", tmp_path / "bad"
     r = _cli("fixture", light, "--scales", "1.0", "--platform", "offscreen")
@@ -624,6 +662,9 @@ DIALOGS_71 = ("about", "welcome", "privacy", "add_configurable", "add_wallhaven"
 ALL_ON_71 = ("add_configurable", "add_wallhaven")
 FIT = (640, 312)
 ICONS_71 = ("Light", "Dark", "1", "2", "3", "4")
+# `GetSystemMetrics(SM_CXSMICON)` at 100, 150, 200 and 300 % (probe 7s; Qt asks Windows for
+# this size, `qwindowssystemtrayicon.cpp:362` at `v6.12.1`)
+ICON_SIZES_71 = (16, 24, 32, 48)
 WIDGET_KEYS_71 = WIDGET_KEYS | {"manifest_id", "tooltip", "buddy_of", "focus_index",
                                 "in_viewport", "text_clipped"}
 TOP_KEYS_71 = TOP_KEYS | {"application_font", "text_size", "text_scale_factor", "high_contrast",
@@ -643,7 +684,7 @@ def _screens_71(fit=True):
 
 
 def _names_71(stems):
-    icons = ["tray_icon_%s_48.png" % name for name in ICONS_71]
+    icons = ["tray_icon_%s_%d.png" % (name, px) for name in ICONS_71 for px in ICON_SIZES_71]
     return sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems] + icons)
 
 
@@ -789,7 +830,7 @@ def _fit_fixture(minimum):
 def test_cs09_step_7_1(case, sweep_71):
     """CS-09 (RED-B), on one `--step 7_1` run over the seven sweep scales: per scale six
     `<dialog>_main_defaults`, the `all_on` state of the two add dialogs (the state while
-    `validate` runs) and six `<dialog>_main_fit`, with six `tray_icon_<name>_48.png`.
+    `validate` runs) and six `<dialog>_main_fit`, with 24 `tray_icon_<name>_<px>.png`.
     [sweep] control first on planted data (two crossing rectangles → 1 pair; a child inside
     its parent → 0; a clipped text and a rectangle outside the top-level → 2 lines); then
     the standing row Sweep on every `defaults` and `all_on` sidecar, and no PNG of one
@@ -810,8 +851,10 @@ def test_cs09_step_7_1(case, sweep_71):
     `not_captured` naming `all_on` for the
     four dialogs with no such state; every widget holds the six keys of 7.1, typed;
     `manifest_id` is the `objectName` for a name of the dialog's manifest entries and hand
-    rows, else null; `internet_enabled` carries the manifest tooltip. [tray_icons] six
-    48 × 48 PNG files, none of one color."""
+    rows, else null; `internet_enabled` carries the manifest tooltip; `application_font`
+    is Segoe UI 9.0 pt (review S12 FIX-37). [tray_icons] 24 PNG files, six names at 16, 24,
+    32 and 48 px, each of its size and none of one color (FIX-36). [sweep] also: no
+    `QScrollBar` entry lies inside `text` of Edit Favorite Operations (FIX-40)."""
     if case == "sweep":
         assert len(_crossings([[0, 0, 10, 10], [5, 5, 10, 10]])) == 1
         assert _crossings([[0, 0, 100, 100], [5, 5, 10, 10], [50, 50, 10, 10]]) == []
@@ -829,6 +872,11 @@ def test_cs09_step_7_1(case, sweep_71):
             found = _sweep_failures(side, _png_size(png))
             if _uniform(png):
                 found.append("one color")
+            if side["dialog"] == "edit_favorite_operations":
+                box = [w["geometry"] for w in side["widgets"] if w["objectName"] == "text"]
+                assert len(box) == 1, (stem, box)
+                found += ["scroll bar %r inside text" % w["geometry"] for w in side["widgets"]
+                          if w["class"] == "QScrollBar" and _inside(w["geometry"], box[0])]
             if found:
                 failures[stem] = found
         assert failures == {}, failures
@@ -876,10 +924,14 @@ def test_cs09_step_7_1(case, sweep_71):
     if case == "tray_icons":
         r, files = sweep_71
         assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+        assert _module().ICON_SIZES == ICON_SIZES_71, _module().ICON_SIZES
+        icons = sorted(name for name in files if name.startswith("tray_icon_"))
+        assert len(icons) == 24, icons
         for name in ICONS_71:
-            path = files["tray_icon_%s_48.png" % name]
-            assert _png_size(path) == (48, 48), (name, _png_size(path))
-            assert not _uniform(path), name
+            for px in ICON_SIZES_71:
+                path = files["tray_icon_%s_%d.png" % (name, px)]
+                assert _png_size(path) == (px, px), (name, px, _png_size(path))
+                assert not _uniform(path), (name, px)
         return
     from tests.qt import _dialogs
 
@@ -891,6 +943,8 @@ def test_cs09_step_7_1(case, sweep_71):
         assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
         assert (side["step"], side["tab"], side["high_contrast"]) == ("7_1", "main", False), stem
         assert side["color_scheme_requested"] == "light", (stem, side["color_scheme_requested"])
+        assert side["application_font"] == {"family": "Segoe UI", "point_size": 9.0}, (
+            stem, side["application_font"])
         assert sorted(side["palette"]) == sorted(PALETTE_71), (stem, side["palette"])
         wrong = {k: v for k, v in side["palette"].items()
                  if not (isinstance(v, str) and re.fullmatch("#[0-9a-f]{6}", v))}
@@ -974,5 +1028,6 @@ def test_cs09_step_7_1_runs(case, tmp_path):
             if found:
                 failures[stem] = found
     assert failures == {}, failures
-    assert len(run[1]) == 2 * 2 * 2 * len(_screens_71(fit=False)) + len(ICONS_71), len(run[1])
+    assert len(run[1]) == (2 * 2 * 2 * len(_screens_71(fit=False))
+                           + len(ICONS_71) * len(ICON_SIZES_71)), len(run[1])
     assert over == {}, over  # `minimum_size_hint` within 640 × 312 at text factor 2.25

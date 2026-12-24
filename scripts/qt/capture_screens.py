@@ -23,8 +23,11 @@ a child of their own per scale (`--fit`), started only when the effective text f
 312 S device pixels that the parent writes to a temporary folder and passes as a path
 relative to the clone (`-platform offscreen:configfile=<path>`; rule 20, probes 7d, 7q); in
 a named run it runs on the host's screen. Every child that is no `fit` child also writes
-`tray_icon_<name>_48.png`, the six files of `variety.qt.tray.ICON_FILES` rendered at
-48 x 48 device pixels. The add dialogs show the texts of the Reddit and Wallhaven source
+`tray_icon_<name>_<px>.png`, the six files of `variety.qt.tray.ICON_FILES` rendered at
+each size of `ICON_SIZES` in device pixels, 24 files. A `7_1` dialog is grabbed twice
+with an event pass between: the first grab lays the unshown dialog out, and a scroll bar
+that the layout no longer needs hides at the event pass (probe 7u; review S12 FIX-40).
+The first grab is dropped. The add dialogs show the texts of the Reddit and Wallhaven source
 classes, read from the class with no instance and no network call. Offscreen, a `7_1` child
 runs with `QT_QPA_FONTDIR` = the Windows fonts folder and the application font
 `NATIVE_FONT`, the native font metrics (standard part E, row Native fonts offscreen); on a
@@ -131,7 +134,9 @@ DIALOGS_71 = {
 ALL_ON_71 = ("add_configurable", "add_wallhaven")  # the dialogs with a busy state
 NO_ALL_ON = "no controller: the dialog has one state (TP-7.1d)"
 FIT = (640, 312)  # the `fit` size and screen, logical pixels (standard part E; [Q-19])
-ICON_PX = 48  # the tray icon renders (TI-1)
+# the tray icon renders (TI-1): the sizes Qt asks Windows for at 100, 150, 200 and 300 %
+# (`GetSystemMetrics(SM_CXSMICON)`, probe 7s; review S12 FIX-36)
+ICON_SIZES = (16, 24, 32, 48)
 NATIVE_FONT = ("Segoe UI", 9)  # the application font of a native run at text factor 1.0
 PALETTE = {"window": "Window", "window_text": "WindowText", "base": "Base", "text": "Text",
            "button": "Button", "button_text": "ButtonText", "highlight": "Highlight",
@@ -423,7 +428,8 @@ def _manifest_ids(ui_file):
 
 
 def _tray_icons(out):
-    """`tray_icon_<name>_48.png` for the six bundled icons; the failure texts."""
+    """`tray_icon_<name>_<px>.png` for the six bundled icons at each size of `ICON_SIZES`;
+    the failure texts."""
     from PySide6.QtCore import QSize
     from PySide6.QtGui import QIcon
 
@@ -432,15 +438,16 @@ def _tray_icons(out):
 
     failures = []
     for name, file in ICON_FILES.items():
-        stem = "tray_icon_%s_%d" % (name, ICON_PX)
-        pixmap = QIcon(varietyconfig.get_data_file("media", file)).pixmap(
-            QSize(ICON_PX, ICON_PX), 1.0)
-        if (pixmap.width(), pixmap.height()) != (ICON_PX, ICON_PX):
-            failures.append("%s: %d x %d" % (stem, pixmap.width(), pixmap.height()))
-        elif _one_color(pixmap.toImage()):
-            failures.append("%s: image is one color" % stem)
-        if not pixmap.save(str(out / (stem + ".png")), "PNG"):
-            failures.append("%s: image not written" % stem)
+        icon = QIcon(varietyconfig.get_data_file("media", file))
+        for px in ICON_SIZES:
+            stem = "tray_icon_%s_%d" % (name, px)
+            pixmap = icon.pixmap(QSize(px, px), 1.0)
+            if (pixmap.width(), pixmap.height()) != (px, px):
+                failures.append("%s: %d x %d" % (stem, pixmap.width(), pixmap.height()))
+            elif _one_color(pixmap.toImage()):
+                failures.append("%s: image is one color" % stem)
+            if not pixmap.save(str(out / (stem + ".png")), "PNG"):
+                failures.append("%s: image not written" % stem)
     return failures
 
 
@@ -464,6 +471,8 @@ def _capture_dialogs(app, out, args, rig, _profile):
                     top.resize(*FIT)
                 else:
                     top.resize(top.sizeHint())
+                _grab(top)  # lays the unshown dialog out (probe 7u); the image is dropped
+                app.processEvents()  # a scroll bar the layout no longer needs hides here
                 values = {"busy": state == "all_on"} if busy else {}
                 failures.append(_write(app, out, args, name, "main", state, top, values,
                                        ids=ids, not_captured=skipped))
@@ -644,10 +653,34 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix="capture-", dir=os.path.dirname(out)) as held:
         code = _run_children(args, held, extra)
         if code == 0:
-            os.makedirs(out, exist_ok=True)
-            for name in sorted(os.listdir(held)):
-                shutil.move(os.path.join(held, name), os.path.join(out, name))
+            code = _move_held(held, out)
     return code
+
+
+def _move_held(held, out):
+    """Move every file of `held` into `out`, each move through `host_state.retry` (a sync
+    client or a scanner holds a new file open for a moment; review S12 FIX-38). 0, or 1
+    when a move still fails: the files this call moved leave `out` and stderr names the
+    file."""
+    if str(SCRIPT.parent) not in sys.path:
+        sys.path.insert(0, str(SCRIPT.parent))
+    import host_state
+
+    os.makedirs(out, exist_ok=True)
+    moved = []
+    for name in sorted(os.listdir(held)):
+        source, target = os.path.join(held, name), os.path.join(out, name)
+        try:
+            host_state.retry(lambda: shutil.move(source, target))
+        except OSError as e:
+            for path in moved + [target]:
+                if os.path.isfile(path):
+                    os.remove(path)
+            print("capture_screens: %s not moved to %s: %s: %s"
+                  % (name, out, type(e).__name__, e), file=sys.stderr)
+            return 1
+        moved.append(target)
+    return 0
 
 
 def _run_children(args, out, extra=()):
