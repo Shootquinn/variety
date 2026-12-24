@@ -96,3 +96,47 @@ def test_f08_option_words_and_fractional_size(case):
         spec = fs.parse("Serif 10.5")
         assert spec.size == 10.5
         assert fs.format(spec) == "Serif 10.5"
+
+
+def test_fs03_producer_grammar():
+    """FS-03 (TP-7.3, `[7.3a] fix`; FS-1; review S16 FIX-103): the strings the Qt font control
+    writes (`tests/qt/test_font_control.py` FS-02 [every_written]). For the families
+    `Segoe UI`, `Arial`, `Times New Roman` × the styles regular, `Bold`, `Italic`,
+    `Bold Italic` × the sizes 8, 30, 70, with `s = format(spec)`: `parse(s) == spec` and
+    `format(parse(s)) == s`; `s` is `<family>[ Bold][ Italic] <size>` for the first two
+    families and carries Pango's comma after `Times New Roman`, whose last word is a style
+    word (`pango/fonts.c:1152`, `:1744-1757` at tag `1.56.3`). `Times New Roman 8` reads as
+    the family `Times New`, as Pango reads it (`:1526-1536`). A family that ends in a number
+    gets the comma when no option word and no size follow. Control: `Sans 12px` raises
+    `ValueError`."""
+    fs = _fs()
+    count, wrong = 0, []
+    for family in ("Segoe UI", "Arial", "Times New Roman"):
+        comma = "," if family == "Times New Roman" else ""
+        for weight, style, words in (("normal", "normal", ""), ("bold", "normal", " Bold"),
+                                     ("normal", "italic", " Italic"),
+                                     ("bold", "italic", " Bold Italic")):
+            for size in (8, 30, 70):
+                spec = fs.FontSpec(family, weight, style, size)
+                s = fs.format(spec)
+                count += 1
+                if (s != "%s%s%s %d" % (family, comma, words, size) or fs.parse(s) != spec
+                        or fs.format(fs.parse(s)) != s):
+                    wrong.append(s)
+    assert count == 36
+    assert wrong == []
+    assert fs.format(fs.FontSpec("Times New Roman", "normal", "normal", 8)) == (
+        "Times New Roman, 8")
+    assert fs.format(fs.FontSpec("Times New Roman", "bold", "italic", 70)) == (
+        "Times New Roman, Bold Italic 70")
+    spec = fs.parse("Times New Roman 8")
+    assert (spec.family, spec.style, spec.size) == ("Times New", "normal", 8)
+    assert fs.format(spec) == "Times New 8"
+    assert fs.format(fs.FontSpec("Univers 45", "normal", "normal", None)) == "Univers 45,"
+    assert fs.parse("Univers 45,") == fs.FontSpec("Univers 45", "normal", "normal", None)
+    assert fs.format(fs.FontSpec("Univers 45", "bold", "normal", None)) == "Univers 45 Bold"
+    assert fs.format(fs.FontSpec("Univers 45", "normal", "normal", 12)) == "Univers 45 12"
+    for plain in ("Serif 70", "Serif 30", "Sans 12", "Segoe UI Semi-Bold 11"):
+        assert fs.format(fs.parse(plain)) == plain
+    with pytest.raises(ValueError):
+        fs.parse("Sans 12px")

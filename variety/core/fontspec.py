@@ -91,8 +91,18 @@ def parse(s):
 
 
 def format(spec):
-    """FontSpec → Pango font string; normal weight and style and a None size are omitted."""
+    """FontSpec → Pango font string; normal weight and style and a None size are omitted.
+
+    The family gets Pango's trailing comma (`pango_font_description_to_string`,
+    `pango/fonts.c:1744-1757` at tag 1.56.3) when its last word is an option word, or reads
+    as a size while no option word and no size follow: `Times New Roman, 8`, `Univers 45,`.
+    `parse` drops the comma."""
     parts = [spec.family] if spec.family else []
+    last = spec.family.split()[-1].lower() if spec.family.split() else ""
+    if last in _STYLES or last in _WEIGHTS or last in _EXTRA or (
+            _SIZE.match(last) and spec.weight == "normal" and spec.style == "normal"
+            and not spec.extra and spec.size is None):
+        parts[0] += ","
     if spec.weight != "normal":
         parts.append(spec.weight.title())
     if spec.style != "normal":
