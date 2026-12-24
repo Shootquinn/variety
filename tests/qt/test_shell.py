@@ -9,8 +9,9 @@ Interface this suite fixes (DECLARED, red stage S3; the S6r rows at S7):
   `Shell.tray_icon`. It builds `Tray(facade, platform, scheduler, tray_icon, shell)` and sets
   `ui_port.shell` to itself. The `Tray` holds the icon (`Tray.icon`) and the Shell
   (`Tray.shell`) and no port; the port holds no `tray` (S6r, `[7.1a2] fix` 2) and no
-  `tray_icon` (`[7.1b]`). `Shell.close()`
-  hides the tray icon, then closes the watcher; a second call does nothing.
+  `tray_icon` (`[7.1b]`). `Shell.close()` calls `Tray.close()`, which cancels the tray's
+  pending scheduler handles and hides the tray icon, then closes the watcher; a second call
+  does nothing. After `Shell.close()` no handle that a part posted is pending (S8 FIX-1).
 - `Shell` members the port forwards to, one per `UIPort` member (15): `notify(title, message,
   icon, important)`, `refresh_tray(state)`, `alert(title, message, important)`,
   `thumbs_mark_active(file, position)`, `thumbs_add(kind, file, at_front)`,
@@ -152,10 +153,23 @@ def test_qsh01_parts(tmp_path, monkeypatch):
         r.close()
 
 
-def test_qsh01_close(rig):
-    """QSH-01 [close]: with the icon shown, `close()` hides the tray icon before it closes the
-    watcher; a second `close()` calls nothing."""
+def test_qsh01_close(rig, monkeypatch):
+    """QSH-01 [close] (S8 FIX-1): a refresh with `auto_changed` and the icon option "None",
+    then a notification, leave two pending handles (the 2 s re-enable and the hold release)
+    and a visible icon. `close()` leaves none of the collected handles pending and hides the
+    tray icon before it closes the watcher; a second `close()` calls nothing."""
+    from variety.core.ui_port import TrayState
+
     shell = rig.shell
+    monkeypatch.setattr(_shell_mod(), "tray_available", lambda: True)
+    monkeypatch.setattr(shell.tray_icon, "showMessage", lambda *args, **kwargs: None)
+    handles, call_later = [], rig.scheduler.call_later
+
+    def collecting(*args, **kwargs):
+        handles.append(call_later(*args, **kwargs))
+        return handles[-1]
+
+    monkeypatch.setattr(rig.scheduler, "call_later", collecting)
     order = []
     watcher_close = shell.watcher.close
 
@@ -164,13 +178,19 @@ def test_qsh01_close(rig):
         watcher_close()
 
     shell.watcher.close = close
-    shell.tray_icon.show()
+    shell.refresh_tray(TrayState(icon=None, auto_changed=True))
+    shell.notify("t", "m")
+    assert len(handles) == 2 and all(h.pending for h in handles), handles
     assert shell.tray_icon.isVisible()
     shell.close()
+    assert [h for h in handles if h.pending] == [], handles
     assert order == [("watcher", False)], order
     assert not shell.tray_icon.isVisible()
+    hides, cancels = [], []
+    monkeypatch.setattr(shell.tray_icon, "hide", lambda: hides.append(1))
+    monkeypatch.setattr(rig.scheduler, "cancel", lambda handle: cancels.append(handle))
     shell.close()
-    assert order == [("watcher", False)], order
+    assert (order, hides, cancels) == ([("watcher", False)], [], []), (order, hides, cancels)
 
 
 # ---- QSH-02 -----------------------------------------------------------------------------------

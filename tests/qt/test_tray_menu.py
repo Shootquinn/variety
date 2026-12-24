@@ -7,7 +7,8 @@ Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(faca
 scheduler, icon, shell)` (S16r F-1; S6r, W2-SE1 F-1) is built on the GUI thread by the `Shell`
 (7.1a2; the rig is the one of `tests/qt/_builder.py`). It takes the Shell's tray icon as
 `Tray.icon` and sets `Tray.menu` (a `QMenu`) as its context menu;
-`QtUIPort.refresh_tray(state)` reaches `Tray.refresh(state)` through the Shell. `Tray.actions` maps each spec
+`QtUIPort.refresh_tray(state)` reaches `Tray.refresh(state)` through the Shell.
+`Tray.actions` maps each spec
 `id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
 `QAction` of the submenu. `Tray.icon_path` is the file of the last icon set: the bundled
 `.svg` of a name (TI-1, 7.1b), a user file as given. The slideshow

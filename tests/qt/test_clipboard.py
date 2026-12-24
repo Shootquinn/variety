@@ -1,4 +1,5 @@
-"""CB-02..CB-05: clipboard monitor and quote copy (TP-6.3b; CB-05: TP-7.1a, W2-SE1 F-5; upstream `VarietyWindow.py:309-335`,
+"""CB-02..CB-05: clipboard monitor and quote copy (TP-6.3b; CB-05: TP-7.1a, W2-SE1 F-5;
+upstream `VarietyWindow.py:309-335`,
 `:2963-2968` at `07dab4c`; `Options.py:686-690`; `ImageFetcher.py:30`;
 `tests/core/method_allocation.csv:14`, `:172`).
 

@@ -24,7 +24,8 @@ Quote Preferences → `shell.show_preferences(page="quotes_box")`, Where is it f
 `refresh(state)` is the UI half of `update_indicator` and `update_indicator_icon`: one pass over
 the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
 `variety-indicator*.svg` (TI-1: 48 x 48 at a 48 px request, where the PNG of each name gives
-22 x 22; probe 7b); a readable image path is used as the icon, loaded as given. After an automatic change
+22 x 22; probe 7b); a readable image path is used as the icon, loaded as given. After an
+automatic change
 Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
 values of the latest state; the delay is one `scheduler.call_later` handle, cancelled by the
 next refresh (no `QTimer` here, QB-02). The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
@@ -39,6 +40,9 @@ hold is pending `_set_icon(None)` records the choice and does not hide (a `NIM_D
 inside the window, `qwindowssystemtrayicon.cpp:160-165`, `:284-293` at Qt `v6.12.1`); a
 refresh that turns the icon on cancels the pending release. Declared difference NT-1: with
 `icon` "None" the tray icon and its menu are in the notification area for the window.
+`close()` (S8 FIX-1) cancels the two handles the tray can hold pending, the hold release and
+the 2 s re-enable, and hides the icon: after `Shell.close()` no handle that a part posted is
+pending.
 
 Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
 events to a tray icon on Windows (S14 SC-1, `qwindowssystemtrayicon.cpp:370-423` at Qt
@@ -368,3 +372,12 @@ class Tray:
         self._hold = None
         if self._choice is None:
             self.icon.hide()
+
+    def close(self):
+        """Called once by `Shell.close()`: no pending handle of the tray is left, the icon is
+        hidden."""
+        self._cancel_hold()
+        if self._reenable is not None:
+            self.scheduler.cancel(self._reenable)
+            self._reenable = None
+        self.icon.hide()

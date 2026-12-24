@@ -7,7 +7,8 @@
 S16r F-6).
 
 The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and no other part
-(S6r, W2-SE1 F-1; `tray_icon` left at `[7.1b]`). All 15 members forward to the Shell and return its value:
+(S6r, W2-SE1 F-1; `tray_icon` left at `[7.1b]`). All 15 members forward to the Shell and
+return its value:
 `alert` passes `warning` as the Shell's third argument and `thumbs_add` passes `at_front` as
 its third. With no Shell attached each logs at INFO and returns its default (`add_sources` 0,
 `ask_privacy` False, as `HeadlessUIPort.ask_privacy`); `alert` shows no box (a box with no

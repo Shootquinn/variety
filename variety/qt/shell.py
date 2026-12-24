@@ -8,8 +8,9 @@ once, by `variety.qt.app.run_loop`. It builds and holds `tray_icon` (a hidden
 tray_icon, self)`), then sets `ui_port.shell` to itself. Each part takes its collaborators by
 constructor; a part holds no port and reaches another part through the `Shell` (S6r, F-1).
 `alerts` holds every alert box still open. `close()` closes the parts in reverse order: the
-alert boxes (each closed and destroyed), the tray icon (hidden), the watcher; a second call
-does nothing.
+alert boxes (each closed and destroyed), the tray (`Tray.close()`: its pending handles
+cancelled, the icon hidden), the watcher; a second call does nothing. After `close()` no
+scheduler handle that a part posted is pending (S8 FIX-1).
 
 `QtUIPort` forwards its 15 members here, each on the GUI thread:
 - `notify(title, message, icon, important)` (TP-7.1b): `tray.hold_visible(NOTIFY_MS +
@@ -57,7 +58,7 @@ the dialog shows, unless `hold_queue=True` (the two first-run dialogs, which run
 the dialog's code; 0 is the dismiss path for every caller.
 
 One writer (S6r, W2-SE1 F-6): the `Tray` owns the tray icon's image and visibility. `Shell`
-calls `show()` and `setIcon` nowhere, and `hide()` only in `close()`.
+calls `show()`, `setIcon` and `hide()` nowhere (S8 FIX-1: `close()` calls `Tray.close()`).
 """
 
 import functools
@@ -105,7 +106,7 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
-        self.tray_icon.hide()
+        self.tray.close()
         self.watcher.close()
 
     def run_modal(self, dialog, *, hold_queue=False):
