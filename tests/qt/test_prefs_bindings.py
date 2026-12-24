@@ -68,12 +68,12 @@ class Fixture:
         self.rows = {
             "check": Row("wallpaper_auto_rotate", ("check",), "fixture", "check"),
             "combo": Row("wallpaper_display_mode", ("mode",), "fixture", "combo"),
-            "folder": Row("favorites_folder", ("folder",), "fixture", "folder"),
+            "folder": Row("favorites_folder", ("folder",), "fixture", "part"),
             "time": Row("change_interval", ("text", "unit"), "fixture", "time", apply="slow",
                         minimum=5)}
         if custom is not None:
             self.rows["custom"] = Row("filters", ("check",), "fixture", "custom",
-                                      load=custom[0], save=custom[1])
+                                      load=custom[0], save=custom[1], after=custom[2])
         self.binder = bindings.Binder(rig.shell, self.widgets.__getitem__,
                                       table=list(self.rows.values()), sensitivity=[])
         self.binder.connect()
@@ -92,21 +92,29 @@ class Fixture:
         self.top.deleteLater()
 
 
-@pytest.mark.parametrize("case", ["check", "combo", "folder", "time_set", "time_read_min",
+@pytest.mark.parametrize("case", ["check", "combo", "part", "time_set", "time_read_min",
                                   "time_read_bad", "custom"])
 def test_pb01_binding_kinds(case, make, tmp_path):
     """PB-01 (RED-B). Each case: the file's value on the widget after `load()`, the
     widget's value in the file after `save()`. [check] False in the file → unchecked;
     checked → True. [combo] `zoom` in the file → the item whose data is `zoom`; the third
-    item chosen → its id. [folder] the file's folder on the chooser; another folder set →
-    that folder. [time_set] 900 → `15` minutes; 5 → `5` seconds; 86400 → `1` days; 3 → `5`
+    item chosen → its id. [part] (review S14 FIX-66; W2-SE2 F-2) a `part` row on a
+    `FolderChooser`: `load(value)` puts the file's folder on the chooser, `save(current)`
+    gives the folder set on it, and the chooser's `on_change` posts the apply; a fixture
+    part records `load` with the option value and `save` with the fresh value; on the
+    built dialog `find` gives a part of `parts` before a widget of the same name, and
+    `filters_grid` is a part.
+    [time_set] 900 → `15` minutes; 5 → `5` seconds; 86400 → `1` days; 3 → `5`
     seconds (`:543-551`; `Options.read` and `set_time` both raise 3 to 5). [time_read_min]
     `1` seconds with minimum 5 → 5 (`:562-574`). [time_read_bad] `abc` → the file's value
-    stays. [custom] a `custom` row: `load()` calls its `load` once and `save()` its `save`
-    once, each with `(find, options)`, and `_prefs.bound` lists the row by `attr`."""
+    stays. [custom] (FIX-67; W2-SE2 F-3) a `custom` row: `load()` calls its `load` once and
+    `save()` its `save` once, each with `(binder, options)`; `binder` gives `find`, `shell`
+    and the dict `state`, which holds a value from the load at the save; `after(binder,
+    options)` runs once per apply, after `reload_config`, and not at all with
+    `facade.running` False; `_prefs.bound` lists the row by `attr`."""
     from variety.qt.preferences import bindings
 
-    assert set(bindings.KINDS) == {"check", "combo", "folder", "time", "custom"}, bindings.KINDS
+    assert set(bindings.KINDS) == {"check", "combo", "time", "part", "custom"}, bindings.KINDS
     if case == "check":
         rig = make("wallpaper_auto_rotate = False\n")
         fx = Fixture(rig)
@@ -126,16 +134,56 @@ def test_pb01_binding_kinds(case, make, tmp_path):
         fx.mode.setCurrentIndex(other)
         fx.binder.save()
         assert _prefs.file_options().wallpaper_display_mode == modes[other]
-    elif case == "folder":
+    elif case == "part":
+        from PySide6.QtWidgets import QPushButton
+
+        from variety.qt.dialogs.folder_chooser import FolderChooser
+
         first, second = tmp_path / "favs one", tmp_path / "favs two"
-        rig = make("favorites_folder = %s\n" % first.as_posix())
+        rig = make("favorites_folder = %s\n" % first.as_posix(), dialog=True)
         fx = Fixture(rig)
-        fx.binder.load()
+        fx.loaded(rig)
         assert os.path.normcase(fx.folder.get_folder()) == os.path.normcase(str(first))
         fx.folder.set_folder(str(second))
         fx.binder.save()
         saved = os.path.expanduser(_prefs.file_options().favorites_folder)
         assert os.path.normcase(os.path.normpath(saved)) == os.path.normcase(str(second))
+        writes = []
+        fx.binder.save = lambda: writes.append(1)
+        fx.folder.on_change()
+        rig.scheduler.advance(bindings.FAST_MS)
+        assert writes == [1], writes
+
+        class Part:
+            on_change = None
+            seen = []
+
+            def load(self, value):
+                self.seen.append(("load", value))
+
+            def save(self, current):
+                self.seen.append(("save", current))
+                return "from the part"
+
+        part = Part()
+        one = bindings.Binder(rig.shell, {"p": part}.__getitem__, sensitivity=[], table=[
+            bindings.Row("wallpaper_display_mode", ("p",), "fixture", "part")])
+        one.connect()
+        assert callable(part.on_change)
+        one.load()
+        one.save()
+        one.close()
+        assert part.seen == [("load", "os"), ("save", "os")], part.seen
+        assert _prefs.file_options().wallpaper_display_mode == "from the part"
+        dialog = rig.prefs
+        button = QPushButton(dialog)
+        button.setObjectName("fixture_chooser")
+        assert dialog.find("fixture_chooser") is button
+        chooser = dialog.parts["fixture_chooser"] = FolderChooser(button)
+        assert dialog.find("fixture_chooser") is chooser
+        assert dialog.find("filters_grid") is dialog.parts["filters_grid"]
+        with pytest.raises(KeyError):
+            dialog.find("no_such_id")
     elif case == "time_set":
         shown = {}
         rig = make()
@@ -172,18 +220,29 @@ def test_pb01_binding_kinds(case, make, tmp_path):
     else:
         seen = []
 
-        def load(find, options):
-            seen.append(("load", find("check") is fx.check, type(options).__name__))
+        def load(binder, options):
+            binder.state["loaded"] = "kept"
+            seen.append(("load", binder.find("check") is fx.check, type(options).__name__))
 
-        def save(find, options):
-            seen.append(("save", find("check") is fx.check, type(options).__name__))
+        def save(binder, options):
+            seen.append(("save", binder.find("check") is fx.check, type(options).__name__,
+                         binder.state.get("loaded"), binder.shell is rig.shell))
+
+        def after(binder, options):
+            seen.append(("after", binder is fx.binder, type(options).__name__,
+                         _prefs.calls(rig, "reload_config")))
 
         rig = make()
-        fx = Fixture(rig, custom=(load, save))
+        fx = Fixture(rig, custom=(load, save, after))
         fx.binder.load()
         assert seen == [("load", True, "Options")], seen
         fx.binder.save()
-        assert seen == [("load", True, "Options"), ("save", True, "Options")], seen
+        assert seen[1:] == [("save", True, "Options", "kept", True),
+                            ("after", True, "Options", 1)], seen
+        rig.engine.running = False
+        fx.binder.save()
+        assert seen[3:] == [("save", True, "Options", "kept", True)], seen
+        assert _prefs.calls(rig, "reload_config") == 1
         table = list(fx.rows.values())
         assert _prefs.bound(table)["filters"].kind == "custom"
         assert sorted(_prefs.bound(table)) == ["change_interval", "favorites_folder", "filters",
@@ -208,7 +267,8 @@ def test_pa01_apply_timing(case, make, monkeypatch):
     100 ms; a click while `loading` → hidden, one `trigger_download`, no apply. [window_close]
     the window closed → hidden, one `trigger_download`, 0 `write` after 1,000 ms; with an
     apply pending from an earlier change the close leaves it: one `write` at its time
-    (W2-SE1 N-7).
+    (W2-SE1 N-7); Escape on the shown dialog → hidden, one more `trigger_download`, no
+    further `write` after 1,000 ms (review S14 FIX-61).
     [fresh] an attribute no row binds, changed in the file by another writer
     after `load()`, keeps the file's value at the apply. [error] `write` raising → one
     `alert`, 0 `reload_config`, the dialog still shown, and the next change applies; `write`
@@ -269,6 +329,16 @@ def test_pa01_apply_timing(case, make, monkeypatch):
         clock.advance(1)
         assert state() == (1, 1), state()
         clock.advance(5000)
+        assert state() == (1, 1), state()
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        dialog.reload()
+        clock.advance(bindings.LOADING_MS)
+        dialog.show()
+        QTest.keyClick(dialog, Qt.Key.Key_Escape)
+        assert (dialog.isVisible(), _prefs.calls(rig, "trigger_download")) == (False, 3)
+        clock.advance(1000)
         assert state() == (1, 1), state()
         return
 

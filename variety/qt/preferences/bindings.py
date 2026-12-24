@@ -10,11 +10,16 @@ holds:
 - `tab`: the notebook page id;
 - `kind`, one of `KINDS`. `check`: `ids[0]` is a `QCheckBox`. `combo`: `ids[0]` is a
   `QComboBox` whose item data is the option value; with no current item the option keeps
-  its value. `folder`: `ids[0]` gives a
-  `FolderChooser`. `time`: `ids` is (a `QLineEdit`, a unit `QComboBox` whose item data is the
+  its value. `time`: `ids` is (a `QLineEdit`, a unit `QComboBox` whose item data is the
   unit in seconds); `minimum` is the least number of seconds written (upstream `read_time`).
-  `custom`: `load(find, options)` sets the widgets and `save(find, options)` writes the
-  option;
+  `part` (review S14 FIX-66): `ids[0]` gives a part, an object that shows one option:
+  `load(value)` shows the option value, `save(current)` takes the value of the fresh read
+  and returns the value to write, and the part calls its `on_change` (set by `connect()`)
+  at a user change (`FolderChooser`, `FilterGrid`).
+  `custom` (FIX-67): `load(binder, options)` sets the widgets and `save(binder, options)`
+  writes the option; `binder` gives `find`, `shell` and `state`, a dict the row's callables
+  keep values in from one call to the next. An optional `after(binder, options)` runs once
+  per apply after `facade.reload_config()`, and only while `facade.running`;
 - `apply`: `fast` (the apply runs `FAST_MS` after a change) or `slow` (`SLOW_MS`, a text
   entry);
 - `source`: `options`, `platform` (a value the Platform holds) or `added` (an option the port
@@ -24,20 +29,24 @@ holds:
 {controller id: its checked state} and returns the dependent's enabled state.
 `Binder.evaluate()` is the one function that sets the enabled state of a dependent, after
 every load and every change of a controller. `DONE_TABS` names the notebook pages whose
-controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filters` row is
-`FILTERS_ROW`, a `custom` row on the part `filters_grid` (`fill(filters)`, `boxes`):
-upstream sets the flag of each `options.filters` entry in place (`:1088-1089`).
+controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filters` row is a
+`part` row on `filters_grid`: upstream sets the flag of each `options.filters` entry in
+place (`:1088-1089`).
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
-- `load()` (upstream `reload`): a fresh `Options()` read, every row's widgets set, then
-  `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
+- `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
+  set, then `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
   `:364-373`); a second `load()` inside that time starts the time again.
+- `flush()`: a pending apply runs now (`cancel()`, `save()`). Declared difference (review
+  S14 FIX-70; W2-SE2 N-3): upstream's `reload` leaves the apply timer running, and the
+  apply then writes the reloaded widgets, so a change made under 100 ms before the dialog
+  was hidden and shown again is lost.
 - `save()` (upstream `apply`): a fresh `Options()` read, every row written, `write()`, then
-  `facade.reload_config()` when `facade.running` (`:1132-1137`). A failure is logged and,
-  when `facade.running`, shown through `shell.alert` (`:1141-1153`).
-- `connect()`: a user change of a `check`, `combo`, `folder` or `time` row calls
-  `changed(row)`; a change of a controller calls `evaluate()`. The part that owns the
+  `facade.reload_config()` and every row's `after` when `facade.running` (`:1132-1137`). A
+  failure is logged and, when `facade.running`, shown through `shell.alert` (`:1141-1153`).
+- `connect()`: a user change of a `check`, `combo`, `part` or `time` row calls
+  `changed(row)`; a change of a controller calls `evaluate()`. The code that owns the
   widgets of a `custom` row calls `changed(row)` itself.
 - `changed(row)` posts `save` after `FAST_MS` or `SLOW_MS`; `post(delay_ms)` does it for a
   delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
@@ -48,7 +57,6 @@ the part) of an id; `shell` gives the facade, the scheduler and `alert`.
 
 import dataclasses
 import logging
-import os
 from typing import Any, Callable, Optional, Tuple
 
 from variety.Options import Options
@@ -59,7 +67,7 @@ FAST_MS = 100  # upstream `delayed_apply`, 0.1 s
 SLOW_MS = 1000  # upstream `delayed_apply_slow`, 1 s
 LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
-KINDS = ("check", "combo", "folder", "time", "custom")
+KINDS = ("check", "combo", "time", "part", "custom")
 ADDED_OPTIONS = ()
 DONE_TABS = ("effects_box",)
 
@@ -75,25 +83,13 @@ class Row:
     load: Optional[Callable[..., Any]] = None
     save: Optional[Callable[..., Any]] = None
     minimum: int = 5
+    after: Optional[Callable[..., Any]] = None
 
 
-def _filters_load(find, options):
-    find("filters_grid").fill(options.filters)
-
-
-def _filters_save(find, options):
-    boxes = find("filters_grid").boxes
-    for f in options.filters:
-        if f[1] in boxes:
-            f[0] = boxes[f[1]].isChecked()
-
-
-FILTERS_ROW = Row("filters", ("filters_grid",), "effects_box", "custom",
-                  load=_filters_load, save=_filters_save)
 TABLE = [
     Row("wallpaper_auto_rotate", ("wallpaper_auto_rotate",), "effects_box", "check"),
     Row("wallpaper_display_mode", ("wallpaper_display_mode",), "effects_box", "combo"),
-    FILTERS_ROW,
+    Row("filters", ("filters_grid",), "effects_box", "part"),
 ]
 SENSITIVITY = []
 
@@ -106,6 +102,7 @@ class Binder:
         self.sensitivity = SENSITIVITY if sensitivity is None else sensitivity
         self.loading = False
         self.options = None
+        self.state = {}
         self._pending = None
         self._guard = None
 
@@ -118,7 +115,7 @@ class Binder:
                 self.find(row.ids[0]).toggled.connect(slot)
             elif row.kind == "combo":
                 self.find(row.ids[0]).currentIndexChanged.connect(slot)
-            elif row.kind == "folder":
+            elif row.kind == "part":
                 self.find(row.ids[0]).on_change = slot
             elif row.kind == "time":
                 self.find(row.ids[0]).textChanged.connect(slot)
@@ -134,7 +131,13 @@ class Binder:
 
     # ---- load ---------------------------------------------------------------------------------
 
+    def flush(self):
+        if self._pending is not None:
+            self.cancel()
+            self.save()
+
     def load(self):
+        self.flush()
         self.loading = True
         try:
             self.options = Options()
@@ -153,7 +156,7 @@ class Binder:
 
     def _load_row(self, row, options):
         if row.kind == "custom":
-            row.load(self.find, options)
+            row.load(self, options)
             return
         value = getattr(options, row.attr)
         if row.kind == "check":
@@ -161,8 +164,8 @@ class Binder:
         elif row.kind == "combo":
             combo = self.find(row.ids[0])
             combo.setCurrentIndex(combo.findData(value))
-        elif row.kind == "folder":
-            self.find(row.ids[0]).set_folder(os.path.expanduser(value))
+        elif row.kind == "part":
+            self.find(row.ids[0]).load(value)
         elif row.kind == "time":
             text, unit = self.find(row.ids[0]), self.find(row.ids[1])
             seconds = max(int(value), TIME_SHOWN_MIN)
@@ -176,15 +179,16 @@ class Binder:
 
     def _save_row(self, row, options):
         if row.kind == "custom":
-            row.save(self.find, options)
+            row.save(self, options)
         elif row.kind == "check":
             setattr(options, row.attr, self.find(row.ids[0]).isChecked())
         elif row.kind == "combo":
             combo = self.find(row.ids[0])
             if combo.currentIndex() >= 0:
                 setattr(options, row.attr, combo.currentData())
-        elif row.kind == "folder":
-            setattr(options, row.attr, self.find(row.ids[0]).get_folder())
+        elif row.kind == "part":
+            part = self.find(row.ids[0])
+            setattr(options, row.attr, part.save(getattr(options, row.attr)))
         elif row.kind == "time":
             text, unit = self.find(row.ids[0]), self.find(row.ids[1])
             try:
@@ -207,6 +211,9 @@ class Binder:
             options.write()
             if facade.running:
                 facade.reload_config()
+                for row in self.table:
+                    if row.after is not None:
+                        row.after(self, options)
         except Exception:
             logger.exception("Error while applying preferences")
             if facade.running:

@@ -7,7 +7,9 @@ button shows a folder icon and `Util.collapseuser(folder)` with the folder as to
 system's folder dialog (`:64-89`); the module name is read at the call, so a test replaces it
 (DL-09). A path sets the folder and calls `on_change()` once; `""` (the user canceled)
 changes nothing. The button's accessible name is "Choose a folder" and its accessible
-description the folder.
+description the folder. It is a part of a `part` row of the Preferences bindings (review S14
+FIX-66): `load(value)` sets the folder with `~` expanded, `save(current)` returns the folder
+(`current` while none is set).
 """
 
 import logging
@@ -38,6 +40,12 @@ class FolderChooser:
         self.button.setText(Util.collapseuser(self.folder).replace("&", "&&"))
         self.button.setToolTip(self.folder)
         self.button.setAccessibleDescription(self.folder)
+
+    def load(self, value):
+        self.set_folder(os.path.expanduser(value))
+
+    def save(self, current):
+        return current if self.folder is None else self.folder
 
     def set_sensitive(self, sensitive):
         self.button.setEnabled(sensitive)

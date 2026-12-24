@@ -52,6 +52,10 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   its `reload()` first; a request while it is visible raises it with its controls as they
   are. `page` selects that notebook page. `focus_current` selects the source row of the
   current image from `[7.2b2]`.
+- `preferences(create=True)` (review S14 FIX-65; W2-SE2 F-1): the Preferences dialog, the
+  `preferences` window of `_windows`. The first call builds it unshown, linked to
+  `open_url`; this is the one call of `PreferencesDialog(` (QB-02), and the test builder and
+  `capture_screens.py` take the dialog here. With `create=False` and no dialog: None.
 - `server_status_changed()`: the open Preferences dialog shows the status message again
   (`update_status()`); with no dialog nothing is done.
 - `add_sources`: logs and returns 0; it lands at 7.2b.
@@ -164,7 +168,7 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
-        preferences = self._windows.get("preferences")
+        preferences = self.preferences(create=False)
         if preferences is not None:
             preferences.binder.close()
         for window in self._windows.values():
@@ -317,20 +321,25 @@ class Shell:
         logger.info("qt shell: options_changed()")
 
     def server_status_changed(self):
-        preferences = self._windows.get("preferences")
+        preferences = self.preferences(create=False)
         if preferences is not None:
             preferences.update_status()
+
+    def preferences(self, create=True):
+        preferences = self._windows.get("preferences")
+        if preferences is None and create:
+            preferences = self._windows["preferences"] = self._linked(PreferencesDialog(self))
+        return preferences
 
     def add_sources(self, source_type, locations):
         logger.info("qt shell: add_sources%r", (source_type, list(locations)))
         return 0
 
     def show_preferences(self, page=None, focus_current=False):
-        preferences = self._windows.get("preferences")
+        preferences = self.preferences(create=False)
         if preferences is not None and not preferences.isVisible():
             preferences.reload()
-        preferences = self._open_once(
-            "preferences", lambda: self._linked(PreferencesDialog(self)))
+        preferences = self._open_once("preferences", self.preferences)
         if page is not None:
             preferences.select_page(page)
         if focus_current:

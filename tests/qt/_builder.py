@@ -23,13 +23,13 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
 - `build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
   dialog=True, default_profile=False)` → the rig of `build` on a `PrefsEngine`, plus `conf`
   (`<profile>/variety.conf`, written with the text `conf` before the first `Options` read)
-  and `prefs` (a `PreferencesDialog(shell)`, unshown; None with `dialog=False`). It sets
+  and `prefs` (`shell.preferences()`, the Shell's dialog, unshown; None with
+  `dialog=False`; review S14 FIX-65). It sets
   the process profile path to `profile`, as the default profile with
-  `default_profile=True`. `close()` destroys `prefs`, closes the shell, stops a scheduler
-  the rig started and puts the three profile globals back; a second `close()` does
-  nothing. The dialog module is imported inside the `dialog=True` branch. In a process
-  where `Options.folders_provider` is None (a `child.py` child, `capture_screens.py`:
-  no fixture plays the host) it is the rig platform's `known_folders` until `close()`.
+  `default_profile=True`. `close()` closes the shell (which destroys the dialog), stops a
+  scheduler the rig started and puts the three profile globals back; a second `close()`
+  does nothing. `Options.folders_provider` is the rig platform's `known_folders` from the
+  build until `close()`, which puts the earlier object back (FIX-71).
 No `WindowsPlatform` is built here.
 """
 
@@ -138,8 +138,7 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
     platform = FakePlatform(str(profile))
     platform.set_capabilities(lock_screen=False, slideshow=slideshow)
     provider = Options.folders_provider
-    if provider is None:
-        Options.folders_provider = platform.known_folders
+    Options.folders_provider = platform.known_folders
     options = Options()
     options.read()
     own_scheduler = scheduler is None
@@ -151,21 +150,13 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
     engine = PrefsEngine(scheduler, options, modes)
     rig = build(profile, platform=platform, scheduler=scheduler, engine=engine)
     rig.conf = path
-    rig.prefs = None
-    if dialog:
-        from variety.qt.preferences.dialog import PreferencesDialog
-
-        rig.prefs = PreferencesDialog(rig.shell)
+    rig.prefs = rig.shell.preferences() if dialog else None
     closed, close_rig = [], rig.close
 
     def close():
         if closed:
             return
         closed.append(True)
-        if rig.prefs is not None:
-            rig.prefs.binder.close()
-            rig.prefs.hide()
-            rig.prefs.deleteLater()
         close_rig()
         if own_scheduler:
             scheduler.stop(1)

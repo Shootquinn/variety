@@ -77,7 +77,8 @@ def test_pft01_dialog_shell(case, make, tmp_path):
     `status_message` sit in no scroll area and in `footer`; `save` is the one
     `QPushButton` outside the pages; `status_message` is hidden with no message.
     [slideshow] `capabilities().slideshow` False → 10 pages in order, no `slideshow_box`
-    widget. [title] a profile that is not the default → "Variety Preferences (Profile:
+    widget; the dialog's `caps` equals the platform's capabilities.
+    [title] a profile that is not the default → "Variety Preferences (Profile:
     <name>)"; the default profile → "Variety Preferences". [empty_pages] every page outside
     `DONE_TABS` holds no child widget, and the seven pages of Step 8 are among them."""
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QWidget
@@ -95,6 +96,7 @@ def test_pft01_dialog_shell(case, make, tmp_path):
     if case == "slideshow":
         rig = make()
         assert rig.platform.capabilities().slideshow is False
+        assert rig.prefs.caps == rig.platform.capabilities()  # read once (review S14 FIX-68)
         notebook, pages = _pages(rig.prefs)
         want = [p for p in _prefs.PAGES if p[0] != "slideshow_box"]
         got = [(page.objectName(), notebook.tabText(i)) for i, page in enumerate(pages)]
@@ -152,13 +154,16 @@ def test_pfw01_wallpaper_tab(case, make):
     `facade.get_display_modes()` in order, and the file's mode is current. [description]
     the label shows the description of the current mode; a second mode chosen → its
     description; a file whose mode id no mode has → no current item and an empty label
-    (`:905-907`). [filters] one `QCheckBox` `filter_<name>` per `options.filters` entry,
+    (`:905-907`), and an apply of `wallpaper_auto_rotate` leaves that id in the file
+    (declared difference, review S14 FIX-59: upstream writes None, `:979`).
+    [filters] one `QCheckBox` `filter_<name>` per `options.filters` entry,
     text `Texts.FILTERS.get(name, name)`, checked = the entry's flag (one flag set in the
     file first). [filters_refresh] 20 `reload()` → the same number of filter check boxes
     in `QApplication.allWidgets()` once the deferred deletes have run."""
     from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel
 
     from variety import Texts
+    from variety.qt.preferences import bindings
 
     rig = make("wallpaper_display_mode = zoom\n")
     dialog, modes = rig.prefs, rig.engine.get_display_modes()
@@ -177,6 +182,11 @@ def test_pfw01_wallpaper_tab(case, make):
         rig.conf.write_text("wallpaper_display_mode = gone\n", encoding="utf-8")
         dialog.reload()
         assert (combo.currentIndex(), label.text()) == (-1, "")
+        rig.scheduler.advance(bindings.LOADING_MS)
+        _dialogs.child(dialog, "wallpaper_auto_rotate", QCheckBox).setChecked(False)
+        rig.scheduler.advance(bindings.FAST_MS)
+        now = _prefs.file_options()
+        assert (now.wallpaper_auto_rotate, now.wallpaper_display_mode) == (False, "gone")
         return
 
     def boxes():
@@ -211,21 +221,31 @@ def test_pfw01_wallpaper_tab(case, make):
 def test_psp01_show_preferences(case, make, monkeypatch):
     """PSP-01 (RED-B). [once] two `Shell.show_preferences()` → one dialog, visible, the
     `preferences` window of `Shell._windows`; hidden, `show_preferences(focus_current=True)`
-    shows that one (review S12s FIX-57; the source row is selected from `[7.2b2]`). [reload]
+    shows that one (review S12s FIX-57; the source row is selected from `[7.2b2]`).
+    `Shell.preferences()` is that dialog and its `link_activated` has one receiver; the
+    `prefs` of a rig built with its dialog is the `Shell`'s, unshown, with one receiver, and
+    `show_preferences()` leaves it the one Preferences top-level; `preferences(create=False)`
+    with no dialog is None (review S14 FIX-65; W2-SE2 F-1). [reload]
     visible, the file changed, a second
     request → the control keeps its state (raised, no reload); hidden, a request → the
-    control shows the file's value. [quotes_page] the tray entry `quotes_preferences` →
+    control shows the file's value; a change, the window closed and a request 50 ms later →
+    the file holds the change after one `write`, the control shows it, and no second apply
+    follows (FIX-70: a load first runs a pending apply).
+    [quotes_page] the tray entry `quotes_preferences` →
     the current page is `quotes_box` (declared difference QP-1). [first_run]
     `ui_port.show_preferences()` inside a scheduler callback shows the dialog and returns.
     [status] `facade.server_options` with a text for the running version and one for `*`,
     then `ui_port.server_status_changed()` → `status_message` shows the version's text,
-    stripped; with the `*` text alone → that text; with none → hidden and empty; a text
+    stripped; with the `*` text alone → that text, and the label is no Tab stop
+    (`NoFocus`); a text that holds a link → `TabFocus` (FIX-60); with none → hidden and
+    empty; a text
     that holds `%SMART_PROFILE_URL%` → hidden and empty (upstream `:94-98`; the port has
     no profile URL). The label wraps (`.ui:4433`), opens no link itself, and its
     `linkActivated` reaches `Platform.open_url` once (review S12s FIX-56).
     [shell_close] the dialog visible with an apply pending, `Shell.close()` → 0 `write`, 0
     `reload_config`, 0 `trigger_download` after 1,000 ms, and no Preferences dialog in
     `QApplication.allWidgets()` once the deferred deletes have run."""
+    from PySide6.QtCore import SIGNAL, Qt
     from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QTabWidget
 
     from variety.qt.preferences import bindings
@@ -256,9 +276,22 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         rig.shell.show_preferences()
         assert _tops(stale) == [dialog] and dialog.isVisible()
         assert rig.shell._windows["preferences"] is dialog
+        assert rig.shell.preferences() is dialog and rig.shell.preferences(create=False) is dialog
+        assert dialog.receivers(SIGNAL("link_activated(QString)")) == 1
         dialog.hide()
         rig.shell.show_preferences(focus_current=True)
         assert _tops(stale) == [dialog] and dialog.isVisible()
+        rig.close()
+        _dialogs.census()
+        built = make(name="built", slideshow=True)  # the builder's dialog is the Shell's
+        assert built.shell.preferences(create=False) is built.prefs
+        assert built.prefs.isVisible() is False
+        assert built.prefs.receivers(SIGNAL("link_activated(QString)")) == 1
+        built.shell.show_preferences()
+        assert _tops(stale) == [built.prefs] and built.prefs.isVisible()
+        bare = built.shell._windows.pop("preferences")
+        assert built.shell.preferences(create=False) is None
+        built.shell._windows["preferences"] = bare
     elif case == "reload":
         check = _dialogs.child(dialog, "wallpaper_auto_rotate", QCheckBox)
         assert check.isChecked() is True
@@ -271,6 +304,17 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         rig.shell.show_preferences()
         assert _tops(stale) == [dialog] and dialog.isVisible()
         assert check.isChecked() is False
+        # a change, hide, a request inside the apply delay (review S14 FIX-70; W2-SE2 N-3)
+        writes = _prefs.count_writes(monkeypatch)
+        clock.advance(bindings.LOADING_MS)
+        check.setChecked(True)
+        clock.advance(bindings.FAST_MS - 50)
+        dialog.close()
+        rig.shell.show_preferences()
+        assert (len(writes), _prefs.file_options().wallpaper_auto_rotate) == (1, True)
+        assert check.isChecked() is True
+        clock.advance(5000)
+        assert (len(writes), _prefs.calls(rig, "reload_config")) == (1, 1)
     elif case == "quotes_page":
         notebook = _dialogs.child(dialog, "notebook", QTabWidget)
         assert notebook.currentWidget().objectName() != "quotes_box"
@@ -288,6 +332,11 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         rig.engine.server_options = {"status_message": {"*": "For every version"}}
         rig.port.server_status_changed()
         assert (status.isHidden(), status.text()) == (False, "For every version")
+        assert status.focusPolicy() == Qt.FocusPolicy.NoFocus  # a plain text is no Tab stop
+        rig.engine.server_options = {"status_message": {
+            "*": "See <a href=\"https://example.org/status\">the notes</a>"}}
+        rig.port.server_status_changed()
+        assert status.focusPolicy() == Qt.FocusPolicy.TabFocus  # review S14 FIX-60
         rig.engine.server_options = {"status_message": {"0.0.0-other": "Other"}}
         rig.port.server_status_changed()
         assert (status.isHidden(), status.text()) == (True, "")

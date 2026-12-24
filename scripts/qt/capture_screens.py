@@ -567,9 +567,7 @@ def _text_rig(args, profile):
     rig.shell.apply_text_size()
     rig.app.processEvents()  # the font change reaches the menus before the first grab
     if args.step == "7_2":
-        from variety.qt.preferences.dialog import PreferencesDialog
-
-        rig.prefs = PreferencesDialog(rig.shell)
+        rig.prefs = rig.shell.preferences()
     effective = rig.shell.text_factor()
     args.text_size = {"system": args.text_scale, "follow": follow, "percent": percent,
                       "effective": effective}

@@ -12,14 +12,14 @@ from tests.qt import _dialogs, _prefs
 from tests.qt._util import watchdog  # noqa: F401 (fixture)
 
 KINDS = {"wallpaper_auto_rotate": "check", "wallpaper_display_mode": "combo",
-         "filters": "custom"}
+         "filters": "part"}
 
 
 @pytest.mark.parametrize("case", ["wallpaper_auto_rotate", "wallpaper_display_mode", "filters",
                                   "load"])
 def test_pfr01_round_trip_wallpaper(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     """PFR-01 (RED-B). The table binds `wallpaper_auto_rotate` (`check`),
-    `wallpaper_display_mode` (`combo`) and `filters` (`custom`) on `effects_box`, each
+    `wallpaper_display_mode` (`combo`) and `filters` (`part`) on `effects_box`, each
     `fast`. [wallpaper_auto_rotate] default True, unchecked → False in the file.
     [wallpaper_display_mode] default `os`, the item `zoom` chosen → `zoom`. [filters] every
     flag False by default, `filter_Grayscale` checked → that entry's flag True and no

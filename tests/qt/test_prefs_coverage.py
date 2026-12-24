@@ -17,7 +17,9 @@ def test_pfc01_coverage(case):
     attribute is a row of the option list on the row's tab, a name of `ADDED_OPTIONS`
     (empty at 7.2a) or a name of `IN_PLACE` on its tab; every row's tab is a done tab, its
     `kind` one of `KINDS`, its `apply` `fast` or `slow`, its `source` `options`, `platform`
-    or `added`; a `custom` row carries both callables. [known_bad] a fixture table over a
+    or `added`; a `custom` row carries both callables; the ids of a row that binds a listed
+    option are not empty and are ids the option list gives that option (review S14 FIX-72;
+    W2-SE2 N-9 b). [known_bad] a fixture table over a
     three-row fixture list: complete → 0 missing; one binding removed → that attribute
     named; a row on a tab that is not done → not asked for; a fixture in-place attribute
     on the done tab → named until a row binds it."""
@@ -52,6 +54,7 @@ def test_pfc01_coverage(case):
     assert tuple(bindings.ADDED_OPTIONS) == (), bindings.ADDED_OPTIONS
     tab_of = {attr: tab for attr, tab, _ids in listed}
     tab_of.update(_prefs.IN_PLACE)
+    ids_of = {attr: ids for attr, _tab, ids in listed}
     wrong = []
     for row in bindings.TABLE:
         if row.tab not in bindings.DONE_TABS:
@@ -66,6 +69,9 @@ def test_pfc01_coverage(case):
             continue
         if row.attr in bindings.ADDED_OPTIONS:
             continue
+        if row.attr in ids_of and not (row.ids and set(row.ids) <= set(ids_of[row.attr])):
+            wrong.append((row.attr, "ids %r, the option list has %r"
+                          % (row.ids, ids_of[row.attr])))
         if tab_of.get(row.attr) != row.tab:
             wrong.append((row.attr, "tab %r, the option list has %r"
                           % (row.tab, tab_of.get(row.attr))))

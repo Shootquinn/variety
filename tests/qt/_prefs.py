@@ -29,7 +29,13 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
   `sensitivity` call `changed(row)` or `evaluate()` on a user change. `changed(row)` posts
   `save` after `FAST_MS` or `SLOW_MS` by `row.apply`; `post(delay_ms)` does it for a delay;
   a newer post replaces the pending one; nothing is posted while `loading`. `cancel()`
-  drops the pending apply. `options` is the last `Options` read.
+  drops the pending apply; `close()` drops the pending apply and the load guard (`Shell.close`
+  calls it); `flush()` runs a pending apply now, and `load()` starts with it. `options` is
+  the last `Options` read; `state` is a dict for the callables of `custom` rows. Kinds
+  from `[7.2a2] fix` (review S14 FIX-66, FIX-67): `part` (`find(ids[0])` has `load(value)`,
+  `save(current)` → the value to write, and `on_change`) in place of `folder`; a `custom`
+  row's `load` and `save` take `(binder, options)`, its optional `after(binder, options)`
+  runs after `reload_config`.
 
 `variety/qt/preferences/dialog.py`:
 - `PreferencesDialog(shell, parent=None)`: a `BaseDialog` named
@@ -52,8 +58,9 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
 
 `variety.qt.shell.Shell`: `show_preferences(page=None, focus_current=False)` through
 `_open_once("preferences", ...)`: built once, reloaded when it was hidden, `page` selected;
-`server_status_changed()` → the open dialog's `update_status()`; `close()` cancels a pending
-apply.
+`server_status_changed()` → the open dialog's `update_status()`; `close()` calls the dialog's
+`Binder.close()`; `preferences(create=True)` → the dialog, built unshown at the first call,
+the one call of `PreferencesDialog(`.
 
 `tests/qt/_builder.py` (BL-02): `MODES` (three display modes with `id`, `title`,
 `description`; the first is `os`); `PrefsEngine(FakeEngine)` with `running` True, `options`

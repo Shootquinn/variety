@@ -130,7 +130,7 @@ SCRIPTS_QT = CLONE / "scripts" / "qt"
 OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
          "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py",
          # TP-7.1d window route: a top-level window class is constructed in `shell.py` only
-         "AboutDialog": "shell.py", "WelcomeDialog": "shell.py",
+         "AboutDialog": "shell.py", "WelcomeDialog": "shell.py", "PreferencesDialog": "shell.py",
          "PrivacyNoticeDialog": "shell.py"}
 NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
@@ -227,6 +227,14 @@ def shell_builders(roots):
     if not owned:
         findings.append(("_builder.py", 0, "no Shell( call"))
     return sorted(findings)
+
+
+def calls_of(roots, name):
+    """Every call `name(` under `roots`, `file` as `<root name>/<path>` (review S14 FIX-65:
+    `PreferencesDialog(` has no call site in `tests/qt/**` or `scripts/qt/**`)."""
+    return sorted(("%s/%s" % (Path(root).name, rel), node.lineno, "%s(" % name)
+                  for root in roots for rel, tree in _trees(root) for node in ast.walk(tree)
+                  if isinstance(node, ast.Call) and _named(node.func) == name)
 
 
 def fixed_sizes(root, waived=()):
@@ -353,7 +361,10 @@ def test_qb02_one_owner(tmp_path):
     `scheduler.py`), `singleShot(` (nowhere), `_blocking.run_modal(` (owner `shell.py`;
     `shell.run_modal(` is no finding), a `.shell` read on a port value (a write is none); a
     `Shell(` in a fixture copy of `tests/qt` beside `_builder.py`. Then `tests/qt/**` and
-    `scripts/qt/**`: `Shell(` in `_builder.py` and nowhere else."""
+    `scripts/qt/**`: `Shell(` in `_builder.py` and nowhere else. `[7.2a2] fix` (review S14
+    FIX-65; W2-SE2 F-1): `PreferencesDialog(` is called in `variety/qt/shell.py` alone (one
+    plant), and in no file of `tests/qt/**` or `scripts/qt/**` (one plant in the fixture
+    copy): the builder and the capture script take the dialog from `Shell.preferences()`."""
     root = _planted_tree(tmp_path, "s = Shell(e, u, p, sched, app)\n"
                                    "icon = QtWidgets.QSystemTrayIcon()\n"
                                    "tray = Tray(e, p, sched, icon, s)\n"
@@ -363,22 +374,29 @@ def test_qb02_one_owner(tmp_path):
                                    "code = _blocking.run_modal(dialog)\n"
                                    "tray = self.ui_port.shell.tray\n"
                                    "code = self.shell.run_modal(dialog)\n"
-                                   "ui_port.shell = s\n")
+                                   "ui_port.shell = s\n"
+                                   "prefs = PreferencesDialog(s)\n")
     planted = [f for f in owner_findings(root) if f[0] == "planted.py"]
     assert planted == [("planted.py", 1, "Shell("), ("planted.py", 2, "QSystemTrayIcon("),
                        ("planted.py", 3, "Tray("), ("planted.py", 4, "ClipboardWatcher("),
                        ("planted.py", 5, "QTimer("), ("planted.py", 6, "singleShot("),
                        ("planted.py", 7, "_blocking.run_modal("),
-                       ("planted.py", 8, "port.shell")], planted
+                       ("planted.py", 8, "port.shell"),
+                       ("planted.py", 11, "PreferencesDialog(")], planted
     findings = owner_findings(QT)
     assert findings == [], findings
     fixture = tmp_path / "tests_qt"
     fixture.mkdir()
     shutil.copy(TESTS_QT / "_builder.py", fixture / "_builder.py")
-    (fixture / "test_planted.py").write_text("shell = Shell(e, u, p, sched, app)\n",
+    (fixture / "test_planted.py").write_text("shell = Shell(e, u, p, sched, app)\n"
+                                            "prefs = dialog.PreferencesDialog(shell)\n",
                                             encoding="utf-8")
     assert shell_builders([fixture]) == [("tests_qt/test_planted.py", 1, "Shell(")]
+    assert calls_of([fixture], "PreferencesDialog") == [
+        ("tests_qt/test_planted.py", 2, "PreferencesDialog(")]
     findings = shell_builders([TESTS_QT, SCRIPTS_QT])
+    assert findings == [], findings
+    findings = calls_of([TESTS_QT, SCRIPTS_QT], "PreferencesDialog")
     assert findings == [], findings
 
 

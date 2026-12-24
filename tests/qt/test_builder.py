@@ -87,6 +87,7 @@ CHILD = CLONE / "tests" / "_harness" / "child.py"
 BL02_DRIVER = """
 import sys
 from pathlib import Path
+from PySide6.QtCore import SIGNAL
 from PySide6.QtWidgets import QApplication, QTabWidget
 app = QApplication(["bl02"])
 from tests.qt import _builder
@@ -94,6 +95,11 @@ rig = _builder.build_prefs(Path(sys.argv[1]))
 notebook = rig.prefs.findChild(QTabWidget, "notebook")
 print("BL02 platform %s pages %d conf %s" % (app.platformName(), notebook.count(), rig.conf))
 print("BL02 options %s" % rig.prefs.binder.options.configfile)
+rig.shell.show_preferences()
+tops = [w for w in app.topLevelWidgets() if w.objectName() == "preferences_variety_dialog"]
+print("BL02 shell dialog %s tops %d receivers %d" % (
+    rig.shell._windows.get("preferences") is rig.prefs, len(tops),
+    rig.prefs.receivers(SIGNAL("link_activated(QString)"))))
 rig.close()
 print("BL02 closed")
 """
@@ -114,6 +120,7 @@ def _bl02_child(tmp_path):
     conf = profile / "variety.conf"
     assert "BL02 platform offscreen pages 10 conf %s" % conf in r.stdout, r.stdout
     assert "BL02 options " in r.stdout and "BL02 closed" in r.stdout, r.stdout
+    assert "BL02 shell dialog True tops 1 receivers 1" in r.stdout, r.stdout
     named = r.stdout.split("BL02 options ", 1)[1].splitlines()[0]
     assert os.path.normcase(os.path.normpath(named)) == os.path.normcase(str(conf)), named
     assert conf.is_file()
@@ -129,9 +136,13 @@ def test_bl02_preferences_builder(case, tmp_path):
     `reload_config`; the path is outside the host roots of rule 15 while
     `%LOCALAPPDATA%\\variety\\variety.conf` is inside, and the hook is installed; after
     `close()` the three profile globals are the ones from before the build and a second
-    `close()` does nothing. [child] a `child.py` child builds the dialog offscreen from
-    `build_prefs`, prints its 10 pages and its `Options` path under `tmp_path`, closes and
-    exits 0."""
+    `close()` does nothing; inside the rig `Options.folders_provider` is the rig platform's
+    `known_folders`, and after `close()` it is the object from before the build (review S14
+    FIX-71; W2-SE2 N-7). [child] a `child.py` child builds the dialog offscreen from
+    `build_prefs`, prints its 10 pages and its `Options` path under `tmp_path`; `rig.prefs`
+    is the `preferences` window of `Shell._windows`, `show_preferences()` leaves one
+    Preferences top-level and its `link_activated` has one receiver (FIX-65; W2-SE2 F-1);
+    it closes and exits 0."""
     import importlib
     import os
 
@@ -148,11 +159,14 @@ def test_bl02_preferences_builder(case, tmp_path):
     names = ("__profile_path", "__default_path", "__profiles_root")
     before = [getattr(profile_module, name) for name in names]
     profile = tmp_path / "profile"
+    provider = Options.folders_provider
     rig = _builder.build_prefs(profile, dialog=False)
     try:
         def same(path):
             return os.path.normcase(os.path.normpath(str(path)))
 
+        assert provider is not None, "no fixture plays the host here"
+        assert Options.folders_provider == rig.platform.known_folders, Options.folders_provider
         assert rig.prefs is None
         assert same(rig.conf) == same(profile / "variety.conf") and rig.conf.is_file()
         for options in (rig.engine.options, Options()):
@@ -172,5 +186,7 @@ def test_bl02_preferences_builder(case, tmp_path):
     finally:
         rig.close()
     assert [getattr(profile_module, name) for name in names] == before
+    assert Options.folders_provider is provider, Options.folders_provider
     rig.close()
     assert [getattr(profile_module, name) for name in names] == before
+    assert Options.folders_provider is provider, Options.folders_provider

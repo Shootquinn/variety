@@ -1118,7 +1118,9 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
     each scale: the standing row Fit
     (`minimum_size_hint` within 640 x 312, the image 640 x 312 x scale, `screen` `[640,
     312]`, every `QPushButton` in view); `save`, `status_message` and the `QTabBar` lie
-    inside 640 x 312 with `in_viewport` True; every listed Wallpaper control that is in
+    inside 640 x 312 with `in_viewport` True, and so do the tab bar's `ScrollLeftButton` and
+    `ScrollRightButton`, each listed once (the route to the tabs out of view; review S14
+    FIX-64); every listed Wallpaper control that is in
     view lies inside the rectangle of the page `effects_box`, and the page lies inside
     640 x 312 between the tab bar and `status_message`."""
     if case == "sweep":
@@ -1162,6 +1164,11 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
         if len(bars) != 1:
             found.append("%d QTabBar entries" % len(bars))
         outside = bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]
+        for name in ("ScrollLeftButton", "ScrollRightButton"):  # review S14 FIX-64
+            buttons = [w for w in side["widgets"] if w["objectName"] == name]
+            if len(buttons) != 1:
+                found.append("%d %s entries" % (len(buttons), name))
+            outside += buttons
         for w in outside:
             if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
                 found.append("%s: %r not in view" % (w["objectName"] or w["class"],
