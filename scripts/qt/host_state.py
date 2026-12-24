@@ -5,6 +5,11 @@ this module: the host-state read (`capture`), the state file (`write_state`, `re
 the comparison after the run (`differs`). Every function reads; none writes to Windows. The
 one `SPI_SETHIGHCONTRAST` call is in `contrast_run.py` (CW-02). No Win32 call at import time.
 
+`retry(call)` (review S12 FIX-41) runs `call()` up to `WRITE_TRIES` times, `WRITE_RETRY_S`
+apart, while it raises `PermissionError`: a sync client or a scanner holds a file under
+OneDrive open for a moment (MEASURED S11: `os.replace`, `[WinError 5]`). `write_state` runs
+its `os.replace` through it.
+
 `capture()` → the nine `COMPARED` keys and the six `RECORDED` keys (HKCU unless noted):
 - `flags`: `dwFlags` of `SPI_GETHIGHCONTRAST`;
 - `registry_flags`: `Flags` (a `REG_SZ`) under `Control Panel\Accessibility\HighContrast`;
@@ -28,8 +33,11 @@ A value or key that is absent reads as None.
 
 import json
 import os
+import time
 
 SPI_GETHIGHCONTRAST = 0x0042
+WRITE_TRIES = 8  # `retry`: tries of one call
+WRITE_RETRY_S = 0.25
 SYS_COLOR_COUNT = 31
 COMPARED = ("flags", "registry_flags", "current_theme", "wallpaper", "wallpaper_style",
             "apps_use_light_theme", "system_uses_light_theme", "accent_color", "sys_colors")
@@ -132,15 +140,28 @@ def differs(captured, now, keys=COMPARED):
     return sorted(key for key in keys if now.get(key) != captured.get(key))
 
 
+def retry(call):
+    """`call()`, tried again after `WRITE_RETRY_S` while it raises `PermissionError`,
+    `WRITE_TRIES` tries in all; the last error is raised. Returns the call's value."""
+    for attempt in range(1, WRITE_TRIES + 1):
+        try:
+            return call()
+        except PermissionError:
+            if attempt == WRITE_TRIES:
+                raise
+            time.sleep(WRITE_RETRY_S)
+
+
 def write_state(path, state):
     """Write the JSON state file through a temporary file beside it (a reader never sees half
-    a file) and read it back; `OSError` when it cannot be written or reads back different."""
+    a file) and read it back; `OSError` when it cannot be written or reads back different.
+    The `os.replace` goes through `retry`."""
     path = str(path)
     temporary = path + ".tmp"
     try:
         with open(temporary, "w", encoding="utf-8") as f:
             json.dump(state, f, indent=1)
-        os.replace(temporary, path)
+        retry(lambda: os.replace(temporary, path))
     except OSError:
         if os.path.isfile(temporary):
             os.remove(temporary)

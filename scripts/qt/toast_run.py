@@ -117,8 +117,6 @@ WALK_LIMIT = 20000  # windows in one walk
 CHANGES_LIMIT = 500  # `window_changes` entries kept per case
 HANDLES_LIMIT = 40  # handles in the observer's handle file
 DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
-WRITE_TRIES = 8  # `_write`: tries of one record write
-WRITE_RETRY_S = 0.25
 
 
 # ---- tools (TN-01) ----------------------------------------------------------------------------
@@ -645,19 +643,10 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
 
 def _write(path, record):
-    """The record through `host_state.write_state`. `os.replace` onto a record that a sync
-    client or a scanner holds open raises `PermissionError` for a moment (MEASURED S11, a
-    record under OneDrive: `[WinError 5]`): `WRITE_TRIES` tries, `WRITE_RETRY_S` apart."""
+    """The record through `host_state.write_state`, which tries its `os.replace` again on
+    `PermissionError` (`host_state.retry`; review S12 FIX-41)."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    state = json.loads(json.dumps(record))  # tuples as lists
-    for attempt in range(1, WRITE_TRIES + 1):
-        try:
-            host_state.write_state(path, state)
-            return
-        except PermissionError:
-            if attempt == WRITE_TRIES:
-                raise
-            time.sleep(WRITE_RETRY_S)
+    host_state.write_state(path, json.loads(json.dumps(record)))  # tuples as lists
 
 
 def main(argv=None):

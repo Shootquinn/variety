@@ -95,12 +95,24 @@ def _recorded_changed(captured, now):
     return changed
 
 
+def _mark(state_path, state):
+    """Write the state file from `restore`. An `OSError` is one stderr line and nothing
+    more (review S12 FIX-42): a file that cannot be written stops no set call and changes
+    no exit code."""
+    try:
+        host_state.write_state(state_path, state)
+    except OSError as e:
+        _say("state file not written with status %r: %s: %s" % (
+            state["status"], type(e).__name__, e), error=True)
+
+
 def restore(host, state_path):
-    """Step 7. 0 with the file marked `restored`, or 3 with `differs` written."""
+    """Step 7. 0 with the file marked `restored`, or 3 with `differs` written. The exit
+    code reads `differs` alone; a state-file write that fails is reported by `_mark`."""
     state = host_state.read_state(state_path)
     captured = state["captured"]
     state["status"] = "restoring"
-    host_state.write_state(state_path, state)
+    _mark(state_path, state)
     start, differs, now = host.now(), [], {}
     for attempt in (1, 2):
         host.set(captured["flags"], captured["default_scheme"])
@@ -118,7 +130,7 @@ def restore(host, state_path):
     state["recorded_changed"] = _recorded_changed(captured, now)
     if not differs:
         state["status"] = "restored"
-    host_state.write_state(state_path, state)
+    _mark(state_path, state)
     if differs:
         _say("not restored after two set calls: %s" % ", ".join(differs), error=True)
         return 3

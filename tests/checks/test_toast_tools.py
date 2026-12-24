@@ -36,9 +36,12 @@ Added by review S10s FIX-6, FIX-7 (`[7.1f1] fix`):
   int, "python_handlers": [{"RecordId": int, "PrimaryId": str}, ...]}` through the same
   `mode=ro` URI.
 - `toast_run.py` does not hold `GetWindowText` (no window title is read by the walk).
-- `_write(path, record)` (S11): the record through `host_state.write_state`; a
-  `PermissionError` (MEASURED S11: `os.replace` onto a record under OneDrive, `[WinError
-  5]`) is tried again after `WRITE_RETRY_S`, `WRITE_TRIES` tries in all, then raised.
+- `_write(path, record)` (S11): the record through `host_state.write_state`.
+- `host_state.retry(call)` (review S12 FIX-41): `call()` up to `host_state.WRITE_TRIES` (8)
+  times, `host_state.WRITE_RETRY_S` (0.25 s) apart, on `PermissionError` (MEASURED S11:
+  `os.replace` onto a record under OneDrive, `[WinError 5]`); the last error is raised.
+  `host_state.write_state` runs its `os.replace` through it and leaves no `.tmp` file
+  when it fails. `toast_run.py` holds neither constant.
 
 Added by review S12 FIX-23..FIX-27 (`[7.1f1] fix` 2; toast run 2 saved a crop of a
 `chrome.exe` window and printed PASS):
@@ -57,6 +60,7 @@ Added by review S12 FIX-23..FIX-27 (`[7.1f1] fix` 2; toast run 2 saved a crop of
 
 import ast
 import importlib.util
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -238,9 +242,12 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds `mode=ro` with
     `uri=True`; the file's bytes are unchanged; `notification_counts` (S10s FIX-6) → 4
     rows, highest `Order` 4, 2 handlers, the one handler row naming `python`, through one
-    `mode=ro` connection; `_write` (S11) with a `write_state` that raises
-    `PermissionError` twice → 3 calls, 2 waits, no error, and with one that always raises →
-    `WRITE_TRIES` calls, then the error. [no_full_grab] control first: three plants →
+    `mode=ro` connection; `_write` through `host_state.write_state` (S12 FIX-41) with an
+    `os.replace` that raises `PermissionError` twice → the record written with tuples as
+    lists, 3 calls, 2 waits of `WRITE_RETRY_S`; with one that always raises → 8 calls, 7
+    waits, `PermissionError`, no `.tmp` file left and the record as first written;
+    `retry` returns its call's value and lets another error through at once.
+    [no_full_grab] control first: three plants →
     3 hits (a one-argument `grabWindow`, `ImageGrab`, `CopyFromScreen` in the observer text)
     and a five-argument `grabWindow` → 0; then the two scripts → 0 hits, with at least one
     `grabWindow` call in `toast_run.py`; one `GetWindowTextW` plant → 1 title read, and
@@ -377,24 +384,35 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     assert counts == {"notifications": 4, "max_order": 4, "handlers": 2, "python_handlers": [
         {"RecordId": 7, "PrimaryId": "python.exe"}]}, counts
     assert seen == [(toast_run.db_uri(str(path)), True)], seen
-    calls, naps, fail = [], [], [2]
+    host = toast_run.host_state
+    assert (host.WRITE_TRIES, host.WRITE_RETRY_S) == (8, 0.25)
+    assert not hasattr(toast_run, "WRITE_TRIES") and not hasattr(toast_run, "WRITE_RETRY_S")
+    calls, naps, fail, real = [], [], [2], host.os.replace
 
-    def write_state(target, state):
-        calls.append((target, state))
+    def replace(source, target):
+        calls.append((source, target))
         if len(calls) <= fail[0]:
             raise PermissionError(13, "Access is denied")
+        return real(source, target)
 
-    monkeypatch.setattr(toast_run.host_state, "write_state", write_state)
-    monkeypatch.setattr(toast_run.time, "sleep", naps.append)
-    record = str(tmp_path / "record.json")
-    toast_run._write(record, {"pair": (1, 2)})
-    assert calls == [(record, {"pair": [1, 2]})] * 3, calls
-    assert naps == [toast_run.WRITE_RETRY_S] * 2, naps
+    monkeypatch.setattr(host.os, "replace", replace)
+    monkeypatch.setattr(host.time, "sleep", naps.append)
+    record = tmp_path / "record.json"
+    toast_run._write(str(record), {"pair": (1, 2)})
+    assert json.loads(record.read_text(encoding="utf-8")) == {"pair": [1, 2]}
+    assert calls == [(str(record) + ".tmp", str(record))] * 3, calls
+    assert naps == [host.WRITE_RETRY_S] * 2, naps
     del calls[:], naps[:]
     fail[0] = 1000
     with pytest.raises(PermissionError):
-        toast_run._write(record, {})
-    assert len(calls) == toast_run.WRITE_TRIES and toast_run.WRITE_TRIES >= 3, calls
-    assert len(naps) == toast_run.WRITE_TRIES - 1, naps
+        toast_run._write(str(record), {"pair": [3]})
+    assert len(calls) == host.WRITE_TRIES and len(naps) == host.WRITE_TRIES - 1, (calls, naps)
+    assert json.loads(record.read_text(encoding="utf-8")) == {"pair": [1, 2]}
+    monkeypatch.undo()
+    assert host.retry(lambda: 7) == 7
+    tries = []
+    with pytest.raises(FileNotFoundError):
+        host.retry(lambda: tries.append(1) or open(str(tmp_path / "absent" / "file")))
+    assert tries == [1], tries
     assert path.read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["wpndatabase.db"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["record.json", "wpndatabase.db"]

@@ -204,7 +204,11 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
     exactly two `set` calls, exit 0, `differs` empty (S10 FIX-8); `recorded_changed` names
     the recorded keys the switch changed, on stdout too, and with a host whose scheme name
     goes "" → `High Contrast Black` at the first switch and stays: exit 0, `differs` empty,
-    `recorded_changed` holds `default_scheme` (S10s FIX-10); [restore_child_fail] child exit
+    `recorded_changed` holds `default_scheme` (S10s FIX-10); a state-file write that raises
+    `OSError` stops no restore (S12 FIX-42): at the write of `restoring` → one stderr line,
+    the last `set` is (126, the read scheme), exit 0, state `restored`; at the last write →
+    one stderr line, exit 0, the file still reads `restoring`; at the last write with an
+    item that differs → exit 3; [restore_child_fail] child exit
     1 → restore, exit 1; [restore_timeout] → `wait(600)`, one `kill`, restore, exit 5;
     [restore_interrupt] `KeyboardInterrupt` in the wait → restore, state `restored`, the
     interrupt leaves `wrap`; [already_on] (zero) flags 127 → exit 4, 0 `set`, no watchdog, no
@@ -376,6 +380,32 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
         assert kept["captured"]["default_scheme"] == "", kept
         assert kept["recorded_changed"] == ["default_scheme"] + switched, kept
         assert "default_scheme" in capsys.readouterr().out
+        real = cr.host_state.write_state
+        for fails_at, stuck, want_code, want_status in (
+                (2, None, 0, "restored"), (3, None, 0, "restoring"),
+                (3, "current_theme", 3, "restoring")):
+            writes = []
+
+            def write_state(path, content, writes=writes, fails_at=fails_at):
+                writes.append(content["status"])
+                if len(writes) == fails_at:
+                    raise OSError(13, "Access is denied")
+                return real(path, content)
+
+            failing = FakeHost(stuck=stuck)
+            cr.host_state.write_state = write_state
+            try:
+                code = cr.wrap(failing, str(state), CHILD_ARGV, 600)
+            finally:
+                cr.host_state.write_state = real
+            assert code == want_code, (fails_at, stuck, code)
+            assert writes[:2] == ["captured", "restoring"] and len(writes) == 3, writes
+            assert [s[1:] for s in failing.sets] == [on] + [off] * (2 if stuck else 1), (
+                fails_at, failing.sets)
+            assert failing.flags == FLAGS, failing.flags
+            assert _status(state)["status"] == want_status, (fails_at, _status(state))
+            err = capsys.readouterr().err
+            assert err.count("state file") == 1 and "Access is denied" in err, err
 
 
 # ---- CW-02 ------------------------------------------------------------------------------------
