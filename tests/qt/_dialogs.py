@@ -38,6 +38,13 @@ DIALOGS = {
     "welcome": ("welcome", "WelcomeDialog", "welcome_dialog", "WelcomeDialog.ui", "d1"),
     "privacy": ("privacy", "PrivacyNoticeDialog", "PrivacyNoticeDialog",
                 "PrivacyNoticeDialog.ui", "d1"),
+    "add_configurable": ("add_configurable", "AddConfigurableDialog", "add_configurable_dialog",
+                         "AddConfigurableDialog.ui", "d2"),
+    "add_wallhaven": ("add_wallhaven", "AddWallhavenDialog", "add_wallhaven_dialog",
+                      "AddWallhavenDialog.ui", "d2"),
+    "edit_favorite_operations": ("edit_favorite_operations", "EditFavoriteOperationsDialog",
+                                 "edit_favorite_operations_dialog",
+                                 "EditFavoriteOperationsDialog.ui", "d2"),
 }
 D1 = tuple(name for name, row in DIALOGS.items() if row[4] == "d1")
 D2 = tuple(name for name, row in DIALOGS.items() if row[4] == "d2")

@@ -82,16 +82,18 @@ def _ids(name):
     return {row["id"] for row in _dialogs.entries(name)}
 
 
-@pytest.mark.parametrize("case", ["d1", "known_bad"])
+@pytest.mark.parametrize("case", ["d1", "known_bad", "d2"])
 def test_ax01_names_and_roles(case, rig):
     """AX-01 (RED-B). [known_bad] a fixture dialog: a `QLineEdit` with no buddy and no
     accessible name is the one line; with `setAccessibleName` it passes; a `QLineEdit` with
     a buddy label, a `QCheckBox` and a button-box button and the tab bar of a `QTabWidget` (role
     `PageTabList`, named by its current tab) pass; the `QTabWidget` itself is outside the
     classes. [d1] About, Welcome, Privacy Notice: no line, and each dialog gives at
-    least one widget to the row. Each node prints the name and role it met per widget."""
+    least one widget to the row. [d2] Add Configurable, Add Wallhaven, Edit Favorite
+    Operations: the same; a `FolderChooser` button has a name and the role `Button` before
+    and after `set_folder`. Each node prints the name and role it met per widget."""
     from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
-                                   QLineEdit, QTabWidget)
+                                   QLineEdit, QPushButton, QTabWidget)
 
     if case == "known_bad":
         top = QDialog()
@@ -131,3 +133,16 @@ def test_ax01_names_and_roles(case, rig):
             top.deleteLater()
     assert failures == {name: [] for name in names}, failures
     assert all(count >= 1 for count in counts.values()), counts
+    if case == "d2":
+        from variety.qt.dialogs.folder_chooser import FolderChooser
+
+        top = QDialog()
+        button = QPushButton(top)
+        button.setObjectName("favorites_folder_chooser")
+        chooser = FolderChooser(button)
+        assert ax_failures(top, {"favorites_folder_chooser"}) == []
+        chooser.set_folder(str(rig.profile))
+        seen = []
+        assert ax_failures(top, {"favorites_folder_chooser"}, seen) == [], seen
+        assert len(seen) == 1 and seen[0][1] == "Button", seen
+        top.deleteLater()
