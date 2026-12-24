@@ -74,6 +74,7 @@ Interface CS-14 fixes (DECLARED, red stage S9; TP-7.1f2, capture):
 
 import ast
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -1211,10 +1212,24 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
 #   `sources` (one `[enabled, type]` per row) and `sources_selected` (row numbers).
 # - Sidecar: `manifest_id` is the `objectName` for an id of `_prefs.entries(DONE_TABS)`; the
 #   four text size ids carry null. `not_captured` of each `preferences_general_*` sidecar is
-#   one `{"menu", "rule"}` row for `add_menu` and one for `remove_menu` (review S14 FIX-84:
-#   the two menus are open in no capture).
-# - `_capture_preferences` loops over the pages of `bindings.DONE_TABS` (W2-SE2 N-8): `all_on`
-#   checks every `QCheckBox` of the page and every check cell of an item view of the page.
+#   empty: each menu is a screen (review S16 FIX-102).
+# - `_capture_preferences` loops over the pages of `STEP_TABS[step]` (review S16 FIX-96):
+#   `all_on` checks every `QCheckBox` of the page but those of `ALL_ON_OFF`
+#   (`text_size_system`, FIX-101) and every check cell of an item view of the page, on a
+#   dialog no grab has painted (measurement M-2).
+# Interface of `[7.2b4] fix` (review S16 FIX-96..FIX-102):
+# - The file set gains `preferences_general_<state>` for the four states of `MENUS_72`, per
+#   scale, from each child that takes `defaults`: `QMenu.grab()` of `add_menu` with
+#   `internet_enabled` checked and unchecked, and of `remove_menu` with the row of the type
+#   `online` and with the Favorites row selected. `widgets`: one entry per menu entry with
+#   `objectName`, `text`, `tooltip` and `enabled`. `state_values`: `internet_enabled`, or
+#   `sources_selected` and `selected_type`. The rig's file holds one `online` row.
+# - Sidecar keys: `size` and `requested_size` (`[w, h]`, logical; equal offscreen),
+#   `resize_log` on a dialog (`_sized(app, top, size)`: `requested_size`, `created`, `first`,
+#   `settled` and, after a capped first resize, `second`); per widget `orientation`
+#   (`horizontal` or `vertical` on a `QScrollBar`, else null) and `cells_clipped` (on an
+#   item view: the `[row, column]` cells of columns 0 and 1 narrower than the delegate's
+#   size hint; else null).
 
 TABS_72 = ("general", "wallpaper")
 GENERAL_CHECKS = ("autostart", "change_enabled", "change_on_start", "internet_enabled")
@@ -1223,7 +1238,19 @@ GENERAL_CONTROLS = GENERAL_CHECKS + (
     "open_folder", "edit_source", "remove_sources", "use_button", "favorites_folder_chooser")
 TEXT_SIZE_72 = ("text_size_system", "text_size_label", "text_size_percent", "text_size_value")
 SELECTION_BUTTONS = ("open_folder", "edit_source", "remove_sources", "use_button")
-GENERAL_MENUS = ("add_menu", "remove_menu")  # review S14 FIX-84: open in no capture
+# review S16 FIX-102: the menu screens of the General page, taken by each child that takes
+# `defaults`; state -> (the entries listed, the entries disabled)
+ADD_ENTRIES = ("add_menu_Images", "add_menu_Folders", "add_menu_Sequential Albums (order by "
+               "filename)", "add_menu_Sequential Albums (order by date)", "add_menu_separator",
+               "add_menu_Local", "add_menu_Online")
+REMOVE_ENTRIES = ("remove_menu_keep_files", "remove_menu_delete_files")
+MENUS_72 = {"add_menu_on": (ADD_ENTRIES, ()),
+            "add_menu_off": (ADD_ENTRIES, ("add_menu_Online",)),
+            "remove_menu_editable": (REMOVE_ENTRIES, ()),
+            # a selection with no editable type: `remove_menu_delete_files` is disabled
+            # (`glade_manifest.json` `sensitivity`, `selection_holds_no_editable_type`)
+            "remove_menu_favorites": (REMOVE_ENTRIES, ("remove_menu_delete_files",))}
+STEP_TABS_72 = ("general_tab_box", "effects_box")  # FIX-96: the pages of `--step 7_2`
 
 
 def _names_72(scales, suffix="", fit=True):
@@ -1231,6 +1258,8 @@ def _names_72(scales, suffix="", fit=True):
     states = PREFS_STATES if fit else STATES
     stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
              for tab in TABS_72 for state in states for scale in scales]
+    stems += ["preferences_general_%s_%d%s" % (state, round(scale * 100), suffix)
+              for state in MENUS_72 for scale in scales]
     stems += ["%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix)
               for dialog, state in _screens_71(fit) for scale in scales]
     return _names_71(stems)
@@ -1311,8 +1340,64 @@ def _general_failures(side, state):
                 or not (buttons["open_folder"] and buttons["use_button"])):
             out.append("all_on: %r, rows %r, selected %r, buttons %r"
                        % (checks, rows, values.get("sources_selected"), buttons))
-    if _entry_72(side, "text_size_percent")["enabled"] is not False:
-        out.append("text_size_percent enabled with the box checked")
+    # review S16 FIX-101: `all_on` leaves `text_size_system` unchecked, the slider enabled
+    system = _entry_72(side, "text_size_system")["checked"]
+    slider = _entry_72(side, "text_size_percent")["enabled"]
+    if (system, slider, values.get("text_size_system")) != (
+            state == "defaults", state != "defaults", state == "defaults"):
+        out.append("%s: text_size_system %r (state_values %r), text_size_percent enabled %r"
+                   % (state, system, values.get("text_size_system"), slider))
+    # FIX-102: one row of an editable type; FIX-98: no cell of the view is clipped
+    if "online" not in [row[1] for row in values.get("sources") or []]:
+        out.append("no row of the type online: %r" % values.get("sources"))
+    if _entry_72(side, "sources").get("cells_clipped") != []:
+        out.append("sources: cells_clipped %r" % _entry_72(side, "sources").get("cells_clipped"))
+    return out
+
+
+def _scroll_failures(side, page_id, needs_bar=True):
+    """Review S16 FIX-97 on one Preferences `fit` sidecar: each `QScrollBar` entry names its
+    orientation, none is horizontal, and with `needs_bar` a vertical one of the page
+    `page_id` is in view (the route to the page's controls below the fold)."""
+    page = _entry_72(side, page_id)["geometry"]
+    out, vertical = [], []
+    for w in side["widgets"]:
+        if w["class"] != "QScrollBar":
+            continue
+        if w.get("orientation") not in ("horizontal", "vertical"):
+            out.append("QScrollBar at %r: orientation %r" % (w["geometry"], w.get("orientation")))
+        elif w["orientation"] == "horizontal":
+            out.append("horizontal scroll bar at %r" % w["geometry"])
+        elif (w["in_viewport"] is True and _inside(w["geometry"], page)
+              and w["geometry"][3] >= page[3] - 4):
+            vertical.append(w)
+    if needs_bar and not vertical:
+        out.append("%s: no vertical scroll bar of the page in view" % page_id)
+    return out
+
+
+def _size_failures(side):
+    """Review S16 FIX-99: the top-level has the size the capture asked for."""
+    if side.get("requested_size") is None or side.get("size") != side["requested_size"]:
+        return ["size %r, requested_size %r" % (side.get("size"), side.get("requested_size"))]
+    return []
+
+
+def _menu_failures(side, state):
+    """Review S16 FIX-102 on the sidecar of one menu screen of `MENUS_72`."""
+    names, disabled = MENUS_72[state]
+    out, entries = [], side["widgets"]
+    if [e["objectName"] for e in entries] != list(names):
+        out.append("entries %r" % [e["objectName"] for e in entries])
+    for e in entries:
+        if e["kind"] == "separator":
+            continue
+        if not e["text"] or "tooltip" not in e:
+            out.append("%s: text %r, tooltip %r" % (e["objectName"], e["text"], e.get("tooltip")))
+        if e["enabled"] is not (e["objectName"] not in disabled):
+            out.append("%s: enabled %r" % (e["objectName"], e["enabled"]))
+        if state.startswith("add_menu") and e.get("tooltip") in (None, "", e["text"]):
+            out.append("%s: tooltip %r" % (e["objectName"], e.get("tooltip")))
     return out
 
 
@@ -1328,7 +1413,14 @@ def test_cs11_step_7_2(case, sweep_72):
     `in_viewport` False; `defaults`: `change_enabled` and `internet_enabled` checked,
     `autostart` and `change_on_start` not, no row selected, the four selection buttons
     disabled; `all_on`: the four checked, every `sources` row enabled, row 0 selected,
-    `open_folder` and `use_button` enabled; `text_size_percent` disabled in both. Control:
+    `open_folder` and `use_button` enabled; `text_size_system` checked and
+    `text_size_percent` disabled in `defaults`, unchecked and enabled in `all_on` (review
+    S16 FIX-101); a row of the type `online`; `cells_clipped` of `sources` empty (FIX-98);
+    `size` equals `requested_size` (FIX-99; control: `_sized` on a top-level whose first
+    resize is capped resizes once more); `not_captured` empty and the four menu screens of
+    `MENUS_72` at each scale with their entries, texts, tooltips and enabled states
+    (FIX-102); `STEP_TABS["7_2"]` is the two pages, `_prefs_state` loops over
+    `STEP_TABS[args.step]` and the script holds no `DONE_TABS` name (FIX-96). Control:
     a planted `defaults` sidecar with `autostart` checked gives one line. On the General
     and the Wallpaper sidecars each control starts right of the heading above it (review
     S16 FIX-91; control: a planted control at its heading's x gives one line). [fit]
@@ -1338,27 +1430,77 @@ def test_cs11_step_7_2(case, sweep_72):
     view gives one line); `save`, `status_message`
     and the `QTabBar` in view inside 640 x 312; the page `general_tab_box` inside 640 x
     312 between the tab bar and `status_message`; every General control in view lies
-    inside the page. [focus] the Preferences sidecars of both tabs and three states at
+    inside the page; each `QScrollBar` entry of both pages names its `orientation`, none is
+    horizontal, the vertical bar of the General page is in view, and `text_size_value` is
+    in view with `text_clipped` False (review S16 FIX-97; planted control). [focus] the
+    Preferences sidecars of both tabs and three states at
     1.0: `focus_index` order equals reading order; no `defaults` or `all_on` sidecar skips
     a pair (review S12s FIX-44, §9); each numbers at least two widgets."""
     if case == "sweep":
         def entry(name, **over):
             return dict({"objectName": name, "class": "QWidget", "manifest_id": name,
-                         "in_viewport": True, "checked": False, "enabled": False}, **over)
+                         "in_viewport": True, "checked": False, "enabled": False,
+                         "cells_clipped": []}, **over)
 
         widgets = [entry(name) for name in GENERAL_CONTROLS]
         widgets += [entry(name, manifest_id=None) for name in TEXT_SIZE_72]
+        on = ("change_enabled", "internet_enabled", "text_size_system")
         for w in widgets:
-            w["checked"] = w["objectName"] in ("change_enabled", "internet_enabled")
-        values = {name: name in ("change_enabled", "internet_enabled")
-                  for name in GENERAL_CHECKS}
+            w["checked"] = w["objectName"] in on
+        values = {name: name in on for name in GENERAL_CHECKS + ("text_size_system",)}
         planted = {"image": "planted", "widgets": widgets,
-                   "state_values": dict(values, sources=[[True, "fetched"]],
+                   "state_values": dict(values, sources=[[True, "fetched"], [False, "online"]],
                                         sources_selected=[])}
         assert _general_failures(planted, "defaults") == []
         widgets[0]["checked"] = planted["state_values"]["autostart"] = True
         bad = _general_failures(planted, "defaults")
         assert len(bad) == 1 and bad[0].startswith("defaults:"), bad
+        widgets[0]["checked"] = planted["state_values"]["autostart"] = False
+        _entry_72(planted, "sources")["cells_clipped"] = [[0, 1]]
+        assert _general_failures(planted, "defaults") == ["sources: cells_clipped [[0, 1]]"]
+        del _entry_72(planted, "sources")["cells_clipped"]
+        assert _general_failures(planted, "defaults") == ["sources: cells_clipped None"]
+        _entry_72(planted, "sources")["cells_clipped"] = []
+        _entry_72(planted, "text_size_percent")["enabled"] = True
+        assert _general_failures(planted, "defaults")[0].startswith("defaults: text_size_system")
+        assert _size_failures({"size": [640, 400], "requested_size": [640, 400]}) == []
+        assert len(_size_failures({"size": [533, 400], "requested_size": [640, 400]})) == 1
+        assert len(_size_failures({"size": [640, 400]})) == 1
+        capture = _module()
+        # FIX-96: `--step 7_2` reads its own two pages, whatever `DONE_TABS` holds
+        assert capture.STEP_TABS["7_2"] == STEP_TABS_72
+        assert "DONE_TABS" not in SCRIPT.read_text(encoding="utf-8")
+        assert "STEP_TABS[args.step]" in inspect.getsource(capture._prefs_state)
+
+        class Capped:  # FIX-99: a top-level whose first resize the screen caps
+            def __init__(self):
+                self.sizes = []
+
+            def testAttribute(self, _attribute):
+                return False
+
+            def resize(self, width, height):
+                self.sizes.append((width if self.sizes else min(width, 533), height))
+
+            def width(self):
+                return self.sizes[-1][0]
+
+            def height(self):
+                return self.sizes[-1][1]
+
+            def grab(self):
+                return None
+
+        class Passes:
+            @staticmethod
+            def processEvents():
+                return None
+
+        top = Capped()
+        log = capture._sized(Passes, top, (700, 400))
+        assert log == {"requested_size": [700, 400], "created": False, "first": [533, 400],
+                       "settled": [533, 400], "second": [700, 400]}, log
+        assert (top.width(), top.height()) == (700, 400)
 
         def placed(name, x, y, manifest_id=True):
             return {"objectName": name, "geometry": [x, y, 80, 20],
@@ -1384,16 +1526,35 @@ def test_cs11_step_7_2(case, sweep_72):
                 if _uniform(png):
                     found.append("one color")
                 found += _general_failures(side, state)
-                found += _indent_failures(side, "general")
-                menus = [row.get("menu") for row in side["not_captured"]]
-                if menus != list(GENERAL_MENUS):  # review S14 FIX-84
+                found += _indent_failures(side, "general") + _size_failures(side)
+                if side["not_captured"] != []:  # FIX-102: each menu is a screen
                     found.append("not_captured %r" % side["not_captured"])
                 if found:
                     failures[stem] = found
             for stem, (side, _png, _scale) in _sides_prefs(sweep_72, (state,),
                                                            tabs=("wallpaper",)).items():
-                if _indent_failures(side, "wallpaper"):
-                    failures[stem] = _indent_failures(side, "wallpaper")
+                found = _indent_failures(side, "wallpaper") + _size_failures(side)
+                if found:
+                    failures[stem] = found
+        for state in MENUS_72:
+            sides = _sides_prefs(sweep_72, (state,), tabs=("general",))
+            assert len(sides) == len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                found = _menu_failures(side, state) + _size_failures(side)
+                if tuple(side["image_size"]) != tuple(_png_size(png)) or _uniform(png):
+                    found.append("image_size %r or one color" % side["image_size"])
+                if (side["dialog"], side["tab"], side["state"], side["scale"]) != (
+                        "preferences", "general", state, scale):
+                    found.append("named %r" % [side["dialog"], side["tab"], side["state"]])
+                if found:
+                    failures[stem] = found
+        one = {state: _sides_prefs(sweep_72, (state,), tabs=("general",), only=1.0)[
+            "preferences_general_%s_100" % state][0] for state in MENUS_72}
+        assert one["add_menu_on"]["state_values"] == {"internet_enabled": True}
+        assert one["add_menu_off"]["state_values"] == {"internet_enabled": False}
+        picked = [one[state]["state_values"] for state in ("remove_menu_editable",
+                                                           "remove_menu_favorites")]
+        assert [p["selected_type"] for p in picked] == ["online", "favorites"], picked
         assert failures == {}, failures
         return
     if case == "fit":
@@ -1409,7 +1570,25 @@ def test_cs11_step_7_2(case, sweep_72):
         planted["widgets"][0]["in_viewport"] = False
         assert _fit_failures(planted, in_page=GENERAL_CONTROLS) == [
             "save: button outside the viewport"]
+
+        def bar(orientation, geometry):
+            return {"objectName": "", "class": "QScrollBar", "orientation": orientation,
+                    "in_viewport": True, "geometry": geometry}
+
+        page = {"objectName": "p", "class": "Page", "geometry": [10, 40, 600, 200]}
+        scrolled = {"widgets": [page, bar("vertical", [594, 41, 15, 198])]}
+        assert _scroll_failures(scrolled, "p") == []
+        scrolled["widgets"].append(bar("horizontal", [11, 224, 583, 15]))
+        assert _scroll_failures(scrolled, "p") == ["horizontal scroll bar at [11, 224, 583, 15]"]
+        scrolled["widgets"][1:] = [bar(None, [594, 41, 15, 198])]
+        assert _scroll_failures(scrolled, "p") == [
+            "QScrollBar at [594, 41, 15, 198]: orientation None",
+            "p: no vertical scroll bar of the page in view"]
         failures = {}
+        for stem, (side, _png, _scale) in _sides_prefs(sweep_72, ("fit",),
+                                                       tabs=("wallpaper",)).items():
+            if _scroll_failures(side, "effects_box", needs_bar=False):
+                failures[stem] = _scroll_failures(side, "effects_box", needs_bar=False)
         sides = _sides_prefs(sweep_72, ("fit",), tabs=("general",))
         assert len(sides) == len(SWEEP)
         for stem, (side, _png, _scale) in sides.items():
@@ -1425,8 +1604,13 @@ def test_cs11_step_7_2(case, sweep_72):
                 if len(buttons) != 1:
                     found.append("%d %s entries" % (len(buttons), name))
                 outside += buttons
-            if [row.get("menu") for row in side["not_captured"]] != list(GENERAL_MENUS):
+            if side["not_captured"] != []:
                 found.append("not_captured %r" % side["not_captured"])
+            found += _scroll_failures(side, "general_tab_box")
+            value = _entry_72(side, "text_size_value")
+            if (value["in_viewport"], value["text_clipped"]) != (True, False):
+                found.append("text_size_value: in_viewport %r, text_clipped %r"
+                             % (value["in_viewport"], value["text_clipped"]))
             for w in outside:
                 if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
                     found.append("%s: %r not in view" % (w["objectName"] or w["class"],
@@ -1467,7 +1651,8 @@ def test_cs11_step_7_2_runs(case, tmp_path):
     1.0,3.0` → exit 0; per child the `defaults` and `all_on` screens of both Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each
     Preferences sidecar the standing row Sweep, `application_font.point_size` = 9 × the
-    factor and `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 each
+    factor and `text_size.effective` = the factor; `text_size_value` reads the factor as a
+    percent in both states (review S16 FIX-101); at text factor 2.25 and scale 1.0 each
     `minimum_size_hint` lies within 640 × 312 (the tab bar scrolls and each page scrolls).
     [dark] `--color-scheme dark --scales 1.0` → exit 0, the file set of one scale, and
     every Preferences sidecar reads `color_scheme_requested` `dark` and `color_scheme`
@@ -1498,6 +1683,10 @@ def test_cs11_step_7_2_runs(case, tmp_path):
                 found.append("application_font %r" % side["application_font"])
             if side["text_size"]["effective"] != factor:
                 found.append("text_size %r" % side["text_size"])
+            if side["tab"] == "general":  # FIX-101: the slider shows the child's factor
+                shown = _entry_72(side, "text_size_value")["text"]
+                if shown != "%d %%" % round(factor * 100):
+                    found.append("text_size_value %r" % shown)
             hint = side["minimum_size_hint"]
             if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
                 over[stem] = hint

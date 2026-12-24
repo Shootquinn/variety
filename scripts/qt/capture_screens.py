@@ -36,17 +36,40 @@ host without that folder the offscreen font stays.
 `--step 7_2` (TP-7.2a CS-10, TP-7.2b CS-11): the Preferences dialog, built by
 `tests/qt/_builder.py` `build_prefs` with the slideshow capability (11 pages) on a new
 profile and never shown, then the set of `7_1`. One loop over the pages of
-`bindings.DONE_TABS` (`PREFS_TABS` gives the `tab`: `general`, `wallpaper`), the page
-current, dialog `preferences`. States: `defaults`, `all_on` (every `QCheckBox` of the page
-checked, every check cell of an item view of the page checked and its first row selected)
-and, from the `fit` child, `fit` (640 x 312, with the status message `FIT_STATUS`).
+`STEP_TABS[step]` (review S16 FIX-96; `PREFS_TABS` gives the `tab`: `general`,
+`wallpaper`), the page current, dialog `preferences`. States: `defaults`, `all_on` (every
+`QCheckBox` of the page checked but those of `ALL_ON_OFF`, every check cell of an item view
+of the page checked and its first row selected) and, from the `fit` child, `fit` (640 x
+312, with the status message `FIT_STATUS`). `all_on` is taken on the dialog of a second rig
+(`_text_rig` on a second profile, started from the base font), with the state of every page
+set before the first grab: under the windows11 style an unshown grab draws no check mark on
+a box checked after its first paint (measurement M-2, `cr_scratch/step7_logs/S17_m2.txt`).
 `state_values`: each check box of the page by id (the filter boxes under `filters`), per
 item view `<id>` (one `[enabled, type]` per row) and `<id>_selected`, and
-`status_message`. `not_captured`: one `{"menu", "rule"}` row per named menu of the page
-(`add_menu`, `remove_menu`: a menu is open in no capture). The children, the font and the
-two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
-`_prefs.entries(DONE_TABS)` and for the filter check boxes (the four text size ids carry
-null). The pages of Step 8 join the loop as they land.
+`status_message`. `not_captured` is empty. The rig's file holds the Favorites row, the
+Fetched row and one row of the type `online` (`RIG_SOURCE`), with two configurable sources
+on `Options` (`Online`, `Local`), and `text_size_percent` = the child's text factor × 100,
+so the slider that `all_on` enables shows the factor and the font stays (FIX-101). After
+`defaults` of the General page each child takes four menu screens, `QMenu.grab()` with no
+`popup` and no `exec` (FIX-102): `preferences_general_add_menu_on` and `_add_menu_off`
+(`internet_enabled` checked, unchecked), `_remove_menu_editable` and
+`_remove_menu_favorites` (the `online` row, the Favorites row selected); `state_values`
+holds `internet_enabled`, or `sources_selected` and `selected_type`. The children, the
+font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
+`_prefs.entries(STEP_TABS[step])` and for the filter check boxes (the four text size ids
+carry null).
+
+Sidecar keys from `[7.2b4] fix` (review S16). Top-level: `size` (the top-level's logical
+size at the grab) and `requested_size` (the size the capture asked for: FIX-99); on a
+dialog `resize_log`, the log of `_sized` (`requested_size`, `created`, `first`, `settled`
+and, when `settled` differs from the request, `second` after one more resize and settle:
+measurement M-3); on a `7_1` dialog of a child that is no `fit` child `tray_icon_spread`
+(measurement M-4): `threshold`, and per tray icon file the count of pixels whose channels
+differ by more than it, as rendered (`render`) and with the application font's style
+strategy `NoSubpixelAntialias` (`no_subpixel`). Per widget: `orientation` (`horizontal` or
+`vertical` on a `QScrollBar`, else null; FIX-97) and `cells_clipped` (on an item view the
+`[row, column]` cells of columns 0 and 1 narrower than the delegate's size hint, else
+null; FIX-98). Per menu entry: `tooltip`.
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -137,7 +160,11 @@ STEPS = ("fixture", "6_4", "7_1", "7_2")
 DIALOG_STEPS = ("7_1", "7_2")  # the steps with a `fit` child and the native font
 FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
 PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper"}  # page id: `tab`
-MENU_CLOSED = "a menu is open in no capture; AM-01 reads its entries (review S14 FIX-84)"
+# the pages a step captures (review S16 FIX-96): a later step names its own
+STEP_TABS = {"7_2": ("general_tab_box", "effects_box")}
+ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
+RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type (FIX-102)
+SPREAD = 40  # M-4: a pixel is counted when its channels differ by more than this
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 # step 7_1: capture name -> (module of `variety.qt.dialogs`, class, `.ui` file)
@@ -205,8 +232,28 @@ def _menu_entries(menu):
             "enabled": action.isEnabled(),
             "geometry": [rect.x(), rect.y(), rect.width(), rect.height()],
             "class": type(action).__name__, "kind": kind,
-            "checked": action.isChecked() if action.isCheckable() else None})
+            "checked": action.isChecked() if action.isCheckable() else None,
+            "tooltip": action.toolTip() or None})
     return entries
+
+
+def _cells_clipped(view):
+    """The `[row, column]` cells of columns 0 and 1 of `view` whose rectangle is narrower
+    than the delegate's size hint (review S16 FIX-93, FIX-98)."""
+    from PySide6.QtWidgets import QStyleOptionViewItem
+
+    model, cells = view.model(), []
+    if model is None:
+        return cells
+    for row in range(model.rowCount()):
+        for column in range(min(2, model.columnCount())):
+            index = model.index(row, column)
+            option = QStyleOptionViewItem()
+            view.initViewItemOption(option)
+            hint = view.itemDelegateForIndex(index).sizeHint(option, index)
+            if view.visualRect(index).width() < hint.width():
+                cells.append([row, column])
+    return cells
 
 
 def _text(widget):
@@ -271,8 +318,9 @@ def sidecar_widgets(top, ids=()):
     """The sidecar `widgets` list of a menu (one entry per visible action) or of any other
     top-level (one entry per child widget with `isVisibleTo(top)`). `ids`: the Glade and
     hand-row ids of the dialog, for `manifest_id`."""
-    from PySide6.QtCore import QPoint
-    from PySide6.QtWidgets import QLabel, QMenu, QWidget
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QLabel, QMenu, QScrollBar,
+                                   QWidget)
 
     if isinstance(top, QMenu):
         return _menu_entries(top)
@@ -284,6 +332,12 @@ def sidecar_widgets(top, ids=()):
         checkable = getattr(widget, "isCheckable", None)
         name = widget.objectName()
         buddy = widget.buddy() if isinstance(widget, QLabel) else None
+        orientation = cells = None
+        if isinstance(widget, QScrollBar):
+            orientation = ("horizontal" if widget.orientation() == Qt.Orientation.Horizontal
+                           else "vertical")
+        if isinstance(widget, QAbstractItemView) and not isinstance(widget, QHeaderView):
+            cells = _cells_clipped(widget)
         entries.append({
             "objectName": name, "text": _text(widget),
             "enabled": widget.isEnabled(),
@@ -295,7 +349,8 @@ def sidecar_widgets(top, ids=()):
             "buddy_of": buddy.objectName() if buddy is not None else None,
             "focus_index": order.index(widget) if widget in order else None,
             "in_viewport": _in_viewport(widget, top),
-            "text_clipped": _text_clipped(widget)})
+            "text_clipped": _text_clipped(widget),
+            "orientation": orientation, "cells_clipped": cells})
     return entries
 
 
@@ -312,23 +367,53 @@ def _settle(app, top):
     app.processEvents()
 
 
+def _sized(app, top, size):
+    """Resize the unshown `top` to `size` and settle it; when the size it has then differs
+    (a first resize the screen capped: review S16 FIX-99, measurement M-3), resize and
+    settle once more. Returns the log: `requested_size`, `created` (the window existed
+    before the first resize), `first` (the size after the first resize), `settled` and,
+    after a second resize, `second`."""
+    from PySide6.QtCore import Qt
+
+    def now():
+        return [top.width(), top.height()]
+
+    log = {"requested_size": list(size),
+           "created": bool(top.testAttribute(Qt.WidgetAttribute.WA_WState_Created))}
+    top.resize(*size)
+    log["first"] = now()
+    _settle(app, top)
+    log["settled"] = now()
+    if log["settled"] != log["requested_size"]:
+        top.resize(*size)
+        _settle(app, top)
+        log["second"] = now()
+    return log
+
+
 def _one_color(image):
     first = image.pixel(0, 0)
     return all(image.pixel(x, y) == first
                for x in range(0, image.width(), 3) for y in range(0, image.height(), 3))
 
 
-def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_captured=None):
-    """Grab `top`, write the image and its sidecar; returns the failure text or None."""
+def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_captured=None,
+           resize_log=None):
+    """Grab `top`, write the image and its sidecar; returns the failure text or None.
+    `resize_log`: the log of `_sized` for a dialog."""
     import PySide6
     from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QMenu
 
     stem = "%s_%s_%s_%d%s" % (dialog, tab, state, round(args.scale * 100), args.suffix)
+    requested = [top.width(), top.height()]
     if isinstance(top, QMenu):
         # an unshown menu keeps the size of its first grab, and `adjustSize()` caps a window at
         # 2/3 of the screen width (the offscreen screen is 800 px wide)
+        requested = [top.sizeHint().width(), top.sizeHint().height()]
         top.resize(top.sizeHint())
+    if resize_log is not None:
+        requested = resize_log["requested_size"]
     pixmap = _grab(top)
     size = [pixmap.width(), pixmap.height()]
     side = {
@@ -336,7 +421,12 @@ def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_ca
         "scale": args.scale, "platform": app.platformName(), "style": app.style().name(),
         "color_scheme": app.styleHints().colorScheme().name, "qt_version": PySide6.__version__,
         "image_size": size, "device_pixel_ratio": pixmap.devicePixelRatio(),
+        "size": [top.width(), top.height()], "requested_size": requested,
         "state_values": state_values}
+    if resize_log is not None:
+        side["resize_log"] = resize_log
+    if getattr(args, "tray_spread", None) is not None:
+        side["tray_icon_spread"] = args.tray_spread
     font = app.font()
     side["application_font"] = {"family": font.family(), "point_size": font.pointSizeF()}
     side["text_size"] = args.text_size
@@ -478,11 +568,55 @@ def _tray_icons(out):
     return failures
 
 
+def _spread(image):
+    """The pixels of `image` whose three color channels differ by more than `SPREAD`."""
+    count = 0
+    for y in range(image.height()):
+        for x in range(image.width()):
+            color = image.pixelColor(x, y)
+            channels = (color.red(), color.green(), color.blue())
+            count += color.alpha() > 0 and max(channels) - min(channels) > SPREAD
+    return count
+
+
+def _tray_spread(app):
+    """Measurement M-4 (review S16 §3): per tray icon render the `_spread` count, as the
+    product renders it (`render`) and with the application font's style strategy
+    `NoSubpixelAntialias` (`no_subpixel`; the font is set back after). No file is written."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QFont, QIcon, QPixmapCache
+
+    from variety.qt.tray import ICON_FILES
+    from variety_lib import varietyconfig
+
+    def counts():
+        QPixmapCache.clear()  # a second render of one file and size comes from the cache
+        return {"tray_icon_%s_%d" % (name, px): _spread(
+            QIcon(varietyconfig.get_data_file("media", file)).pixmap(QSize(px, px), 1.0).toImage())
+            for name, file in ICON_FILES.items() for px in ICON_SIZES}
+
+    out = {"threshold": SPREAD, "render": counts()}
+    before = app.font()
+    plain = QFont(before)
+    plain.setStyleStrategy(QFont.StyleStrategy.NoSubpixelAntialias)
+    app.setFont(plain)
+    try:
+        out["no_subpixel"] = counts()
+    finally:
+        app.setFont(before)
+        QPixmapCache.clear()
+    return out
+
+
 def _capture_dialogs(app, out, args, rig, _profile):
     failures = []
     if args.fit and args.text_size["effective"] != 1.0:
         return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
                 % args.text_size["effective"]]
+    if not args.fit:
+        failures += _tray_icons(out)
+        args.tray_spread = _tray_spread(app)
+        app.processEvents()
     for name, (_module, _cls, ui_file) in DIALOGS_71.items():
         ids = _manifest_ids(ui_file)
         busy = name in ALL_ON_71
@@ -494,18 +628,13 @@ def _capture_dialogs(app, out, args, rig, _profile):
             try:
                 if state == "all_on":
                     top.set_busy(True)
-                if state == "fit":
-                    top.resize(*FIT)
-                else:
-                    top.resize(top.sizeHint())
-                _settle(app, top)
+                hint = top.sizeHint()
+                log = _sized(app, top, FIT if state == "fit" else (hint.width(), hint.height()))
                 values = {"busy": state == "all_on"} if busy else {}
                 failures.append(_write(app, out, args, name, "main", state, top, values,
-                                       ids=ids, not_captured=skipped))
+                                       ids=ids, not_captured=skipped, resize_log=log))
             finally:
                 top.deleteLater()
-    if not args.fit:
-        failures += _tray_icons(out)
     return failures
 
 
@@ -548,50 +677,112 @@ def _page_values(top, boxes, views):
     return values
 
 
-def _capture_preferences(app, out, args, rig, profile):
+def _select_row(view, row=None):
+    """Select the whole row `row` of `view` and no other; None clears the selection."""
     from PySide6.QtCore import QItemSelectionModel
-    from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView, QMenu
+
+    if row is None:
+        view.selectionModel().clearSelection()
+        return
+    view.selectionModel().select(
+        view.model().index(row, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect
+        | QItemSelectionModel.SelectionFlag.Rows)
+
+
+def _menu_screens(app, out, args, top):
+    """The four menu screens of the General page (review S16 FIX-102): `QMenu.grab()` of
+    `add_menu` with `internet_enabled` checked and unchecked and of `remove_menu` with the
+    row of the type of `RIG_SOURCE` and with the Favorites row selected; no `popup`, no
+    `exec`. The box and the selection end as they began."""
+    from PySide6.QtWidgets import QCheckBox, QMenu
+
+    def write(state, name, values):
+        app.processEvents()
+        return _write(app, out, args, "preferences", "general", state,
+                      top.findChild(QMenu, name), values)
+
+    failures, box, view = [], top.findChild(QCheckBox, "internet_enabled"), top.sources.view
+    was = box.isChecked()
+    for state, on in (("add_menu_on", True), ("add_menu_off", False)):
+        box.setChecked(on)
+        failures.append(write(state, "add_menu", {"internet_enabled": on}))
+    box.setChecked(was)
+    types = [view.model().index(row, 1).data() for row in range(view.model().rowCount())]
+    for state, kind in (("remove_menu_editable", RIG_SOURCE.split("|")[1]),
+                        ("remove_menu_favorites", "favorites")):
+        row = types.index(kind)
+        _select_row(view, row)
+        failures.append(write(state, "remove_menu",
+                              {"sources_selected": [row], "selected_type": kind}))
+    _select_row(view)
+    app.processEvents()
+    return failures
+
+
+def _prefs_state(app, out, args, rig, state, ids):
+    """The screens of one state of the Preferences dialog of `rig`, one per page of
+    `STEP_TABS`. `all_on` is set on every page before the first grab (measurement M-2)."""
+    from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView
+
+    top, failures, parts = rig.prefs, [], {}
+    for page_id in STEP_TABS[args.step]:
+        page = top.pages[page_id]
+        # a header shares the model of its view; the popup list of a combo box holds no
+        # check cell
+        parts[page_id] = (page.findChildren(QCheckBox), [
+            view for view in page.findChildren(QAbstractItemView)
+            if not isinstance(view, QHeaderView) and _check_cells(view)])
+    if state == "all_on":
+        for boxes, views in parts.values():
+            for box in boxes:
+                box.setChecked(box.objectName() not in ALL_ON_OFF)
+            for view in views:
+                _check_cells(view, True)
+                _select_row(view, 0)
+    if state == "fit":
+        rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
+        top.update_status()
+    for page_id, (boxes, views) in parts.items():
+        top.select_page(page_id)
+        hint = top.sizeHint()
+        log = _sized(app, top, FIT if state == "fit" else (hint.width(), hint.height()))
+        failures.append(_write(app, out, args, "preferences", PREFS_TABS[page_id], state, top,
+                               _page_values(top, boxes, views), ids=ids, not_captured=[],
+                               resize_log=log))
+        if state == "defaults" and page_id == "general_tab_box":
+            failures += _menu_screens(app, out, args, top)
+    return failures
+
+
+def _capture_preferences(app, out, args, rig, profile):
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QCheckBox
 
     from tests.qt import _prefs
-    from variety.qt.preferences import bindings
 
     if args.fit and args.text_size["effective"] != 1.0:
         return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
                 % args.text_size["effective"]]
-    top = rig.prefs
-    ids = ({row["id"] for row in _prefs.entries(bindings.DONE_TABS)}
-           | {box.objectName() for box in top.findChildren(QCheckBox)
+    ids = ({row["id"] for row in _prefs.entries(STEP_TABS[args.step])}
+           | {box.objectName() for box in rig.prefs.findChildren(QCheckBox)
               if box.objectName().startswith("filter_")})
-    failures = []
-    for page_id in bindings.DONE_TABS:
-        page = top.pages[page_id]
-        top.select_page(page_id)
-        boxes = page.findChildren(QCheckBox)
-        # a header shares the model of its view; the popup list of a combo box holds no
-        # check cell
-        views = [view for view in page.findChildren(QAbstractItemView)
-                 if not isinstance(view, QHeaderView) and _check_cells(view)]
-        skipped = [{"menu": menu.objectName(), "rule": MENU_CLOSED}
-                   for menu in page.findChildren(QMenu) if menu.objectName()]
-        for state in (("fit",) if args.fit else STATES):
-            if state == "all_on":
-                for box in boxes:
-                    box.setChecked(True)
-                for view in views:
-                    _check_cells(view, True)
-                    view.selectionModel().select(
-                        view.model().index(0, 0), QItemSelectionModel.SelectionFlag.ClearAndSelect
-                        | QItemSelectionModel.SelectionFlag.Rows)
-            if state == "fit":
-                rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
-                top.update_status()
-                top.resize(*FIT)
-            else:
-                top.resize(top.sizeHint())
-            _settle(app, top)
-            failures.append(_write(app, out, args, "preferences", PREFS_TABS[page_id], state,
-                                   top, _page_values(top, boxes, views), ids=ids,
-                                   not_captured=skipped))
+    if args.fit:
+        failures = _prefs_state(app, out, args, rig, "fit", ids)
+    else:
+        failures = _prefs_state(app, out, args, rig, "defaults", ids)
+        # `all_on` on a dialog no grab has painted: the windows11 style draws no check mark
+        # on a box checked after its first paint in an unshown grab (measurement M-2). The
+        # second rig starts from the base font, as the first did.
+        scaled = QFont(app.font())
+        app.setFont(args.base_font)
+        with tempfile.TemporaryDirectory(prefix="variety-capture-") as second:
+            fresh = _text_rig(args, second)
+            try:
+                failures += _prefs_state(app, out, args, fresh, "all_on", ids)
+            finally:
+                fresh.close()
+                app.setFont(scaled)
+        app.processEvents()
     return failures + _capture_dialogs(app, out, args, rig, profile)
 
 
@@ -612,10 +803,25 @@ def _text_rig(args, profile):
     follow = args.own_text_size is None
     percent = OWN_TEXT_MIN if follow else args.own_text_size
     if args.step == "7_2":
-        rig = _builder.build_prefs(profile, slideshow=True, dialog=False)
+        from tests.qt import _prefs
+        from variety.Options import Options
+
+        # two configurable sources, as an engine leaves them on the class, and one row of
+        # an editable type after the two rows every file holds (review S16 FIX-102)
+        sources = [_prefs.ConfigSource("Online", RIG_SOURCE.split("|")[1], True),
+                   _prefs.ConfigSource("Local", "localsrc", False)]
+        Options.CONFIGURABLE_IMAGE_SOURCES = sources
+        Options.IMAGE_SOURCES = list(sources)
+        Options.CONFIGURABLE_IMAGE_SOURCES_MAP = {s.get_source_type(): s for s in sources}
+        # with the system box unchecked in `all_on` the slider shows the child's factor and
+        # the font stays (FIX-101)
+        shown = round(args.text_scale * 100) if follow else percent
+        conf = ("text_size_percent = %d\n[sources]\nsrc1 = True|favorites|The Favorites folder\n"
+                "src2 = True|fetched|The Fetched folder\nsrc3 = %s\n" % (shown, RIG_SOURCE))
+        rig = _builder.build_prefs(profile, conf=conf, slideshow=True, dialog=False)
         rig.platform.set_text_scale(args.text_scale)
         rig.engine.options.text_size_system = follow
-        rig.engine.options.text_size_percent = percent
+        rig.engine.options.text_size_percent = shown
     else:
         platform = FakePlatform(profile)
         platform.set_capabilities(lock_screen=False, slideshow=False)
@@ -696,6 +902,7 @@ def _run_scale(args):
         return 1
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    args.base_font = QFont(app.font())  # the font a rig's `Shell` scales
     with tempfile.TemporaryDirectory(prefix="variety-capture-") as profile:
         rig = _text_rig(args, profile)
         try:

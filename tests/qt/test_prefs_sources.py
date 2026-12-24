@@ -338,6 +338,18 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         dialog.show()
         spin(timeout=0.05)
         assert view.height() >= floor, (view.height(), floor)
+        # review S16 FIX-93: no cell of columns 0 and 1 is narrower than its size hint
+        from PySide6.QtWidgets import QStyleOptionViewItem
+
+        clipped = []
+        for row in range(model.rowCount()):
+            for column in (0, 1):
+                index, option = model.index(row, column), QStyleOptionViewItem()
+                view.initViewItemOption(option)
+                hint = view.itemDelegateForIndex(index).sizeHint(option, index).width()
+                if view.visualRect(index).width() < hint:
+                    clipped.append((row, column, view.visualRect(index).width(), hint))
+        assert model.rowCount() == 7 and clipped == [], clipped
         dialog.hide()
         _loaded(rig)
         writes = _prefs.count_writes(monkeypatch)
