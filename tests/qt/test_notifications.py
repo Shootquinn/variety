@@ -1,8 +1,10 @@
 """NT-01..NT-03: `QtUIPort.notify` (TP-6.3b; DR-8 default; Design Notes DR-8; upstream
 `VarietyWindow.py:1681-1696` at `07dab4c`; probe 6e; Manager §4 item 16).
 
-Interface this suite fixes (DECLARED, red stage S11): `QtUIPort(scheduler)` holds `tray_icon`, a
-hidden `QSystemTrayIcon` (the 6.4a tray reuses it); `variety.qt.ui_port.tray_available()` returns
+Interface this suite fixes (DECLARED, red stage S11; 7.1a2: the icon and the `notify` body are
+the `Shell`'s, the port forwards, the rig is the one of `tests/qt/_builder.py`): the port holds
+`tray_icon`, the Shell's hidden `QSystemTrayIcon` (the 6.4a tray reuses it);
+`variety.qt.ui_port.tray_available()` returns
 `QSystemTrayIcon.isSystemTrayAvailable()` and is the seam NT-01 and NT-02 replace. `notify`
 calls `tray_icon.showMessage(title, message, <MessageIcon>, 5000)`: `Information`, or `Warning`
 with `important=True`. When `tray_available()` is False, or the tray icon is hidden, it logs the
@@ -35,18 +37,17 @@ class _Spy:
 
 
 @pytest.fixture
-def port_spy(monkeypatch):
-    """(port, spy, ui_port module) with `showMessage` replaced on the port's tray icon."""
+def port_spy(tmp_path, monkeypatch):
+    """(port, spy, ui_port module) of the builder's rig, with `showMessage` replaced on the
+    Shell's tray icon (the port's `tray_icon`)."""
+    from tests.qt import _builder
     from variety.qt import ui_port as ui_port_mod
-    from variety.qt.scheduler import QtScheduler
 
-    s = QtScheduler()
-    s.start()
-    port = ui_port_mod.QtUIPort(s)
+    r = _builder.build(tmp_path / "profile")
     spy = _Spy()
-    monkeypatch.setattr(port.tray_icon, "showMessage", spy)
-    yield port, spy, ui_port_mod
-    s.stop(1)
+    monkeypatch.setattr(r.port.tray_icon, "showMessage", spy)
+    yield r.port, spy, ui_port_mod
+    r.close()
 
 
 @pytest.mark.parametrize("case", ["plain", "important"])

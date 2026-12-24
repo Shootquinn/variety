@@ -9,7 +9,8 @@ part A) into DIR. `--step fixture`: the dialog of `tests/qt/fixtures/about_stub.
 states. `--step 6_4`: the tray menu and its Image and Quote submenus, each state of
 `tests/qt/tray_expected_states.json` built from its `state_values` (`file` → a JPEG named
 `file_basename` in a temp profile); a menu listed under `not_captured` is skipped. The tray is
-`Tray(<FakeEngine>, <QtUIPort>, <FakePlatform>)`.
+the one of the `Shell` that `tests/qt/_builder.py` `build(<profile>)` makes (its `FakeEngine`,
+a `QtUIPort`, a `FakePlatform`).
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -67,15 +68,6 @@ def scale_env(scale):
             "QT_SCALE_FACTOR_ROUNDING_POLICY": "PassThrough",
             "QT_SCREEN_SCALE_FACTORS": ";".join([str(SCREEN_FACTOR)] * MAX_SCREENS),
             "QT_SCALE_FACTOR": repr(scale / SCREEN_FACTOR)}
-
-
-class FakeEngine:
-    """Stands in for the engine: every facade member is a no-op."""
-
-    def __getattr__(self, name):
-        if name.startswith("_"):
-            raise AttributeError(name)
-        return lambda *args, **kwargs: None
 
 
 # ---- sidecar ----------------------------------------------------------------------------------
@@ -198,19 +190,14 @@ def _capture_fixture(app, out, args, _profile):
 def _capture_tray(app, out, args, profile):
     from PIL import Image
 
+    from tests.qt import _builder
     from variety.core.ui_port import TrayState
-    from variety.platform.fake import FakePlatform
-    from variety.qt.scheduler import QtScheduler
-    from variety.qt.tray import Tray
-    from variety.qt.ui_port import QtUIPort
 
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     file = os.path.join(profile, table["file_basename"])
     Image.new("RGB", (64, 48), (70, 110, 160)).save(file, "JPEG")
-    scheduler = QtScheduler()
-    scheduler.start()
-    port = QtUIPort(scheduler)
-    tray = Tray(FakeEngine(), port, FakePlatform(profile))
+    rig = _builder.build(profile)
+    port, tray = rig.port, rig.shell.tray
     failures = []
     try:
         for state in STATES:
@@ -226,8 +213,7 @@ def _capture_tray(app, out, args, profile):
                     continue
                 failures.append(_write(app, out, args, "tray", tab, state, menu, values))
     finally:
-        tray.icon.hide()  # hidden before exit
-        scheduler.stop(1)
+        rig.close()  # the tray icon is hidden before exit
     return failures
 
 

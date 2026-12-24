@@ -4,8 +4,9 @@
 at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
 
 Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(facade, ui_port,
-platform)` (S16r F-1) is built on the GUI thread after the port. It uses `ui_port.tray_icon`
-(6.3b) as `Tray.icon`, sets
+platform)` (S16r F-1) is built on the GUI thread after the port, by the `Shell` (7.1a2; the
+rig is the one of `tests/qt/_builder.py`). It uses `ui_port.tray_icon` (6.3b) as `Tray.icon`,
+sets
 `Tray.menu` (a `QMenu`) as its context menu and attaches itself as `ui_port.tray`;
 `QtUIPort.refresh_tray(state)` then calls `Tray.refresh(state)`. `Tray.actions` maps each spec
 `id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
@@ -22,7 +23,6 @@ import ast
 import dataclasses
 import json
 import shutil
-import typing
 from pathlib import Path
 
 import pytest
@@ -69,52 +69,16 @@ def _compare(want, got):
     return diffs or ["order differs"]
 
 
-class _Platform:
-    def __init__(self, slideshow=False):
-        self.slideshow = slideshow
-
-    def capabilities(self):
-        from variety.platform.base import Capabilities
-
-        return Capabilities(lock_screen=False, slideshow=self.slideshow, fortune=False,
-                            trash=True)
-
-
-class _Engine:
-    """Facade recorder: a call of an `EngineFacade` member is recorded as (name, args, kwargs);
-    any other name raises `AttributeError` (S16r F-1 e)."""
-
-    def __init__(self):
-        from variety.core.facade import EngineFacade
-
-        self.members = set(typing.get_protocol_members(EngineFacade))
-        self.calls = []
-
-    def __getattr__(self, name):
-        if name.startswith("_") or name not in self.members:
-            raise AttributeError(name)
-
-        def record(*args, **kwargs):
-            self.calls.append((name, args, kwargs))
-
-        return record
-
-
 @pytest.fixture
-def rig():
-    """(tray, port, engine) with a started `QtScheduler`; slideshow capability off."""
-    from variety.qt.scheduler import QtScheduler
-    from variety.qt.tray import Tray
-    from variety.qt.ui_port import QtUIPort
+def rig(tmp_path):
+    """(tray, port, engine) of the builder's rig (`tests/qt/_builder.py`: the `Shell`'s `Tray`,
+    a `QtUIPort` on a started `QtScheduler`, the `FakeEngine` recorder); slideshow capability
+    off."""
+    from tests.qt import _builder
 
-    s = QtScheduler()
-    s.start()
-    port = QtUIPort(s)
-    engine = _Engine()
-    tray = Tray(engine, port, _Platform())
-    yield tray, port, engine
-    tray.icon.hide()
-    s.stop(1)
+    r = _builder.build(tmp_path / "profile")
+    yield r.shell.tray, r.port, r.engine
+    r.close()
 
 
 # ---- TM-01, TM-02 (a1) ------------------------------------------------------------------------

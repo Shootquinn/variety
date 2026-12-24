@@ -1,8 +1,9 @@
 """UP-01: `variety.qt.ui_port.QtUIPort` (TP-6.3a a1; gameplan 6.3; Threading rule).
 
 Interface this suite fixes (DECLARED, red stage S9b): `QtUIPort(scheduler)` (no engine,
-W2-SE1 N-2); every member asserts `threading.get_ident() == scheduler.owner_thread()`; the
-module binds `QMessageBox` as a module name (AL-01 replaces it there).
+W2-SE1 N-2); every member asserts `threading.get_ident() == scheduler.owner_thread()`. From
+7.1a2 the module binds no `QMessageBox` (the alert box is `Shell.alert`'s, QAL-01); the
+stand-in is still set on the module, so a static box call that came back would be recorded.
 """
 
 import threading
@@ -30,7 +31,7 @@ def port(monkeypatch):
     from variety.qt.scheduler import QtScheduler
 
     _Box.calls = []
-    monkeypatch.setattr(ui_port_mod, "QMessageBox", _Box)
+    monkeypatch.setattr(ui_port_mod, "QMessageBox", _Box, raising=False)
     s = QtScheduler()
     s.start()
     yield ui_port_mod.QtUIPort(s)

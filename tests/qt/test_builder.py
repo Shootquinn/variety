@@ -1,0 +1,77 @@
+"""BL-01: the `tests/qt` builder (TP-7.1a; W2-SE1 N-4; harness rule 17;
+`scripts/qt/capture_screens.py` `FakeEngine`; `variety/core/facade.py` `EngineFacade`).
+
+Interface this suite fixes (DECLARED, red stage S3), module `tests/qt/_builder.py`:
+- `ENGINE_EXTRAS`: the names `FakeEngine` exposes that are no `EngineFacade` member; it holds
+  `calls`, `scheduler`, `query` and `dispatch` (the pair `host.make_ipc_handler` calls).
+- `FakeEngine(scheduler=None)`: reading an `EngineFacade` method gives a recorder that appends
+  `(name, args, kwargs)` to `calls` and returns None; the 10 facade attributes read without a
+  raise; any other public name raises `AttributeError` (S16r F-1 e).
+- `build(profile, *, slideshow=False)` → a rig with `app` (the running `QApplication`),
+  `scheduler` (a started `QtScheduler`), `engine` (`FakeEngine`), `platform`
+  (`variety.platform.fake.FakePlatform` on `profile`, `slideshow` as its capability), `port`
+  (`QtUIPort`), `shell` (`Shell(engine, port, platform, scheduler, app)`) and `close()`
+  (`shell.close()`, then `scheduler.stop(1)`). `profile` is a folder under `tmp_path`.
+- `scripts/qt/capture_screens.py` imports this module and defines no `FakeEngine`.
+"""
+
+import ast
+import typing
+from pathlib import Path
+
+import pytest
+
+CLONE = Path(__file__).resolve().parents[2]
+SCRIPT = CLONE / "scripts" / "qt" / "capture_screens.py"
+BUILDER = "tests.qt._builder"
+
+
+def _builder_use(source):
+    """(lines of a `class FakeEngine`, lines of an import of the builder) in `source`."""
+    classes, imports = [], []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ClassDef) and node.name == "FakeEngine":
+            classes.append(node.lineno)
+        elif isinstance(node, ast.Import):
+            if any(a.name == BUILDER for a in node.names):
+                imports.append(node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module == BUILDER or (node.module == "tests.qt"
+                                          and any(a.name == "_builder" for a in node.names)):
+                imports.append(node.lineno)
+    return classes, imports
+
+
+def test_bl01_facade():
+    """BL-01 [facade]: every public attribute of the builder's engine is an `EngineFacade`
+    member or a name in `ENGINE_EXTRAS`; every facade member reads without a raise; a facade
+    method call is recorded; a name outside both sets raises `AttributeError`."""
+    from tests.qt import _builder
+    from variety.core.facade import EngineFacade
+
+    members = set(typing.get_protocol_members(EngineFacade))
+    extras = set(_builder.ENGINE_EXTRAS)
+    assert {"calls", "scheduler", "query", "dispatch"} <= extras, sorted(extras)
+    assert extras.isdisjoint(members), sorted(extras & members)
+    engine = _builder.FakeEngine()
+    public = {name for name in dir(engine) if not name.startswith("_")}
+    assert public <= members | extras, sorted(public - members - extras)
+    for name in sorted(members | extras):
+        getattr(engine, name)
+    assert engine.next_wallpaper(manual=True) is None
+    assert engine.calls == [("next_wallpaper", (), {"manual": True})], engine.calls
+    with pytest.raises(AttributeError):
+        engine.not_a_facade_member
+
+
+def test_bl01_capture_uses():
+    """BL-01 [capture_uses]: controls first (a planted `class FakeEngine` → 1 class line; each
+    import form of the builder → 1 import line). Then `scripts/qt/capture_screens.py` defines
+    no `FakeEngine` and imports the builder."""
+    assert _builder_use("class FakeEngine:\n    pass\n") == ([1], [])
+    assert _builder_use("from tests.qt import _builder\n") == ([], [1])
+    assert _builder_use("from tests.qt._builder import FakeEngine\n") == ([], [1])
+    assert _builder_use("import tests.qt._builder\n") == ([], [1])
+    classes, imports = _builder_use(SCRIPT.read_text(encoding="utf-8"))
+    assert classes == [], "capture_screens.py defines FakeEngine at line %r" % classes
+    assert imports, "capture_screens.py does not import %s" % BUILDER
