@@ -280,3 +280,82 @@ def test_ax01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F81
         assert len(cells) == 3 * len(_prefs.SOURCE_ROWS) and all(c.strip() for c in cells), cells
     finally:
         rig.close()
+
+
+# ---- AX-01, Clock (`[7.3a]`) and Quotes (`[7.3b]`) tabs (TP-7.3) --------------------------------
+
+CLOCK_ROLES = {"clock_enabled": "CheckBox", "clock_font": "Button", "clock_date_font": "Button"}
+QUOTES_ROLES = {
+    "quotes_enabled": "CheckBox", "quotes_change_enabled": "CheckBox",
+    "quotes_change_interval_text": "EditableText",
+    "quotes_change_interval_time_unit": "ComboBox", "quotes_text_color": "Button",
+    "quotes_font": "Button", "quotes_text_shadow": "CheckBox", "quotes_bg_color": "Button",
+    "quotes_bg_opacity": "Slider", "quotes_hpos": "Slider", "quotes_width": "Slider",
+    "quotes_vpos": "Slider", "quotes_authors": "EditableText", "quotes_tags": "EditableText"}
+# control id → the id of the label that names it; the four sliders have theirs as buddy.
+# Read from the `.ui` (review S16 FIX-108): `:971-1997` holds no `mnemonic_widget`; the
+# label is the child at `position` 0 of the control's `GtkBox`, or the last id label before
+# the control in it: `box28` `label54` `:1126` (0), `quotes_text_color` `:1139` (1),
+# `label50` `:1153` (2), `quotes_font` `:1168` (3); `box29` `label51` `:1216` (0),
+# `quotes_bg_color` `:1230` (1), `label53` `:1244` (2), `quotes_bg_opacity` `:1271` (4);
+# `box33` `label57` `:1343` (0), `quotes_hpos` `:1369` (2); `box32` `label44` `:1404` (0),
+# `quotes_width` `:1431` (2); `box34` `label61` `:1479` (0), `quotes_vpos` `:1505` (2);
+# `box24` `label47` `:1881` (0), `clock_font` `:1895` (1); `box11` `label29` `:1923` (0),
+# `clock_date_font` `:1937` (1)
+NAMED_BY = {"clock_font": "label47", "clock_date_font": "label29", "quotes_font": "label50",
+            "quotes_text_color": "label54", "quotes_bg_color": "label51",
+            "quotes_bg_opacity": "label53", "quotes_hpos": "label57", "quotes_width": "label44",
+            "quotes_vpos": "label61"}
+TABS_73 = {"clock": ("clock_box", "Clock", CLOCK_ROLES),
+           "quotes": ("quotes_box", "Quotes", QUOTES_ROLES)}
+
+
+def _ax01_tab(tab, tmp_path):
+    from PySide6.QtWidgets import QLabel
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    page, title, roles = TABS_73[tab]
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert page in bindings.DONE_TABS, bindings.DONE_TABS
+        jumble = _prefs.quote_fixture(rig)
+        top.select_page(page)
+        boxes = (["quote_source_" + name for name in _prefs.quote_names(jumble)]
+                 if tab == "quotes" else [])
+        ids = {row["id"] for row in _prefs.entries(bindings.DONE_TABS)} | set(boxes)
+        seen = []
+        failures = ax_failures(top, ids, seen)
+        for row in seen:
+            print("AX-01 preferences %s: %s role %s name %r" % ((tab,) + row))
+        assert failures == [], failures
+        met = {label.split(" (")[0]: (role, name) for label, role, name in seen}
+        assert {name: met.get(name, (None, ""))[0] for name in roles} == roles
+        assert all(met[name][1].strip() for name in roles), met
+        assert ("PageTabList", title) in [(r, n.replace("&", "")) for r, n in met.values()]
+        assert len(boxes) == (3 if tab == "quotes" else 0)
+        assert all(met[name][0] == "CheckBox" and met[name][1].strip() for name in boxes), met
+        for control, label_id in NAMED_BY.items():
+            if control not in roles:
+                continue
+            label = _dialogs.child(top, label_id, QLabel)
+            text = label.text().replace("&", "").strip().rstrip(":").strip()
+            assert text and text in met[control][1], (control, text, met[control])
+            if roles[control] == "Slider":
+                assert label.buddy() is _dialogs.child(top, control), (control, label.buddy())
+    finally:
+        rig.close()
+
+
+def test_ax01_preferences_clock(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Clock (RED-B; `[7.3a]`; [Q-24] C8), on the built, unshown Preferences dialog
+    with the Clock page current: no line from `ax_failures` over the ids of
+    `_prefs.entries(DONE_TABS)`; the row met `clock_enabled` as `CheckBox` and the two font
+    controls as `Button`, each with a name; the name of `clock_font` holds the text of
+    `label47` ("Clock font") and the name of `clock_date_font` that of `label29` ("Date
+    font"); the tab bar is a `PageTabList` named "Clock"."""
+    _ax01_tab("clock", tmp_path)

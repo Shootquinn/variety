@@ -57,6 +57,10 @@ General page (TP-7.2b, `[7.2b1]`..`[7.2b3]`):
   sources table (upstream `:792-832`, `:504`).
 - `[7.2b3]`: the `SENSITIVITY` row `add_menu_<name>` (upstream `:464-466`).
 
+Clock page (TP-7.3, `[7.3a]`; `clock_box` joins `DONE_TABS`): `clock_enabled` (`check`),
+`clock_font` and `clock_date_font` (`part`, a `font_control.FontControl`; upstream
+`:212-214`, `:1063-1065`).
+
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
@@ -98,8 +102,9 @@ LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
-DONE_TABS = ("general_tab_box", "effects_box")
+DONE_TABS = ("general_tab_box", "effects_box", "clock_box")
 GENERAL = "general_tab_box"
+CLOCK = "clock_box"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -177,6 +182,9 @@ TABLE = [
     Row("wallpaper_auto_rotate", ("wallpaper_auto_rotate",), "effects_box", "check"),
     Row("wallpaper_display_mode", ("wallpaper_display_mode",), "effects_box", "combo"),
     Row("filters", ("filters_grid",), "effects_box", "part"),
+    Row("clock_enabled", ("clock_enabled",), CLOCK, "check"),
+    Row("clock_font", ("clock_font",), CLOCK, "part"),
+    Row("clock_date_font", ("clock_date_font",), CLOCK, "part"),
 ]
 
 

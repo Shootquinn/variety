@@ -13,13 +13,15 @@ other code does (QB-02; review S14 FIX-65).
   background with the window role (review S16 FIX-95). Close and `reject` empty the
   favorites error label (FIX-90). The tab bar is the notebook's one Tab stop; a page is
   a Tab stop only while it scrolls. A page module fills its page (FIX-69):
-  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for General
-  (`[7.2b1]`..`[7.2b3]`). Every other page is empty.
+  `wallpaper.build(dialog, page)`, `general.build(dialog, page)` for General
+  (`[7.2b1]`..`[7.2b3]`) and `clock.build(dialog, page)` (`[7.3a]`). Every other page is
+  empty.
 - `options_changed()`: `change_enabled` shows `facade.options.change_enabled`; no apply is
   posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
-  `favorites_folder_chooser`). `find(id)` gives the part of an id, else the widget named by
-  it, else the menu entry named by it, else `KeyError` (FIX-66).
+  `favorites_folder_chooser`, `clock_font`, `clock_date_font`). `find(id)` gives the part of
+  an id, else the widget named by it, else the menu entry named by it, else `KeyError`
+  (FIX-66).
 - `add_sources(type, locations) -> int` and `focus_source(source)` (`[7.2b2]`): the `sources`
   part's `add` and, with the General page made current, its `focus`.
 - `footer`: `status_message` (`.ui:4425`), then the box `dialog-action_area1` with `save`
@@ -56,7 +58,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QToolButton, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
-from variety.qt.preferences import bindings, general, wallpaper
+from variety.qt.preferences import bindings, clock, general, wallpaper
 from variety.qt.preferences.page import Page
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -70,7 +72,8 @@ PAGES = (("general_tab_box", "General"), ("effects_box", "Wallpaper"), ("quotes_
          ("tips_and_tricks_box", "Tips"), ("changelog_box", "Changelog"),
          ("donate_box", "Donate"))
 SMART_URL = "%SMART_PROFILE_URL%"
-BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build}
+BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build,
+            "clock_box": clock.build}
 
 
 class PreferencesDialog(BaseDialog):

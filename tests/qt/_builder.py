@@ -29,7 +29,8 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   `default_profile=True`. `close()` closes the shell (which destroys the dialog), stops a
   scheduler the rig started and puts the three profile globals back; a second `close()`
   does nothing. `Options.folders_provider` is the rig platform's `known_folders` from the
-  build until `close()`, which puts the earlier object back (FIX-71).
+  build until `close()`, which puts the earlier object back (FIX-71). `fortune=False`
+  (TP-7.3) is the platform's `fortune` capability, read by the dialog at its build.
 No `WindowsPlatform` is built here.
 """
 
@@ -123,7 +124,7 @@ class PrefsEngine(FakeEngine):
 
 
 def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
-                dialog=True, default_profile=False):
+                dialog=True, default_profile=False, fortune=False):
     import variety.profile as profile_module
     from variety.Options import Options
     from variety.platform.fake import FakePlatform
@@ -136,7 +137,7 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
     path = profile / "variety.conf"
     path.write_text(conf, encoding="utf-8")
     platform = FakePlatform(str(profile))
-    platform.set_capabilities(lock_screen=False, slideshow=slideshow)
+    platform.set_capabilities(lock_screen=False, slideshow=slideshow, fortune=fortune)
     provider = Options.folders_provider
     Options.folders_provider = platform.known_folders
     options = Options()

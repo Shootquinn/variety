@@ -63,7 +63,10 @@ def test_pfr01_round_trip_wallpaper(case, tmp_path, monkeypatch, watchdog):  # n
         if case == "wallpaper_auto_rotate":
             rotate.setChecked(False)
         elif case == "wallpaper_display_mode":
-            mode.setCurrentIndex(mode.findData("zoom"))
+            # the `combo` driver of `_prefs.DRIVERS` (review S16 FIX-108): the table's one
+            # `combo` row; it takes the first item that is not the start value
+            assert _prefs.DRIVERS["combo"](dialog, rows[case], "os") == "zoom"
+            assert mode.currentData() == "zoom"
         else:
             gray.setChecked(True)
         clock.advance(bindings.FAST_MS - 1)
@@ -239,3 +242,74 @@ def test_pfr01_round_trip_sources(tmp_path, monkeypatch, watchdog):  # noqa: F81
         assert len(got) == 8 and [s for s in got if s[2] == fx.locations["folder_a"]] == []
     finally:
         rig.close()
+
+
+# ---- PFR-01, Clock (`[7.3a]`) and Quotes (`[7.3b]`) (TP-7.3; review S14 FIX-87; W2-SE2 N-9) ----
+# One driver per kind (`_prefs.DRIVERS`) over the `TABLE` rows of the tab, against the hand
+# list of the tab's attributes below (upstream `variety/PreferencesVarietyDialog.py:212-234`
+# load, `:1063-1086` apply). Interface: `tests/qt/test_prefs_quotes.py`,
+# `tests/qt/test_font_control.py`.
+
+CLOCK_KINDS = {"clock_enabled": "check", "clock_font": "part", "clock_date_font": "part"}
+QUOTES_KINDS = {
+    "quotes_enabled": "check", "quotes_change_enabled": "check",
+    "quotes_change_interval": "time", "quotes_text_color": "part", "quotes_font": "part",
+    "quotes_text_shadow": "check", "quotes_bg_color": "part", "quotes_bg_opacity": "value",
+    "quotes_hpos": "value", "quotes_width": "value", "quotes_vpos": "value",
+    "quotes_authors": "text", "quotes_tags": "text", "quotes_disabled_sources": "part"}
+SLOW_KINDS = ("time", "text")
+# the defaults of a new profile (`variety/Options.py:734-752`)
+DEFAULTS_73 = {
+    "clock_enabled": False, "clock_font": "Serif 70", "clock_date_font": "Serif 30",
+    "quotes_enabled": False, "quotes_change_enabled": False, "quotes_change_interval": 300,
+    "quotes_text_color": [255, 255, 255], "quotes_font": "Serif 30",
+    "quotes_text_shadow": False, "quotes_bg_color": [80, 80, 80], "quotes_bg_opacity": 55,
+    "quotes_hpos": 100, "quotes_width": 70, "quotes_vpos": 40, "quotes_authors": "",
+    "quotes_tags": "", "quotes_disabled_sources": []}
+
+
+def _round_trip_73(tab, kinds, attr, tmp_path, monkeypatch):
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    try:
+        _prefs.quote_fixture(rig)
+        dialog, clock = rig.prefs, rig.scheduler
+        assert tab in bindings.DONE_TABS, bindings.DONE_TABS
+        rows = {a: row for a, row in _prefs.bound(bindings.TABLE).items() if row.tab == tab}
+        assert {a: row.kind for a, row in rows.items()} == kinds, rows
+        assert {a: row.apply for a, row in rows.items()} == {
+            a: "slow" if kind in SLOW_KINDS else "fast" for a, kind in kinds.items()}
+        assert {row.source for row in rows.values()} == {"options"}
+        if "quotes_change_interval" in rows:  # upstream `get_quotes_change_interval`, `:586-592`
+            assert rows["quotes_change_interval"].minimum == 10
+        row = rows[attr]
+        start = getattr(_prefs.file_options(), attr)
+        assert _prefs.plain(start) == DEFAULTS_73[attr], (attr, start)
+        clock.advance(bindings.LOADING_MS)
+        writes = _prefs.count_writes(monkeypatch)
+        want = _prefs.DRIVERS[row.kind](dialog, row, start)
+        assert _prefs.plain(want) != _prefs.plain(start), (attr, want)
+        delay = bindings.SLOW_MS if row.apply == "slow" else bindings.FAST_MS
+        clock.advance(delay - 1)
+        assert len(writes) == 0
+        clock.advance(1)
+        assert (len(writes), _prefs.calls(rig, "reload_config")) == (1, 1)
+        got = getattr(_prefs.file_options(), attr)
+        assert _prefs.plain(got) == _prefs.plain(want), (attr, got, want)
+        if isinstance(want, int) and not isinstance(want, bool):
+            assert type(got) is int, (attr, got)
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("attr", sorted(CLOCK_KINDS))
+def test_pfr01_round_trip_clock(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Clock (RED-B; `[7.3a]`). `clock_box` is in `DONE_TABS` and the `TABLE` rows of
+    the tab are the three of `CLOCK_KINDS` (`clock_enabled` a `check`, the two fonts `part`
+    rows on a `FontControl`), each `fast`, source `options`. Per option: the default of a
+    new profile shows on the row's widgets, the driver of the row's kind sets another
+    value, 0 `write` one millisecond before the row's delay, one `write` and one
+    `reload_config` at it, and a fresh `Options` read holds the value."""
+    _round_trip_73("clock_box", CLOCK_KINDS, attr, tmp_path, monkeypatch)

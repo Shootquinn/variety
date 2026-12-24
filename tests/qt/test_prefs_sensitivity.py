@@ -41,7 +41,10 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     dependents of the manifest entries on the done tabs (Wallpaper: 0 entries, so 0 rows),
     and no row names a dependent of another tab; a row whose dependent sits on a tab of
     `_prefs.OPEN_TABS`, or is an id of a table row with the source `added`
-    (`text_size_percent`), is left out of the comparison (review S14 FIX-77, FIX-81).
+    (`text_size_percent`), is left out of the comparison (review S14 FIX-77, FIX-81); so
+    is a row with no controller, whose predicate gives False for `{}` (review S16 FIX-106;
+    [known_bad]: such a row disables the objects of its part's `dependents()` at each
+    `evaluate()` and no other).
     With entries on a done tab, each case of
     each entry, driven on the built dialog, gives the dependent's `isEnabled()`; from 7.2b
     the dialog holds the rows of `_prefs.source_fixture` and a state of the sources table
@@ -89,6 +92,27 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
             other = dict(ENTRY, cases=[{"when": {"ctl": "no_selection"}, "enabled": False}])
             assert _prefs.sens_failures([other], widgets.__getitem__) == [
                 "dep: no driver for ctl='no_selection'"]
+
+            # review S16 FIX-106: a row with no controller and a part with `dependents()`
+            class Part:
+                def __init__(self):
+                    self.boxes = [QCheckBox("a", top), QCheckBox("b", top)]
+
+                def dependents(self):
+                    return self.boxes[1:]
+
+            part = Part()
+            fixed = bindings.Binder(rig.shell, {"grid": part}.__getitem__, table=[],
+                                    sensitivity=[("grid", (), lambda values: False)])
+            fixed.connect()
+            assert [box.isEnabled() for box in part.boxes] == [True, True]
+            fixed.load()
+            assert [box.isEnabled() for box in part.boxes] == [True, False]
+            part.boxes[1].setEnabled(True)
+            fixed.evaluate()
+            assert [box.isEnabled() for box in part.boxes] == [True, False]
+            for binder_ in (binder, loose, fixed):
+                binder_.close()
             top.deleteLater()
         finally:
             rig.close()
@@ -103,8 +127,12 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     # table row with the source `added`, is no row of a done tab
     added = {name for row in bindings.TABLE if row.source == "added" for name in row.ids}
     open_ids = {s["id"] for s in _prefs.sens_entries(_prefs.OPEN_TABS)}
-    held = {row[0] for row in bindings.SENSITIVITY} - added - open_ids
-    assert held == {s["id"] for s in wanted}, (sorted(held), sorted(s["id"] for s in wanted))
+    # review S16 FIX-106: a row with no controller is no manifest entry (the Fortune box of
+    # the quote source grid, off while its tool is missing); its predicate gives False
+    constant = [row for row in bindings.SENSITIVITY if not row[1]]
+    assert [row[2]({}) for row in constant] == [False] * len(constant), constant
+    held = {row[0] for row in bindings.SENSITIVITY if row[1]} - added - open_ids
+    assert held =={s["id"] for s in wanted}, (sorted(held), sorted(s["id"] for s in wanted))
     assert held <= everywhere
     if "effects_box" in bindings.DONE_TABS:
         assert [s["id"] for s in _prefs.sens_entries(("effects_box",))] == []
@@ -213,3 +241,8 @@ def test_pfs01_general_sources(line, tmp_path, monkeypatch, watchdog):  # noqa: 
         assert set(driven) == states, (sorted(driven), sorted(states))
     finally:
         rig.close()
+
+
+# ---- PFS-01, Quotes (TP-7.3, `[7.3b]`; GM-05) --------------------------------------------------
+
+QUOTES_LINES = {1171: "quotes_change_interval_text", 1174: "quotes_change_interval_time_unit"}

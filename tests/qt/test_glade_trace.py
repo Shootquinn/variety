@@ -218,7 +218,11 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
         names = _prefs.repeated_names(_prefs.file_options())
         missing, extra, wrong = glade_trace.trace(rows, walk_with_actions(top),
                                                   _dialogs.waivers(), names)
-        rows = [row for row in rows if (row.get("tab") or {}).get("id") != GENERAL]
+        # 7.3: the value label of a slider has no entry of its own (standard A7)
+        extra = [name for name in extra if name not in _prefs.value_labels(rows)]
+        # the rows this node reads the handlers of: outside every tab, and Wallpaper
+        rows = [row for row in rows
+                if (row.get("tab") or {}).get("id") in (None, "effects_box")]
         if case == "forward":
             assert (missing, wrong) == ([], []), (missing, wrong)
         elif case == "reverse":
@@ -316,7 +320,8 @@ def _menu_unconnected(button, baseline):
 def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     """GT-02 General (RED-B), on the built, unshown Preferences dialog with the rows and
     sources of `_prefs.source_fixture`; `general_tab_box` is in `DONE_TABS`. The expected
-    set is `_prefs.entries(("effects_box", "general_tab_box"))`; the repeated row
+    set is `_prefs.entries(DONE_TABS)` (from the 7.3 red stage; the two tabs of 7.2 before
+    it); the repeated row
     `add_menu_<name>` stands for the four fixed entries and one per configurable source.
     The widget list is `walk_with_actions`; control first: a fixture button with a menu of
     two named entries gives both as `QAction` there and neither in `_dialogs.walk`.
@@ -371,13 +376,15 @@ def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noq
 
         top = rig.prefs
         assert GENERAL in bindings.DONE_TABS, bindings.DONE_TABS
-        rows = _prefs.entries(("effects_box", GENERAL))
+        # 7.3: every done tab, so that a widget of a later done page is no extra one
+        rows = _prefs.entries(bindings.DONE_TABS)
         names = _prefs.repeated_names(_prefs.file_options())
         sources = sorted(s.get_source_name() for s in fx.sources.values())
         assert names["add_menu_<name>"] == list(_prefs.ADD_FIXED) + sources, names
         want = glade_trace.expected(rows, names)
         walked = walk_with_actions(top)
         missing, extra, wrong = glade_trace.trace(rows, walked, _dialogs.waivers(), names)
+        extra = [name for name in extra if name not in _prefs.value_labels(rows)]
         if case == "forward":
             assert {name: want.get(name, (None, None))[1] for name in NO_WIDGET} == {
                 name: False for name in NO_WIDGET}
@@ -421,3 +428,105 @@ def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noq
             assert box.receivers(SIGNAL("toggled(bool)")) >= 2
     finally:
         rig.close()
+
+
+# ---- GT-02, Clock (`[7.3a]`) and Quotes (`[7.3b]`) tabs (TP-7.3) --------------------------------
+
+CLOCK_HANDLERS = [("clock_date_font", "font-set"), ("clock_enabled", "toggled"),
+                  ("clock_font", "font-set")]
+QUOTES_HANDLERS = [
+    ("quotes_authors", "changed"), ("quotes_bg_color", "color-set"),
+    ("quotes_bg_opacity", "value-changed"), ("quotes_change_enabled", "toggled"),
+    ("quotes_change_enabled", "toggled"), ("quotes_change_interval_text", "changed"),
+    ("quotes_change_interval_text", "focus-out-event"),
+    ("quotes_change_interval_time_unit", "changed"), ("quotes_enabled", "toggled"),
+    ("quotes_font", "font-set"), ("quotes_hpos", "value-changed"), ("quotes_tags", "changed"),
+    ("quotes_text_color", "color-set"), ("quotes_text_shadow", "toggled"),
+    ("quotes_vpos", "value-changed"), ("quotes_width", "value-changed")]
+SCALES = ("quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos")
+TABS_73 = {
+    "clock": ("clock_box", CLOCK_HANDLERS,
+              {"clock_enabled": "QCheckBox", "clock_font": "QPushButton",
+               "clock_date_font": "QPushButton", "label11": "QLabel", "label52": "QLabel"}),
+    "quotes": ("quotes_box", QUOTES_HANDLERS,
+               {"quotes_enabled": "QCheckBox", "quotes_change_enabled": "QCheckBox",
+                "quotes_change_interval_text": "QLineEdit",
+                "quotes_change_interval_time_unit": "QComboBox",
+                "quotes_text_color": "QPushButton", "quotes_font": "QPushButton",
+                "quotes_text_shadow": "QCheckBox", "quotes_bg_color": "QPushButton",
+                "quotes_bg_opacity": "QSlider", "quotes_hpos": "QSlider",
+                "quotes_width": "QSlider", "quotes_vpos": "QSlider",
+                "quotes_authors": "QLineEdit", "quotes_tags": "QLineEdit",
+                "label49": "QLabel"}),
+}
+
+
+def _gt02_tab(tab, case, tmp_path):
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtWidgets import QCheckBox
+
+    from tests._harness import glade_trace
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    page, handlers, classes = TABS_73[tab]
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert page in bindings.DONE_TABS, bindings.DONE_TABS
+        jumble = _prefs.quote_fixture(rig)
+        rows = _prefs.entries(bindings.DONE_TABS)
+        names = _prefs.repeated_names(_prefs.file_options(), jumble)
+        want = glade_trace.expected(rows, names)
+        walked = walk_with_actions(top)
+        found = {w["objectName"]: w["class"] for w in walked if w["objectName"]}
+        missing, extra, wrong = glade_trace.trace(rows, walked, _dialogs.waivers(), names)
+        own = [row for row in rows if (row.get("tab") or {}).get("id") == page]
+        boxes = ["quote_source_" + name for name in names["quote_source_<name>"]]
+        if case == "forward":
+            assert set(classes) <= set(want), sorted(set(classes) - set(want))
+            assert (missing, wrong) == ([], []), (missing, wrong)
+            assert {name: found.get(name) for name in classes} == classes
+            if tab == "quotes":
+                assert len(boxes) == 3 and set(boxes) <= set(want), (boxes, sorted(want))
+                assert {name: found.get(name) for name in boxes} == dict.fromkeys(
+                    boxes, "QCheckBox")
+        elif case == "reverse":
+            labels = _prefs.value_labels(rows)
+            if tab == "quotes":
+                # standard A7: a `GtkScale` is a `QSlider` with a value label
+                assert labels == {name + "_value" for name in SCALES}, labels
+                assert {name: found.get(name) for name in labels} == dict.fromkeys(
+                    labels, "QLabel")
+                assert set(boxes) <= set(found), sorted(set(boxes) - set(found))
+            assert [name for name in extra if name not in labels] == [], extra
+        else:
+            listed = sorted((row["id"], h["signal"]) for row in own
+                            if glade_trace.needs_widget(row["class"])
+                            for h in row.get("handlers") or ())
+            assert listed == handlers, listed
+            widgets = [row for row in own if glade_trace.needs_widget(row["class"])]
+            assert _unconnected(top, widgets) == []
+            if tab == "quotes":
+                box = _dialogs.child(top, "quotes_change_enabled", QCheckBox)
+                assert box.receivers(SIGNAL("toggled(bool)")) >= 2
+                # upstream `:328`: each quote source check box posts the apply
+                loose = [name for name in boxes if _dialogs.child(top, name, QCheckBox).receivers(
+                    SIGNAL("toggled(bool)")) < 1]
+                assert loose == [], loose
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_clock(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Clock (RED-B; `[7.3a]`), on the built, unshown Preferences dialog;
+    `clock_box` is in `DONE_TABS` and the expected set is `_prefs.entries(DONE_TABS)`.
+    [forward] 0 missing, 0 wrong class; `clock_enabled` is a `QCheckBox`, the two font
+    buttons `QPushButton` (A7), `label52` and `label11` `QLabel`. [reverse] 0 extra, a
+    value label of a `GtkScale` entry left out (A7). [handlers] the handlers listed by the
+    Clock entries are `CLOCK_HANDLERS`, and each has a receiver by the TP-7.1d criterion
+    (`font-set` → `clicked(bool)` of the button)."""
+    _gt02_tab("clock", case, tmp_path)

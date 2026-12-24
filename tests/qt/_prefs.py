@@ -105,6 +105,13 @@ This module:
   `MENU_ITEMS`, `source_fixture(monkeypatch, folder, downloaders=())`, `finder(dialog)`,
   `sources_view(dialog)`, `select_rows`, `selected_rows`, `table_rows`, `set_row_enabled`
   and `sources_driver(dialog, driven=None)`, each described at its definition.
+- 7.3 (TP-7.3; interface in `tests/qt/test_prefs_quotes.py` and
+  `tests/qt/test_font_control.py`): `QuoteJumble`, `QUOTE_SOURCES`, `FORTUNE`,
+  `quote_names(jumble)`, `quote_fixture(rig)`, `repeated_names(options, jumble=None)` with
+  the key `quote_source_<name>`, `value_labels(rows)`, `raw_option(conf, key)`,
+  `plain(value)`, and the PFR-01
+  drivers `DRIVERS` with `PART_VALUES` (review S14 FIX-87; W2-SE2 N-9), each described at
+  its definition.
 """
 
 import importlib
@@ -214,17 +221,25 @@ def filter_names(options):
     return {"filter_<name>": [f[1] for f in options.filters]}
 
 
+def value_labels(rows):
+    """The names of the value labels the `GtkScale` entries of `rows` allow with no entry
+    of their own: `<id>_value` (standard A7: GtkScale → QSlider + value label)."""
+    return {row["id"] + "_value" for row in rows if row["class"] == "GtkScale"}
+
+
 # the fixed entries of the add menu (upstream `variety/PreferencesVarietyDialog.py:405-431`)
 ADD_FIXED = ("Images", "Folders", "Sequential Albums (order by filename)",
              "Sequential Albums (order by date)")
 
 
-def repeated_names(options):
+def repeated_names(options, jumble=None):
     from variety.Options import Options
 
     names = filter_names(options)
     names["add_menu_<name>"] = list(ADD_FIXED) + sorted(
         s.get_source_name() for s in Options.CONFIGURABLE_IMAGE_SOURCES)
+    # 7.3: one check box per quote source of `facade.jumble`; none with no jumble
+    names["quote_source_<name>"] = [] if jumble is None else quote_names(jumble)
     return names
 
 
@@ -443,3 +458,133 @@ def sources_driver(dialog, driven=None):
         return MENU_ITEMS[state]
 
     return drive
+
+
+# ---- 7.3: the quote sources fixture, the file's text and the PFR-01 drivers (TP-7.3) -----------
+
+# (name, description) of the two fixture quote sources; the jumble also holds the real
+# `FortuneSource` class
+QUOTE_SOURCES = (("Fixture A", "Quotes from A"), ("Fixture B", "Quotes from B"))
+FORTUNE = "UNIX fortune program"  # `FortuneSource.get_info()["name"]`
+
+
+class QuoteJumble:
+    """`facade.jumble` of the fixture. `get_plugins(clazz)` gives the dicts `{"plugin",
+    "class", "info"}` of the plugins whose class is a subclass of `clazz`, sorted by
+    `info["name"]` (`jumble/Jumble.py:96-117`), and appends `clazz` to `asked`. It holds one
+    plugin per pair of `sources`, each an `IQuoteSource` subclass, and with `fortune` the
+    real `FortuneSource`."""
+
+    def __init__(self, sources=QUOTE_SOURCES, fortune=True):
+        from variety.plugins.builtin.quotes.FortuneSource import FortuneSource
+        from variety.plugins.IQuoteSource import IQuoteSource
+
+        self.asked, self.plugins = [], []
+        for name, description in sources:
+            info = {"name": name, "description": description, "author": "fixture",
+                    "version": "1"}
+            cls = type("Fixture%d" % len(self.plugins), (IQuoteSource,), {
+                "get_info": classmethod(lambda cls, info=info: dict(info)),
+                "get_random": lambda self: [], "activate": lambda self: None,
+                "deactivate": lambda self: None})
+            self.plugins.append({"plugin": cls(), "class": cls, "info": info})
+        if fortune:
+            info = FortuneSource.get_info()
+            assert info["name"] == FORTUNE, info
+            self.plugins.append({"plugin": FortuneSource(), "class": FortuneSource,
+                                 "info": info})
+
+    def get_plugins(self, clazz=None, typename=None, name=None, active=None):
+        self.asked.append(clazz)
+        return sorted([p for p in self.plugins
+                       if (not clazz or issubclass(p["class"], clazz))
+                       and (not name or p["info"]["name"] == name)],
+                      key=lambda p: p["info"]["name"])
+
+
+def quote_names(jumble):
+    from variety.plugins.IQuoteSource import IQuoteSource
+
+    return [p["info"]["name"] for p in jumble.get_plugins(IQuoteSource)]
+
+
+def quote_fixture(rig_, sources=QUOTE_SOURCES, fortune=True):
+    """A `QuoteJumble` as `rig_.engine.jumble`, then `reload()` of the built dialog (the
+    quote source check boxes are built at each load). Returns the jumble."""
+    rig_.engine.jumble = QuoteJumble(sources, fortune)
+    if rig_.prefs is not None:
+        rig_.prefs.reload()
+    return rig_.engine.jumble
+
+
+def raw_option(conf, key):
+    """The texts after `=` of the lines of `key` in the file `conf`, stripped."""
+    return [line.split("=", 1)[1].strip()
+            for line in Path(conf).read_text(encoding="utf-8").splitlines()
+            if "=" in line and line.split("=", 1)[0].strip() == key]
+
+
+def plain(value):
+    """A list for a tuple, so that a color read from the file equals the color written."""
+    return list(value) if isinstance(value, (list, tuple)) else value
+
+
+# the value the `part` driver loads into the part of an option (each is no default)
+PART_VALUES = {"clock_font": "Arial Bold 24", "clock_date_font": "Arial 12",
+               "quotes_font": "Arial Italic 18", "quotes_text_color": (10, 200, 30),
+               "quotes_bg_color": (1, 2, 3), "quotes_disabled_sources": ["Fixture B"]}
+
+
+def _drive_check(dialog, row, start):
+    box = dialog.find(row.ids[0])
+    assert box.isChecked() is bool(start), (row.attr, box.isChecked(), start)
+    box.setChecked(not start)
+    return not start
+
+
+def _drive_combo(dialog, row, start):
+    combo = dialog.find(row.ids[0])
+    assert combo.currentData() == start, (row.attr, combo.currentData(), start)
+    index = [i for i in range(combo.count()) if combo.itemData(i) != start][0]
+    combo.setCurrentIndex(index)
+    return combo.itemData(index)
+
+
+def _drive_time(dialog, row, start):
+    text, unit = dialog.find(row.ids[0]), dialog.find(row.ids[1])
+    assert int(text.text()) * unit.currentData() == start, (row.attr, text.text(), start)
+    unit.setCurrentIndex(unit.findData(3600))
+    text.setText("2")
+    return 7200
+
+
+def _drive_text(dialog, row, start):
+    line = dialog.find(row.ids[0])
+    assert line.text() == start, (row.attr, line.text(), start)
+    line.setText("fixture text, more")
+    return "fixture text, more"
+
+
+def _drive_value(dialog, row, start):
+    widget, scale = dialog.find(row.ids[0]), getattr(row, "scale", 1)
+    assert widget.value() == round(start * scale), (row.attr, widget.value(), start)
+    new = 25 if widget.value() != 25 else 30
+    widget.setValue(new)
+    return new if scale == 1 else new / scale
+
+
+def _drive_part(dialog, row, start):
+    part = dialog.find(row.ids[0])
+    assert plain(part.save(start)) == plain(start), (row.attr, part.save(start), start)
+    part.load(PART_VALUES[row.attr])
+    part.on_change()
+    return PART_VALUES[row.attr]
+
+
+# PFR-01 from 7.3 (review S14 FIX-87; W2-SE2 N-9): one driver per kind. `DRIVERS[row.kind](
+# dialog, row, start)` reads that the widgets of the row show `start`, the option's value
+# in the file, sets another value as a user change does, and returns the value the file is
+# to hold after the row's delay. The `part` driver loads `PART_VALUES[row.attr]` into the
+# part and calls its `on_change`.
+DRIVERS = {"check": _drive_check, "combo": _drive_combo, "time": _drive_time,
+           "text": _drive_text, "value": _drive_value, "part": _drive_part}
