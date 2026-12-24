@@ -10,12 +10,20 @@ engine, fake platform, temp profile) with the real `QSystemTrayIcon`. Every titl
 - A: `refresh_tray(TrayState(icon=None))`, then one `notify` (icon option "None").
 - B: one `notify`, then `refresh_tray(TrayState(icon="Light"))`.
 - C: two `notify` calls, then the refresh.
+- D: the calls of case A, after case C (review S12 FIX-28: the icon option "None" when
+  the notification is not the first of the process).
 
 Before case A it reads the notification state and stops with exit 4 and no notification when
 `stop_reason` gives a text: `SHQueryUserNotificationState` is not 5
 (`QUNS_ACCEPTS_NOTIFICATIONS`), or the value `ToastEnabled` of the HKCU key `TOAST_KEY` is
 present and 0 (absent is read as on). It changes no notification setting. The record is
-written before the first case and again at the end.
+written before the first case and again at the end. The state is read again before each
+case into the case's `notification_state` (FIX-27).
+
+The notification host (review S12 FIX-23; MEASURED toast run 2, cases B and C). A toast is
+a top-level window of class `TOAST_CLASS` owned by the process `TOAST_PROCESS`.
+`is_toast_host(window)` is the one predicate: `crop_choice`, `_crop`, the `shown_unread`
+branch of `diagnose` and `observer_handles` read windows that pass it and no other.
 
 The window walk (review S10s FIX-4). `_all_windows()` follows `FindWindowExW(None, previous,
 None, None)` over every top-level window and keeps, per window: handle, class, owner process
@@ -30,8 +38,9 @@ first `showMessage`, and `own` (the window belongs to this process or to its obs
 Observers per notification, in this order (the record keeps each result):
 - O1 `toast_observe.ps1` under `pwsh -NoProfile -File`, started before the case: UI Automation
   text of each new top-level window whose subtree holds the token. It also reads the windows
-  whose handles this script writes to the handle file each `WALK_S` (the changed windows of
-  another process), and it ends when `_Observer.end()` creates the stop file, so its `done`
+  whose handles this script writes to the handle file each `WALK_S`
+  (`observer_handles`: the changed windows of the notification host that the current walk
+  still lists), and it ends when `_Observer.end()` creates the stop file, so its `done`
   line (polls, errors) reaches the record.
 - O2 `query_notifications`: a read-only query (`mode=ro`) of the user's notification database
   for payloads that hold the title's token, 1 s after the last `showMessage` and after the
@@ -39,14 +48,15 @@ Observers per notification, in this order (the record keeps each result):
   (`o2_counts`): the row counts of the two tables, the highest `Order` and the handler rows
   whose `PrimaryId` holds `python`.
 - O3, only while O1 has read no text: the rectangle of the first window in walk order that
-  has a `window_changes` entry and is visible, not cloaked and owned by another process is
-  copied with `QScreen.grabWindow(0, x, y, w, h)` into `<crop dir>/<case>_crop.png`. No image
-  of the whole desktop is taken.
+  has a `window_changes` entry, passes `is_toast_host` and is visible, not cloaked and not
+  owned by this process or its observer is copied with `QScreen.grabWindow(0, x, y, w, h)`
+  into `<crop dir>/<case>_crop.png`. No image of the whole desktop is taken. The grab copies
+  a screen rectangle: a window that lies over the toast is in the picture.
 `verdict(record)`: SEEN (O1 read the token), IMAGE (O1 read no text, O3 saved a crop),
-DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN or IMAGE.
-`diagnose(case)` names what a case's record shows: `read`, `shown_unread`, `not_shown` or
-`blind`. The last stdout line holds the run verdict, the four verdicts and the three
-diagnoses.
+DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN (FIX-25: an
+IMAGE is a picture no script has read). `diagnose(case)` names what a case's record shows:
+`read`, `shown_unread`, `not_shown` or `blind`. The last stdout line holds the run verdict,
+the five verdicts and the four diagnoses.
 
 `--dry-run` replaces `showMessage` with a spy that makes no call, starts no observer, walks
 no window, takes no crop and sets `variety.qt.shell.tray_available` to return True (False
@@ -56,7 +66,7 @@ dry run makes no host read. Without `--dry-run` the script exits 2 when `QT_QPA_
 `offscreen`. `--windows-only` (probe 7p) runs the window walk once, writes the class counts
 and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
 
-Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1 and 2); 1 otherwise; 2 usage;
+Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1, 2 and 1); 1 otherwise; 2 usage;
 4 stopped by the notification state. This module imports no Qt and makes no Win32 call at
 import time (TN-01).
 """
@@ -87,8 +97,12 @@ QUNS_ACCEPTS_NOTIFICATIONS = 5
 TOAST_KEY = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications"
 TOAST_VALUE = "ToastEnabled"
 DATABASE = ("Microsoft", "Windows", "Notifications", "wpndatabase.db")  # under %LOCALAPPDATA%
-CASES = {"A": ("A",), "B": ("B",), "C": ("C1", "C2")}  # case → the labels of its titles
-WANT_CALLS = {"A": 1, "B": 1, "C": 2}
+TOAST_PROCESS = "ShellExperienceHost.exe"  # MEASURED toast run 2 (cases B, C)
+TOAST_CLASS = "Windows.UI.Core.CoreWindow"
+# case → the labels of its titles
+CASES = {"A": ("A",), "B": ("B",), "C": ("C1", "C2"), "D": ("D",)}
+WANT_CALLS = {"A": 1, "B": 1, "C": 2, "D": 1}
+ICON_NONE = ("A", "D")  # the cases sent with the icon option "None"
 TITLE = "Variety test %s %s"
 OBSERVER_READY_S = 30  # pwsh start and the UI Automation assembly load
 OBSERVER_MARGIN_S = 30  # the observer's own limit past the case, counted from its ready line
@@ -122,22 +136,35 @@ def verdict(record):
 
 
 def run_verdict(verdicts):
-    ok = bool(verdicts) and all(v in ("SEEN", "IMAGE") for v in verdicts)
+    """PASS when every notification is SEEN (review S12 FIX-25)."""
+    ok = bool(verdicts) and all(v == "SEEN" for v in verdicts)
     return "PASS" if ok else "FAIL"
 
 
+def is_toast_host(window):
+    """True for a window record of the notification host: process `TOAST_PROCESS` (compared
+    without case) and class `TOAST_CLASS` (review S12 FIX-23)."""
+    return ((window.get("process") or "").lower() == TOAST_PROCESS.lower()
+            and window.get("class") == TOAST_CLASS)
+
+
 def diagnose(case):
-    """What one case's record shows (review S10s FIX-7). `read`: a notification of the case
-    is SEEN. `shown_unread`: none is SEEN and a `window_changes` entry of another process
-    lies within `SHOW_S` × titles of the first `showMessage`. `not_shown`: no such entry,
-    the walk listed windows beyond `EnumWindows` at the start and never raised, and O1 ended
-    by itself (exit 0) with a `done` line whose `polls` is above 0. `blind`: any other
-    record."""
+    """What one case's record shows (review S10s FIX-7, S12 FIX-24, FIX-27). `read`: a
+    notification of the case is SEEN. `blind`: none is SEEN and the case's
+    `notification_state` is present and not 5. `shown_unread`: a `window_changes` entry
+    that passes `is_toast_host`, is visible, has `cloaked` 0 and is not `own` lies within
+    `SHOW_S` × titles of the first `showMessage`; an entry of another process counts for
+    nothing. `not_shown`: no such entry, the walk listed windows beyond `EnumWindows` at the
+    start and never raised, and O1 ended by itself (exit 0) with a `done` line whose `polls`
+    is above 0. `blind`: any other record."""
     notifications = case.get("notifications") or []
     if any(n.get("verdict") == "SEEN" for n in notifications):
         return "read"
+    if case.get("notification_state") not in (None, QUNS_ACCEPTS_NOTIFICATIONS):
+        return "blind"
     limit = SHOW_S * len(notifications)
-    if any(not entry.get("own") and 0 <= entry.get("t", -1) <= limit
+    if any(is_toast_host(entry) and entry.get("visible") and not entry.get("cloaked")
+           and not entry.get("own") and 0 <= entry.get("t", -1) <= limit
            for entry in case.get("window_changes") or []):
         return "shown_unread"
     observer = case.get("observer") or {}
@@ -171,14 +198,25 @@ def window_changes(known, now):
 
 
 def crop_choice(now, changed, own):
-    """O3's window: the first of `now` (walk order) whose handle is in `changed` and that is
-    visible, not cloaked, owned by a process outside `own` and not empty; else None."""
+    """O3's window: the first of `now` (walk order) whose handle is in `changed` and that
+    passes `is_toast_host` and is visible, not cloaked, owned by a process outside `own` and
+    not empty; else None (review S12 FIX-23)."""
     for window in now:
-        if (window["handle"] in changed and window["visible"] and not window["cloaked"]
-                and window["pid"] not in own and window["rect"][2] > 0
-                and window["rect"][3] > 0):
+        if (window["handle"] in changed and is_toast_host(window) and window["visible"]
+                and not window["cloaked"] and window["pid"] not in own
+                and window["rect"][2] > 0 and window["rect"][3] > 0):
             return window
     return None
+
+
+def observer_handles(changed, now):
+    """The handle file's list (review S12 FIX-26): the handles of `changed` (oldest first)
+    whose window the walk `now` lists and `is_toast_host` passes, the newest
+    `HANDLES_LIMIT`. A handle of a window that has gone is left out."""
+    present = {window["handle"]: window for window in now}
+    kept = [handle for handle in changed
+            if handle in present and is_toast_host(present[handle])]
+    return kept[-HANDLES_LIMIT:]
 
 
 def stop_reason(state, toast_enabled):
@@ -437,11 +475,16 @@ class _Observer:
         return self.process.returncode
 
 
-def _crop(app, rect, path):
-    """O3: the rectangle alone, from the primary screen (physical pixels → Qt's units)."""
+def _crop(app, window, path):
+    """O3: the window's rectangle alone, from the primary screen (physical pixels → Qt's
+    units). `ValueError` before any grab for a window that fails `is_toast_host` (review
+    S12 FIX-23)."""
+    if not is_toast_host(window):
+        raise ValueError("no crop of a %r window of %r: not the notification host" % (
+            window.get("class"), window.get("process")))
     screen = app.primaryScreen()
     ratio = screen.devicePixelRatio()
-    x, y, w, h = (int(round(value / ratio)) for value in rect)
+    x, y, w, h = (int(round(value / ratio)) for value in window["rect"])
     pixmap = screen.grabWindow(0, x, y, w, h)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     return bool(not pixmap.isNull() and pixmap.save(str(path), "PNG"))
@@ -477,7 +520,9 @@ def _run_case(app, name, token, args, record):
 
     labels = CASES[name]
     titles = [TITLE % (token, label) for label in labels]
-    case = {"calls": [], "notifications": [], "observer": None}
+    case = {"calls": [], "notifications": [], "observer": None,
+            "notification_state": (args.state_override if args.state_override is not None
+                                   else read_notification_state())}
     record["cases"][name] = case
     observer, before = None, []
     with tempfile.TemporaryDirectory(prefix="variety-toast-") as profile:
@@ -509,13 +554,15 @@ def _run_case(app, name, token, args, record):
 
             icon.showMessage = spy
             message = "Case %s of the Variety toast run. No action is needed." % name
-            if name == "A":
-                rig.port.refresh_tray(TrayState(icon=None))
+            option = None if name in ICON_NONE else "Light"
+            case["icon_option"] = option  # the value the `refresh_tray` call passes
+            if option is None:
+                rig.port.refresh_tray(TrayState(icon=option))
                 rig.port.notify(titles[0], message)
             else:
                 for title in titles:
                     rig.port.notify(title, message)
-                rig.port.refresh_tray(TrayState(icon="Light"))
+                rig.port.refresh_tray(TrayState(icon=option))
             if not args.dry_run:
                 _observe(app, name, token, labels, titles, args, case, observer, before)
         finally:
@@ -547,7 +594,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
     start = max(calls, default=first)
     own = {os.getpid(), observer.process.pid}
     known = {window["handle"]: window for window in before}
-    changed = []  # handles of changed windows of another process, oldest first
+    changed = []  # handles of the changed windows of another process, oldest first
     early, crop = None, None
     end = start + SHOW_S * len(labels)
     while time.monotonic() < end:
@@ -566,7 +613,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
                 if not entry["own"] and window["handle"] not in changed:
                     changed.append(window["handle"])
             known = {window["handle"]: window for window in now}
-            observer.handles(changed[-HANDLES_LIMIT:])
+            observer.handles(observer_handles(changed, now))
         except Exception as e:
             _note(case["walk_errors"], e)
         if early is None and waited >= O2_AFTER_S:
@@ -580,7 +627,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
                                        "process": target["process"],
                                        "t": round(time.monotonic() - first, 2)}
                 try:
-                    if _crop(app, target["rect"], path):
+                    if _crop(app, target, path):
                         crop = str(path)
                 except Exception as e:
                     _note(case["crop_errors"], e)
