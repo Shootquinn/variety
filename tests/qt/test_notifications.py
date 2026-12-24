@@ -88,10 +88,12 @@ def test_nt02_no_tray(case, port_spy, monkeypatch):
     log = logging.getLogger("variety")
     h = _H(level=logging.INFO)
     log.addHandler(h)
-    monkeypatch.setattr(log, "level", logging.INFO)
+    level = log.level
+    log.setLevel(logging.INFO)  # `setLevel` clears the `isEnabledFor` cache of the logger
     try:
         port.notify("Title-NT02", "m")
     finally:
+        log.setLevel(level)
         log.removeHandler(h)
     assert failing.calls == []
     assert any(r.levelno == logging.INFO and "Title-NT02" in r.getMessage() for r in records), \
