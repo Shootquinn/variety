@@ -3,6 +3,7 @@ DR-15; Manager Step 6 open §4 item 15, P-5).
 
 Usage: capture_screens.py --step {fixture,6_4} --out DIR [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
+       [--color-scheme {light,dark,system}] [--require-high-contrast]
 
 Writes `{dialog}_{tab}_{state}_{scale}.png` and, beside each, `.widgets.json` (the sidecar of
 part A) into DIR. `--step fixture`: the dialog of `tests/qt/fixtures/about_stub.py` in both
@@ -41,11 +42,22 @@ A screen whose effective text factor is 1.0 keeps its name; any other gains the 
 (`family`, `point_size`), `text_size` (`system`, `follow`, `percent`, `effective`) and
 `text_scale_factor`, the host's "Text size" as a percent, read through
 `variety.platform.windows.display.text_scale()` on `--platform windows` only; null offscreen.
+
+Color scheme and contrast (TP-7.1f2 CS-14; [Q-21], [Q-22]). `--color-scheme light|dark`
+(default `light`) sets that scheme on the application; `system` sets none, so a child
+started by `scripts/qt/contrast_run.py` draws with the contrast theme. Sidecar key
+`high_contrast`: the `HCF_HIGHCONTRASTON` bit of `SPI_GETHIGHCONTRAST`, read through
+`scripts/qt/host_state.py` on `--platform windows` before and after the grabs of a child;
+False offscreen with no Win32 call. With `--require-high-contrast` the children write to a
+temporary folder beside `--out` and the files move to `--out` only when every child exits
+0; a child whose `high_contrast` is False at either read makes the set void: exit 1, no
+file kept.
 """
 
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +75,7 @@ TABLE = CLONE / "tests" / "qt" / "tray_expected_states.json"
 SCALES = (1.0, 1.5)  # the visual-gate scales, the default of `--scales`
 SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # standard part E
 TEXT_SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, TEXT_SCALE_MAX)  # the text factors of `--text-scales`
+COLOR_SCHEMES = ("light", "dark", "system")
 OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` × 100
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
@@ -174,6 +187,7 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
     side["application_font"] = {"family": font.family(), "point_size": font.pointSizeF()}
     side["text_size"] = args.text_size
     side["text_scale_factor"] = args.host_text
+    side["high_contrast"] = args.high_contrast
     failure = None
     if abs(pixmap.devicePixelRatio() - args.scale) > 0.01:
         failure = "%s: device pixel ratio %r is not the scale %s" % (
@@ -265,17 +279,41 @@ def _text_rig(args, profile):
     return rig
 
 
+def _high_contrast(args):
+    """The contrast bit of the host on `--platform windows`; False offscreen, no call."""
+    if args.platform != "windows":
+        return False
+    if str(SCRIPT.parent) not in sys.path:
+        sys.path.insert(0, str(SCRIPT.parent))
+    import host_state
+
+    return bool(host_state.read_high_contrast()["flags"] & 1)
+
+
+def _void(args):
+    if args.require_high_contrast and not _high_contrast(args):
+        print("capture_screens: void: high_contrast is False under "
+              "--require-high-contrast", file=sys.stderr)
+        return True
+    return False
+
+
 def _run_scale(args):
     os.environ.update(scale_env(args.scale))  # read when the application is built
     for name in ("QT_FONT_DPI", "QT_USE_PHYSICAL_DPI"):
         os.environ.pop(name, None)
     os.environ["VARIETY_PLATFORM"] = "fake"
+    args.high_contrast = _high_contrast(args)
+    if _void(args):
+        return 1
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
 
     app = QApplication([str(SCRIPT), "-platform", args.platform])
     app.setQuitOnLastWindowClosed(False)
-    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    if args.color_scheme != "system":
+        app.styleHints().setColorScheme(
+            Qt.ColorScheme.Dark if args.color_scheme == "dark" else Qt.ColorScheme.Light)
     app.processEvents()  # a theme change the platform queued lands before the first grab
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -287,6 +325,8 @@ def _run_scale(args):
             rig.close()  # the tray icon is hidden and the base font set again before exit
     for failure in failures:
         print("capture_screens: %s" % failure, file=sys.stderr)
+    if _void(args):  # the theme went off during the grabs
+        return 1
     return 1 if failures else 0
 
 
@@ -337,6 +377,8 @@ def main(argv=None):
     parser.add_argument("--text-scale", type=float, choices=TEXT_SWEEP, default=TEXT_SWEEP[0])
     parser.add_argument("--own-text-size", type=_own_text_size)
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "windows"))
+    parser.add_argument("--color-scheme", default=COLOR_SCHEMES[0], choices=COLOR_SCHEMES)
+    parser.add_argument("--require-high-contrast", action="store_true")
     args = parser.parse_args(argv)
     if args.platform == "windows" and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         print("capture_screens: --platform windows refused: the environment holds "
@@ -345,7 +387,23 @@ def main(argv=None):
         return 2
     if args.scale is not None:
         return _run_scale(args)
-    rest = ["--step", args.step, "--out", os.path.abspath(args.out), "--platform", args.platform]
+    out = os.path.abspath(args.out)
+    if not args.require_high_contrast:
+        return _run_children(args, out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="capture-", dir=os.path.dirname(out)) as held:
+        code = _run_children(args, held, ["--require-high-contrast"])
+        if code == 0:
+            os.makedirs(out, exist_ok=True)
+            for name in sorted(os.listdir(held)):
+                shutil.move(os.path.join(held, name), os.path.join(out, name))
+    return code
+
+
+def _run_children(args, out, extra=()):
+    """One child per scale × text scale, writing into `out`; the first non-zero code."""
+    rest = ["--step", args.step, "--out", out, "--platform", args.platform,
+            "--color-scheme", args.color_scheme, *extra]
     if args.own_text_size is not None:
         rest += ["--own-text-size", str(args.own_text_size)]
     for scale in args.scales:

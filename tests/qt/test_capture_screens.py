@@ -41,6 +41,12 @@ Interface CS-13 fixes (DECLARED, red stage S9; TP-7.1e, capture script):
   "offscreen:configfile=<config>"]` for a `child.py` argv (plan rule 20); a path that holds a
   colon raises `ValueError` (probe 7d: a drive-letter path kills the process).
   `tests/qt/fixtures/screen_640x312.json` is the 640 × 312 screen.
+
+Interface CS-14 fixes (DECLARED, red stage S9; TP-7.1f2, capture):
+- `--color-scheme light|dark|system` (default light); `system` sets no scheme.
+- Every sidecar holds `high_contrast` (bool; False offscreen).
+- `--require-high-contrast`: a set whose `high_contrast` is False is void: exit 1, no file
+  kept under `--out`.
 """
 
 import ast
@@ -529,3 +535,46 @@ def test_cs13_capture_arguments(case, tmp_path):
     assert big["size_hint"][0] > small["size_hint"][0], (big["size_hint"], small["size_hint"])
     assert big["size_hint"][1] > small["size_hint"][1], (big["size_hint"], small["size_hint"])
 
+
+@pytest.mark.timeout(150)
+@pytest.mark.parametrize("case", ["system_scheme", "void"])
+def test_cs14_contrast_arguments(case, tmp_path):
+    """CS-14 (RED-B; TP-7.1f2; offscreen, no contrast switch). [system_scheme] control
+    first: `--step fixture --scales 1.0` → `color_scheme` `Unknown` and `high_contrast` False
+    in both sidecars (the offscreen platform reports `Unknown` after `setColorScheme(Light)`;
+    MEASURED S10e, `cr_scratch/step7_logs/probes/S10e_scheme_offscreen.out.txt`); then
+    `--color-scheme system` → exit 0, `high_contrast` False and
+    `color_scheme` one of Qt's three names in both; `--color-scheme sepia` → exit 2.
+    [void] (known-bad) `--color-scheme system --require-high-contrast` → exit 1, stderr
+    names `high_contrast`, no file under `--out`. Both cases: the child's stderr holds no
+    `desktop backstop` line (S10 FIX-5; ruling S10 4 (b): no Win32 read offscreen)."""
+    stems = ["fixture_main_%s_100" % state for state in STATES]
+    if case == "void":
+        out = tmp_path / "void"
+        r = _cli("fixture", out, "--color-scheme", "system", "--require-high-contrast",
+                 "--scales", "1.0", "--platform", "offscreen")
+        assert r.returncode == 1, (r.returncode, r.stdout, r.stderr)
+        assert "desktop backstop" not in r.stderr, r.stderr
+        assert "high_contrast" in r.stdout + r.stderr, (r.stdout, r.stderr)
+        assert not out.exists() or list(out.iterdir()) == [], list(out.iterdir())
+        return
+    light, system, bad = tmp_path / "light", tmp_path / "system", tmp_path / "bad"
+    r = _cli("fixture", light, "--scales", "1.0", "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    for stem in stems:
+        side = _load(light / (stem + ".widgets.json"))
+        assert (side["color_scheme"], side["high_contrast"]) == ("Unknown", False), stem
+    r = _cli("fixture", system, "--color-scheme", "system", "--scales", "1.0",
+             "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    assert "desktop backstop" not in r.stderr, r.stderr
+    assert sorted(p.name for p in system.iterdir()) == sorted(
+        [s + ".png" for s in stems] + [s + ".widgets.json" for s in stems])
+    for stem in stems:
+        side = _load(system / (stem + ".widgets.json"))
+        assert side["high_contrast"] is False, (stem, side["high_contrast"])
+        assert side["color_scheme"] in ("Unknown", "Light", "Dark"), side["color_scheme"]
+    r = _cli("fixture", bad, "--color-scheme", "sepia", "--scales", "1.0",
+             "--platform", "offscreen")
+    assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
+    assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())

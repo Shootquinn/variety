@@ -55,6 +55,11 @@ if str(CLONE) not in sys.path:
     sys.path.insert(0, str(CLONE))
 
 SCRIPT = Path(__file__).resolve()
+if str(SCRIPT.parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT.parent))
+
+import host_state  # noqa: E402
+
 OBSERVER = SCRIPT.with_name("toast_observe.ps1")
 QUNS_ACCEPTS_NOTIFICATIONS = 5
 TOAST_KEY = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications"
@@ -327,8 +332,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
 def _write(path, record):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(record, indent=1, ensure_ascii=False) + "\n",
-                          encoding="utf-8")
+    host_state.write_state(path, json.loads(json.dumps(record)))  # tuples as lists
 
 
 def main(argv=None):
@@ -353,6 +357,8 @@ def main(argv=None):
               "notification_state": state, "toast_enabled": enabled,
               "stopped": stop_reason(state, enabled), "observers_started": 0, "verdict": None,
               "cases": {}}
+    if not args.dry_run:  # the host-state read of rule 19; the run restores nothing
+        record["host"] = {"captured": host_state.capture(), "differs": None}
     _write(args.out, record)  # the state file, before the first notification
     if record["stopped"]:
         print("toast_run: stopped, no notification shown: %s" % record["stopped"],
@@ -377,6 +383,8 @@ def main(argv=None):
         return 0 if counts == WANT_CALLS else 1
     verdicts = [n["verdict"] for name in CASES for n in record["cases"][name]["notifications"]]
     record["verdict"] = run_verdict(verdicts)
+    record["host"]["differs"] = host_state.differs(record["host"]["captured"],
+                                                   host_state.capture())
     _write(args.out, record)
     print("toast_run: %s %s" % (record["verdict"], " ".join(verdicts)))
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
