@@ -33,11 +33,12 @@ part, `sources.Sources`). `Binder.evaluate()` is the one function that sets the 
 of a dependent, after every load and every change of a controller; a dependent with
 `dependents()` stands for the objects that call returns. No other module under
 `variety/qt/preferences/` calls `setEnabled`. `DONE_TABS` names the notebook pages whose
-controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filters` row is a
-`part` row on `filters_grid`: upstream sets the flag of each `options.filters` entry in
-place (`:1088-1089`).
+controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`, the General page
+(`general_tab_box`) at `[7.2b3]`. The `filters` row of Wallpaper is a `part` row on
+`filters_grid`: upstream sets the flag of each `options.filters` entry in place
+(`:1088-1089`).
 
-General page, first half (TP-7.2b, `[7.2b1]`; the page joins `DONE_TABS` at `[7.2b3]`):
+General page (TP-7.2b, `[7.2b1]`..`[7.2b3]`):
 - `AUTOSTART_ROW` (source `platform`, no option): the load checks `autostart` with
   `platform.get_autostart(get_profile_path())` and keeps the value in `state`; the save
   calls `platform.set_autostart(checked, get_profile_path())` only when the box differs
@@ -50,6 +51,7 @@ General page, first half (TP-7.2b, `[7.2b1]`; the page joins `DONE_TABS` at `[7.
   `internet_enabled`, `favorites_folder` (`part`, the `FolderChooser`).
 - `[7.2b2]`: `sources` (`part`, `sources.Sources`) and the five `SENSITIVITY` rows of the
   sources table (upstream `:792-832`, `:504`).
+- `[7.2b3]`: the `SENSITIVITY` row `add_menu_<name>` (upstream `:464-466`).
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
@@ -92,7 +94,7 @@ LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
-DONE_TABS = ("effects_box",)
+DONE_TABS = ("general_tab_box", "effects_box")
 GENERAL = "general_tab_box"
 
 
@@ -199,6 +201,9 @@ SENSITIVITY = [
     ("change_interval_time_unit", ("change_enabled",), lambda v: v["change_enabled"]),
     # [Q-20]: the slider holds the user's value; it is off while the system value is used
     ("text_size_percent", ("text_size_system",), lambda v: not v["text_size_system"]),
+    # an add-menu entry of a source that needs the internet (upstream `:464-466`); the
+    # dependent is the part `general.AddEntries`
+    ("add_menu_<name>", ("internet_enabled",), lambda v: v["internet_enabled"]),
     # the sources table: upstream `on_sources_selection_changed`, `:792-832`, and `:504`
     ("remove_menu_delete_files", ("sources",), _delete_files),
     ("use_button", ("sources",), _use),

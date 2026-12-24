@@ -1,10 +1,9 @@
-"""The General page of Preferences (TP-7.2b, `[7.2b1]`, `[7.2b2]`;
+"""The General page of Preferences (TP-7.2b, `[7.2b1]`..`[7.2b3]`;
 `variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` the time units; upstream
 `variety/PreferencesVarietyDialog.py:133-140` load, `:956-968` apply, `:1155-1168` autostart
-and the interval's sensitivity, `:474-508` the remove menu).
+and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove menu).
 
-`build(dialog, page)` fills the `Page` `general_tab_box` (`add_button` and its menu join at
-`[7.2b3]`):
+`build(dialog, page)` fills the `Page` `general_tab_box`:
 - `label4`, the heading; `autostart`;
 - the text size controls ([Q-20], no Glade origin; the ids of `ADDED_IDS`, one waiver row
   each): `text_size_system`, `text_size_label` (buddy: the slider), `text_size_percent` (100
@@ -13,11 +12,18 @@ and the interval's sensitivity, `:474-508` the remove menu).
   (`bindings.show_text_size`);
 - `change_enabled`, `change_interval_text` and `change_interval_time_unit` (`UNITS`: the item
   data is the unit in seconds), `change_on_start`;
-- `internet_enabled` (the GtkSwitch is a check box, A7) with the upstream tooltip;
+- `internet_enabled` (the GtkSwitch is a check box, A7) with the upstream tooltip; `label1`
+  and `error_favorites`, built and hidden (the check box carries the text of `label1`;
+  upstream never fills `error_favorites`);
 - `label_images` (buddy: the table); `sources_scrolled_window`, which holds `sources`, a
   `sources.SourcesTable`, and takes the page's spare height; `dialog.sources`, the
-  `sources.Sources` part of that id; `buttonbox` with `open_folder`, `edit_source`,
-  `remove_sources` and `use_button`. `remove_sources` holds the menu `remove_menu` with
+  `sources.Sources` part of that id; `buttonbox` with `add_button`, `open_folder`,
+  `edit_source`, `remove_sources` and `use_button`. `add_button` holds the menu `add_menu`
+  (tooltips shown): one entry `add_menu_<name>` per row of `FIXED`, `add_menu_separator`,
+  then one per `Options.CONFIGURABLE_IMAGE_SOURCES` entry by name, read at the build
+  (upstream builds the menu at each click); the text is the name and the tooltip upstream's
+  second label line. `AddEntries` (the part `add_menu_<name>`) holds the entries of the
+  sources that need the internet. `remove_sources` holds the menu `remove_menu` with
   `remove_menu_keep_files` and `remove_menu_delete_files`. The texts of the two entries
   (singular with one row selected) and of `open_folder` ("View Image" while the one selected
   row is an image) follow the selection;
@@ -42,6 +48,21 @@ KEEP = ("Remove the source, keep the files", "Remove the sources, keep the files
 DELETE = ("Remove the source and delete the downloaded files",
           "Remove the sources and delete the downloaded files")
 ADDED_IDS = ("text_size_system", "text_size_label", "text_size_percent", "text_size_value")
+# the fixed entries of the add menu (upstream `:405-431`, `:641-655`): name, second line,
+# source type, the title of the folder dialog
+FIXED = (
+    ("Images", "Add individual wallpaper images", Options.SourceType.IMAGE, None),
+    ("Folders", "Searched recursively for up to 10000 images, shown in random order",
+     Options.SourceType.FOLDER,
+     "Add Folders - Only add the root folders, subfolders are searched recursively"),
+    ("Sequential Albums (order by filename)",
+     "Searched recursively for images, shown in sequence (by filename)",
+     Options.SourceType.ALBUM_FILENAME,
+     "Add Sequential Albums (ordered by filename). Subfolders are searched recursively."),
+    ("Sequential Albums (order by date)",
+     "Searched recursively for images, shown in sequence (by file date)",
+     Options.SourceType.ALBUM_DATE,
+     "Add Sequential Albums (ordered by date). Subfolders are searched recursively."))
 UNITS = (("seconds", 1), ("minutes", 60), ("hours", 3600), ("days", 86400))  # `.ui:16-41`
 INTERVAL_TIP = "Minimum interval is 5 seconds"
 INTERNET_TIP = ("Turning off means Variety will not download new images or quotes from online "
@@ -97,6 +118,12 @@ def build(dialog, page):
     dialog.internet = check("Use Internet Access", "internet_enabled", internet_row)
     dialog.internet.setToolTip(_(INTERNET_TIP))
     internet_row.addStretch(1)
+    # `.ui:330`: the label beside the GtkSwitch; the check box carries the text
+    page.label(_("Use Internet Access"), "label1", internet_row).hide()
+    # `.ui:251` `focus-out-event`: leaving the interval field posts the apply (upstream
+    # `delayed_apply`)
+    dialog.interval.editingFinished.connect(
+        lambda: dialog.binder.post(bindings.FAST_MS))
 
     images = page.heading(_("Images"), "label_images")
     frame = page.add(QWidget(body), "sources_scrolled_window")
@@ -117,6 +144,8 @@ def build(dialog, page):
         widget.setToolTip(_(tip))
         return widget
 
+    dialog.add_button = button("&Add...", "add_button",
+                               "Add images, folders or online image sources")
     dialog.open_folder = button(OPEN_FOLDER, "open_folder", "Edit the selected source")
     dialog.edit_source = button("&Edit...", "edit_source", "Edit the selected source")
     dialog.remove_sources = button("&Remove...", "remove_sources",
@@ -137,6 +166,36 @@ def build(dialog, page):
     delete.triggered.connect(lambda _checked=False: part.remove(True))
     dialog.remove_sources.setMenu(menu)
 
+    # the add menu (upstream `build_add_button_menu`, `:402-472`): the name as the text and
+    # upstream's second label line as the tooltip
+    add_menu = QMenu(dialog.add_button)
+    add_menu.setObjectName("add_menu")
+    add_menu.setToolTipsVisible(True)
+    entries = dialog.parts["add_menu_<name>"] = AddEntries()
+
+    def entry(name, text, tip, slot):
+        action = add_menu.addAction(text)
+        action.setObjectName("add_menu_" + name)
+        action.setToolTip(tip)
+        action.triggered.connect(slot)
+        return action
+
+    for name, tip, kind, title in FIXED:
+        if kind == Options.SourceType.IMAGE:
+            entry(name, _(name), _(tip), lambda _checked=False: part.add_images())
+        else:
+            entry(name, _(name), _(tip), lambda _checked=False, kind=kind,
+                  title=title: part.add_folders(kind, title))
+    add_menu.addSeparator().setObjectName("add_menu_separator")
+    for source in sorted(Options.CONFIGURABLE_IMAGE_SOURCES,
+                         key=lambda s: s.get_source_name()):
+        action = entry(source.get_source_name(), source.get_source_name(),
+                       source.get_ui_short_description(),
+                       lambda _checked=False, source=source: part.open_add_dialog(source))
+        if source.needs_internet():
+            entries.online.append(action)
+    dialog.add_button.setMenu(add_menu)
+
     def selection_changed():
         """The texts that follow the selection (upstream `:484-502`, `:803-812`)."""
         state = part.state()
@@ -156,10 +215,22 @@ def build(dialog, page):
     favorites_label.setBuddy(dialog.favorites)
     dialog.parts["favorites_folder_chooser"] = FolderChooser(dialog.favorites)
     favorites_row.addStretch(1)
+    page.label("", "error_favorites").hide()
+
+
+class AddEntries:
+    """The dependent `add_menu_<name>` of `bindings.SENSITIVITY`: `dependents()` gives the
+    add-menu entries of the sources that need the internet (`online`)."""
+
+    def __init__(self):
+        self.online = []
+
+    def dependents(self):
+        return list(self.online)
 
 
 def tab_chain(dialog):
     return [dialog.autostart, dialog.size_system, dialog.size_percent, dialog.change_enabled,
             dialog.interval, dialog.unit, dialog.change_on_start, dialog.internet,
-            dialog.sources.view, dialog.open_folder, dialog.edit_source, dialog.remove_sources,
-            dialog.use_button, dialog.favorites]
+            dialog.sources.view, dialog.add_button, dialog.open_folder, dialog.edit_source,
+            dialog.remove_sources, dialog.use_button, dialog.favorites]

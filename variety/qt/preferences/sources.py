@@ -29,6 +29,9 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   and destroys it when it ends. A valid run adds the source, or writes the final query to
   the edited row. After a valid Wallhaven run the key goes to
   `Binder.write("wallhaven_api_key", key)` on the GUI thread (FIX-80).
+  `add_images()` and `add_folders(type, title)` (`[7.2b3]`; upstream `:600-667`) ask
+  `_blocking.get_open_file_names` and `_blocking.get_existing_directory` with the
+  Preferences dialog as parent and add the picked images, or the picked folder.
 
 Declared difference: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
 """
@@ -42,15 +45,17 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from variety import Texts
 from variety.Options import Options
+from variety.qt import _blocking
 from variety.qt.dialogs.add_configurable import AddConfigurableDialog
 from variety.qt.dialogs.add_wallhaven import AddWallhavenDialog
-from variety.Util import _
+from variety.Util import Util, _
 
 logger = logging.getLogger("variety")
 
 HEADERS = ("Enabled", "Type", "Location")
 REFRESHER = ("Using this source requires wallpaper changing enabled at intervals of %d minutes "
              "or less. Settings were adjusted automatically.")
+IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.bmp *.tiff *.svg)"
 State = collections.namedtuple("State", "selected enabled types")
 
 
@@ -319,6 +324,20 @@ class Sources:
             child.set_edited_row(edited)
         child.finished.connect(lambda _code=0: child.deleteLater())
         child.open()
+
+    def add_images(self):
+        """Upstream `add_images` (`:600-629`): the picked files that are images are added."""
+        picked = _blocking.get_open_file_names(self.dialog, _("Add Images"), "", IMAGE_FILTER)
+        images = [f for f in picked if Util.is_image(f) and os.path.isfile(f)]
+        if images:
+            self.add(Options.SourceType.IMAGE, images)
+
+    def add_folders(self, kind, title):
+        """Upstream `add_folders` (`:631-667`) for Folders and the two album entries. The Qt
+        folder dialog gives one folder."""
+        folder = _blocking.get_existing_directory(self.dialog, _(title), "")
+        if folder and os.path.isdir(folder):
+            self.add(kind, [folder])
 
     # ---- members the dialog forwards to -------------------------------------------------------
 

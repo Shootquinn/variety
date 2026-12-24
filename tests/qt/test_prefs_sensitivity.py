@@ -167,7 +167,7 @@ def test_pfs01_general(line, tmp_path, watchdog):  # noqa: F811
 
 # ---- PFS-01, General, the entries of the sources table and its menus (TP-7.2b, `[7.2b2]`) ------
 
-SOURCE_LINES = {504: "remove_menu_delete_files", 797: "use_button",
+SOURCE_LINES = {466: "add_menu_<name>", 504: "remove_menu_delete_files", 797: "use_button",
                 805: "edit_source", 807: "open_folder", 816: "edit_source",
                 829: "remove_sources", 832: "remove_sources"}
 

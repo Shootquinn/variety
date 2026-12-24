@@ -71,6 +71,8 @@ def ax_failures(top, ids, seen=None):
         if seen is not None:
             seen.append((label, role, interface.text(QAccessible.Text.Name)))
         want = ROLES.get(_dialogs.qt_class(widget))
+        if want == "Button" and getattr(widget, "menu", lambda: None)() is not None:
+            want = "ButtonMenu"  # a `QPushButton` that holds a menu (MEASURED S13c, 7.2b)
         if not interface.text(QAccessible.Text.Name).strip():
             out.append("%s: empty name" % label)
         if (want is not None and role != want) or role in REFUSED:
@@ -181,5 +183,100 @@ def test_ax01_preferences(tmp_path, watchdog):  # noqa: F811
         assert met["wallpaper_display_mode"][0] == "ComboBox"
         assert all(met[name][0] == "CheckBox" and met[name][1] for name in filters), met
         assert len(filters) >= 7
+    finally:
+        rig.close()
+
+
+# ---- AX-01, General tab (TP-7.2b, `[7.2b2]`) ----------------------------------------------------
+
+GENERAL_ROLES = {
+    "autostart": "CheckBox", "change_enabled": "CheckBox", "change_interval_text": "EditableText",
+    "change_interval_time_unit": "ComboBox", "change_on_start": "CheckBox",
+    "internet_enabled": "CheckBox", "sources": "Table", "add_button": "ButtonMenu",
+    "open_folder": "Button", "edit_source": "Button", "remove_sources": "ButtonMenu",
+    "use_button": "Button", "favorites_folder_chooser": "Button",
+    "text_size_system": "CheckBox", "text_size_percent": "Slider"}
+
+
+def cell_names(view):
+    """The accessible names of the `Cell` children of an item view's interface, in order
+    (MEASURED S13c, probe 7v: a table of two rows and three columns gives six, row by row,
+    each the cell's `AccessibleTextRole`, else its text)."""
+    from PySide6.QtGui import QAccessible
+
+    interface = QAccessible.queryAccessibleInterface(view)
+    children = [interface.child(i) for i in range(interface.childCount())]
+    return [child.text(QAccessible.Text.Name) for child in children
+            if child is not None and child.role() == QAccessible.Role.Cell]
+
+
+def test_ax01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """AX-01 General (RED-B; [Q-24] C8), on the built, unshown Preferences dialog with the
+    rows of `_prefs.source_fixture` and the General page current. Control first: a fixture
+    table of two rows whose first cell is a check cell with no text → `cell_names` gives
+    an empty name for each; with an `AccessibleTextRole` text → none is empty; a
+    `QPushButton` has the role `Button` and, once it holds a menu, `ButtonMenu`, and
+    `ax_failures` gives no line for either. Then: no
+    line from `ax_failures` over the ids of `_prefs.entries(("effects_box",
+    "general_tab_box"))` and the two text size ids; the row met each id of
+    `GENERAL_ROLES` with that role and a name: the 13 upstream controls (`sources` as
+    `Table`, the two menu buttons as `ButtonMenu`), `text_size_system` and
+    `text_size_percent`; the `Cell` children of `sources` are three a row and each has a
+    name, the check cell of each row included."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QAccessible
+    from PySide6.QtWidgets import QMenu, QPushButton, QTableWidget, QTableWidgetItem, QWidget
+
+    holder = QWidget()
+    plain = QPushButton("Add", holder)
+    plain.setObjectName("fixture_add")
+    roles = [QAccessible.queryAccessibleInterface(plain).role().name]
+    lines = ax_failures(holder, {"fixture_add"})
+    plain.setMenu(QMenu(plain))
+    roles.append(QAccessible.queryAccessibleInterface(plain).role().name)
+    lines += ax_failures(holder, {"fixture_add"})
+    holder.deleteLater()
+    assert roles == ["Button", "ButtonMenu"] and lines == [], (roles, lines)
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    fixture = QTableWidget(2, 3)
+    for r in range(2):
+        cell = QTableWidgetItem()
+        cell.setCheckState(Qt.CheckState.Checked)
+        fixture.setItem(r, 0, cell)
+        fixture.setItem(r, 1, QTableWidgetItem("folder"))
+        fixture.setItem(r, 2, QTableWidgetItem("C:/walls %d" % r))
+    bare = cell_names(fixture)
+    for r in range(2):
+        fixture.item(r, 0).setData(Qt.ItemDataRole.AccessibleTextRole, "Enabled: row %d" % r)
+    named = cell_names(fixture)
+    fixture.deleteLater()
+    assert bare == ["", "folder", "C:/walls 0", "", "folder", "C:/walls 1"], bare
+    assert len(named) == 6 and all(named), named
+
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler(),
+                     slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert "general_tab_box" in bindings.DONE_TABS, bindings.DONE_TABS
+        top.select_page("general_tab_box")
+        ids = {row["id"] for row in _prefs.entries(("effects_box", "general_tab_box"))}
+        ids |= {"text_size_system", "text_size_percent"}
+        seen = []
+        failures = ax_failures(top, ids, seen)
+        for row in seen:
+            print("AX-01 preferences general: %s role %s name %r" % row)
+        assert failures == [], failures
+        met = {label.split(" (")[0]: (role, name) for label, role, name in seen}
+        assert {name: met.get(name, (None, ""))[0] for name in GENERAL_ROLES} == GENERAL_ROLES
+        assert all(met[name][1].strip() for name in GENERAL_ROLES), met
+        assert ("PageTabList", "General") in [(r, n.replace("&", "")) for r, n in met.values()]
+        cells = cell_names(_prefs.sources_view(top))
+        assert len(cells) == 3 * len(_prefs.SOURCE_ROWS) and all(c.strip() for c in cells), cells
     finally:
         rig.close()

@@ -11,8 +11,8 @@ other code does (QB-02; review S14 FIX-65).
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
   scrolls by itself (standard row Fit). The tab bar is the notebook's one Tab stop; a page is
   a Tab stop only while it scrolls. A page module fills its page (FIX-69):
-  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for General (`[7.2b1]`,
-  `[7.2b2]`; the page joins `bindings.DONE_TABS` at `[7.2b3]`). Every other page is empty.
+  `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for General
+  (`[7.2b1]`..`[7.2b3]`). Every other page is empty.
 - `options_changed()`: `change_enabled` shows `facade.options.change_enabled`; no apply is
   posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,

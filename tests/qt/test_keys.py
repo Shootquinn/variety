@@ -310,3 +310,82 @@ def test_kb01_preferences(tmp_path, watchdog):  # noqa: F811
     finally:
         rig.prefs.close()
         rig.close()
+
+
+# ---- KB-01, General tab (TP-7.2b, `[7.2b2]`; probes 7l, 7v) -------------------------------------
+
+GENERAL_ORDER = ["autostart", "text_size_system", "change_enabled", "change_interval_text",
+                 "change_interval_time_unit", "change_on_start", "internet_enabled", "sources",
+                 "add_button", "open_folder", "edit_source", "remove_sources", "use_button",
+                 "favorites_folder_chooser"]
+
+
+def test_kb01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """KB-01 General (RED-B). The Preferences dialog shown offscreen with the rows of
+    `_prefs.source_fixture`, the General page current and the `online` row selected (the
+    five buttons of the table enabled). The focus chain from the tab bar holds the ids of
+    `GENERAL_ORDER` in that order (the `.ui` order, `text_size_system` after `autostart`)
+    and ends at `save`; `text_size_percent` is outside it while the box is checked;
+    `tab_failures` gives no line, so Tab and Shift+Tab leave the `sources` view, whose
+    `tabKeyNavigation()` is False. With the box unchecked the slider is a stop after it and
+    the walk still gives no line; Right, Right, Left on the focused slider → 105, 110, 105.
+    Space on the check cell of the selected `sources` row, the view focused and that cell
+    current, unchecks it and a second Space checks it."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QCheckBox, QSlider, QTabWidget
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler(),
+                     slideshow=True)
+    try:
+        dialog = rig.prefs
+        bar = _dialogs.child(dialog, "notebook", QTabWidget).tabBar()
+        dialog.select_page("general_tab_box")
+        view = _prefs.sources_view(dialog)
+        _show(dialog)
+        assert dialog.isActiveWindow(), "the offscreen dialog is not the active window"
+        _prefs.select_rows(view, ["online"])
+        bar.setFocus()
+        spin(timeout=0.02)
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        assert start is bar and names[-1] == "save", names
+        assert [n for n in names if n in GENERAL_ORDER] == GENERAL_ORDER, names
+        assert "text_size_percent" not in names and "notebook" not in names, names
+        assert view.tabKeyNavigation() is False
+        assert tab_failures(dialog) == []
+        box = _dialogs.child(dialog, "text_size_system", QCheckBox)
+        slider = _dialogs.child(dialog, "text_size_percent", QSlider)
+        box.setChecked(False)
+        bar.setFocus()
+        spin(timeout=0.02)
+        names = [w.objectName() for w in focus_chain(dialog)[0]]
+        assert names[names.index("text_size_system") + 1] == "text_size_percent", names
+        assert tab_failures(dialog) == []
+        slider.setFocus()
+        spin(timeout=0.02)
+        values = [slider.value()]
+        for key in (Qt.Key.Key_Right, Qt.Key.Key_Right, Qt.Key.Key_Left):
+            QTest.keyClick(dialog.focusWidget(), key)
+            spin(timeout=0.02)
+            values.append(slider.value())
+        assert values == [100, 105, 110, 105], values
+        row = _prefs.ROW["online"]
+        view.setFocus()
+        view.setCurrentIndex(view.model().index(row, 0))
+        _prefs.select_rows(view, ["online"])
+        spin(timeout=0.02)
+        assert dialog.focusWidget() is view
+        states = [_prefs.table_rows(view)[row][0]]
+        for _ in range(2):
+            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
+            spin(timeout=0.02)
+            states.append(_prefs.table_rows(view)[row][0])
+        assert states == [False, True, False], states
+    finally:
+        rig.prefs.close()
+        rig.close()

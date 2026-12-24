@@ -123,9 +123,9 @@ TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading",
 STEP_8 = ("slideshow_box", "fetch_box", "filtering_box", "customize_box",
           "tips_and_tricks_box", "changelog_box", "donate_box")
 IN_PLACE = {"filters": "effects_box"}
-# review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bind controls of
-# General; the page joins `bindings.DONE_TABS` at `[7.2b3]`, where this becomes `()`.
-OPEN_TABS = ("general_tab_box",)
+# review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
+# General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.
+OPEN_TABS = ()
 
 
 def _manifest():

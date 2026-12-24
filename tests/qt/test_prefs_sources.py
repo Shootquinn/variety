@@ -328,6 +328,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         assert dialog.pages[PAGE].isAncestorOf(view)
         assert _prefs.selected_rows(view) == []
         assert _enabled(dialog) == {name: False for name in BUTTONS}
+        assert _button(dialog, "add_button").isEnabled() is True
         _loaded(rig)
         writes = _prefs.count_writes(monkeypatch)
         dialog.binder.post(bindings.FAST_MS)
@@ -540,7 +541,8 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     assert len(writes) == 0
 
 
-@pytest.mark.parametrize("case", ["remove_menu"])
+@pytest.mark.parametrize("case", ["items", "internet_off", "images", "folders", "configurable",
+                                  "remove_menu"])
 def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
     """AM-01 (RED-B). [items] the entries of `add_button.menu()` by name, in order: the four
     fixed entries, `add_menu_separator` (a separator), then Local, Online, Wallhaven; each
@@ -730,3 +732,34 @@ def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
     rig.scheduler.advance(bindings.SLOW_MS)
     assert len(writes) == 0
 
+
+def test_gen01_internet_menu(make):
+    """GEN-01 [internet] (RED-B; `[7.2b3]`; review S14 FIX-78; upstream
+    `variety/PreferencesVarietyDialog.py:1189-1192`). On the sources of
+    `_prefs.source_fixture` (Online and Wallhaven need the internet, Local does not):
+    `internet_enabled` unchecked → the entries of Online and Wallhaven in the add menu are
+    disabled, every other entry stays enabled, and the apply writes False 100 ms later;
+    checked again → every entry enabled."""
+    from PySide6.QtWidgets import QCheckBox
+
+    from variety.qt.preferences import bindings
+
+    rig = make()
+    dialog = _loaded(rig)
+    box = _dialogs.child(dialog, "internet_enabled", QCheckBox)
+
+    def entries():
+        return {a.objectName(): a.isEnabled()
+                for a in _button(dialog, "add_button").menu().actions() if not a.isSeparator()}
+
+    assert box.isChecked() is True
+    assert {"add_menu_Online", "add_menu_Local", "add_menu_Wallhaven",
+            "add_menu_Images"} <= set(entries())
+    assert all(entries().values()), entries()
+    box.setChecked(False)
+    assert sorted(name for name, enabled in entries().items() if not enabled) == [
+        "add_menu_Online", "add_menu_Wallhaven"]
+    rig.scheduler.advance(bindings.FAST_MS)
+    assert _prefs.file_options().internet_enabled is False
+    box.setChecked(True)
+    assert all(entries().values()), entries()

@@ -213,9 +213,12 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
         assert {"save", "notebook", "status_message", "wallpaper_auto_rotate",
                 "wallpaper_display_mode", "wallpaper_mode_description", "filter_<name>",
                 "display_mode_label", "general_tab_box", "donate_box"} <= ids, sorted(ids)
-        names = _prefs.filter_names(_prefs.file_options())
-        missing, extra, wrong = glade_trace.trace(rows, _dialogs.walk(top),
+        # 7.2b: the names of the add-menu entries and the entries of each `QMenu`, read once
+        # `general_tab_box` is a done tab (GT-02 General below reads that page's handlers)
+        names = _prefs.repeated_names(_prefs.file_options())
+        missing, extra, wrong = glade_trace.trace(rows, walk_with_actions(top),
                                                   _dialogs.waivers(), names)
+        rows = [row for row in rows if (row.get("tab") or {}).get("id") != GENERAL]
         if case == "forward":
             assert (missing, wrong) == ([], []), (missing, wrong)
         elif case == "reverse":
@@ -249,3 +252,172 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
     finally:
         rig.close()
 
+
+# ---- GT-02, General tab (TP-7.2b, `[7.2b2]`) ----------------------------------------------------
+
+GENERAL = "general_tab_box"
+NO_WIDGET = ("sources_selection", "sources_enabled_checkbox_renderer", "treeviewcolumn1",
+             "treeviewcolumn2", "sources_model")
+MENU_BUTTONS = ("add_button", "remove_sources")
+ITEM_SIGNALS = {"doubleClicked": "doubleClicked(QModelIndex)",
+                "selectionChanged": "selectionChanged(QItemSelection,QItemSelection)"}
+GENERAL_HANDLERS = [
+    ("add_button", "clicked"), ("autostart", "toggled"), ("change_enabled", "toggled"),
+    ("change_enabled", "toggled"), ("change_interval_text", "changed"),
+    ("change_interval_text", "focus-out-event"), ("change_interval_time_unit", "changed"),
+    ("change_on_start", "toggled"), ("edit_source", "clicked"),
+    ("internet_enabled", "state-set"), ("open_folder", "clicked"),
+    ("remove_sources", "clicked"), ("sources", "row-activated"), ("use_button", "clicked")]
+
+
+def walk_with_actions(top):
+    """`_dialogs.walk(top)` and one entry per `QAction` of each `QMenu` under `top`, class
+    `QAction`: the hand rows of the add and remove menus are menu entries, which
+    `findChildren(QWidget)` does not give."""
+    from PySide6.QtWidgets import QMenu
+
+    out = _dialogs.walk(top)
+    for menu in top.findChildren(QMenu):
+        out += [{"objectName": action.objectName(), "class": "QAction"}
+                for action in menu.actions()]
+    return out
+
+
+def _item_baselines(view):
+    """The receivers Qt itself holds on a new view of the view's Qt class: `doubleClicked`
+    of the view and `selectionChanged` of its selection model (MEASURED S13c, probe 7v: a
+    `QTableWidget` holds 1 and 4)."""
+    from PySide6 import QtWidgets
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtGui import QStandardItemModel
+
+    fresh = getattr(QtWidgets, _dialogs.qt_class(view))()
+    if fresh.model() is None:
+        fresh.setModel(QStandardItemModel(fresh))
+    counts = (fresh.receivers(SIGNAL(ITEM_SIGNALS["doubleClicked"])),
+              fresh.selectionModel().receivers(SIGNAL(ITEM_SIGNALS["selectionChanged"])))
+    fresh.deleteLater()
+    return counts
+
+
+def _menu_unconnected(button, baseline):
+    """`<entry>: triggered(bool)` per enabled entry of the button's menu with no receiver
+    beyond the `baseline` Qt holds; `<button>: no menu` for a button without one."""
+    from PySide6.QtCore import SIGNAL
+
+    if button.menu() is None:
+        return ["%s: no menu" % button.objectName()]
+    return ["%s: triggered(bool)" % action.objectName() for action in button.menu().actions()
+            if not action.isSeparator() and action.isEnabled()
+            and action.receivers(SIGNAL("triggered(bool)")) <= baseline]
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """GT-02 General (RED-B), on the built, unshown Preferences dialog with the rows and
+    sources of `_prefs.source_fixture`; `general_tab_box` is in `DONE_TABS`. The expected
+    set is `_prefs.entries(("effects_box", "general_tab_box"))`; the repeated row
+    `add_menu_<name>` stands for the four fixed entries and one per configurable source.
+    The widget list is `walk_with_actions`; control first: a fixture button with a menu of
+    two named entries gives both as `QAction` there and neither in `_dialogs.walk`.
+    [forward] 0 missing, 0 wrong class; the five ids of `NO_WIDGET` are in the set and need
+    no widget. [reverse] 0 extra, and the walk holds `sources`, `add_menu`, `remove_menu`
+    and the eight add-menu entries. [handlers] the handlers listed by the General entries
+    that need a widget are `GENERAL_HANDLERS`. `add_button` and `remove_sources` meet
+    theirs by a menu (Qt opens the menu of a `QPushButton` at the press and connects no
+    `clicked` receiver: MEASURED S13c, probe 7v) whose every enabled entry has a
+    `triggered` receiver beyond Qt's own; control: a fixture entry with no slot is named.
+    `sources` has a `doubleClicked` receiver, and its selection model a `selectionChanged`
+    receiver (`sources_selection`, `changed`), beyond those of a new view of its class.
+    Every other listed handler has a receiver by the TP-7.1d criterion; `change_enabled`,
+    with two handlers on `toggled`, has two. The three handlers of `sources_model` (a
+    change, an insert and a removal post the apply) are read by PFR-01 `sources`."""
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtWidgets import QCheckBox, QDialog, QMenu, QPushButton
+
+    from tests._harness import glade_trace
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    fixture = QDialog()
+    button = QPushButton("Add", fixture)
+    button.setObjectName("fixture_add")
+    menu = QMenu(button)
+    menu.setObjectName("fixture_menu")
+    for name in ("fixture_one", "fixture_two"):
+        menu.addAction(name).setObjectName(name)
+    button.setMenu(menu)
+    walked = {w["objectName"]: w["class"] for w in walk_with_actions(fixture)}
+    plain = {w["objectName"] for w in _dialogs.walk(fixture)}
+    baseline = menu.actions()[0].receivers(SIGNAL("triggered(bool)"))
+    named = _menu_unconnected(button, baseline)
+    menu.actions()[0].triggered.connect(lambda *args: None)
+    one = _menu_unconnected(button, baseline)
+    bare = QPushButton(fixture)
+    bare.setObjectName("fixture_bare")
+    none = _menu_unconnected(bare, baseline)
+    fixture.deleteLater()
+    assert (walked["fixture_one"], walked["fixture_two"], walked["fixture_menu"]) == (
+        "QAction", "QAction", "QMenu"), walked
+    assert not {"fixture_one", "fixture_two"} & plain and "fixture_menu" in plain, plain
+    assert named == ["fixture_one: triggered(bool)", "fixture_two: triggered(bool)"], named
+    assert one == ["fixture_two: triggered(bool)"] and none == ["fixture_bare: no menu"]
+
+    fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
+    rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler(),
+                     slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert GENERAL in bindings.DONE_TABS, bindings.DONE_TABS
+        rows = _prefs.entries(("effects_box", GENERAL))
+        names = _prefs.repeated_names(_prefs.file_options())
+        sources = sorted(s.get_source_name() for s in fx.sources.values())
+        assert names["add_menu_<name>"] == list(_prefs.ADD_FIXED) + sources, names
+        want = glade_trace.expected(rows, names)
+        walked = walk_with_actions(top)
+        missing, extra, wrong = glade_trace.trace(rows, walked, _dialogs.waivers(), names)
+        if case == "forward":
+            assert {name: want.get(name, (None, None))[1] for name in NO_WIDGET} == {
+                name: False for name in NO_WIDGET}
+            assert {"sources", "add_button", "open_folder", "edit_source", "remove_sources",
+                    "use_button", "autostart", "internet_enabled", "favorites_folder_chooser",
+                    "add_menu", "remove_menu", "add_menu_separator", "add_menu_Online",
+                    "remove_menu_keep_files", "remove_menu_delete_files"} <= set(want)
+            assert (missing, wrong) == ([], []), (missing, wrong)
+        elif case == "reverse":
+            found = {w["objectName"] for w in walked}
+            held = ({"sources", "add_menu", "remove_menu", "add_menu_separator"}
+                    | {"add_menu_" + name for name in names["add_menu_<name>"]})
+            assert held <= found, sorted(held - found)
+            assert extra == [], extra
+        else:
+            general = [row for row in rows if (row.get("tab") or {}).get("id") == GENERAL]
+            listed = sorted((row["id"], h["signal"]) for row in general
+                            if glade_trace.needs_widget(row["class"])
+                            for h in row.get("handlers") or ())
+            assert listed == GENERAL_HANDLERS, listed
+            view = _prefs.sources_view(top)
+            _prefs.select_rows(view, ["folder_a", "online"])
+            failures = []
+            for name in MENU_BUTTONS:
+                failures += _menu_unconnected(_dialogs.child(top, name, QPushButton), baseline)
+            double, selection = _item_baselines(view)
+            if view.receivers(SIGNAL(ITEM_SIGNALS["doubleClicked"])) <= double:
+                failures.append("sources: " + ITEM_SIGNALS["doubleClicked"])
+            got = view.selectionModel().receivers(SIGNAL(ITEM_SIGNALS["selectionChanged"]))
+            if got <= selection:
+                failures.append("sources_selection: " + ITEM_SIGNALS["selectionChanged"])
+            others = [row for row in general if glade_trace.needs_widget(row["class"])
+                      and row["id"] not in MENU_BUTTONS + ("sources",)]
+            failures += _unconnected(top, others)
+            assert failures == [], failures
+            entries = [a for name in MENU_BUTTONS
+                       for a in _dialogs.child(top, name, QPushButton).menu().actions()
+                       if not a.isSeparator() and a.isEnabled()]
+            assert len(entries) == 4 + len(sources) + 2, [a.objectName() for a in entries]
+            box = _dialogs.child(top, "change_enabled", QCheckBox)
+            assert box.receivers(SIGNAL("toggled(bool)")) >= 2
+    finally:
+        rig.close()
