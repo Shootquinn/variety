@@ -20,7 +20,9 @@ def test_pfc01_coverage(case):
     (the two text size options from 7.2b1) or a name of `IN_PLACE` on its tab; every
     row's tab is a done tab, its
     `kind` one of `KINDS`, its `apply` `fast` or `slow`, its `source` `options`, `platform`
-    or `added`; a `custom` row carries both callables; the ids of a row that binds a listed
+    or `added`; a `custom` row carries `load` and `save`, and a `custom` row of no option
+    `load` and `save` or `after` (review S16 FIX-89: `AUTOSTART_ROW`); the ids of a row
+    that binds a listed
     option are not empty and are ids the option list gives that option (review S14 FIX-72;
     W2-SE2 N-9 b). [known_bad] a fixture table over a
     three-row fixture list: complete → 0 missing; one binding removed → that attribute
@@ -67,7 +69,9 @@ def test_pfc01_coverage(case):
             wrong.append((row.attr, row.kind, row.apply))
         if row.source not in ("options", "platform", "added"):
             wrong.append((row.attr, "source %r" % row.source))
-        if row.kind == "custom" and not (callable(row.load) and callable(row.save)):
+        # a row of no option writes nothing: its `after` stands for `save` (review S16 FIX-89)
+        writes = callable(row.save) or (row.attr is None and callable(row.after))
+        if row.kind == "custom" and not (callable(row.load) and writes):
             wrong.append((row.attr, "custom row without load and save"))
         if row.attr is None:
             continue

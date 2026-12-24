@@ -1255,6 +1255,34 @@ def _sides_prefs(run, states, scales=SWEEP, suffix="", fit=True, tabs=TABS_72, o
     return out
 
 
+# tab -> (page id, the headings of the page): review S16 FIX-91 (D2 table 1, A4)
+HEADINGS_72 = {"general": ("general_tab_box", ("label4", "label_images", "label6")),
+               "wallpaper": ("effects_box", ("label58", "label14"))}
+
+
+def _indent_failures(side, tab):
+    """Every control of the page of `tab` starts right of the heading above it (review S16
+    FIX-91). A control is an entry inside the page's rectangle with a `manifest_id` or a
+    text size id; the page and its headings are no controls."""
+    page_id, headings = HEADINGS_72[tab]
+    page = _entry_72(side, page_id)["geometry"]
+    heads = sorted((_entry_72(side, name)["geometry"] for name in headings),
+                   key=lambda g: g[1])
+    out = []
+    for w in side["widgets"]:
+        name, rect = w["objectName"], w["geometry"]
+        if (name == page_id or name in headings or not _inside(rect, page, slack=1)
+                or not (w["manifest_id"] or name in TEXT_SIZE_72)):
+            continue
+        above = [g for g in heads if g[1] <= rect[1]]
+        if not above:
+            out.append("%s: no heading above %r" % (name, rect))
+        elif rect[0] <= above[-1][0]:
+            out.append("%s: x %d is not right of its heading at x %d"
+                       % (name, rect[0], above[-1][0]))
+    return out
+
+
 def _general_failures(side, state):
     """The General rules of CS-11 [sweep] on one `defaults` or `all_on` sidecar."""
     out = []
@@ -1301,7 +1329,9 @@ def test_cs11_step_7_2(case, sweep_72):
     `autostart` and `change_on_start` not, no row selected, the four selection buttons
     disabled; `all_on`: the four checked, every `sources` row enabled, row 0 selected,
     `open_folder` and `use_button` enabled; `text_size_percent` disabled in both. Control:
-    a planted `defaults` sidecar with `autostart` checked gives one line. [fit]
+    a planted `defaults` sidecar with `autostart` checked gives one line. On the General
+    and the Wallpaper sidecars each control starts right of the heading above it (review
+    S16 FIX-91; control: a planted control at its heading's x gives one line). [fit]
     `preferences_general_fit` at each scale: the standing row Fit, where a button of
     `GENERAL_CONTROLS` may be out of view inside the page (control: a planted sidecar with
     `use_button` out of view gives no line with `in_page` and one without; `save` out of
@@ -1329,6 +1359,19 @@ def test_cs11_step_7_2(case, sweep_72):
         widgets[0]["checked"] = planted["state_values"]["autostart"] = True
         bad = _general_failures(planted, "defaults")
         assert len(bad) == 1 and bad[0].startswith("defaults:"), bad
+
+        def placed(name, x, y, manifest_id=True):
+            return {"objectName": name, "geometry": [x, y, 80, 20],
+                    "manifest_id": name if manifest_id else None}
+
+        page = dict(placed("general_tab_box", 0, 0), geometry=[0, 0, 600, 400])
+        indent = {"widgets": [page, placed("label4", 20, 10), placed("autostart", 44, 40),
+                              placed("label_images", 20, 100), placed("label6", 20, 300),
+                              placed("text_size_value", 300, 70, False)]}
+        assert _indent_failures(indent, "general") == []
+        indent["widgets"][2]["geometry"][0] = 20
+        assert _indent_failures(indent, "general") == [
+            "autostart: x 20 is not right of its heading at x 20"]
         failures = {}
         for state in ("defaults", "all_on"):
             sides = _sides_prefs(sweep_72, (state,), tabs=("general",))
@@ -1341,11 +1384,16 @@ def test_cs11_step_7_2(case, sweep_72):
                 if _uniform(png):
                     found.append("one color")
                 found += _general_failures(side, state)
+                found += _indent_failures(side, "general")
                 menus = [row.get("menu") for row in side["not_captured"]]
                 if menus != list(GENERAL_MENUS):  # review S14 FIX-84
                     found.append("not_captured %r" % side["not_captured"])
                 if found:
                     failures[stem] = found
+            for stem, (side, _png, _scale) in _sides_prefs(sweep_72, (state,),
+                                                           tabs=("wallpaper",)).items():
+                if _indent_failures(side, "wallpaper"):
+                    failures[stem] = _indent_failures(side, "wallpaper")
         assert failures == {}, failures
         return
     if case == "fit":

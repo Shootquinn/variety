@@ -1,6 +1,7 @@
 """Folder chooser (TP-7.1d DL-08; upstream `variety/FolderChooser.py:27-89`).
 
-`FolderChooser(button, on_change=None)` turns a button of a dialog into a folder control: the
+`FolderChooser(button, on_change=None, error=None)` turns a button of a dialog into a folder
+control: the
 button shows a folder icon and `Util.collapseuser(folder)` with the folder as tooltip
 (`:55-59`), and a click runs `browse()`. `browse()` asks
 `_blocking.get_existing_directory(<the button's window>, "Choose a folder", <folder>)`, the
@@ -9,7 +10,10 @@ system's folder dialog (`:64-89`); the module name is read at the call, so a tes
 changes nothing. The button's accessible name is "Choose a folder" and its accessible
 description the folder. It is a part of a `part` row of the Preferences bindings (review S14
 FIX-66): `load(value)` sets the folder with `~` expanded, `save(current)` returns the folder
-(`current` while none is set).
+(`current` while none is set). `error` (review S16 FIX-90) is an optional label of the
+dialog: after a pick it reads "No write permissions" while `os.access(folder, os.W_OK)` is
+False and is empty otherwise (upstream `variety/PreferencesVarietyDialog.py:1207-1212`);
+`clear_error()` empties it (upstream `close`, `:927`).
 
 `FolderButton(parent=None)` (review S16 FIX-88) is the push button of a chooser on a page
 that scrolls. `set_path(text)` gives it the path to show: the button shows it whole while it
@@ -91,9 +95,10 @@ class FolderButton(QPushButton):
 
 
 class FolderChooser:
-    def __init__(self, button, on_change=None):
+    def __init__(self, button, on_change=None, error=None):
         self.button = button
         self.on_change = on_change
+        self.error = error
         self.folder = None
         button.setIcon(button.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon))
         button.setAccessibleName(_("Choose a folder"))
@@ -132,3 +137,10 @@ class FolderChooser:
                 self.on_change()
         except Exception:
             logger.exception("Exception during FolderChooser on_change:")
+        if self.error is not None:
+            writable = os.access(self.folder, os.W_OK)
+            self.error.setText("" if writable else _("No write permissions"))
+
+    def clear_error(self):
+        if self.error is not None:
+            self.error.setText("")

@@ -9,7 +9,9 @@ other code does (QB-02; review S14 FIX-65).
 - `notebook`: a `QTabWidget` with the pages of `PAGES` in upstream order; the Slideshow page
   is built only with `caps.slideshow` (upstream `:84-85`). Each page is a `page.Page` (a
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
-  scrolls by itself (standard row Fit). The tab bar is the notebook's one Tab stop; a page is
+  scrolls by itself (standard row Fit). The tab bar's two scroll buttons fill their
+  background with the window role (review S16 FIX-95). Close and `reject` empty the
+  favorites error label (FIX-90). The tab bar is the notebook's one Tab stop; a page is
   a Tab stop only while it scrolls. A page module fills its page (FIX-69):
   `wallpaper.build(dialog, page)`, and `general.build(dialog, page)` for General
   (`[7.2b1]`..`[7.2b3]`). Every other page is empty.
@@ -49,8 +51,8 @@ leaves the id in the file. Declared difference (review S14 FIX-59): upstream wri
 import logging
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QWidget
+from PySide6.QtGui import QAction, QPalette
+from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QToolButton, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
@@ -80,6 +82,10 @@ class PreferencesDialog(BaseDialog):
         self.shell = shell
         self.caps = shell.platform.capabilities()
         self.notebook = self.add(QTabWidget(self.body), "notebook")
+        # review S16 FIX-95: the two scroll buttons of the tab bar cover the tab under them
+        for button in self.notebook.tabBar().findChildren(QToolButton):
+            button.setAutoFillBackground(True)
+            button.setBackgroundRole(QPalette.ColorRole.Window)
         self.pages = {}
         self.parts = {}
         for page_id, title in PAGES:
@@ -194,9 +200,17 @@ class PreferencesDialog(BaseDialog):
     def on_save_clicked(self, _checked=False):
         self.binder.post(bindings.FAST_MS)
         self.hide()
+        self._clear_errors()
         self.shell.facade.trigger_download()
+
+    def _clear_errors(self):
+        # upstream `close`, `:927`: the favorites error does not outlive the window
+        chooser = self.parts.get("favorites_folder_chooser")
+        if chooser is not None:
+            chooser.clear_error()
 
     def reject(self):
         # Escape and the window's close button (`QDialog.closeEvent` calls `reject`)
         super().reject()
+        self._clear_errors()
         self.shell.facade.trigger_download()

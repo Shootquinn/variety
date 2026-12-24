@@ -6,3 +6,4 @@ text_size_system,"[Q-20] text size, no Glade origin",no added features,Quinn 202
 text_size_label,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
 text_size_percent,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
 text_size_value,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
+label1,"The check box `internet_enabled` carries the label's text (A7: GtkSwitch as QCheckBox)",no removed features,SWE S16,7.2b3

@@ -3,7 +3,8 @@
 `variety/PreferencesVarietyDialog.py:133-140` load, `:956-968` apply, `:1155-1168` autostart
 and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove menu).
 
-`build(dialog, page)` fills the `Page` `general_tab_box`:
+`build(dialog, page)` fills the `Page` `general_tab_box`; the controls under each heading sit
+in a `page.indented()` column (review S16 FIX-91):
 - `label4`, the heading; `autostart`;
 - the text size controls ([Q-20], no Glade origin; the ids of `ADDED_IDS`, one waiver row
   each): `text_size_system`, `text_size_label` (buddy: the slider), `text_size_percent` (100
@@ -12,9 +13,8 @@ and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove m
   (`bindings.show_text_size`);
 - `change_enabled`, `change_interval_text` and `change_interval_time_unit` (`UNITS`: the item
   data is the unit in seconds), `change_on_start`;
-- `internet_enabled` (the GtkSwitch is a check box, A7) with the upstream tooltip; `label1`
-  and `error_favorites`, built and hidden (the check box carries the text of `label1`;
-  upstream never fills `error_favorites`);
+- `internet_enabled` (the GtkSwitch is a check box, A7) with the upstream tooltip. Glade's
+  `label1` is not built: the check box carries its text (waiver row `label1`; FIX-92);
 - `label_images` (buddy: the table); `sources_scrolled_window`, which holds `sources`, a
   `sources.SourcesTable`, and takes the page's spare height; `dialog.sources`, the
   `sources.Sources` part of that id; `buttonbox` with `add_button`, `open_folder`,
@@ -28,7 +28,10 @@ and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove m
   (singular with one row selected) and of `open_folder` ("View Image" while the one selected
   row is an image) follow the selection;
 - `label6`, `label7` and `favorites_folder_chooser`, a `FolderButton` under a `FolderChooser`,
-  the part of that id.
+  the part of that id, then `error_favorites`, the chooser's `error` label: "No write
+  permissions" after a pick of a folder that cannot be written (upstream `:1207-1212`;
+  FIX-90). The label takes the palette's text color, as `error` of the add dialogs does
+  (Glade gives it a red foreground, `.ui:692`).
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the controls in Tab order.
 """
@@ -71,16 +74,22 @@ INTERNET_TIP = ("Turning off means Variety will not download new images or quote
 
 def build(dialog, page):
     body = page.body
+    group = []  # the indented column under the last heading
+
+    def heading(text, name):
+        label = page.heading(_(text), name)
+        group[:] = [page.indented()]
+        return label
 
     def row():
         layout = QHBoxLayout()
-        page.rows.addLayout(layout)
+        group[0].addLayout(layout)
         return layout
 
     def check(text, name, layout=None):
-        return page.add(QCheckBox(_(text), body), name, layout)
+        return page.add(QCheckBox(_(text), body), name, group[0] if layout is None else layout)
 
-    page.heading(_("General"), "label4")
+    heading("General", "label4")
     dialog.autostart = check("Start Variety when the computer starts", "autostart")
     dialog.autostart.toggled.connect(lambda _on: dialog.binder.changed(bindings.AUTOSTART_ROW))
 
@@ -118,16 +127,15 @@ def build(dialog, page):
     dialog.internet = check("Use Internet Access", "internet_enabled", internet_row)
     dialog.internet.setToolTip(_(INTERNET_TIP))
     internet_row.addStretch(1)
-    # `.ui:330`: the label beside the GtkSwitch; the check box carries the text
-    page.label(_("Use Internet Access"), "label1", internet_row).hide()
     # `.ui:251` `focus-out-event`: leaving the interval field posts the apply (upstream
     # `delayed_apply`)
     dialog.interval.editingFinished.connect(
         lambda: dialog.binder.post(bindings.FAST_MS))
 
-    images = page.heading(_("Images"), "label_images")
-    frame = page.add(QWidget(body), "sources_scrolled_window")
-    page.rows.setStretchFactor(frame, 1)
+    images = heading("Images", "label_images")
+    frame = page.add(QWidget(body), "sources_scrolled_window", group[0])
+    group[0].setStretchFactor(frame, 1)
+    page.rows.setStretchFactor(group[0], 1)
     frame_rows = QVBoxLayout(frame)
     frame_rows.setContentsMargins(0, 0, 0, 0)
     view = SourcesTable(frame)
@@ -135,7 +143,7 @@ def build(dialog, page):
     view.setAccessibleName(_("Images"))
     images.setBuddy(view)
     part = dialog.sources = dialog.parts["sources"] = Sources(dialog, view)
-    box = page.add(QWidget(body), "buttonbox")
+    box = page.add(QWidget(body), "buttonbox", group[0])
     buttons = QHBoxLayout(box)
     buttons.setContentsMargins(0, 0, 0, 0)
 
@@ -208,14 +216,16 @@ def build(dialog, page):
     part.on_selection = selection_changed
     selection_changed()
 
-    page.heading(_("Favorites"), "label6")
+    heading("Favorites", "label6")
     favorites_row = row()
     favorites_label = page.label(_("Copy favorite wallpapers to "), "label7", favorites_row)
     dialog.favorites = page.add(FolderButton(body), "favorites_folder_chooser", favorites_row)
     favorites_label.setBuddy(dialog.favorites)
-    dialog.parts["favorites_folder_chooser"] = FolderChooser(dialog.favorites)
+    # `.ui:688`: the third widget of the row; upstream `on_favorites_changed`, `:1207-1212`
+    error = page.label("", "error_favorites", favorites_row)
+    error.setTextFormat(Qt.TextFormat.PlainText)
+    dialog.parts["favorites_folder_chooser"] = FolderChooser(dialog.favorites, error=error)
     favorites_row.addStretch(1)
-    page.label("", "error_favorites").hide()
 
 
 class AddEntries:

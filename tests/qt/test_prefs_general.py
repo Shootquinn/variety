@@ -32,8 +32,11 @@ Interface this suite fixes (DECLARED, red stage S13b; review S14 FIX-86), on top
   `bindings.ADDED_OPTIONS` is `("text_size_system", "text_size_percent")`. A `custom` row's
   `load` and `save` take `(binder, options)`.
 - Autostart: `Binder.load()` checks the box with `platform.get_autostart(get_profile_path())`;
-  `Binder.save()` calls `platform.set_autostart(checked, get_profile_path())` only when the
-  box differs from the value loaded or last set (kept in `binder.state`).
+  the row's `after` (after `reload_config`, only while `facade.running`; review S16 FIX-89)
+  calls `platform.set_autostart(checked, get_profile_path())` only when the box differs from
+  the value loaded or last set (kept in `binder.state`).
+- `error_favorites` (`QLabel`, right of `favorites_folder_chooser`): the text rule of
+  upstream `:1207-1212` (FIX-90).
 - `Binder.save()` writes `text_size_percent` only while `text_size_system` is unchecked and,
   after `reload_config` (the row's `after`), calls `shell.apply_text_size()`.
 - `Shell.options_changed()`: an open Preferences dialog shows `facade.options.change_enabled`
@@ -88,6 +91,13 @@ def _sets(rig):
     return [call for call in rig.platform.calls if call[0] == "set_autostart"]
 
 
+def _same_folder(a, b):
+    import os
+
+    return os.path.normcase(os.path.normpath(os.path.expanduser(str(a)))) == os.path.normcase(
+        os.path.normpath(str(b)))
+
+
 def banned_names(root):
     """`(file, line, name)` per name of `BANNED` in the `*.py` files under `root`: a bare
     name, an attribute or an imported name."""
@@ -106,7 +116,10 @@ def banned_names(root):
 def test_au01_autostart(case, make, tmp_path, monkeypatch):
     """AU-01 (RED-B). [load] `autostart` shows `FakePlatform.get_autostart` of the process
     profile at each `reload()`. [on] box checked → one `set_autostart(True, <profile>)` at
-    the apply; a second apply with the box as it is → no further call. [unchanged] an apply
+    the apply, after `Options.write` and `reload_config` (upstream `:1132-1139`; review S16
+    FIX-89); a second apply with the box as it is → no further call; with the engine not
+    running an apply writes the file and makes no platform call, and the next apply of a
+    running engine makes it. [unchanged] an apply
     with the box untouched → one `write`, no `set_autostart`, for the stored value False and
     True. [ast] control first: a planted import of `get_autostart_file_path` and a planted
     `Util.is_home_encrypted()` are named; `variety/qt/**` holds neither name; the table
@@ -146,15 +159,37 @@ def test_au01_autostart(case, make, tmp_path, monkeypatch):
         clock.advance(5000)
         assert len(writes) == 0 and len(_sets(rig)) == 2  # the two calls of this test
     elif case == "on":
+        from variety.Options import Options
+
+        order, counted, real_set = [], Options.write, rig.platform.set_autostart
+        monkeypatch.setattr(Options, "write", lambda self: order.append("write") or counted(self))
+        monkeypatch.setattr(rig.engine, "reload_config",
+                            lambda *args, **kwargs: order.append("reload_config"), raising=False)
+        monkeypatch.setattr(rig.platform, "set_autostart", lambda enabled, path: order.append(
+            "set_autostart") or real_set(enabled, path))
         box.setChecked(True)
         clock.advance(bindings.FAST_MS - 1)
         assert _sets(rig) == []
         clock.advance(1)
         assert _sets(rig) == [("set_autostart", (True, profile))], rig.platform.calls
         assert rig.platform.get_autostart(profile) is True
+        # upstream `:1132-1139`: the write, `reload_config`, then the autostart call
+        assert order == ["write", "reload_config", "set_autostart"], order
         dialog.binder.post(bindings.FAST_MS)
         clock.advance(bindings.FAST_MS)
         assert (len(writes), len(_sets(rig))) == (2, 1), (writes, _sets(rig))
+        # the engine not running: the file is written and the platform is not called
+        rig.engine.running = False
+        box.setChecked(False)
+        clock.advance(bindings.FAST_MS)
+        assert (len(writes), len(_sets(rig))) == (3, 1), (writes, _sets(rig))
+        assert rig.platform.get_autostart(profile) is True
+        assert order[3:] == ["write", "reload_config", "write"], order
+        rig.engine.running = True
+        dialog.binder.post(bindings.FAST_MS)
+        clock.advance(bindings.FAST_MS)
+        assert _sets(rig)[1:] == [("set_autostart", (False, profile))], rig.platform.calls
+        assert order[6:] == ["write", "reload_config", "set_autostart"], order
     else:
         dialog.binder.post(bindings.FAST_MS)
         clock.advance(bindings.FAST_MS)
@@ -177,7 +212,10 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     picked folder after 100 ms; a canceled pick (`""`) posts nothing; the least widths of
     the button and of the page body are equal for a path of 10 and of 300 characters, the
     tooltip holds the whole path, and at 640 x 312 the button shows the long path elided
-    in the middle, no wider than the button (review S16 FIX-88). The case [internet]
+    in the middle, no wider than the button (review S16 FIX-88); a pick of a folder that
+    `os.access(folder, os.W_OK)` refuses shows "No write permissions" in `error_favorites`,
+    right of the button, and is applied; a writable pick, Close and `reject` clear the label
+    (FIX-90; upstream `:1207-1212`, `:927`). The case [internet]
     is `test_gen01_internet_menu` in `tests/qt/test_prefs_sources.py`, commit `[7.2b3]`
     (review S14 FIX-78)."""
     from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
@@ -245,6 +283,38 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     chooser.set_folder(short)
     spin(timeout=0.05)
     assert button.text() == short and button.toolTip() == short, button.text()
+    # review S16 FIX-90 (upstream `:1207-1212`, `:927`): a picked folder that cannot be
+    # written shows "No write permissions" in `error_favorites`; a writable pick and a
+    # close clear it; the pick is applied either way
+    from PySide6.QtWidgets import QLabel
+
+    error = _dialogs.child(dialog, "error_favorites", QLabel)
+    locked = tmp_path / "locked favorites"
+    locked.mkdir()
+    real_access = os.access
+    monkeypatch.setattr(os, "access", lambda path, mode, **kwargs: False if (
+        os.path.normcase(str(path)) == os.path.normcase(str(locked))) else real_access(
+            path, mode, **kwargs))
+    assert (error.text(), error.isVisibleTo(dialog), page.isAncestorOf(error)) == (
+        "", True, True)
+    for folder, text in ((locked, "No write permissions"), (picked, ""),
+                         (locked, "No write permissions")):
+        answers.append(str(folder))
+        count = len(writes)
+        button.click()
+        assert error.text() == text, (folder, error.text())
+        rig.scheduler.advance(bindings.FAST_MS)
+        assert len(writes) == count + 1
+        assert _same_folder(_prefs.file_options().favorites_folder, folder)
+    assert error.isVisibleTo(dialog) and error.geometry().left() > button.geometry().right()
+    dialog.save.click()
+    assert (dialog.isVisible(), error.text()) == (False, "")
+    dialog.show()
+    answers.append(str(locked))
+    button.click()
+    assert error.text() == "No write permissions"
+    dialog.reject()
+    assert (dialog.isVisible(), error.text()) == (False, "")
 
 
 def test_oc01_engine_side_toggle(make, monkeypatch):

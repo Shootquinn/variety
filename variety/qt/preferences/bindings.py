@@ -17,7 +17,8 @@ holds:
   and returns the value to write, and the part calls its `on_change` (set by `connect()`)
   at a user change (`FolderChooser`, `FilterGrid`).
   `custom` (FIX-67): `load(binder, options)` sets the widgets and `save(binder, options)`
-  writes the option; `binder` gives `find`, `shell` and `state`, a dict the row's callables
+  writes the option (a row with `save` None writes none); `binder` gives `find`, `shell` and
+  `state`, a dict the row's callables
   keep values in from one call to the next. An optional `after(binder, options)` runs once
   per apply after `facade.reload_config()`, and only while `facade.running`;
 - `apply`: `fast` (the apply runs `FAST_MS` after a change) or `slow` (`SLOW_MS`, a text
@@ -40,9 +41,12 @@ controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`, the General
 
 General page (TP-7.2b, `[7.2b1]`..`[7.2b3]`):
 - `AUTOSTART_ROW` (source `platform`, no option): the load checks `autostart` with
-  `platform.get_autostart(get_profile_path())` and keeps the value in `state`; the save
-  calls `platform.set_autostart(checked, get_profile_path())` only when the box differs
-  from the value loaded or last set (upstream `:1155-1164` writes a `.desktop` file).
+  `platform.get_autostart(get_profile_path())` and keeps the value in `state`; the row has
+  no `save`, and its `after` calls `platform.set_autostart(checked, get_profile_path())`
+  only when the box differs from the value loaded or last set. Upstream calls
+  `update_autostart()` after `options.write()` and `reload_config()`, and not at all
+  while the parent is not running (`:1132-1139`; review S16 FIX-89); it writes a
+  `.desktop` file (`:1155-1164`).
 - `text_size_system` (`check`) and `TEXT_SIZE_ROW` (`custom`), the two `ADDED_OPTIONS`
   ([Q-20]): the save writes `text_size_percent` only while the box is unchecked; the row's
   `after` calls `shell.apply_text_size()`. `show_text_size(binder)` sets what the slider and
@@ -118,7 +122,7 @@ def _autostart_load(binder, options):
     binder.find("autostart").setChecked(value)
 
 
-def _autostart_save(binder, options):
+def _autostart_after(binder, options):
     checked = binder.find("autostart").isChecked()
     if checked != binder.state.get("autostart"):
         binder.shell.platform.set_autostart(checked, get_profile_path())
@@ -155,7 +159,7 @@ def _percent_after(binder, options):
 
 
 AUTOSTART_ROW = Row(None, ("autostart",), GENERAL, "custom", source="platform",
-                    load=_autostart_load, save=_autostart_save)
+                    load=_autostart_load, after=_autostart_after)
 TEXT_SIZE_ROW = Row("text_size_percent", ("text_size_percent",), GENERAL, "custom",
                     source="added", load=_percent_load, save=_percent_save,
                     after=_percent_after)
@@ -331,7 +335,8 @@ class Binder:
 
     def _save_row(self, row, options):
         if row.kind == "custom":
-            row.save(self, options)
+            if row.save is not None:
+                row.save(self, options)
         elif row.kind == "check":
             setattr(options, row.attr, self.find(row.ids[0]).isChecked())
         elif row.kind == "combo":

@@ -329,6 +329,16 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         assert _prefs.selected_rows(view) == []
         assert _enabled(dialog) == {name: False for name in BUTTONS}
         assert _button(dialog, "add_button").isEnabled() is True
+        # review S16 FIX-94: the table is never lower than its header and three rows
+        floor = (view.horizontalHeader().sizeHint().height()
+                 + 3 * view.verticalHeader().defaultSectionSize() + 2 * view.frameWidth())
+        assert view.verticalHeader().defaultSectionSize() > 0
+        assert view.minimumSizeHint().height() == floor, (view.minimumSizeHint(), floor)
+        dialog.resize(640, 312)
+        dialog.show()
+        spin(timeout=0.05)
+        assert view.height() >= floor, (view.height(), floor)
+        dialog.hide()
         _loaded(rig)
         writes = _prefs.count_writes(monkeypatch)
         dialog.binder.post(bindings.FAST_MS)

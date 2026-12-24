@@ -72,7 +72,9 @@ def test_pft01_dialog_shell(case, make, tmp_path):
     top-level named `preferences_variety_dialog`, and `effects_box` in `DONE_TABS`.
     [scroll] each page is a `QScrollArea` with `widgetResizable`; `notebook` sits in no
     scroll area; the dialog's `scroll` is None and its `QScrollArea`s are the pages alone
-    (`BaseDialog(..., scroll=False)`; review S12s FIX-54). [close_outside] the dialog is a
+    (`BaseDialog(..., scroll=False)`; review S12s FIX-54); the tab bar's two scroll buttons
+    report `autoFillBackground()` True with the background role `Window` (review S16
+    FIX-95). [close_outside] the dialog is a
     `BaseDialog`; `save` (text "Close") and
     `status_message` sit in no scroll area and in `footer`; `save` is the one
     `QPushButton` outside the pages; `status_message` is hidden with no message.
@@ -123,6 +125,15 @@ def test_pft01_dialog_shell(case, make, tmp_path):
         areas = dialog.findChildren(QScrollArea)
         assert sorted(map(id, areas)) == sorted(map(id, pages)), [
             a.objectName() or type(a).__name__ for a in areas]
+        # review S16 FIX-95: the two scroll buttons of the tab bar fill their background
+        # with the window role, so no tab label shows through a button
+        from PySide6.QtGui import QPalette
+        from PySide6.QtWidgets import QToolButton
+
+        fills = {b.objectName(): (b.autoFillBackground(), b.backgroundRole())
+                 for b in notebook.tabBar().findChildren(QToolButton)}
+        assert fills == dict.fromkeys(("ScrollLeftButton", "ScrollRightButton"),
+                                      (True, QPalette.ColorRole.Window)), fills
     elif case == "close_outside":
         from variety.qt.dialogs._parts import BaseDialog
 

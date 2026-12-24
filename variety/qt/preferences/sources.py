@@ -11,7 +11,8 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   `Texts.SOURCES[type][1]` for a type of `Texts.SOURCES`. `setData` with `CheckStateRole` is
   the user's click on a check cell: it sets the flag and calls `on_toggle(row)`.
 - `SourcesTable(parent)`: the `QTableView` `sources` over a `SourcesModel`; whole rows are
-  selected, several at a time; Tab leaves the view.
+  selected, several at a time; Tab leaves the view. Its least height is the header, three
+  rows of the default section size and the frame (review S16 FIX-94).
 - `Sources(dialog, view)`: the part of the `sources` row of `bindings.TABLE` (review S14
   FIX-79) and the controller `sources` of `bindings.SENSITIVITY` (FIX-81).
   `load(sources)` shows the entries whose type is in
@@ -40,7 +41,7 @@ import collections
 import logging
 import os
 
-from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, QSize, Qt
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
 
 from variety import Texts
@@ -152,6 +153,13 @@ class SourcesTable(QTableView):
         header = self.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
+
+    def minimumSizeHint(self):
+        # review S16 FIX-94: never lower than the header and three rows
+        hint = super().minimumSizeHint()
+        rows = 3 * self.verticalHeader().defaultSectionSize()
+        return QSize(hint.width(), self.horizontalHeader().sizeHint().height() + rows
+                     + 2 * self.frameWidth())
 
 
 class Sources:
