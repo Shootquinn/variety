@@ -27,8 +27,8 @@ and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove m
   `remove_menu_keep_files` and `remove_menu_delete_files`. The texts of the two entries
   (singular with one row selected) and of `open_folder` ("View Image" while the one selected
   row is an image) follow the selection;
-- `label6`, `label7` and `favorites_folder_chooser`, a `FolderChooser` and the part of that
-  id.
+- `label6`, `label7` and `favorites_folder_chooser`, a `FolderButton` under a `FolderChooser`,
+  the part of that id.
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the controls in Tab order.
 """
@@ -38,7 +38,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QMen
 from PySide6.QtWidgets import QSlider, QVBoxLayout, QWidget
 
 from variety.Options import Options
-from variety.qt.dialogs.folder_chooser import FolderChooser
+from variety.qt.dialogs.folder_chooser import FolderButton, FolderChooser
 from variety.qt.preferences import bindings
 from variety.qt.preferences.sources import Sources, SourcesTable
 from variety.Util import _
@@ -211,7 +211,7 @@ def build(dialog, page):
     page.heading(_("Favorites"), "label6")
     favorites_row = row()
     favorites_label = page.label(_("Copy favorite wallpapers to "), "label7", favorites_row)
-    dialog.favorites = page.add(QPushButton(body), "favorites_folder_chooser", favorites_row)
+    dialog.favorites = page.add(FolderButton(body), "favorites_folder_chooser", favorites_row)
     favorites_label.setBuddy(dialog.favorites)
     dialog.parts["favorites_folder_chooser"] = FolderChooser(dialog.favorites)
     favorites_row.addStretch(1)

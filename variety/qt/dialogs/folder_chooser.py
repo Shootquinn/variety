@@ -10,17 +10,84 @@ changes nothing. The button's accessible name is "Choose a folder" and its acces
 description the folder. It is a part of a `part` row of the Preferences bindings (review S14
 FIX-66): `load(value)` sets the folder with `~` expanded, `save(current)` returns the folder
 (`current` while none is set).
+
+`FolderButton(parent=None)` (review S16 FIX-88) is the push button of a chooser on a page
+that scrolls. `set_path(text)` gives it the path to show: the button shows it whole while it
+is wide enough and elided in the middle at any smaller width, at the call and at each
+resize. `sizeHint()` is the hint of the whole path; `minimumSizeHint()` is the hint of
+`MIN_CHARS` average characters, whatever the path, so a long path does not widen the page.
+A button that was never given a size shows the whole path. `FolderChooser.set_folder` calls
+`set_path` on a button that has it and `setText` on any other button.
 """
 
 import logging
 import os.path
 
-from PySide6.QtWidgets import QStyle
+from PySide6.QtCore import QEvent, QSize, Qt
+from PySide6.QtWidgets import QPushButton, QSizePolicy, QStyle, QStyleOptionButton
 
 from variety.qt import _blocking
 from variety.Util import Util, _
 
 logger = logging.getLogger("variety")
+
+ICON_GAP = 4  # the width `QPushButton.sizeHint` adds beside an icon
+MIN_CHARS = 12  # the least text a `FolderButton` shows, in average character widths
+
+
+class FolderButton(QPushButton):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._path = ""
+        policy = self.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(policy)
+
+    def set_path(self, path):
+        self._path = path
+        self.updateGeometry()
+        self._elide()
+
+    def _hint(self, text_width):
+        """The size of the button for a text `text_width` wide (`QPushButton.sizeHint`)."""
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        width, height = text_width, self.fontMetrics().height()
+        if not option.icon.isNull():
+            width += option.iconSize.width() + ICON_GAP
+            height = max(height, option.iconSize.height())
+        return self.style().sizeFromContents(QStyle.ContentsType.CT_PushButton, option,
+                                             QSize(width, height), self)
+
+    def _least(self):
+        return MIN_CHARS * self.fontMetrics().averageCharWidth()
+
+    def sizeHint(self):
+        return self._hint(max(self.fontMetrics().horizontalAdvance(self._path), self._least()))
+
+    def minimumSizeHint(self):
+        return self._hint(self._least())
+
+    def _elide(self):
+        metrics = self.fontMetrics()
+        whole = metrics.horizontalAdvance(self._path)
+        room = self.width() - (self._hint(whole).width() - whole)
+        shown = self._path
+        if self.testAttribute(Qt.WidgetAttribute.WA_Resized) and room < whole:
+            shown = metrics.elidedText(self._path, Qt.TextElideMode.ElideMiddle, max(room, 0))
+        shown = shown.replace("&", "&&")
+        if shown != self.text():
+            self.setText(shown)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self.updateGeometry()
+            self._elide()
 
 
 class FolderChooser:
@@ -37,7 +104,11 @@ class FolderChooser:
 
     def set_folder(self, folder):
         self.folder = os.path.normpath(folder)
-        self.button.setText(Util.collapseuser(self.folder).replace("&", "&&"))
+        text = Util.collapseuser(self.folder)
+        if hasattr(self.button, "set_path"):
+            self.button.set_path(text)
+        else:
+            self.button.setText(text.replace("&", "&&"))
         self.button.setToolTip(self.folder)
         self.button.setAccessibleDescription(self.folder)
 

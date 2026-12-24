@@ -174,7 +174,10 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     days with 1, 60, 3600, 86400; a file with 7200 s shows "2" and hours, the default 300 s
     shows "5" and minutes. [favorites] a click on `favorites_folder_chooser` with
     `_blocking.get_existing_directory` replaced → `favorites_folder` in the file is the
-    picked folder after 100 ms; a canceled pick (`""`) posts nothing. The case [internet]
+    picked folder after 100 ms; a canceled pick (`""`) posts nothing; the least widths of
+    the button and of the page body are equal for a path of 10 and of 300 characters, the
+    tooltip holds the whole path, and at 640 x 312 the button shows the long path elided
+    in the middle, no wider than the button (review S16 FIX-88). The case [internet]
     is `test_gen01_internet_menu` in `tests/qt/test_prefs_sources.py`, commit `[7.2b3]`
     (review S14 FIX-78)."""
     from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
@@ -218,6 +221,30 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     assert (len(asked), len(writes)) == (2, 1) and asked[1][0] is dialog, asked
     saved = os.path.expanduser(_prefs.file_options().favorites_folder)
     assert os.path.normcase(os.path.normpath(saved)) == os.path.normcase(str(picked)), saved
+    # review S16 FIX-88: the least width of the page does not follow the path; the button
+    # shows the path elided in the middle and the tooltip holds the whole path
+    chooser, page = dialog.find("favorites_folder_chooser"), dialog.pages[PAGE]
+    short, long = "C:\\" + "a" * 7, "C:\\" + "b" * 290 + "\\end123"
+    assert (len(short), len(long)) == (10, 300)
+    least = {}
+    for folder in (short, long):
+        chooser.set_folder(folder)
+        least[len(folder)] = (button.minimumSizeHint().width(),
+                              page.body.minimumSizeHint().width())
+        assert button.toolTip() == folder
+    assert least[10] == least[300], least
+    assert button.sizeHint().width() > least[300][0], (button.sizeHint(), least)
+    dialog.resize(640, 312)
+    dialog.show()
+    spin(timeout=0.05)
+    text = button.text().replace("&&", "&")
+    assert text != long and text.startswith("C:\\bbb") and text.endswith("\\end123"), text
+    assert button.fontMetrics().horizontalAdvance(text) <= button.width(), (text, button.width())
+    assert button.width() < button.sizeHint().width()
+    assert _prefs.file_options().favorites_folder and len(writes) == 1  # no apply posted
+    chooser.set_folder(short)
+    spin(timeout=0.05)
+    assert button.text() == short and button.toolTip() == short, button.text()
 
 
 def test_oc01_engine_side_toggle(make, monkeypatch):
