@@ -2,6 +2,7 @@ r"""Toast run: the one script that shows a notification on the desktop (TP-7.1f1
 phase 3 plan rules 18, 19; TP-7.1b mechanisms (i), (iii)). A named run after its notice.
 
 Usage: toast_run.py --out RECORD.json [--crop-dir DIR] [--dry-run] [--state-override N]
+       toast_run.py --out WINDOWS.json --windows-only
 
 It builds a `QApplication`, and for each case a `Shell` from `tests/qt/_builder.py` (fake
 engine, fake platform, temp profile) with the real `QSystemTrayIcon`. Every title is
@@ -16,23 +17,44 @@ Before case A it reads the notification state and stops with exit 4 and no notif
 present and 0 (absent is read as on). It changes no notification setting. The record is
 written before the first case and again at the end.
 
+The window walk (review S10s FIX-4). `_all_windows()` follows `FindWindowExW(None, previous,
+None, None)` over every top-level window and keeps, per window: handle, class, owner process
+id and name, `IsWindowVisible`, `DwmGetWindowAttribute(DWMWA_CLOAKED)` and the rectangle. No
+window text is read. `EnumWindows` lists only top-level windows of desktop apps on Windows 8
+and later, so a toast drawn by the shell is outside it. Per case the record keeps
+`windows_before` (class → count), `beyond_enum` (windows of the walk that `EnumWindows`
+lacks) and `window_changes`: each `WALK_S` during the case, one entry for a window that is
+new or whose visible flag, cloak value or rectangle changed, with `t`, the seconds since the
+first `showMessage`, and `own` (the window belongs to this process or to its observer).
+
 Observers per notification, in this order (the record keeps each result):
 - O1 `toast_observe.ps1` under `pwsh -NoProfile -File`, started before the case: UI Automation
-  text of each new top-level window whose subtree holds the token.
+  text of each new top-level window whose subtree holds the token. It also reads the windows
+  whose handles this script writes to the handle file each `WALK_S` (the changed windows of
+  another process), and it ends when `_Observer.end()` creates the stop file, so its `done`
+  line (polls, errors) reaches the record.
 - O2 `query_notifications`: a read-only query (`mode=ro`) of the user's notification database
   for payloads that hold the title's token, 1 s after the last `showMessage` and after the
-  icon's hold time.
-- O3, only when O1 read no text: the rectangle of the newest window that appeared after the
-  case started is copied with `QScreen.grabWindow(0, x, y, w, h)` into
-  `<crop dir>/<case>_crop.png`. No image of the whole desktop is taken.
+  icon's hold time. `notification_counts` is read before the case and at its end
+  (`o2_counts`): the row counts of the two tables, the highest `Order` and the handler rows
+  whose `PrimaryId` holds `python`.
+- O3, only while O1 has read no text: the rectangle of the first window in walk order that
+  has a `window_changes` entry and is visible, not cloaked and owned by another process is
+  copied with `QScreen.grabWindow(0, x, y, w, h)` into `<crop dir>/<case>_crop.png`. No image
+  of the whole desktop is taken.
 `verdict(record)`: SEEN (O1 read the token), IMAGE (O1 read no text, O3 saved a crop),
 DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN or IMAGE.
+`diagnose(case)` names what a case's record shows: `read`, `shown_unread`, `not_shown` or
+`blind`. The last stdout line holds the run verdict, the four verdicts and the three
+diagnoses.
 
-`--dry-run` replaces `showMessage` with a spy that makes no call, starts no observer, takes
-no crop and sets `variety.qt.shell.tray_available` to return True (False offscreen, probe
-7i); the spy records `isVisible()` and `icon().isNull()` at each call. `--state-override N`
-stands for both state reads and is accepted with `--dry-run` only, so a dry run makes no
-host read. Without `--dry-run` the script exits 2 when `QT_QPA_PLATFORM` is `offscreen`.
+`--dry-run` replaces `showMessage` with a spy that makes no call, starts no observer, walks
+no window, takes no crop and sets `variety.qt.shell.tray_available` to return True (False
+offscreen, probe 7i); the spy records `isVisible()` and `icon().isNull()` at each call.
+`--state-override N` stands for both state reads and is accepted with `--dry-run` only, so a
+dry run makes no host read. Without `--dry-run` the script exits 2 when `QT_QPA_PLATFORM` is
+`offscreen`. `--windows-only` (probe 7p) runs the window walk once, writes the class counts
+and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
 
 Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1 and 2); 1 otherwise; 2 usage;
 4 stopped by the notification state. This module imports no Qt and makes no Win32 call at
@@ -69,9 +91,20 @@ CASES = {"A": ("A",), "B": ("B",), "C": ("C1", "C2")}  # case → the labels of 
 WANT_CALLS = {"A": 1, "B": 1, "C": 2}
 TITLE = "Variety test %s %s"
 OBSERVER_READY_S = 30  # pwsh start and the UI Automation assembly load
+OBSERVER_MARGIN_S = 30  # the observer's own limit past the case, counted from its ready line
+OBSERVER_END_S = 15  # from the stop file to the observer's exit; killed only after this
 SHOW_S = 8  # one notification: the balloon time and the icon's hold, with a margin
+WALK_S = 0.2  # the period of the window walk and of the handle file
 O2_AFTER_S = 1.0
 O3_AFTER_S = 3.0
+DWMWA_CLOAKED = 14
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+WALK_LIMIT = 20000  # windows in one walk
+CHANGES_LIMIT = 500  # `window_changes` entries kept per case
+HANDLES_LIMIT = 40  # handles in the observer's handle file
+DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
+WRITE_TRIES = 8  # `_write`: tries of one record write
+WRITE_RETRY_S = 0.25
 
 
 # ---- tools (TN-01) ----------------------------------------------------------------------------
@@ -91,6 +124,61 @@ def verdict(record):
 def run_verdict(verdicts):
     ok = bool(verdicts) and all(v in ("SEEN", "IMAGE") for v in verdicts)
     return "PASS" if ok else "FAIL"
+
+
+def diagnose(case):
+    """What one case's record shows (review S10s FIX-7). `read`: a notification of the case
+    is SEEN. `shown_unread`: none is SEEN and a `window_changes` entry of another process
+    lies within `SHOW_S` × titles of the first `showMessage`. `not_shown`: no such entry,
+    the walk listed windows beyond `EnumWindows` at the start and never raised, and O1 ended
+    by itself (exit 0) with a `done` line whose `polls` is above 0. `blind`: any other
+    record."""
+    notifications = case.get("notifications") or []
+    if any(n.get("verdict") == "SEEN" for n in notifications):
+        return "read"
+    limit = SHOW_S * len(notifications)
+    if any(not entry.get("own") and 0 <= entry.get("t", -1) <= limit
+           for entry in case.get("window_changes") or []):
+        return "shown_unread"
+    observer = case.get("observer") or {}
+    polled = any(event.get("kind") == "done" and (event.get("polls") or 0) > 0
+                 for event in observer.get("events") or [])
+    walked = not (case.get("walk_errors") or {}).get("count")
+    if (case.get("beyond_enum") or 0) > 0 and polled and observer.get("exit") == 0 and walked:
+        return "not_shown"
+    return "blind"
+
+
+def class_counts(windows):
+    """{class name: count} of a window list."""
+    counts = {}
+    for window in windows:
+        counts[window["class"]] = counts.get(window["class"], 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def window_changes(known, now):
+    """`(window, why)` in walk order for each window of `now` that `known` ({handle: window})
+    lacks (`new`) or holds with another visible flag, cloak value or rectangle (`changed`)."""
+    found = []
+    for window in now:
+        old = known.get(window["handle"])
+        if old is None:
+            found.append((window, "new"))
+        elif any(old[key] != window[key] for key in ("visible", "cloaked", "rect")):
+            found.append((window, "changed"))
+    return found
+
+
+def crop_choice(now, changed, own):
+    """O3's window: the first of `now` (walk order) whose handle is in `changed` and that is
+    visible, not cloaked, owned by a process outside `own` and not empty; else None."""
+    for window in now:
+        if (window["handle"] in changed and window["visible"] and not window["cloaked"]
+                and window["pid"] not in own and window["rect"][2] > 0
+                and window["rect"][3] > 0):
+            return window
+    return None
 
 
 def stop_reason(state, toast_enabled):
@@ -122,6 +210,24 @@ def query_notifications(path, token):
     return [dict(zip(("Order", "Id", "HandlerId", "PrimaryId"), row)) for row in rows]
 
 
+def notification_counts(path):
+    """`{"notifications": rows of `Notification`, "max_order": its highest `Order` or None,
+    "handlers": rows of `NotificationHandler`, "python_handlers": the handler rows whose
+    `PrimaryId` holds `python`}` (review S10s FIX-6). Read only; no `Payload` is read."""
+    db = sqlite3.connect(db_uri(path), uri=True)
+    try:
+        notifications, max_order = db.execute(
+            "SELECT count(*), max([Order]) FROM [Notification]").fetchone()
+        handlers = db.execute("SELECT count(*) FROM [NotificationHandler]").fetchone()[0]
+        named = db.execute(
+            "SELECT [RecordId], [PrimaryId] FROM [NotificationHandler] "
+            "WHERE instr(lower([PrimaryId]), 'python') > 0 ORDER BY [RecordId]").fetchall()
+    finally:
+        db.close()
+    return {"notifications": notifications, "max_order": max_order, "handlers": handlers,
+            "python_handlers": [dict(zip(("RecordId", "PrimaryId"), row)) for row in named]}
+
+
 # ---- host reads (no write) --------------------------------------------------------------------
 
 def read_notification_state():
@@ -150,23 +256,88 @@ def database_path():
     return os.path.join(os.environ.get("LOCALAPPDATA", ""), *DATABASE)
 
 
-def _visible_windows():
-    """{handle: (class name, [x, y, w, h])} of the visible top-level windows, in physical
-    pixels as this process sees them."""
+_PROCESS_NAMES = {}  # process id → image file name ("" when it cannot be opened)
+
+
+def _process_name(kernel32, pid):
+    import ctypes
+    from ctypes import wintypes
+
+    if pid not in _PROCESS_NAMES:
+        name = ""
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if handle:
+            try:
+                buffer = ctypes.create_unicode_buffer(1024)
+                size = wintypes.DWORD(len(buffer))
+                if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                    name = buffer.value.replace("/", "\\").rsplit("\\", 1)[-1]
+            finally:
+                kernel32.CloseHandle(handle)
+        _PROCESS_NAMES[pid] = name
+    return _PROCESS_NAMES[pid]
+
+
+def _all_windows():
+    """Every top-level window in `FindWindowExW` walk order (the Z order, top first), each
+    `{"handle", "class", "pid", "process", "visible", "cloaked", "rect": [x, y, w, h]}` in
+    physical pixels as this process sees them. Read only; no window text."""
     import ctypes
     from ctypes import wintypes
 
     user32 = ctypes.WinDLL("user32")
-    found = {}
+    dwmapi = ctypes.WinDLL("dwmapi")
+    kernel32 = ctypes.WinDLL("kernel32")
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR,
+                                     wintypes.LPCWSTR]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p,
+                                             wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD,
+                                                    wintypes.LPWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    found, seen, hwnd = [], set(), None
+    name = ctypes.create_unicode_buffer(256)
+    while len(found) < WALK_LIMIT:
+        hwnd = user32.FindWindowExW(None, hwnd, None, None)
+        if not hwnd or hwnd in seen:
+            break
+        seen.add(hwnd)
+        name.value = ""
+        user32.GetClassNameW(hwnd, name, 256)
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        pid = wintypes.DWORD(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        cloaked = wintypes.DWORD(0)
+        dwmapi.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, ctypes.byref(cloaked),
+                                     ctypes.sizeof(cloaked))
+        found.append({"handle": int(hwnd), "class": name.value, "pid": int(pid.value),
+                      "process": _process_name(kernel32, int(pid.value)),
+                      "visible": bool(user32.IsWindowVisible(hwnd)),
+                      "cloaked": int(cloaked.value),
+                      "rect": [rect.left, rect.top, rect.right - rect.left,
+                               rect.bottom - rect.top]})
+    return found
+
+
+def _enum_handles():
+    """The handles `EnumWindows` lists (for `beyond_enum`)."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32")
+    found = set()
 
     def collect(hwnd, _lparam):
-        if user32.IsWindowVisible(hwnd):
-            name = ctypes.create_unicode_buffer(256)
-            user32.GetClassNameW(hwnd, name, 256)
-            rect = wintypes.RECT()
-            user32.GetWindowRect(hwnd, ctypes.byref(rect))
-            found[int(hwnd)] = (name.value, [rect.left, rect.top, rect.right - rect.left,
-                                             rect.bottom - rect.top])
+        found.add(int(hwnd))
         return True
 
     proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(collect)
@@ -174,16 +345,49 @@ def _visible_windows():
     return found
 
 
+def _windows_only(out):
+    """Probe 7p (b): the walk alone. Class counts, no handle, no rectangle, no text."""
+    windows, listed = _all_windows(), _enum_handles()
+    beyond = [w for w in windows if w["handle"] not in listed]
+    shown = [w for w in beyond if w["visible"] and not w["cloaked"]]
+    processes = {}
+    for window in beyond:
+        processes[window["process"]] = processes.get(window["process"], 0) + 1
+    record = {"windows_only": True, "windows": len(windows), "enum_windows": len(listed),
+              "classes": class_counts(windows), "beyond_enum": len(beyond),
+              "beyond_enum_classes": class_counts(beyond),
+              "beyond_enum_processes": dict(sorted(processes.items())),
+              "beyond_enum_shown": class_counts(shown)}
+    _write(out, record)
+    print("toast_run: windows %d, EnumWindows %d, beyond_enum %d" % (
+        len(windows), len(listed), len(beyond)))
+    return 0
+
+
 # ---- observers --------------------------------------------------------------------------------
+
+def _unlink(*paths):
+    for path in paths:
+        try:
+            if path.is_file():
+                path.unlink()
+        except OSError:
+            pass  # held open by a reader; the file is scratch beside the record
+
 
 class _Observer:
     """O1: one `toast_observe.ps1` process for a case; it appends one JSON line per event."""
 
     def __init__(self, token, seconds, out):
         self.out = Path(out)
+        self.stop_file = self.out.with_suffix(".stop")
+        self.handle_file = self.out.with_suffix(".handles.json")
+        _unlink(self.out, self.stop_file, self.handle_file)
+        self.killed = False
         self.process = subprocess.Popen(
             ["pwsh", "-NoProfile", "-File", str(OBSERVER), "-Token", token, "-Seconds",
-             str(seconds), "-Out", str(self.out)],
+             str(seconds), "-Out", str(self.out), "-StopFile", str(self.stop_file),
+             "-HandleFile", str(self.handle_file)],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW)
 
@@ -209,12 +413,27 @@ class _Observer:
     def texts(self):
         return [text for e in self.events() if e.get("kind") == "hit" for text in e["texts"]]
 
-    def end(self):
+    def handles(self, handles):
+        """Rewrite the handle file (a reader never sees half a file)."""
+        temporary = str(self.handle_file) + ".tmp"
         try:
-            self.process.wait(timeout=10)
+            with open(temporary, "w", encoding="utf-8") as f:
+                json.dump(list(handles), f)
+            os.replace(temporary, self.handle_file)
+        except OSError:
+            pass  # the observer holds the file open: the next period writes it
+
+    def end(self):
+        """Create the stop file, wait `OBSERVER_END_S` for the observer's own exit, kill only
+        after that (review S10s FIX-1)."""
+        self.stop_file.write_text("stop\n", encoding="utf-8")
+        try:
+            self.process.wait(timeout=OBSERVER_END_S)
         except subprocess.TimeoutExpired:
+            self.killed = True
             self.process.kill()
             self.process.wait(timeout=10)
+        _unlink(self.stop_file, self.handle_file)
         return self.process.returncode
 
 
@@ -237,6 +456,21 @@ def _pump(app, seconds):
         time.sleep(0.01)
 
 
+def _note(errors, error):
+    """Count one error of an observer aid; keep the first three distinct texts."""
+    errors["count"] += 1
+    text = ("%s: %s" % (type(error).__name__, error))[:200]
+    if len(errors["first"]) < 3 and text not in errors["first"]:
+        errors["first"].append(text)
+
+
+def _counts(database):
+    try:
+        return notification_counts(database)
+    except sqlite3.Error as e:
+        return "error: %s" % e
+
+
 def _run_case(app, name, token, args, record):
     from tests.qt import _builder
     from variety.core.ui_port import TrayState
@@ -245,15 +479,21 @@ def _run_case(app, name, token, args, record):
     titles = [TITLE % (token, label) for label in labels]
     case = {"calls": [], "notifications": [], "observer": None}
     record["cases"][name] = case
-    observer, before = None, {}
+    observer, before = None, []
     with tempfile.TemporaryDirectory(prefix="variety-toast-") as profile:
         if not args.dry_run:
-            observer = _Observer(token, OBSERVER_READY_S + SHOW_S * len(labels) + 4,
+            observer = _Observer(token, SHOW_S * len(labels) + OBSERVER_MARGIN_S,
                                  Path(args.out).with_name("%s_%s_o1.jsonl" % (
                                      Path(args.out).stem, name)))
             record["observers_started"] += 1
             case["observer"] = {"ready": observer.ready(lambda s: _pump(app, s))}
-            before = _visible_windows()
+            before, listed = _all_windows(), _enum_handles()
+            case["windows_before"] = class_counts(before)
+            case["beyond_enum"] = len([w for w in before if w["handle"] not in listed])
+            case["window_changes"], case["window_changes_dropped"] = [], 0
+            case["walk_errors"] = {"count": 0, "first": []}
+            case["crop_errors"] = {"count": 0, "first": []}
+            case["o2_counts"] = {"before": _counts(database_path()), "after": None}
         rig = _builder.build(profile)
         try:
             icon = rig.shell.tray_icon
@@ -281,15 +521,18 @@ def _run_case(app, name, token, args, record):
         finally:
             rig.close()
     if observer is not None:
+        case["o2_counts"]["after"] = _counts(database_path())
         case["observer"]["exit"] = observer.end()
+        case["observer"]["killed"] = observer.killed
         case["observer"]["events"] = observer.events()
+        case["diagnose"] = diagnose(case)
     for call in case["calls"]:
         del call["at"]
 
 
 def _observe(app, name, token, labels, titles, args, case, observer, before):
-    """The wait of one case: O2 after `O2_AFTER_S`, O3 after `O3_AFTER_S` when O1 has read no
-    text, O2 again at the end."""
+    """The wait of one case: the window walk each `WALK_S`, O2 after `O2_AFTER_S`, O3 from
+    `O3_AFTER_S` on while O1 has read no text and no crop is saved, O2 again at the end."""
     database = database_path()
 
     def rows(key):
@@ -299,24 +542,48 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
             return "error: %s" % e
 
     keys = ["%s %s" % (token, label) for label in labels]
-    start = max([call["at"] for call in case["calls"]], default=time.monotonic())
+    calls = [call["at"] for call in case["calls"]]
+    first = min(calls, default=time.monotonic())
+    start = max(calls, default=first)
+    own = {os.getpid(), observer.process.pid}
+    known = {window["handle"]: window for window in before}
+    changed = []  # handles of changed windows of another process, oldest first
     early, crop = None, None
     end = start + SHOW_S * len(labels)
     while time.monotonic() < end:
-        _pump(app, 0.2)
+        _pump(app, WALK_S)
         waited = time.monotonic() - start
+        now = []
+        try:  # a walk that raises is recorded; the case goes on (one run is left)
+            now = _all_windows()
+            for window, why in window_changes(known, now):
+                entry = dict(window, why=why, own=window["pid"] in own,
+                             t=round(time.monotonic() - first, 2))
+                if len(case["window_changes"]) < CHANGES_LIMIT:
+                    case["window_changes"].append(entry)
+                else:
+                    case["window_changes_dropped"] += 1
+                if not entry["own"] and window["handle"] not in changed:
+                    changed.append(window["handle"])
+            known = {window["handle"]: window for window in now}
+            observer.handles(changed[-HANDLES_LIMIT:])
+        except Exception as e:
+            _note(case["walk_errors"], e)
         if early is None and waited >= O2_AFTER_S:
             early = [rows(key) for key in keys]
-        if crop is None and waited >= O3_AFTER_S:
-            crop = ""
-            if not observer.texts():
-                new = [(handle, item) for handle, item in _visible_windows().items()
-                       if handle not in before]
-                if new:
-                    path = Path(args.crop_dir) / ("%s_crop.png" % name)
-                    case["crop_window"] = {"class": new[-1][1][0], "rect": new[-1][1][1]}
-                    if _crop(app, new[-1][1][1], path):
+        if (not crop and waited >= O3_AFTER_S and case["crop_errors"]["count"] < 3
+                and not observer.texts()):
+            target = crop_choice(now, set(changed), own)
+            if target is not None:
+                path = Path(args.crop_dir) / ("%s_crop.png" % name)
+                case["crop_window"] = {"class": target["class"], "rect": target["rect"],
+                                       "process": target["process"],
+                                       "t": round(time.monotonic() - first, 2)}
+                try:
+                    if _crop(app, target["rect"], path):
                         crop = str(path)
+                except Exception as e:
+                    _note(case["crop_errors"], e)
     late = [rows(key) for key in keys]
     texts = observer.texts()
     for index, key in enumerate(keys):
@@ -331,8 +598,19 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
 
 def _write(path, record):
+    """The record through `host_state.write_state`. `os.replace` onto a record that a sync
+    client or a scanner holds open raises `PermissionError` for a moment (MEASURED S11, a
+    record under OneDrive: `[WinError 5]`): `WRITE_TRIES` tries, `WRITE_RETRY_S` apart."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    host_state.write_state(path, json.loads(json.dumps(record)))  # tuples as lists
+    state = json.loads(json.dumps(record))  # tuples as lists
+    for attempt in range(1, WRITE_TRIES + 1):
+        try:
+            host_state.write_state(path, state)
+            return
+        except PermissionError:
+            if attempt == WRITE_TRIES:
+                raise
+            time.sleep(WRITE_RETRY_S)
 
 
 def main(argv=None):
@@ -341,9 +619,14 @@ def main(argv=None):
     parser.add_argument("--crop-dir")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--state-override", type=int)
+    parser.add_argument("--windows-only", action="store_true")
     args = parser.parse_args(argv)
     if args.state_override is not None and not args.dry_run:
         parser.error("--state-override is accepted with --dry-run only")
+    if args.windows_only and args.dry_run:
+        parser.error("--windows-only is not accepted with --dry-run")
+    if args.windows_only:
+        return _windows_only(args.out)
     if not args.dry_run and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         parser.error("without --dry-run the toast run needs the native platform; the "
                      "environment holds QT_QPA_PLATFORM=offscreen")
@@ -386,7 +669,9 @@ def main(argv=None):
     record["host"]["differs"] = host_state.differs(record["host"]["captured"],
                                                    host_state.capture())
     _write(args.out, record)
-    print("toast_run: %s %s" % (record["verdict"], " ".join(verdicts)))
+    print("toast_run: %s %s; diagnose %s" % (
+        record["verdict"], " ".join(verdicts),
+        " ".join("%s=%s" % (name, record["cases"][name]["diagnose"]) for name in CASES)))
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
 
 

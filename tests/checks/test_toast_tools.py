@@ -21,6 +21,24 @@ no PySide6 and no Win32 call at module level, and holds:
 - Every `grabWindow` call in `toast_run.py` passes five arguments (window 0 and four
   rectangle integers). Neither `toast_run.py` nor `toast_observe.ps1` holds `ImageGrab` or
   `CopyFromScreen`.
+
+Added by review S10s FIX-6, FIX-7 (`[7.1f1] fix`):
+- `diagnose(case) -> "read" | "shown_unread" | "not_shown" | "blind"` for one case's record
+  `{"notifications": [{"verdict": str}, ...], "window_changes": [{"t": seconds since the
+  first `showMessage`, "own": bool}, ...], "beyond_enum": int, "observer": {"exit": int,
+  "events": [{"kind": "done", "polls": int}, ...]} | None}`. `read`: a notification is SEEN.
+  `shown_unread`: none SEEN and an entry with `own` False lies within `SHOW_S` × the number
+  of notifications. `not_shown`: no such entry, `beyond_enum` above 0, a `done` event with
+  `polls` above 0, observer exit 0 and no `walk_errors` (S11: a walk that raised is kept
+  as `{"count": int, "first": [str, ...]}` and the case is not called `not_shown`).
+  `blind`: any other record. A pure function.
+- `notification_counts(path) -> {"notifications": int, "max_order": int | None, "handlers":
+  int, "python_handlers": [{"RecordId": int, "PrimaryId": str}, ...]}` through the same
+  `mode=ro` URI.
+- `toast_run.py` does not hold `GetWindowText` (no window title is read by the walk).
+- `_write(path, record)` (S11): the record through `host_state.write_state`; a
+  `PermissionError` (MEASURED S11: `os.replace` onto a record under OneDrive, `[WinError
+  5]`) is tried again after `WRITE_RETRY_S`, `WRITE_TRIES` tries in all, then raised.
 """
 
 import ast
@@ -36,6 +54,7 @@ SCRIPT = CLONE / "scripts" / "qt" / "toast_run.py"
 OBSERVER = CLONE / "scripts" / "qt" / "toast_observe.ps1"
 TOKEN, OTHER = "9f3a1c7e", "0b5d2e44"
 FULL_GRAB_TEXT = ("ImageGrab", "CopyFromScreen")
+TITLE_READ_TEXT = "GetWindowText"
 # probe 7n (`cr_scratch/step7_logs/probes/p7n.out.txt:167`, `:179`)
 SCHEMA = """
 CREATE TABLE [NotificationHandler] ( [RecordId] INTEGER PRIMARY KEY, [PrimaryId] TEXT NOT NULL
@@ -79,11 +98,30 @@ def full_grabs(py_text, other_texts=()):
     return sorted(hits)
 
 
+def title_reads(py_text):
+    """The line numbers of `py_text` that hold `GetWindowText` (any form of the call)."""
+    return [number for number, line in enumerate(py_text.splitlines(), 1)
+            if TITLE_READ_TEXT in line]
+
+
+def _case(verdicts, changes=(), beyond=3, events=(("done", 40),), exit_code=0):
+    """A fixture case record for `diagnose`: `changes` is `(t, own)` per entry and `events`
+    is `(kind, polls)` per observer event after the `ready` line."""
+    return {"calls": [], "notifications": [{"verdict": v} for v in verdicts],
+            "window_changes": [{"t": t, "own": own, "class": "X", "why": "new"}
+                               for t, own in changes],
+            "beyond_enum": beyond,
+            "observer": {"ready": True, "exit": exit_code,
+                         "events": [{"kind": "ready"}] + [{"kind": kind, "polls": polls}
+                                                          for kind, polls in events]}}
+
+
 def _database(path):
     payload = "<toast><visual><binding><text>Variety %s</text></binding></visual></toast>"
     db = sqlite3.connect(str(path))
     db.executescript(SCHEMA)
     db.execute("INSERT INTO NotificationHandler (RecordId, PrimaryId) VALUES (7, 'python.exe')")
+    db.execute("INSERT INTO NotificationHandler (RecordId, PrimaryId) VALUES (8, 'Other.App')")
     rows = [(1, 101, (payload % TOKEN).encode("utf-8")),
             (2, 102, (payload % TOKEN).encode("utf-16-le")),
             (3, 103, (payload % OTHER).encode("utf-8")),
@@ -100,14 +138,24 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     a text of O1 without the token gives no SEEN and blocks IMAGE; the run verdict is PASS
     for [SEEN, IMAGE] alone, FAIL with DELIVERED or NONE in the list and for an empty list;
     `stop_reason`: (5, absent) and (5, 1) → None, (5, 0) → a text naming `ToastEnabled`,
-    (4, absent) → a text naming 4 (S10 FIX-10).
+    (4, absent) → a text naming 4 (S10 FIX-10). `diagnose` (S10s FIX-7), one fixture case
+    per value: SEEN → `read`, also beside a NONE of the same case and with an unhealthy
+    observer; an entry of another process at 1.2 s → `shown_unread`, also with IMAGE; own
+    entries alone, or an entry past `SHOW_S` × titles → `not_shown` (the same entry inside
+    the limit of two titles → `shown_unread`); `beyond_enum` 0, no `done` event, `polls` 0,
+    observer exit 1, no observer, a `walk_errors` count → `blind`.
     [db_query] a fixture SQLite file with the two tables of probe 7n and four `Payload` rows
     (the token as UTF-8, as UTF-16-LE, another token, NULL) → rows 101 and 102 alone, with
     the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds `mode=ro` with
-    `uri=True`; the file's bytes are unchanged. [no_full_grab] control first: three plants →
+    `uri=True`; the file's bytes are unchanged; `notification_counts` (S10s FIX-6) → 4
+    rows, highest `Order` 4, 2 handlers, the one handler row naming `python`, through one
+    `mode=ro` connection; `_write` (S11) with a `write_state` that raises
+    `PermissionError` twice → 3 calls, 2 waits, no error, and with one that always raises →
+    `WRITE_TRIES` calls, then the error. [no_full_grab] control first: three plants →
     3 hits (a one-argument `grabWindow`, `ImageGrab`, `CopyFromScreen` in the observer text)
     and a five-argument `grabWindow` → 0; then the two scripts → 0 hits, with at least one
-    `grabWindow` call in `toast_run.py`."""
+    `grabWindow` call in `toast_run.py`; one `GetWindowTextW` plant → 1 title read, and
+    `toast_run.py` → 0 (S10s FIX-7)."""
     if case == "no_full_grab":
         planted = ("pixmap = screen.grabWindow(0)\n"
                    "from PIL import ImageGrab\n"
@@ -119,6 +167,8 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
         text = SCRIPT.read_text(encoding="utf-8")
         assert full_grabs(text, [OBSERVER.read_text(encoding="utf-8")]) == []
         assert "grabWindow" in text
+        assert title_reads("a = 1\nuser32.GetWindowTextW(hwnd, buffer, 256)\n") == [2]
+        assert title_reads(text) == [], title_reads(text)
         return
     toast_run = _module()
     if case == "verdict":
@@ -143,6 +193,32 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
         assert toast_run.stop_reason(5, 1) is None
         assert "ToastEnabled" in toast_run.stop_reason(5, 0)
         assert "4" in toast_run.stop_reason(4, None)
+        limit = toast_run.SHOW_S
+        other, own = (1.2, False), (1.2, True)
+        cases = [
+            ("read", _case(["SEEN"])),
+            ("read", _case(["NONE", "SEEN"], beyond=0, events=(), exit_code=1)),
+            ("shown_unread", _case(["NONE"], [other])),
+            ("shown_unread", _case(["IMAGE"], [own, other], beyond=0, events=(), exit_code=1)),
+            ("shown_unread", _case(["NONE", "NONE"], [(limit + 0.5, False)])),
+            ("shown_unread", _case(["DELIVERED"], [(float(limit), False)])),
+            ("not_shown", _case(["NONE"])),
+            ("not_shown", _case(["NONE"], [own])),
+            ("not_shown", _case(["NONE"], [(limit + 0.5, False)])),
+            ("not_shown", _case(["DELIVERED", "NONE"], [(2 * limit + 0.5, False)])),
+            ("blind", _case(["NONE"], beyond=0)),
+            ("blind", _case(["NONE"], events=())),
+            ("blind", _case(["NONE"], events=(("done", 0),))),
+            ("blind", _case(["NONE"], events=(("window", 40),))),
+            ("blind", _case(["NONE"], exit_code=1)),
+            ("blind", dict(_case(["NONE"]), observer=None)),
+            ("blind", dict(_case(["NONE"]), walk_errors={"count": 2, "first": ["OSError: x"]})),
+            ("not_shown", dict(_case(["NONE"]), walk_errors={"count": 0, "first": []})),
+            ("blind", {"calls": [], "notifications": []}),
+        ]
+        got = [toast_run.diagnose(case) for _want, case in cases]
+        assert got == [want for want, _case_record in cases], got
+        assert sorted(set(got)) == sorted(toast_run.DIAGNOSES), toast_run.DIAGNOSES
         return
     path = tmp_path / "wpndatabase.db"
     _database(path)
@@ -163,5 +239,31 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     assert uri == toast_run.db_uri(str(path)), (uri, toast_run.db_uri(str(path)))
     assert uri.startswith("file:") and "mode=ro" in uri.split("?", 1)[1].split("&"), uri
     assert toast_run.query_notifications(str(path), "ffffffff") == []
+    seen.clear()
+    monkeypatch.setattr(toast_run.sqlite3, "connect", connect)
+    counts = toast_run.notification_counts(str(path))
+    monkeypatch.undo()
+    assert counts == {"notifications": 4, "max_order": 4, "handlers": 2, "python_handlers": [
+        {"RecordId": 7, "PrimaryId": "python.exe"}]}, counts
+    assert seen == [(toast_run.db_uri(str(path)), True)], seen
+    calls, naps, fail = [], [], [2]
+
+    def write_state(target, state):
+        calls.append((target, state))
+        if len(calls) <= fail[0]:
+            raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(toast_run.host_state, "write_state", write_state)
+    monkeypatch.setattr(toast_run.time, "sleep", naps.append)
+    record = str(tmp_path / "record.json")
+    toast_run._write(record, {"pair": (1, 2)})
+    assert calls == [(record, {"pair": [1, 2]})] * 3, calls
+    assert naps == [toast_run.WRITE_RETRY_S] * 2, naps
+    del calls[:], naps[:]
+    fail[0] = 1000
+    with pytest.raises(PermissionError):
+        toast_run._write(record, {})
+    assert len(calls) == toast_run.WRITE_TRIES and toast_run.WRITE_TRIES >= 3, calls
+    assert len(naps) == toast_run.WRITE_TRIES - 1, naps
     assert path.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["wpndatabase.db"]
