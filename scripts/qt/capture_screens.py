@@ -1,7 +1,7 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4} --out DIR [--scales A,B,...] [--scale S]
+Usage: capture_screens.py --step {fixture,6_4,7_1} --out DIR [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
 
@@ -12,6 +12,23 @@ states. `--step 6_4`: the tray menu and its Image and Quote submenus, each state
 `file_basename` in a temp profile); a menu listed under `not_captured` is skipped. The tray is
 the one of the `Shell` that `tests/qt/_builder.py` `build(<profile>)` makes (its `FakeEngine`,
 a `QtUIPort`, a `FakePlatform`).
+
+`--step 7_1` (TP-7.1d CS-09, CS-01): the six small dialogs of `DIALOGS_71`, tab `main`, each
+built as its owner builds it and never shown. States: `defaults` (six), `all_on` (the two
+add dialogs while `validate` runs: `set_busy(True)`; the other four name `all_on` in the
+sidecar key `not_captured`) and `fit` (six). In `defaults` and `all_on` a top-level is
+grabbed at `resize(sizeHint())`, in `fit` at `resize(640, 312)`. The `fit` screens come from
+a child of their own per scale (`--fit`), started only when the effective text factor is
+1.0: offscreen it runs on a 640 x 312 logical screen, given by a config file of 640 S x
+312 S device pixels that the parent writes to a temporary folder and passes as a path
+relative to the clone (`-platform offscreen:configfile=<path>`; rule 20, probes 7d, 7q); in
+a named run it runs on the host's screen. Every child that is no `fit` child also writes
+`tray_icon_<name>_48.png`, the six files of `variety.qt.tray.ICON_FILES` rendered at
+48 x 48 device pixels. The add dialogs show the texts of the Reddit and Wallhaven source
+classes, read from the class with no instance and no network call. Offscreen, a `7_1` child
+runs with `QT_QPA_FONTDIR` = the Windows fonts folder and the application font
+`NATIVE_FONT`, the native font metrics (standard part E, row Native fonts offscreen); on a
+host without that folder the offscreen font stays.
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -31,6 +48,18 @@ scale ± 1 px, and no image is one color; a failure prints the screen name and t
 is 1. The sidecar key `device_pixel_ratio` records the ratio of the grab. The tray icon is
 hidden before exit. `sidecar_widgets(top)` is the in-process entry (CS-02).
 
+Sidecar keys from 7.1 (standard part A). Top-level: `size_hint` and `minimum_size_hint`
+(`[w, h]`, logical), `screen` (the logical available size of the screen the child runs
+on), `palette` (the eight roles of `PALETTE` as `#rrggbb`), `color_scheme_requested` (the
+`--color-scheme` value) and, on a `7_1` screen, `not_captured`. Per widget: `manifest_id`
+(the `objectName` when it is a Glade id or hand-row id of the dialog's `.ui` file, else
+null), `tooltip`, `buddy_of` (a label's buddy), `focus_index` (the position among the
+visible, enabled widgets with `TabFocus` along `nextInFocusChain()` from the top-level),
+`in_viewport` (False for a widget inside a scroll area that does not lie wholly inside
+the viewport) and `text_clipped` (a label without word wrap narrower than its size hint,
+a wrapped label lower than its height for its width, a check box narrower than its size
+hint, any other button narrower than its text).
+
 Text size (TP-7.1e CS-13; [Q-20]). `--text-scales` is a comma list of `TEXT_SWEEP` values
 (default `1.0`; any other value exits 2); the script starts one child per scale × text scale
 with `--text-scale T`. `--own-text-size P` (an integer 100..225, else exit 2) gives the
@@ -48,10 +77,15 @@ Color scheme and contrast (TP-7.1f2 CS-14; [Q-21], [Q-22]). `--color-scheme ligh
 started by `scripts/qt/contrast_run.py` draws with the contrast theme. Sidecar key
 `high_contrast`: the `HCF_HIGHCONTRASTON` bit of `SPI_GETHIGHCONTRAST`, read through
 `scripts/qt/host_state.py` on `--platform windows` before and after the grabs of a child;
-False offscreen with no Win32 call. With `--require-high-contrast` the children write to a
-temporary folder beside `--out` and the files move to `--out` only when every child exits
-0; a child whose `high_contrast` is False at either read makes the set void: exit 1, no
-file kept.
+False offscreen with no Win32 call. With `--require-high-contrast`, and in every run on
+`--platform windows`, the children write to a temporary folder beside `--out` and the
+files move to `--out` only when every child exits 0; a child whose `high_contrast` is
+False at either read makes a `--require-high-contrast` set void: exit 1, no file kept.
+`scheme_void(platform, requested, reported)` (review S10s FIX-17): on `--platform windows`
+a `light` or `dark` request that Qt reports as another scheme, before or after the grabs
+of a child, makes the set void the same way. Offscreen Qt reports `Unknown` and keeps a
+light palette whatever the request (MEASURED S10e), so an offscreen set is never void
+and its sidecars carry the request in `color_scheme_requested`.
 """
 
 import argparse
@@ -80,7 +114,29 @@ OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` ×
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
-STEPS = ("fixture", "6_4")
+STEPS = ("fixture", "6_4", "7_1")
+MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
+HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
+# step 7_1: capture name -> (module of `variety.qt.dialogs`, class, `.ui` file)
+DIALOGS_71 = {
+    "about": ("about", "AboutDialog", "AboutVarietyDialog.ui"),
+    "welcome": ("welcome", "WelcomeDialog", "WelcomeDialog.ui"),
+    "privacy": ("privacy", "PrivacyNoticeDialog", "PrivacyNoticeDialog.ui"),
+    "add_configurable": ("add_configurable", "AddConfigurableDialog",
+                         "AddConfigurableDialog.ui"),
+    "add_wallhaven": ("add_wallhaven", "AddWallhavenDialog", "AddWallhavenDialog.ui"),
+    "edit_favorite_operations": ("edit_favorite_operations", "EditFavoriteOperationsDialog",
+                                 "EditFavoriteOperationsDialog.ui"),
+}
+ALL_ON_71 = ("add_configurable", "add_wallhaven")  # the dialogs with a busy state
+NO_ALL_ON = "no controller: the dialog has one state (TP-7.1d)"
+FIT = (640, 312)  # the `fit` size and screen, logical pixels (standard part E; [Q-19])
+ICON_PX = 48  # the tray icon renders (TI-1)
+NATIVE_FONT = ("Segoe UI", 9)  # the application font of a native run at text factor 1.0
+PALETTE = {"window": "Window", "window_text": "WindowText", "base": "Base", "text": "Text",
+           "button": "Button", "button_text": "ButtonText", "highlight": "Highlight",
+           "highlighted_text": "HighlightedText"}
+FAVORITE_OPERATIONS = "Downloaded:Copy\nFetched:Move\nOthers:Copy"
 TRAY_TABS = (("main", None), ("image", "image_menu"), ("quote", "quotes_menu"))
 
 
@@ -88,6 +144,12 @@ def child_argv(platform, scale, rest):
     """The argv of one scale child: through `child.py` offscreen, plain in a named run."""
     head = [sys.executable, str(CHILD)] if platform == "offscreen" else [sys.executable]
     return head + [str(SCRIPT), "--scale", str(scale), *rest]
+
+
+def scheme_void(platform, requested, reported):
+    """True when a `light` or `dark` request on the native platform met another scheme."""
+    return (platform == "windows" and requested in ("light", "dark")
+            and reported.lower() != requested)
 
 
 def scale_env(scale):
@@ -130,26 +192,83 @@ def _text(widget):
     return ""
 
 
-def sidecar_widgets(top):
+def _focus_order(top):
+    """The visible, enabled widgets of `top` with `TabFocus`, in focus-chain order."""
+    from PySide6.QtCore import Qt
+
+    order, widget = [], top.nextInFocusChain()
+    while widget is not None and widget is not top and widget not in order:
+        if (widget.focusPolicy() & Qt.FocusPolicy.TabFocus and widget.isEnabled()
+                and widget.isVisibleTo(top)):
+            order.append(widget)
+        widget = widget.nextInFocusChain()
+    return order
+
+
+def _in_viewport(widget, top):
+    """False when `widget` is inside a scroll area and not wholly inside its viewport."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QAbstractScrollArea
+
+    parent = widget.parentWidget()
+    while parent is not None and parent is not top:
+        area = parent.parentWidget()
+        if isinstance(area, QAbstractScrollArea) and parent is area.viewport():
+            rect = QRect(widget.mapTo(parent, QPoint(0, 0)), widget.size())
+            if not parent.rect().contains(rect):
+                return False
+        parent = area
+    return True
+
+
+def _text_clipped(widget):
+    """True when the widget is too small for its text (the rule per class is in the module
+    docstring)."""
+    from PySide6.QtWidgets import QAbstractButton, QCheckBox, QLabel, QRadioButton
+
+    if isinstance(widget, QLabel):
+        if not widget.text():
+            return False
+        if widget.wordWrap():
+            return widget.heightForWidth(widget.width()) > widget.height()
+        return widget.sizeHint().width() > widget.width()
+    if isinstance(widget, (QCheckBox, QRadioButton)):
+        return widget.sizeHint().width() > widget.width()
+    if isinstance(widget, QAbstractButton):
+        text = widget.text().replace("&", "")
+        return widget.fontMetrics().horizontalAdvance(text) > widget.width()
+    return False
+
+
+def sidecar_widgets(top, ids=()):
     """The sidecar `widgets` list of a menu (one entry per visible action) or of any other
-    top-level (one entry per child widget with `isVisibleTo(top)`)."""
+    top-level (one entry per child widget with `isVisibleTo(top)`). `ids`: the Glade and
+    hand-row ids of the dialog, for `manifest_id`."""
     from PySide6.QtCore import QPoint
-    from PySide6.QtWidgets import QMenu, QWidget
+    from PySide6.QtWidgets import QLabel, QMenu, QWidget
 
     if isinstance(top, QMenu):
         return _menu_entries(top)
-    entries = []
+    entries, order = [], _focus_order(top)
     for widget in top.findChildren(QWidget):
         if not widget.isVisibleTo(top):
             continue
         origin = widget.mapTo(top, QPoint(0, 0))
         checkable = getattr(widget, "isCheckable", None)
+        name = widget.objectName()
+        buddy = widget.buddy() if isinstance(widget, QLabel) else None
         entries.append({
-            "objectName": widget.objectName(), "text": _text(widget),
+            "objectName": name, "text": _text(widget),
             "enabled": widget.isEnabled(),
             "geometry": [origin.x(), origin.y(), widget.width(), widget.height()],
             "class": type(widget).__name__, "kind": None,
-            "checked": widget.isChecked() if checkable is not None and checkable() else None})
+            "checked": widget.isChecked() if checkable is not None and checkable() else None,
+            "manifest_id": name if name in ids else None,
+            "tooltip": widget.toolTip() or None,
+            "buddy_of": buddy.objectName() if buddy is not None else None,
+            "focus_index": order.index(widget) if widget in order else None,
+            "in_viewport": _in_viewport(widget, top),
+            "text_clipped": _text_clipped(widget)})
     return entries
 
 
@@ -165,9 +284,10 @@ def _one_color(image):
                for x in range(0, image.width(), 3) for y in range(0, image.height(), 3))
 
 
-def _write(app, out, args, dialog, tab, state, top, state_values):
+def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_captured=None):
     """Grab `top`, write the image and its sidecar; returns the failure text or None."""
     import PySide6
+    from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QMenu
 
     stem = "%s_%s_%s_%d%s" % (dialog, tab, state, round(args.scale * 100), args.suffix)
@@ -188,20 +308,29 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
     side["text_size"] = args.text_size
     side["text_scale_factor"] = args.host_text
     side["high_contrast"] = args.high_contrast
+    side["color_scheme_requested"] = args.color_scheme
+    palette = app.palette()
+    side["palette"] = {key: palette.color(getattr(QPalette.ColorRole, role)).name()
+                       for key, role in PALETTE.items()}
+    available = top.screen().availableGeometry()
+    side["screen"] = [available.width(), available.height()]
+    hint, minimum = top.sizeHint(), top.minimumSizeHint()
+    side["size_hint"] = [hint.width(), hint.height()]
+    side["minimum_size_hint"] = [minimum.width(), minimum.height()]
+    if not_captured is not None:
+        side["not_captured"] = not_captured
     failure = None
     if abs(pixmap.devicePixelRatio() - args.scale) > 0.01:
         failure = "%s: device pixel ratio %r is not the scale %s" % (
             stem, pixmap.devicePixelRatio(), args.scale)
     if isinstance(top, QMenu):
-        hint = top.sizeHint()
-        side["size_hint"] = [hint.width(), hint.height()]
         fits = all(abs(got - want * args.scale) <= 1 for got, want in zip(size, side["size_hint"]))
         if failure is None and not fits:
             failure = "%s: image %r is not sizeHint %r x %s" % (stem, size, side["size_hint"],
                                                                args.scale)
     if failure is None and (pixmap.isNull() or _one_color(pixmap.toImage())):
         failure = "%s: image is one color" % stem
-    side["widgets"] = sidecar_widgets(top)
+    side["widgets"] = sidecar_widgets(top, ids)
     if not pixmap.save(str(out / (stem + ".png")), "PNG"):
         failure = failure or "%s: image not written" % stem
     (out / (stem + ".widgets.json")).write_text(
@@ -246,7 +375,106 @@ def _capture_tray(app, out, args, rig, profile):
     return failures
 
 
-CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray}
+class _SourceTexts:
+    """The members an add dialog reads of a source, taken from the source class with no
+    instance (the four text members use no state); `validate` accepts any query."""
+
+    def __init__(self, cls):
+        for member in ("get_source_name", "get_source_type", "get_ui_instruction",
+                       "get_ui_short_instruction"):
+            setattr(self, member, lambda member=member: getattr(cls, member)(None))
+
+    def validate(self, query, **_kwargs):
+        return query, None
+
+
+def _build_dialog(name, rig):
+    """One unshown dialog of step `7_1`, built as its owner builds it."""
+    import importlib
+    import types
+
+    module, cls, _ui = DIALOGS_71[name]
+    cls = getattr(importlib.import_module("variety.qt.dialogs." + module), cls)
+    if name == "edit_favorite_operations":
+        return cls(FAVORITE_OPERATIONS)
+    if name == "add_configurable":
+        from variety.plugins.builtin.downloaders.RedditSource import RedditSource
+
+        dialog = cls(rig.scheduler, lambda *args: None)
+        dialog.set_source(_SourceTexts(RedditSource))
+        return dialog
+    if name == "add_wallhaven":
+        from variety.plugins.builtin.downloaders.WallhavenSource import WallhavenSource
+
+        options = types.SimpleNamespace(wallhaven_api_key="", write=lambda: None)
+        dialog = cls(options, rig.scheduler, lambda *args: None)
+        dialog.set_source(_SourceTexts(WallhavenSource))
+        return dialog
+    return cls()
+
+
+def _manifest_ids(ui_file):
+    """The Glade ids of `ui_file` and the hand-row ids whose source names it."""
+    entries = json.loads(MANIFEST.read_text(encoding="utf-8"))["entries"]
+    rows = json.loads(HAND.read_text(encoding="utf-8"))["rows"]
+    prefix = "variety/data/ui/%s:" % ui_file
+    return ({e["id"] for e in entries if e["file"] == ui_file}
+            | {r["id"] for r in rows if r["source"].startswith(prefix)})
+
+
+def _tray_icons(out):
+    """`tray_icon_<name>_48.png` for the six bundled icons; the failure texts."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon
+
+    from variety.qt.tray import ICON_FILES
+    from variety_lib import varietyconfig
+
+    failures = []
+    for name, file in ICON_FILES.items():
+        stem = "tray_icon_%s_%d" % (name, ICON_PX)
+        pixmap = QIcon(varietyconfig.get_data_file("media", file)).pixmap(
+            QSize(ICON_PX, ICON_PX), 1.0)
+        if (pixmap.width(), pixmap.height()) != (ICON_PX, ICON_PX):
+            failures.append("%s: %d x %d" % (stem, pixmap.width(), pixmap.height()))
+        elif _one_color(pixmap.toImage()):
+            failures.append("%s: image is one color" % stem)
+        if not pixmap.save(str(out / (stem + ".png")), "PNG"):
+            failures.append("%s: image not written" % stem)
+    return failures
+
+
+def _capture_dialogs(app, out, args, rig, _profile):
+    failures = []
+    if args.fit and args.text_size["effective"] != 1.0:
+        return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
+                % args.text_size["effective"]]
+    for name, (_module, _cls, ui_file) in DIALOGS_71.items():
+        ids = _manifest_ids(ui_file)
+        busy = name in ALL_ON_71
+        skipped = [] if busy else [{"state": "all_on", "rule": NO_ALL_ON}]
+        for state in (("fit",) if args.fit else STATES):
+            if state == "all_on" and not busy:
+                continue
+            top = _build_dialog(name, rig)
+            try:
+                if state == "all_on":
+                    top.set_busy(True)
+                if state == "fit":
+                    top.resize(*FIT)
+                else:
+                    top.resize(top.sizeHint())
+                values = {"busy": state == "all_on"} if busy else {}
+                failures.append(_write(app, out, args, name, "main", state, top, values,
+                                       ids=ids, not_captured=skipped))
+            finally:
+                top.deleteLater()
+    if not args.fit:
+        failures += _tray_icons(out)
+    return failures
+
+
+CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs}
 
 
 def _text_rig(args, profile):
@@ -290,11 +518,17 @@ def _high_contrast(args):
     return bool(host_state.read_high_contrast()["flags"] & 1)
 
 
-def _void(args):
+def _void(args, app=None):
     if args.require_high_contrast and not _high_contrast(args):
         print("capture_screens: void: high_contrast is False under "
               "--require-high-contrast", file=sys.stderr)
         return True
+    if app is not None:
+        reported = app.styleHints().colorScheme().name
+        if scheme_void(args.platform, args.color_scheme, reported):
+            print("capture_screens: void: color scheme %s was requested and Qt reports %s"
+                  % (args.color_scheme, reported), file=sys.stderr)
+            return True
     return False
 
 
@@ -307,14 +541,27 @@ def _run_scale(args):
     if _void(args):
         return 1
     from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFont
     from PySide6.QtWidgets import QApplication
 
-    app = QApplication([str(SCRIPT), "-platform", args.platform])
+    fonts = os.path.join(os.environ.get("WINDIR", ""), "Fonts")
+    native_font = (args.step == "7_1" and args.platform == "offscreen"
+                   and os.path.isdir(fonts))
+    if native_font:
+        os.environ["QT_QPA_FONTDIR"] = fonts
+    platform = args.platform
+    if args.fit_config:  # the 640 x 312 offscreen screen of the `fit` child
+        platform = "offscreen:configfile=" + args.fit_config
+    app = QApplication([str(SCRIPT), "-platform", platform])
     app.setQuitOnLastWindowClosed(False)
+    if native_font:
+        app.setFont(QFont(*NATIVE_FONT))
     if args.color_scheme != "system":
         app.styleHints().setColorScheme(
             Qt.ColorScheme.Dark if args.color_scheme == "dark" else Qt.ColorScheme.Light)
     app.processEvents()  # a theme change the platform queued lands before the first grab
+    if _void(args, app):
+        return 1
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="variety-capture-") as profile:
@@ -325,7 +572,7 @@ def _run_scale(args):
             rig.close()  # the tray icon is hidden and the base font set again before exit
     for failure in failures:
         print("capture_screens: %s" % failure, file=sys.stderr)
-    if _void(args):  # the theme went off during the grabs
+    if _void(args, app):  # the theme or the scheme changed during the grabs
         return 1
     return 1 if failures else 0
 
@@ -379,6 +626,8 @@ def main(argv=None):
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "windows"))
     parser.add_argument("--color-scheme", default=COLOR_SCHEMES[0], choices=COLOR_SCHEMES)
     parser.add_argument("--require-high-contrast", action="store_true")
+    parser.add_argument("--fit", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--fit-config", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.platform == "windows" and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
         print("capture_screens: --platform windows refused: the environment holds "
@@ -388,11 +637,12 @@ def main(argv=None):
     if args.scale is not None:
         return _run_scale(args)
     out = os.path.abspath(args.out)
-    if not args.require_high_contrast:
+    if not args.require_high_contrast and args.platform != "windows":
         return _run_children(args, out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    extra = ["--require-high-contrast"] if args.require_high_contrast else []
     with tempfile.TemporaryDirectory(prefix="capture-", dir=os.path.dirname(out)) as held:
-        code = _run_children(args, held, ["--require-high-contrast"])
+        code = _run_children(args, held, extra)
         if code == 0:
             os.makedirs(out, exist_ok=True)
             for name in sorted(os.listdir(held)):
@@ -406,14 +656,48 @@ def _run_children(args, out, extra=()):
             "--color-scheme", args.color_scheme, *extra]
     if args.own_text_size is not None:
         rest += ["--own-text-size", str(args.own_text_size)]
+    env = dict(os.environ, VARIETY_PLATFORM="fake")
     for scale in args.scales:
         for text_scale in args.text_scales:
-            code = subprocess.run(
-                child_argv(args.platform, scale, rest + ["--text-scale", str(text_scale)]),
-                cwd=str(CLONE), env=dict(os.environ, VARIETY_PLATFORM="fake")).returncode
+            tail = rest + ["--text-scale", str(text_scale)]
+            code = subprocess.run(child_argv(args.platform, scale, tail), cwd=str(CLONE),
+                                  env=env).returncode
+            if code:
+                return code
+            effective = (text_scale if args.own_text_size is None
+                         else args.own_text_size / 100.0)
+            if args.step != "7_1" or effective != 1.0:
+                continue
+            with tempfile.TemporaryDirectory(prefix="capture-fit-") as folder:
+                try:
+                    fit = _fit_arguments(args.platform, scale, folder)
+                except ValueError as e:
+                    print("capture_screens: fit: %s" % e, file=sys.stderr)
+                    return 1
+                code = subprocess.run(child_argv(args.platform, scale, tail + fit),
+                                      cwd=str(CLONE), env=env).returncode
             if code:
                 return code
     return 0
+
+
+def _fit_arguments(platform, scale, folder):
+    """The argv tail of the `fit` child. Offscreen: a screen config of `FIT` x `scale` device
+    pixels (`scale_env` divides it by `scale`: `FIT` logical, probe 7q) written to `folder`
+    and named by a path relative to the clone; a path that holds a colon raises
+    `ValueError` (probe 7d: a drive-letter path kills the process)."""
+    if platform != "offscreen":
+        return ["--fit"]
+    width, height = round(FIT[0] * scale), round(FIT[1] * scale)
+    path = os.path.join(folder, "screen_%dx%d.json" % (width, height))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"screens": [{"name": "fit", "x": 0, "y": 0, "width": width,
+                                "height": height, "logicalDpi": 96, "logicalBaseDpi": 96,
+                                "dpr": 1}]}, f)
+    config = os.path.relpath(path, str(CLONE)).replace(os.sep, "/")
+    if ":" in config:
+        raise ValueError("offscreen config path %r holds a colon" % config)
+    return ["--fit", "--fit-config", config]
 
 
 if __name__ == "__main__":

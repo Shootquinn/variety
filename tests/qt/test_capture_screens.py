@@ -14,7 +14,8 @@ Interface this suite fixes (DECLARED, red stage S15b):
   windows` exits 2 when the environment holds `QT_QPA_PLATFORM=offscreen` (S16r F-5 b). Exit 0
   when every screen is written; exit 1 naming the screen when a grab fails the script's check.
 - `--step fixture` captures `tests/qt/fixtures/about_stub.py` `build(state)` in both states as
-  `fixture_main_{state}_{scale}.png` + `.widgets.json` (the zero row before 7.1).
+  `fixture_main_{state}_{scale}.png` + `.widgets.json` (the zero row before 7.1; from 7.1d
+  CS-01 reads `about_main_defaults` of `--step 7_1`).
 - `--step 6_4` captures the tray menus from a fake engine: `tray_main`, `tray_image`,
   `tray_quote` × `defaults`, `all_on` × `100`, `150`; a submenu whose parent entry is hidden in
   that state is not captured (D2-2: `not_captured` of the expected table). The `all_on` file
@@ -42,6 +43,27 @@ Interface CS-13 fixes (DECLARED, red stage S9; TP-7.1e, capture script):
   colon raises `ValueError` (probe 7d: a drive-letter path kills the process).
   `tests/qt/fixtures/screen_640x312.json` is the 640 × 312 screen.
 
+Interface CS-09 fixes (DECLARED, red stage S10e2; TP-7.1d, capture step `7_1`):
+- `--step 7_1`: per scale the screens `<dialog>_main_<state>` for the dialogs `about`,
+  `welcome`, `privacy`, `add_configurable`, `add_wallhaven`, `edit_favorite_operations`.
+  States: `defaults` (six), `all_on` (the two add dialogs: the state while `validate` runs,
+  `message` and `spinner` shown) and `fit` (six; the top-level at `resize(640, 312)` on the
+  640 × 312 offscreen screen of rule 20; text factor 1.0 only, so a run with a text suffix
+  writes no `fit` screen). In `defaults` and `all_on` a top-level is grabbed at
+  `resize(sizeHint())`.
+- Once per run: `tray_icon_<name>_48.png` for the six names of `variety.qt.tray.ICON_FILES`.
+- Widget keys from 7.1: `manifest_id` (the `objectName` when it is a Glade id or hand-row
+  id of the dialog, else null), `tooltip`, `buddy_of`, `focus_index`, `in_viewport`,
+  `text_clipped`. Top-level keys: `size_hint`, `minimum_size_hint` (`[w, h]`, logical) and
+  `not_captured` (a list of `{"state", "rule"}`; it names `all_on` for a dialog with no
+  such state). Added by review S10s FIX-17, FIX-18: `screen` (`[w, h]`, the logical
+  available size of the child's screen; `[640, 312]` on a `fit` sidecar offscreen),
+  `color_scheme_requested` (the `--color-scheme` value) and `palette` (the eight roles of
+  `PALETTE_71`, each `#rrggbb`).
+- `scheme_void(platform, requested, reported)`: True when a `light` or `dark` request on
+  `--platform windows` met another reported scheme; such a set exits 1 and keeps no file.
+  Offscreen reports `Unknown` whatever the request (MEASURED S10e) and is never void.
+
 Interface CS-14 fixes (DECLARED, red stage S9; TP-7.1f2, capture):
 - `--color-scheme light|dark|system` (default light); `system` sets no scheme.
 - Every sidecar holds `high_contrast` (bool; False offscreen).
@@ -53,6 +75,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -78,7 +101,7 @@ TOP_KEYS = {"image", "step", "dialog", "tab", "state", "scale", "platform", "sty
 WIDGET_KEYS = {"objectName", "text", "enabled", "geometry", "class", "kind", "checked"}
 
 
-def _cli(step, out, *extra, qt_platform="offscreen"):
+def _cli(step, out, *extra, qt_platform="offscreen", timeout=TIMEOUT_S):
     """Run the CLI through `child.py` into `out`; `qt_platform` None removes
     `QT_QPA_PLATFORM` from the child's starting environment."""
     assert SCRIPT.is_file(), "missing: %s" % SCRIPT
@@ -90,7 +113,7 @@ def _cli(step, out, *extra, qt_platform="offscreen"):
     return subprocess.run([sys.executable, str(CHILD), str(SCRIPT), "--step", step, "--out",
                            str(out), *extra], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", cwd=str(CLONE), env=env,
-                          timeout=TIMEOUT_S)
+                          timeout=timeout)
 
 
 def _capture(step, out):
@@ -122,48 +145,62 @@ def _module():
 
 @pytest.fixture(scope="module")
 def fixture_run(tmp_path_factory):
-    """One `--step fixture` run (two scale children) shared by CS-01 and CS-04."""
+    """One `--step fixture` run (two scale children), read by CS-04."""
     return _capture("fixture", tmp_path_factory.mktemp("fixture_screens"))
 
 
 # ---- CS-01 (zero), CS-02 (known-bad), CS-04 ---------------------------------------------------
 
+@pytest.fixture(scope="module")
+def about_run(tmp_path_factory):
+    """One `--step 7_1` run at the default scales, shared by the two CS-01 cases:
+    (the completed process, {file name: Path})."""
+    out = tmp_path_factory.mktemp("about_screens")
+    r = _cli("7_1", out, "--platform", "offscreen")
+    return r, {p.name: p for p in sorted(out.iterdir())}
+
+
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["files", "sidecar"])
-def test_cs01_fixture_capture(case, fixture_run):
-    """CS-01 [files] 4 PNG + 4 sidecars named `fixture_main_{state}_{scale}`; [sidecar] each
-    sidecar has the standard's keys and lists each visible child with `objectName`, text,
-    enabled and 4 geometry integers inside the 320 × 160 logical rectangle at both scales
-    (D2-6; S16 FIX-5)."""
-    from tests.qt.fixtures import about_stub
-
-    stems = ["fixture_main_%s_%s" % (state, scale) for state in STATES for scale in SCALES]
+def test_cs01_about_capture(case, about_run):
+    """CS-01 (zero; rewritten at 7.1d, on About; `tests/qt/fixtures/about_stub.py` stays the
+    fixture of CS-02, CS-04, CS-06, CS-07 [bad_scale], CS-13 [bad] and CS-14). `--step 7_1`
+    at the default scales → exit 0. [files] one image and one sidecar per scale for
+    `about_main_defaults`: the four files `about_main_defaults_{100,150}.png` and
+    `.widgets.json`. [sidecar] each of the two sidecars has the standard's keys and lists
+    each visible child with `objectName`, text, enabled and 4 geometry integers inside the
+    image's logical rectangle; the hand-row widgets `about_close` (text Close, enabled) and
+    `about_license_label` are among them."""
+    r, files = about_run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    stems = ["about_main_defaults_%s" % scale for scale in SCALES]
     if case == "files":
         want = sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems])
-        assert sorted(fixture_run) == want, sorted(fixture_run)
+        got = sorted(name for name in files if name.startswith("about_main_defaults_"))
+        assert got == want, got
         return
     for stem in stems:
-        side = _load(fixture_run[stem + ".widgets.json"])
-        state, scale = stem.split("_main_")[1].rsplit("_", 1)
+        side = _load(files[stem + ".widgets.json"])
+        scale = SCALES[stem.rsplit("_", 1)[1]]
         assert TOP_KEYS <= set(side), sorted(TOP_KEYS - set(side))
         assert (side["image"], side["step"], side["dialog"], side["tab"], side["state"],
-                side["scale"], side["platform"]) == (stem + ".png", "fixture", "fixture",
-                                                     "main", state, SCALES[scale], "offscreen")
-        assert tuple(side["image_size"]) == _png_size(fixture_run[stem + ".png"])
-        assert side["device_pixel_ratio"] == SCALES[scale], side["device_pixel_ratio"]
-        by_name = {w["objectName"]: w for w in side["widgets"]}
-        assert sorted(by_name) == sorted(about_stub.VISIBLE), sorted(by_name)
-        for name, w in by_name.items():
-            assert WIDGET_KEYS <= set(w), (name, sorted(WIDGET_KEYS - set(w)))
-            assert w["text"] == about_stub.TEXT[name], w
-            assert isinstance(w["enabled"], bool), w
+                side["scale"], side["platform"]) == (stem + ".png", "7_1", "about", "main",
+                                                     "defaults", scale, "offscreen")
+        size = _png_size(files[stem + ".png"])
+        assert tuple(side["image_size"]) == size
+        assert side["device_pixel_ratio"] == scale, side["device_pixel_ratio"]
+        by_name = {w["objectName"]: w for w in side["widgets"] if w["objectName"]}
+        assert {"about_close", "about_license_label"} <= set(by_name), sorted(by_name)
+        for w in side["widgets"]:
+            assert WIDGET_KEYS <= set(w), (w["objectName"], sorted(WIDGET_KEYS - set(w)))
+            assert isinstance(w["enabled"], bool) and isinstance(w["text"], str), w
             assert len(w["geometry"]) == 4 and all(type(v) is int for v in w["geometry"]), w
             x, y, width, height = w["geometry"]
             assert x >= 0 and y >= 0 and width > 0 and height > 0, w
-            assert x + width <= about_stub.SIZE[0] and y + height <= about_stub.SIZE[1], w
-        assert by_name["btn_extra"]["enabled"] is (state == "all_on")
-        assert by_name["chk_option"]["checked"] is (state == "all_on")
-        assert by_name["lbl_title"]["checked"] is None
+            assert x + width <= size[0] / scale + 1 and y + height <= size[1] / scale + 1, w
+        close = by_name["about_close"]
+        assert close["text"].replace("&", "") == "Close" and close["enabled"] is True, close
+        assert close["checked"] is None, close
 
 
 def test_cs02_hidden_widget_absent():
@@ -578,3 +615,330 @@ def test_cs14_contrast_arguments(case, tmp_path):
              "--platform", "offscreen")
     assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
     assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())
+
+
+# ---- CS-09 (TP-7.1d; capture step `7_1`) --------------------------------------------------------
+
+DIALOGS_71 = ("about", "welcome", "privacy", "add_configurable", "add_wallhaven",
+              "edit_favorite_operations")
+ALL_ON_71 = ("add_configurable", "add_wallhaven")
+FIT = (640, 312)
+ICONS_71 = ("Light", "Dark", "1", "2", "3", "4")
+WIDGET_KEYS_71 = WIDGET_KEYS | {"manifest_id", "tooltip", "buddy_of", "focus_index",
+                                "in_viewport", "text_clipped"}
+TOP_KEYS_71 = TOP_KEYS | {"application_font", "text_size", "text_scale_factor", "high_contrast",
+                          "size_hint", "minimum_size_hint", "device_pixel_ratio",
+                          "not_captured", "screen", "color_scheme_requested", "palette"}
+PALETTE_71 = ("window", "window_text", "base", "text", "button", "button_text", "highlight",
+              "highlighted_text")
+
+
+def _screens_71(fit=True):
+    """The (dialog, state) pairs of one scale of a `--step 7_1` run."""
+    screens = [(dialog, "defaults") for dialog in DIALOGS_71]
+    screens += [(dialog, "all_on") for dialog in ALL_ON_71]
+    if fit:
+        screens += [(dialog, "fit") for dialog in DIALOGS_71]
+    return screens
+
+
+def _names_71(stems):
+    icons = ["tray_icon_%s_48.png" % name for name in ICONS_71]
+    return sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems] + icons)
+
+
+def _run_71(out, *extra, timeout=TIMEOUT_S):
+    r = _cli("7_1", out, *extra, "--platform", "offscreen", timeout=timeout)
+    files = {p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {}
+    return r, files
+
+
+def _inside(inner, outer, slack=0):
+    return (inner[0] >= outer[0] - slack and inner[1] >= outer[1] - slack
+            and inner[0] + inner[2] <= outer[0] + outer[2] + slack
+            and inner[1] + inner[3] <= outer[1] + outer[3] + slack)
+
+
+def _crossings(rects):
+    """The pairs of `[x, y, w, h]` rectangles that share area while neither lies inside the
+    other. The sidecar holds no parent key: a child lies inside its parent, two siblings
+    share no area, so a pair that crosses is two siblings that intersect or a child that
+    leaves its parent."""
+    out = []
+    for i, a in enumerate(rects):
+        for b in rects[i + 1:]:
+            if _intersections([a, b]) and not _inside(a, b) and not _inside(b, a):
+                out.append((a, b))
+    return out
+
+
+def _sweep_failures(side, png_size):
+    """The standing row Sweep on one dialog sidecar; one line per defect."""
+    out, scale = [], side["scale"]
+    if side["device_pixel_ratio"] != scale:
+        out.append("device_pixel_ratio %r" % side["device_pixel_ratio"])
+    if tuple(side["image_size"]) != tuple(png_size):
+        out.append("image_size %r, the PNG is %r" % (side["image_size"], png_size))
+    top = [0, 0, side["image_size"][0] / scale, side["image_size"][1] / scale]
+    in_view = []
+    for w in side["widgets"]:
+        name = w["objectName"] or w["class"]
+        if w["text_clipped"] is not False:
+            out.append("%s: text_clipped %r" % (name, w["text_clipped"]))
+        if w["in_viewport"] is False:
+            continue
+        in_view.append(w["geometry"])
+        if w["geometry"][2] <= 0 or w["geometry"][3] <= 0:
+            out.append("%s: empty rectangle %r" % (name, w["geometry"]))
+        elif not _inside(w["geometry"], top, slack=1):
+            out.append("%s: %r outside the top-level %r" % (name, w["geometry"], top))
+    out += ["crossing rectangles %r and %r" % pair for pair in _crossings(in_view)]
+    if not side["widgets"]:
+        out.append("no widget")
+    return out
+
+
+def _fit_failures(side):
+    """The standing row Fit on one `fit` sidecar; one line per defect."""
+    out, scale = [], side["scale"]
+    if side.get("screen") != list(FIT):
+        out.append("screen %r is not %r" % (side.get("screen"), list(FIT)))
+    hint = side["minimum_size_hint"]
+    if hint[0] > FIT[0] or hint[1] > FIT[1]:
+        out.append("minimum_size_hint %r over %r" % (hint, FIT))
+    want = [FIT[0] * scale, FIT[1] * scale]
+    if any(abs(got - px) > 1 for got, px in zip(side["image_size"], want)):
+        out.append("image_size %r is not %r" % (side["image_size"], want))
+    for w in side["widgets"]:
+        if w["in_viewport"] is False:
+            continue
+        if not _inside(w["geometry"], [0, 0, FIT[0], FIT[1]]):
+            out.append("%s: %r outside %r" % (w["objectName"] or w["class"], w["geometry"], FIT))
+        if w["text_clipped"] is not False:
+            out.append("%s: text_clipped" % (w["objectName"] or w["class"]))
+    return out
+
+
+def _focus_failures(widgets):
+    """Standard A9: consecutive widgets of the focus chain against reading order. A widget
+    comes later when it starts below the bottom of the one before, or shares rows with it
+    and starts to its right."""
+    chain = sorted((w for w in widgets if w["focus_index"] is not None),
+                   key=lambda w: w["focus_index"])
+    out = []
+    if [w["focus_index"] for w in chain] != list(range(len(chain))):
+        out.append("focus_index values %r" % [w["focus_index"] for w in chain])
+    for a, b in zip(chain, chain[1:]):
+        (ax, ay, _aw, ah), (bx, by, _bw, bh) = a["geometry"], b["geometry"]
+        below = by >= ay + ah
+        same_rows = by < ay + ah and ay < by + bh
+        if not (below or (same_rows and bx > ax)):
+            out.append("%s %r before %s %r" % (a["objectName"], a["geometry"],
+                                               b["objectName"], b["geometry"]))
+    return out
+
+
+@pytest.fixture(scope="module")
+def sweep_71(tmp_path_factory):
+    """One `--step 7_1 --scales <the seven>` run, shared by [sweep], [fit], [focus], [keys]
+    and [tray_icons]: (the completed process, {file name: Path})."""
+    return _run_71(tmp_path_factory.mktemp("step71_sweep"), "--scales",
+                   ",".join(str(s) for s in SWEEP), timeout=300)
+
+
+def _sides_71(run, states, scales=SWEEP, suffix="", fit=True, only=None):
+    """{stem: (sidecar, PNG path, scale)} for `states` (at the scale `only`, when given) of
+    a run over `scales` that exited 0. The run's file set is checked first: every screen of
+    `_screens_71(fit)` at every scale, with the six tray icons, and no other file."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    stems = {"%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix): (state, scale)
+             for dialog, state in _screens_71(fit) for scale in scales}
+    assert sorted(files) == _names_71(stems), sorted(set(files) ^ set(_names_71(stems)))
+    return {stem: (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+            for stem, (state, scale) in stems.items()
+            if state in states and only in (None, scale)}
+
+
+def _fit_fixture(minimum):
+    """The `fit` sidecar fields of a fixture dialog whose one child has `minimum` size."""
+    from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
+
+    dialog = QDialog()
+    label = QLabel("fixture", dialog)
+    label.setMinimumSize(*minimum)
+    QVBoxLayout(dialog).addWidget(label)
+    dialog.resize(*FIT)
+    pixmap, hint = dialog.grab(), dialog.minimumSizeHint()
+    dialog.deleteLater()
+    return {"scale": 1.0, "screen": list(FIT),
+            "minimum_size_hint": [hint.width(), hint.height()],
+            "image_size": [pixmap.width(), pixmap.height()], "widgets": []}
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize("case", ["sweep", "fit", "focus", "keys", "tray_icons"])
+def test_cs09_step_7_1(case, sweep_71):
+    """CS-09 (RED-B), on one `--step 7_1` run over the seven sweep scales: per scale six
+    `<dialog>_main_defaults`, the `all_on` state of the two add dialogs (the state while
+    `validate` runs) and six `<dialog>_main_fit`, with six `tray_icon_<name>_48.png`.
+    [sweep] control first on planted data (two crossing rectangles → 1 pair; a child inside
+    its parent → 0; a clipped text and a rectangle outside the top-level → 2 lines); then
+    the standing row Sweep on every `defaults` and `all_on` sidecar, and no PNG of one
+    color. [fit] known-bad first: a fixture dialog with a 700 × 400 minimum, grabbed at
+    `resize(640, 312)`, fails on `minimum_size_hint` and on the image size, one with a
+    100 × 50 minimum passes and the same on an 800 × 800 screen fails on `screen`; then the
+    standing row Fit on every `fit` sidecar, `screen` `[640, 312]` in each (rule 20; S10s
+    FIX-18). [focus]
+    control first (a chain that goes up the screen → 1 line); then `focus_index` order
+    equals reading order in every sidecar at 1.0, and each dialog numbers at least one
+    widget. [keys] every sidecar holds the top-level keys with `size_hint`,
+    `minimum_size_hint` and `screen` as two positive integers, `color_scheme_requested`
+    `light`, `palette` with the eight roles of `PALETTE_71` as `#rrggbb` (S10s FIX-18) and
+    `not_captured` naming `all_on` for the
+    four dialogs with no such state; every widget holds the six keys of 7.1, typed;
+    `manifest_id` is the `objectName` for a name of the dialog's manifest entries and hand
+    rows, else null; `internet_enabled` carries the manifest tooltip. [tray_icons] six
+    48 × 48 PNG files, none of one color."""
+    if case == "sweep":
+        assert len(_crossings([[0, 0, 10, 10], [5, 5, 10, 10]])) == 1
+        assert _crossings([[0, 0, 100, 100], [5, 5, 10, 10], [50, 50, 10, 10]]) == []
+        planted = {"scale": 1.0, "device_pixel_ratio": 1.0, "image_size": [100, 50], "widgets": [
+            {"objectName": "a", "class": "QLabel", "geometry": [0, 0, 50, 20],
+             "text_clipped": True, "in_viewport": True},
+            {"objectName": "b", "class": "QLabel", "geometry": [60, 0, 50, 20],
+             "text_clipped": False, "in_viewport": True},
+            {"objectName": "c", "class": "QLabel", "geometry": [0, 900, 50, 20],
+             "text_clipped": False, "in_viewport": False}]}
+        assert len(_sweep_failures(planted, (100, 50))) == 2, _sweep_failures(planted, (100, 50))
+        failures = {}
+        for stem, (side, png, scale) in _sides_71(sweep_71, ("defaults", "all_on")).items():
+            assert side["scale"] == scale, (stem, side["scale"])
+            found = _sweep_failures(side, _png_size(png))
+            if _uniform(png):
+                found.append("one color")
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        bad = _fit_failures(_fit_fixture((700, 400)))
+        assert len(bad) == 2 and bad[0].startswith("minimum_size_hint"), bad
+        assert _fit_failures(_fit_fixture((100, 50))) == []
+        other = _fit_failures(dict(_fit_fixture((100, 50)), screen=[800, 800]))
+        assert len(other) == 1 and other[0].startswith("screen"), other
+        failures = {stem: found for stem, (side, _png, _scale)
+                    in _sides_71(sweep_71, ("fit",)).items() if (found := _fit_failures(side))}
+        assert failures == {}, failures
+        return
+    if case == "focus":
+        up = [{"objectName": "low", "focus_index": 0, "geometry": [0, 100, 50, 20]},
+              {"objectName": "high", "focus_index": 1, "geometry": [0, 0, 50, 20]},
+              {"objectName": "right", "focus_index": 2, "geometry": [60, 0, 50, 20]},
+              {"objectName": "label", "focus_index": None, "geometry": [0, 50, 50, 20]}]
+        assert len(_focus_failures(up)) == 1, _focus_failures(up)
+        sides = _sides_71(sweep_71, ("defaults", "all_on", "fit"), only=1.0)
+        failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                    if (found := _focus_failures(side["widgets"]))}
+        assert failures == {}, failures
+        numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
+                    for stem, (side, _png, _scale) in sides.items() if "_defaults_" in stem}
+        assert all(numbered.values()) and len(numbered) == len(DIALOGS_71), numbered
+        return
+    if case == "tray_icons":
+        r, files = sweep_71
+        assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+        for name in ICONS_71:
+            path = files["tray_icon_%s_48.png" % name]
+            assert _png_size(path) == (48, 48), (name, _png_size(path))
+            assert not _uniform(path), name
+        return
+    from tests.qt import _dialogs
+
+    types = {"manifest_id": (str, type(None)), "tooltip": (str, type(None)),
+             "buddy_of": (str, type(None)), "focus_index": (int, type(None)),
+             "in_viewport": (bool,), "text_clipped": (bool,)}
+    tips = {}
+    for stem, (side, _png, _scale) in _sides_71(sweep_71, ("defaults", "all_on", "fit")).items():
+        assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+        assert (side["step"], side["tab"], side["high_contrast"]) == ("7_1", "main", False), stem
+        assert side["color_scheme_requested"] == "light", (stem, side["color_scheme_requested"])
+        assert sorted(side["palette"]) == sorted(PALETTE_71), (stem, side["palette"])
+        wrong = {k: v for k, v in side["palette"].items()
+                 if not (isinstance(v, str) and re.fullmatch("#[0-9a-f]{6}", v))}
+        assert wrong == {}, (stem, wrong)
+        for key in ("size_hint", "minimum_size_hint", "screen"):
+            assert len(side[key]) == 2 and all(type(v) is int and v > 0 for v in side[key]), (
+                stem, key, side[key])
+        skipped = [row["state"] for row in side["not_captured"]]
+        assert skipped == ([] if side["dialog"] in ALL_ON_71 else ["all_on"]), (stem, skipped)
+        ids = {row["id"] for row in _dialogs.entries(side["dialog"])}
+        for w in side["widgets"]:
+            assert WIDGET_KEYS_71 <= set(w), (stem, sorted(WIDGET_KEYS_71 - set(w)))
+            wrong = {k: w[k] for k, allowed in types.items() if type(w[k]) not in allowed}
+            assert wrong == {}, (stem, w["objectName"], wrong)
+            want = w["objectName"] if w["objectName"] in ids else None
+            assert w["manifest_id"] == want, (stem, w["objectName"], w["manifest_id"])
+            if w["objectName"] == "internet_enabled":
+                tips[stem] = w["tooltip"]
+    manifest = {row["id"]: row for row in _dialogs.entries("privacy")}
+    assert len(tips) == 2 * len(SWEEP), sorted(tips)
+    assert set(tips.values()) == {manifest["internet_enabled"]["tooltip"]}, set(tips.values())
+
+
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("case", ["text_sweep", "dark", "text_route"])
+def test_cs09_step_7_1_runs(case, tmp_path):
+    """CS-09 (RED-B), one run or two per case. [text_sweep] `--text-scales 1.5,2.25 --scales
+    1.0,3.0` → exit 0; the eight `defaults` and `all_on` screens per child named with
+    `_t150` and `_t225`, no `fit` screen (the fit row runs at text factor 1.0); the standing
+    row Sweep on each; `application_font.point_size` = 9 × the factor and
+    `text_size.effective` = the factor. [dark] (S10s FIX-17) `--color-scheme dark --scales
+    1.0` → exit 0, the file set of one scale, every sidecar `color_scheme_requested` `dark`
+    and `color_scheme` `Unknown` (the offscreen platform reports no scheme, MEASURED S10e:
+    the native Dark set proves the scheme); the script's `scheme_void` is True for
+    (`windows`, `dark`, `Light`) and False for (`offscreen`, `dark`, `Unknown`) and
+    (`windows`, `system`, `Light`). [text_route] `--text-scales 2.25` and
+    `--own-text-size 225`, both at `--scales 1.0`: `about_main_defaults_100_t225` lists the
+    same widgets with equal `geometry` in both, and at least one."""
+    if case == "dark":
+        run = _run_71(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0")
+        sides = _sides_71(run, ("defaults", "all_on", "fit"), scales=(1.0,))
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert set(schemes.values()) == {("dark", "Unknown")}, schemes
+        void = _module().scheme_void
+        assert void("windows", "dark", "Light") is True
+        assert void("offscreen", "dark", "Unknown") is False
+        assert void("windows", "system", "Light") is False
+        return
+    if case == "text_route":
+        got = {}
+        for label, extra in (("system", ["--text-scales", "2.25"]),
+                             ("own", ["--own-text-size", "225"])):
+            r, files = _run_71(tmp_path / label, *extra, "--scales", "1.0")
+            assert r.returncode == 0, (label, r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+            side = _load(files["about_main_defaults_100_t225.widgets.json"])
+            assert side["text_size"]["effective"] == 2.25, (label, side["text_size"])
+            got[label] = [(w["objectName"], w["class"], w["geometry"]) for w in side["widgets"]]
+        assert got["system"] and got["system"] == got["own"], got
+        return
+    run = _run_71(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                  timeout=240)
+    failures = {}
+    for factor in (1.5, 2.25):
+        sides = _sides_71((run[0], {n: p for n, p in run[1].items()
+                                    if "_t%d." % round(factor * 100) in n
+                                    or n.startswith("tray_icon_")}),
+                          ("defaults", "all_on"), scales=(1.0, 3.0),
+                          suffix="_t%d" % round(factor * 100), fit=False)
+        for stem, (side, png, _scale) in sides.items():
+            found = _sweep_failures(side, _png_size(png))
+            if side["application_font"]["point_size"] != 9 * factor:
+                found.append("application_font %r" % side["application_font"])
+            if side["text_size"]["effective"] != factor:
+                found.append("text_size %r" % side["text_size"])
+            if found:
+                failures[stem] = found
+    assert failures == {}, failures
+    assert len(run[1]) == 2 * 2 * 2 * len(_screens_71(fit=False)) + len(ICONS_71), len(run[1])
