@@ -1,7 +1,8 @@
 """Shared parts of the dialogs (TP-7.1d; SW-1; standard part E rows Fit, Text, Keys).
 
-- `BaseDialog(name, title, parent=None)`: a `QDialog` whose `objectName` is the Glade id of the
-  `.ui` root, with the Variety window icon, `scroll` (a `ScrollBody`) and below it `footer`
+- `BaseDialog(name, title, parent=None, *, scroll=True)`: a `QDialog` whose `objectName` is the
+  Glade id of the `.ui` root, with the Variety window icon,
+  `scroll` (a `ScrollBody`) and below it `footer`
   (a `QVBoxLayout` with the margins of `rows`). Content widgets go into `self.body`, laid
   out by `self.rows` (a `QVBoxLayout`). `button_box(name)` builds the dialog's
   `QDialogButtonBox` as a child of the dialog and puts it in `footer`, so the button row
@@ -9,7 +10,9 @@
   Fit). A dialog calls it after its content, which keeps the buttons last in the Tab
   order. `link_activated(str)` carries every link a label of the dialog activates; the
   opener connects it to `Shell.open_url`. No dialog opens a link itself
-  (`openExternalLinks()` False).
+  (`openExternalLinks()` False). With `scroll=False` (the Preferences dialog, whose pages
+  scroll one by one; review S12s FIX-54) no `ScrollBody` is built: `scroll` is None and
+  `body` is a plain `QWidget` above `footer`.
 - `ScrollBody`: a frameless `QScrollArea` whose `sizeHint()` is its content's, so a dialog at
   its natural size shows no scroll bar, and whose `minimumSizeHint()` stays small, so the
   dialog fits a 640 x 312 screen (standard row Fit) and any text size: the content scrolls.
@@ -137,7 +140,7 @@ class ScrollBody(QScrollArea):
 class BaseDialog(QDialog):
     link_activated = Signal(str)
 
-    def __init__(self, name, title, parent=None):
+    def __init__(self, name, title, parent=None, *, scroll=True):
         super().__init__(parent)
         self.setObjectName(name)
         self.setWindowTitle(title)
@@ -145,9 +148,14 @@ class BaseDialog(QDialog):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        self.scroll = ScrollBody(self)
-        outer.addWidget(self.scroll)
-        self.body = self.scroll.body
+        if scroll:
+            self.scroll = ScrollBody(self)
+            outer.addWidget(self.scroll)
+            self.body = self.scroll.body
+        else:
+            self.scroll = None
+            self.body = QWidget(self)
+            outer.addWidget(self.body)
         self.rows = QVBoxLayout(self.body)
         self.footer = QVBoxLayout()
         self.footer.setContentsMargins(self.rows.contentsMargins())

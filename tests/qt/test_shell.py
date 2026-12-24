@@ -96,7 +96,9 @@ def test_qsh01_parts(tmp_path, monkeypatch):
             return built[_name][-1]
 
         monkeypatch.setattr(shell_mod, name, make)
-    r = _builder.build(tmp_path / "profile")
+    # `build_prefs`: from `[7.2a2]` `show_preferences` builds the dialog, which reads the
+    # `variety.conf` of the process profile (TP-7.2a BL-02; harness rule 15)
+    r = _builder.build_prefs(tmp_path / "profile", dialog=False)
     try:
         shell, port = r.shell, r.port
         assert isinstance(shell, shell_mod.Shell), type(shell)

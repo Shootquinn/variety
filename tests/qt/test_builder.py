@@ -83,9 +83,44 @@ def test_bl01_capture_uses():
 # slideshow=False, dialog=True, default_profile=False)`. [profile] is a `[7.2a1]` node and
 # builds no dialog; [child] is a `[7.2a2]` node (review S12s FIX-50).
 
+CHILD = CLONE / "tests" / "_harness" / "child.py"
+BL02_DRIVER = """
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication, QTabWidget
+app = QApplication(["bl02"])
+from tests.qt import _builder
+rig = _builder.build_prefs(Path(sys.argv[1]))
+notebook = rig.prefs.findChild(QTabWidget, "notebook")
+print("BL02 platform %s pages %d conf %s" % (app.platformName(), notebook.count(), rig.conf))
+print("BL02 options %s" % rig.prefs.binder.options.configfile)
+rig.close()
+print("BL02 closed")
+"""
+
+
+def _bl02_child(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    profile = tmp_path / "child profile"
+    env = dict(os.environ, VARIETY_PLATFORM="fake")
+    env.pop("VARIETY_TEST_LIFT", None)
+    r = subprocess.run([sys.executable, str(CHILD), "-c", BL02_DRIVER, str(profile)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       cwd=str(CLONE), env=env, timeout=90)
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr[-3000:])
+    conf = profile / "variety.conf"
+    assert "BL02 platform offscreen pages 10 conf %s" % conf in r.stdout, r.stdout
+    assert "BL02 options " in r.stdout and "BL02 closed" in r.stdout, r.stdout
+    named = r.stdout.split("BL02 options ", 1)[1].splitlines()[0]
+    assert os.path.normcase(os.path.normpath(named)) == os.path.normcase(str(conf)), named
+    assert conf.is_file()
+
 
 @pytest.mark.timeout(120)
-@pytest.mark.parametrize("case", ["profile"])
+@pytest.mark.parametrize("case", ["profile", "child"])
 def test_bl02_preferences_builder(case, tmp_path):
     """BL-02 (RED-B). [profile] `build_prefs(<tmp_path>/profile, dialog=False)`: `prefs` is
     None; `conf` is `<tmp_path>/profile/variety.conf`; the engine's `Options` and a new
@@ -94,10 +129,15 @@ def test_bl02_preferences_builder(case, tmp_path):
     `reload_config`; the path is outside the host roots of rule 15 while
     `%LOCALAPPDATA%\\variety\\variety.conf` is inside, and the hook is installed; after
     `close()` the three profile globals are the ones from before the build and a second
-    `close()` does nothing."""
+    `close()` does nothing. [child] a `child.py` child builds the dialog offscreen from
+    `build_prefs`, prints its 10 pages and its `Options` path under `tmp_path`, closes and
+    exits 0."""
     import importlib
     import os
 
+    if case == "child":
+        _bl02_child(tmp_path)
+        return
     importlib.import_module("variety.qt.preferences.bindings")
     import variety.profile as profile_module
     from tests._harness import hostroots

@@ -1056,3 +1056,132 @@ def test_cs09_step_7_1_runs(case, tmp_path):
     assert len(run[1]) == (2 * 2 * 2 * len(_screens_71(fit=False))
                            + len(ICONS_71) * len(ICON_SIZES_71)), len(run[1])
     assert over == {}, over  # `minimum_size_hint` within 640 × 312 at text factor 2.25
+
+
+# ---- CS-10 (TP-7.2a, `[7.2a2]`; capture step `7_2` at 7.2a) -------------------------------------
+# Interface CS-10 fixes (DECLARED, red stage S13r):
+# - `--step 7_2` writes, per scale, `preferences_wallpaper_defaults`, `preferences_wallpaper_
+#   all_on` and `preferences_wallpaper_fit` (PNG and sidecar), `dialog` `preferences`, `tab`
+#   `wallpaper`. The dialog is built by `tests/qt/_builder.py` `build_prefs` with the
+#   slideshow capability (11 pages) and the Wallpaper page current. `defaults`: the options
+#   of a new profile. `all_on`: `wallpaper_auto_rotate` and every filter check box checked.
+#   `fit`: the dialog at `resize(640, 312)` on the 640 x 312 screen of rule 20, with a
+#   status message of at most 60 characters set, so `status_message` is in the picture
+#   (DECLARED, ER-7 S13r correction 12). CS-10 reads the files whose
+#   name starts with `preferences_wallpaper_` and no other file of the run; the rest of the
+#   step's set is fixed at `[7.2b2]`.
+# - Sidecar: the keys of 7.1; `manifest_id` is the `objectName` for an id of
+#   `_prefs.entries(DONE_TABS)` and for a filter check box.
+
+PREFS_STATES = ("defaults", "all_on", "fit")
+
+
+@pytest.fixture(scope="module")
+def sweep_72(tmp_path_factory):
+    """One `--step 7_2 --scales <the seven>` run, shared by CS-10 [sweep] and [fit]."""
+    out = tmp_path_factory.mktemp("step72_sweep")
+    r = _cli("7_2", out, "--scales", ",".join(str(s) for s in SWEEP), "--platform",
+             "offscreen", timeout=300)
+    return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+
+def _sides_72(run, state):
+    """{stem: (sidecar, PNG path, scale)} of the Preferences Wallpaper screens of `state`."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    out = {}
+    for scale in SWEEP:
+        stem = "preferences_wallpaper_%s_%d" % (state, round(scale * 100))
+        assert stem + ".png" in files and stem + ".widgets.json" in files, (
+            stem, sorted(n for n in files if n.startswith("preferences_")))
+        out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _entry_72(side, name):
+    found = [w for w in side["widgets"] if w["objectName"] == name]
+    assert len(found) == 1, (side["image"], name, len(found))
+    return found[0]
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize("case", ["sweep", "fit"])
+def test_cs10_step_7_2_preferences(case, sweep_72):
+    """CS-10 (RED-B), on one `--step 7_2` run over the seven sweep scales. [sweep]
+    `preferences_wallpaper_defaults` and `_all_on` at each scale: the standing row Sweep, no
+    PNG of one color, `dialog` `preferences`, `tab` `wallpaper`, the top-level keys of 7.1;
+    `wallpaper_auto_rotate`, `wallpaper_display_mode`, `save` and at least seven filter
+    check boxes are listed with their `manifest_id`; in `defaults` no filter box is checked
+    and `status_message` is not listed; in `all_on` `wallpaper_auto_rotate` and every filter
+    box are checked; in both no widget entry has `in_viewport` False (the natural size
+    shows the whole Wallpaper page; review S12s). [fit] `preferences_wallpaper_fit` at
+    each scale: the standing row Fit
+    (`minimum_size_hint` within 640 x 312, the image 640 x 312 x scale, `screen` `[640,
+    312]`, every `QPushButton` in view); `save`, `status_message` and the `QTabBar` lie
+    inside 640 x 312 with `in_viewport` True; every listed Wallpaper control that is in
+    view lies inside the rectangle of the page `effects_box`, and the page lies inside
+    640 x 312 between the tab bar and `status_message`."""
+    if case == "sweep":
+        failures = {}
+        for state in ("defaults", "all_on"):
+            for stem, (side, png, scale) in _sides_72(sweep_72, state).items():
+                assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+                assert (side["step"], side["dialog"], side["tab"], side["state"],
+                        side["scale"]) == ("7_2", "preferences", "wallpaper", state, scale), stem
+                found = _sweep_failures(side, _png_size(png))
+                if _uniform(png):
+                    found.append("one color")
+                filters = [w for w in side["widgets"] if w["class"] == "QCheckBox"
+                           and w["objectName"].startswith("filter_")]
+                rotate = _entry_72(side, "wallpaper_auto_rotate")
+                for w in filters + [rotate, _entry_72(side, "wallpaper_display_mode"),
+                                    _entry_72(side, "save")]:
+                    if w["manifest_id"] != w["objectName"]:
+                        found.append("%s: manifest_id %r" % (w["objectName"], w["manifest_id"]))
+                if len(filters) < 7:
+                    found.append("%d filter check boxes" % len(filters))
+                found += ["%s: in_viewport False" % (w["objectName"] or w["class"])
+                          for w in side["widgets"] if w["in_viewport"] is False]
+                checked = [w["checked"] for w in filters]
+                if state == "defaults":
+                    if any(checked) or rotate["checked"] is not True:
+                        found.append("defaults: %r, rotate %r" % (checked, rotate["checked"]))
+                    if any(w["objectName"] == "status_message" for w in side["widgets"]):
+                        found.append("status_message listed with no message")
+                elif not all(checked) or rotate["checked"] is not True:
+                    found.append("all_on: %r, rotate %r" % (checked, rotate["checked"]))
+                if found:
+                    failures[stem] = found
+        assert failures == {}, failures
+        return
+    failures = {}
+    for stem, (side, _png, _scale) in _sides_72(sweep_72, "fit").items():
+        found = _fit_failures(side)
+        whole = [0, 0, FIT[0], FIT[1]]
+        bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
+        if len(bars) != 1:
+            found.append("%d QTabBar entries" % len(bars))
+        outside = bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]
+        for w in outside:
+            if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
+                found.append("%s: %r not in view" % (w["objectName"] or w["class"],
+                                                    w["geometry"]))
+        page = _entry_72(side, "effects_box")
+        if not _inside(page["geometry"], whole):
+            found.append("effects_box: %r outside %r" % (page["geometry"], FIT))
+        if bars and not (bars[0]["geometry"][1] + bars[0]["geometry"][3] <= page["geometry"][1]
+                         and page["geometry"][1] + page["geometry"][3]
+                         <= _entry_72(side, "status_message")["geometry"][1]):
+            found.append("effects_box %r is not between the tab bar and status_message"
+                         % page["geometry"])
+        controls = [w for w in side["widgets"]
+                    if w["objectName"].startswith(("wallpaper_", "filter_"))]
+        if not controls:
+            found.append("no Wallpaper control listed")
+        found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"],
+                                                  page["geometry"])
+                  for w in controls
+                  if w["in_viewport"] and not _inside(w["geometry"], page["geometry"], slack=1)]
+        if found:
+            failures[stem] = found
+    assert failures == {}, failures

@@ -27,7 +27,9 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   the process profile path to `profile`, as the default profile with
   `default_profile=True`. `close()` destroys `prefs`, closes the shell, stops a scheduler
   the rig started and puts the three profile globals back; a second `close()` does
-  nothing. The dialog module is imported inside the `dialog=True` branch.
+  nothing. The dialog module is imported inside the `dialog=True` branch. In a process
+  where `Options.folders_provider` is None (a `child.py` child, `capture_screens.py`:
+  no fixture plays the host) it is the rig platform's `known_folders` until `close()`.
 No `WindowsPlatform` is built here.
 """
 
@@ -135,6 +137,9 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
     path.write_text(conf, encoding="utf-8")
     platform = FakePlatform(str(profile))
     platform.set_capabilities(lock_screen=False, slideshow=slideshow)
+    provider = Options.folders_provider
+    if provider is None:
+        Options.folders_provider = platform.known_folders
     options = Options()
     options.read()
     own_scheduler = scheduler is None
@@ -166,6 +171,7 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
             scheduler.stop(1)
         for name, value in zip(PROFILE_GLOBALS, before):
             setattr(profile_module, name, value)
+        Options.folders_provider = provider
 
     rig.close = close
     return rig

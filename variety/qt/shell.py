@@ -46,8 +46,16 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   window's close button and code 0 (the application quit with the dialog open) raise
   `PrivacyRejected`, which passes through `engine.start` to the host's start handler: the
   process exits 1 and `.firstrun` is not written (upstream `sys.exit(1)`, `:2433-2435`).
-- `add_sources`, `show_preferences`: log and return (0, None); they land at 7.2.
-- `options_changed`, `server_status_changed` (7.2) and `thumbs_mark_active`, `thumbs_add`,
+- `show_preferences(page=None, focus_current=False)` (TP-7.2a PSP-01; upstream
+  `VarietyWindow.py:229-243` at `07dab4c`): the Preferences dialog through
+  `_open_once("preferences", ...)`, non-modal. A request while the dialog is hidden calls
+  its `reload()` first; a request while it is visible raises it with its controls as they
+  are. `page` selects that notebook page. `focus_current` selects the source row of the
+  current image from `[7.2b2]`.
+- `server_status_changed()`: the open Preferences dialog shows the status message again
+  (`update_status()`); with no dialog nothing is done.
+- `add_sources`: logs and returns 0; it lands at 7.2b.
+- `options_changed` (7.2) and `thumbs_mark_active`, `thumbs_add`,
   `thumbs_remove`, `thumbs_toggle`, `thumbs_repaint` (8.3): log and return until their part
   lands (S6r, F-2).
 
@@ -64,7 +72,8 @@ constructed in this module only (QB-02) and has no parent. Every dialog's
 `link_activated` is connected to `open_url`, which calls `Platform.open_url` and logs an
 `OSError` or `ValueError` at WARNING. `close()` hides and destroys every window of
 `_windows` (`deleteLater()`) and empties the map; `hide()` runs no close handler, so
-nothing is applied or written and no engine member is called.
+nothing is applied or written and no engine member is called. The pending apply and the
+load guard of the Preferences dialog are canceled first (`Binder.close()`).
 
 `run_modal(dialog, *, hold_queue=False)` is the one caller of `_blocking.run_modal` (S6r, F-4;
 QSH-06). A modal `exec` inside a scheduler callback holds every posted callback until the
@@ -101,6 +110,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIco
 from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.dialogs import about, privacy, welcome
+from variety.qt.preferences.dialog import PreferencesDialog
 from variety.qt.tray import Tray
 
 logger = logging.getLogger("variety")
@@ -154,6 +164,9 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
+        preferences = self._windows.get("preferences")
+        if preferences is not None:
+            preferences.binder.close()
         for window in self._windows.values():
             window.hide()
             window.deleteLater()
@@ -304,14 +317,25 @@ class Shell:
         logger.info("qt shell: options_changed()")
 
     def server_status_changed(self):
-        logger.info("qt shell: server_status_changed()")
+        preferences = self._windows.get("preferences")
+        if preferences is not None:
+            preferences.update_status()
 
     def add_sources(self, source_type, locations):
         logger.info("qt shell: add_sources%r", (source_type, list(locations)))
         return 0
 
     def show_preferences(self, page=None, focus_current=False):
-        logger.info("qt shell: show_preferences%r", (page, focus_current))
+        preferences = self._windows.get("preferences")
+        if preferences is not None and not preferences.isVisible():
+            preferences.reload()
+        preferences = self._open_once(
+            "preferences", lambda: self._linked(PreferencesDialog(self)))
+        if page is not None:
+            preferences.select_page(page)
+        if focus_current:
+            logger.info("qt shell: show_preferences(focus_current=True): the source row "
+                        "is selected from [7.2b2]")
 
     def quit(self):
         for title, _message, _important in self.pending:

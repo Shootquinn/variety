@@ -46,13 +46,15 @@ def _show(dialog):
 
 
 def focus_chain(dialog):
-    """The widgets of the row's set in focus-chain order, the focus widget first."""
+    """The widgets of the row's set in focus-chain order, the focus widget first. A widget
+    with a focus proxy is outside the set: Qt gives its focus to the proxy, one stop
+    (review S12s FIX-53)."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QWidget
 
     members = [w for w in dialog.findChildren(QWidget)
                if w.isVisibleTo(dialog) and w.isEnabled()
-               and w.focusPolicy() & Qt.FocusPolicy.TabFocus]
+               and w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.focusProxy() is None]
     start = dialog.focusWidget()
     if start not in members:
         return members, None
@@ -203,3 +205,97 @@ def test_kb01_small(rig):
             dialog.deleteLater()
     assert failures == {name: [] for name in _dialogs.DIALOGS}, failures
     assert all(size >= 1 for size in sizes.values()), sizes
+
+
+# ---- KB-01, Preferences shell (TP-7.2a, `[7.2a2]`; probe 7l) ------------------------------------
+
+
+def test_kb01_preferences(tmp_path, watchdog):  # noqa: F811
+    """KB-01 [pages] (RED-B). The Preferences dialog shown offscreen with the slideshow
+    capability, the focus on the tab bar of `notebook`: Ctrl+Tab moves through the 11
+    pages in order and wraps to the first; Ctrl+Shift+Tab from the first page gives the
+    last. With the Wallpaper page current: the Tab walk of `tab_failures` gives no line; the
+    chain starts at the tab bar, holds `wallpaper_auto_rotate`, `wallpaper_display_mode`
+    and every filter check box in that order and ends at `save`; `notebook` itself and a
+    page that does not scroll are no Tab stops (the tab bar is the stop; probe 7l: its
+    scroll buttons are stops while shown); Space on the focused `wallpaper_auto_rotate`
+    unchecks it and a second Space checks it. Control first (review S12s FIX-53): a
+    fixture dialog with a `QTabWidget` of two pages and a check box gives a chain that
+    holds the tab bar and no `QTabWidget` (Qt gives the focus of a widget with a focus
+    proxy to the proxy: one stop, `qapplication.cpp:2001-2014` at `v6.12.1`), and
+    `tab_failures` gives no line."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import (QCheckBox, QDialog, QTabBar, QTabWidget, QVBoxLayout,
+                                   QWidget)
+
+    fixture = QDialog()
+    rows = QVBoxLayout(fixture)
+    tabs = QTabWidget(fixture)
+    for title in ("One", "Two"):
+        tabs.addTab(QWidget(), title)
+    rows.addWidget(tabs)
+    rows.addWidget(QCheckBox("Below the tabs", fixture))
+    try:
+        _show(fixture)
+        tabs.tabBar().setFocus()
+        spin(timeout=0.02)
+        assert tabs.focusProxy() is tabs.tabBar()
+        assert tabs.focusPolicy() & Qt.FocusPolicy.TabFocus
+        chain, start = focus_chain(fixture)
+        assert start is tabs.tabBar(), start
+        assert [type(w) for w in chain] == [QTabBar, QCheckBox], chain
+        assert tab_failures(fixture) == []
+    finally:
+        fixture.close()
+        fixture.deleteLater()
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        dialog = rig.prefs
+        notebook = _dialogs.child(dialog, "notebook", QTabWidget)
+        bar = notebook.tabBar()
+        _show(dialog)
+        assert dialog.isActiveWindow(), "the offscreen dialog is not the active window"
+        notebook.setCurrentIndex(0)
+        bar.setFocus()
+        spin(timeout=0.02)
+        visited = []
+        for _ in range(notebook.count()):
+            QTest.keyClick(dialog.focusWidget() or dialog, Qt.Key.Key_Tab,
+                           Qt.KeyboardModifier.ControlModifier)
+            spin(timeout=0.02)
+            visited.append(notebook.currentIndex())
+        assert notebook.count() == 11 and visited == list(range(1, 11)) + [0], visited
+        QTest.keyClick(dialog.focusWidget() or dialog, Qt.Key.Key_Tab,
+                       Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        spin(timeout=0.02)
+        assert notebook.currentIndex() == 10, notebook.currentIndex()
+
+        dialog.select_page("effects_box")
+        bar.setFocus()
+        spin(timeout=0.02)
+        assert dialog.focusWidget() is bar
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        filters = ["filter_" + f[1] for f in _prefs.file_options().filters]
+        assert start is bar and names[-1] == "save", names
+        want = ["wallpaper_auto_rotate", "wallpaper_display_mode"] + filters
+        assert [n for n in names if n in want] == want, names
+        assert "notebook" not in names and "effects_box" not in names, names
+        assert tab_failures(dialog) == []
+        check = _dialogs.child(dialog, "wallpaper_auto_rotate", QCheckBox)
+        check.setFocus()
+        spin(timeout=0.02)
+        states = [check.isChecked()]
+        for _ in range(2):
+            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
+            spin(timeout=0.02)
+            states.append(check.isChecked())
+        assert states == [True, False, True], states
+    finally:
+        rig.prefs.close()
+        rig.close()

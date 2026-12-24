@@ -146,3 +146,40 @@ def test_ax01_names_and_roles(case, rig):
         assert ax_failures(top, {"favorites_folder_chooser"}, seen) == [], seen
         assert len(seen) == 1 and seen[0][1] == "Button", seen
         top.deleteLater()
+
+
+# ---- AX-01, Preferences shell and Wallpaper tab (TP-7.2a, `[7.2a2]`) ----------------------------
+
+
+def test_ax01_preferences(tmp_path, watchdog):  # noqa: F811
+    """AX-01 (RED-B; [Q-24] C8), on the built, unshown Preferences dialog with the
+    Wallpaper page current: no line from `ax_failures` over the ids of
+    `_prefs.entries(DONE_TABS)` with one id per filter check box; the row met the tab bar
+    of `notebook` as `PageTabList` named "Wallpaper", `save` as `Button` named "Close",
+    `wallpaper_auto_rotate` as `CheckBox`, `wallpaper_display_mode` as `ComboBox` with a
+    name, and every filter check box as `CheckBox` with a name."""
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        top.select_page("effects_box")
+        filters = ["filter_" + f[1] for f in _prefs.file_options().filters]
+        ids = {row["id"] for row in _prefs.entries(bindings.DONE_TABS)} | set(filters)
+        seen = []
+        failures = ax_failures(top, ids, seen)
+        for row in seen:
+            print("AX-01 preferences: %s role %s name %r" % row)
+        assert failures == [], failures
+        met = {label.split(" (")[0]: (role, name) for label, role, name in seen}
+        assert ("PageTabList", "Wallpaper") in [(r, n.replace("&", "")) for r, n in met.values()]
+        assert (met["save"][0], met["save"][1].replace("&", "")) == ("Button", "Close"), met
+        assert met["wallpaper_auto_rotate"][0] == "CheckBox"
+        assert met["wallpaper_display_mode"][0] == "ComboBox"
+        assert all(met[name][0] == "CheckBox" and met[name][1] for name in filters), met
+        assert len(filters) >= 7
+    finally:
+        rig.close()

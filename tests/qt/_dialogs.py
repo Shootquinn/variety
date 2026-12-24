@@ -20,7 +20,8 @@ The interface the 7.1d suite fixes (DECLARED, red stage S10e2) is in the docstri
 - `walk(top)`: the trace's widget list: the top-level and every child widget, shown or hidden,
   as `{"objectName", "class"}`; `class` is the first PySide6 class of the widget's MRO (a
   dialog subclass reads `QDialog`); a name that starts with `qt_` (a Qt-internal child) reads
-  as no name.
+  as no name. The children of a `QTabBar` (the two scroll buttons Qt builds, named without
+  `qt_`) are left out: they have no Glade origin (review S12s FIX-52).
 """
 
 import json
@@ -181,10 +182,12 @@ def qt_class(widget):
 
 
 def walk(top):
-    from PySide6.QtWidgets import QWidget
+    from PySide6.QtWidgets import QTabBar, QWidget
 
     out = []
     for widget in [top] + top.findChildren(QWidget):
+        if isinstance(widget.parentWidget(), QTabBar):
+            continue
         name = widget.objectName()
         out.append({"objectName": "" if name.startswith("qt_") else name,
                     "class": qt_class(widget)})

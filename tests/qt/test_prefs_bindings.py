@@ -192,7 +192,8 @@ def test_pb01_binding_kinds(case, make, tmp_path):
     fx.close()
 
 
-@pytest.mark.parametrize("case", ["delayed", "coalesce", "slow", "loading", "fresh", "error"])
+@pytest.mark.parametrize("case", ["delayed", "coalesce", "slow", "loading", "close",
+                                  "window_close", "fresh", "error"])
 def test_pa01_apply_timing(case, make, monkeypatch):
     """PA-01 (RED-B; delays in milliseconds on the `Scheduler`). [delayed] one change → 0
     `write` at 99 ms, one `write` and one `reload_config` at 100 ms; with `facade.running`
@@ -202,7 +203,12 @@ def test_pa01_apply_timing(case, make, monkeypatch):
     `write` at 999 ms, one at 1,000; a check change 500 ms after a text change replaces the
     pending apply: one `write`, at 600 ms. [loading] `load()` of a file whose values differ
     from the widgets → `loading` True for 1,000 ms and 0 `write` after 5,000; a user change
-    while `loading` posts nothing.
+    while `loading` posts nothing. [close] `save` clicked → hidden, one `trigger_download`
+    and 0 `write` at the click; 0 `write` at 99 ms; one `write` and one `reload_config` at
+    100 ms; a click while `loading` → hidden, one `trigger_download`, no apply. [window_close]
+    the window closed → hidden, one `trigger_download`, 0 `write` after 1,000 ms; with an
+    apply pending from an earlier change the close leaves it: one `write` at its time
+    (W2-SE1 N-7).
     [fresh] an attribute no row binds, changed in the file by another writer
     after `load()`, keeps the file's value at the apply. [error] `write` raising → one
     `alert`, 0 `reload_config`, the dialog still shown, and the next change applies; `write`
@@ -211,12 +217,60 @@ def test_pa01_apply_timing(case, make, monkeypatch):
     from variety.qt.preferences import bindings
 
     assert (bindings.FAST_MS, bindings.SLOW_MS, bindings.LOADING_MS) == (100, 1000, 1000)
-    rig = make("wallpaper_auto_rotate = True\nchange_interval = 900\n", dialog=False)
+    rig = make("wallpaper_auto_rotate = True\nchange_interval = 900\n",
+               dialog=case in ("close", "window_close"))
     clock = rig.scheduler
     writes = _prefs.count_writes(monkeypatch)
 
     def state():
         return len(writes), _prefs.calls(rig, "reload_config")
+
+    if case in ("close", "window_close"):
+        from PySide6.QtWidgets import QPushButton
+
+        dialog = rig.prefs
+        save = dialog.findChild(QPushButton, "save")
+        assert dialog.binder.loading is True  # the constructor ends with `reload()`
+        dialog.show()
+        if case == "close":
+            save.click()
+            assert dialog.isVisible() is False
+            assert _prefs.calls(rig, "trigger_download") == 1
+            clock.advance(5000)
+            assert state() == (0, 0), state()  # clicked while loading: no apply
+            dialog.reload()
+            clock.advance(bindings.LOADING_MS)
+            dialog.show()
+            save.click()
+            assert dialog.isVisible() is False
+            assert (_prefs.calls(rig, "trigger_download"), state()) == (2, (0, 0))
+            clock.advance(99)
+            assert state() == (0, 0), state()
+            clock.advance(1)
+            assert state() == (1, 1), state()
+            clock.advance(5000)
+            assert state() == (1, 1), state()
+            return
+        clock.advance(bindings.LOADING_MS)
+        dialog.close()
+        assert dialog.isVisible() is False
+        assert _prefs.calls(rig, "trigger_download") == 1
+        clock.advance(1000)
+        assert state() == (0, 0), state()
+        dialog.reload()
+        clock.advance(bindings.LOADING_MS)
+        dialog.show()
+        dialog.binder.post(bindings.FAST_MS)  # an earlier change
+        clock.advance(40)
+        dialog.close()
+        assert (dialog.isVisible(), _prefs.calls(rig, "trigger_download")) == (False, 2)
+        clock.advance(59)
+        assert state() == (0, 0), state()
+        clock.advance(1)
+        assert state() == (1, 1), state()
+        clock.advance(5000)
+        assert state() == (1, 1), state()
+        return
 
     fx = Fixture(rig)
     if case == "loading":

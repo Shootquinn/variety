@@ -9,7 +9,8 @@ holds:
 - `ids`: the Glade ids of its widgets (or the ids of added widgets);
 - `tab`: the notebook page id;
 - `kind`, one of `KINDS`. `check`: `ids[0]` is a `QCheckBox`. `combo`: `ids[0]` is a
-  `QComboBox` whose item data is the option value. `folder`: `ids[0]` gives a
+  `QComboBox` whose item data is the option value; with no current item the option keeps
+  its value. `folder`: `ids[0]` gives a
   `FolderChooser`. `time`: `ids` is (a `QLineEdit`, a unit `QComboBox` whose item data is the
   unit in seconds); `minimum` is the least number of seconds written (upstream `read_time`).
   `custom`: `load(find, options)` sets the widgets and `save(find, options)` writes the
@@ -23,7 +24,9 @@ holds:
 {controller id: its checked state} and returns the dependent's enabled state.
 `Binder.evaluate()` is the one function that sets the enabled state of a dependent, after
 every load and every change of a controller. `DONE_TABS` names the notebook pages whose
-controls are bound.
+controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`. Its `filters` row is
+`FILTERS_ROW`, a `custom` row on the part `filters_grid` (`fill(filters)`, `boxes`):
+upstream sets the flag of each `options.filters` entry in place (`:1088-1089`).
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
@@ -58,7 +61,7 @@ LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "folder", "time", "custom")
 ADDED_OPTIONS = ()
-DONE_TABS = ()
+DONE_TABS = ("effects_box",)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,7 +77,24 @@ class Row:
     minimum: int = 5
 
 
-TABLE = []
+def _filters_load(find, options):
+    find("filters_grid").fill(options.filters)
+
+
+def _filters_save(find, options):
+    boxes = find("filters_grid").boxes
+    for f in options.filters:
+        if f[1] in boxes:
+            f[0] = boxes[f[1]].isChecked()
+
+
+FILTERS_ROW = Row("filters", ("filters_grid",), "effects_box", "custom",
+                  load=_filters_load, save=_filters_save)
+TABLE = [
+    Row("wallpaper_auto_rotate", ("wallpaper_auto_rotate",), "effects_box", "check"),
+    Row("wallpaper_display_mode", ("wallpaper_display_mode",), "effects_box", "combo"),
+    FILTERS_ROW,
+]
 SENSITIVITY = []
 
 
@@ -160,7 +180,9 @@ class Binder:
         elif row.kind == "check":
             setattr(options, row.attr, self.find(row.ids[0]).isChecked())
         elif row.kind == "combo":
-            setattr(options, row.attr, self.find(row.ids[0]).currentData())
+            combo = self.find(row.ids[0])
+            if combo.currentIndex() >= 0:
+                setattr(options, row.attr, combo.currentData())
         elif row.kind == "folder":
             setattr(options, row.attr, self.find(row.ids[0]).get_folder())
         elif row.kind == "time":

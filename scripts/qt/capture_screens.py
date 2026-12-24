@@ -1,7 +1,7 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4,7_1} --out DIR [--scales A,B,...] [--scale S]
+Usage: capture_screens.py --step {fixture,6_4,7_1,7_2} --out DIR [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
 
@@ -33,6 +33,15 @@ runs with `QT_QPA_FONTDIR` = the Windows fonts folder and the application font
 `NATIVE_FONT`, the native font metrics (standard part E, row Native fonts offscreen); on a
 host without that folder the offscreen font stays.
 
+`--step 7_2` (TP-7.2a CS-10): the Preferences dialog, built by `tests/qt/_builder.py`
+`build_prefs` with the slideshow capability (11 pages) on a new profile and never shown,
+the Wallpaper page current, dialog `preferences`, tab `wallpaper`. States: `defaults`,
+`all_on` (`wallpaper_auto_rotate` and every filter check box checked) and, from the `fit`
+child, `fit` (640 x 312, with the status message `FIT_STATUS`). The
+children, the font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is
+set for the ids of `_prefs.entries(DONE_TABS)` and for the filter check boxes. The pages
+of 7.2b and Step 8 join the step's set as they land.
+
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
 `child_argv`: under `offscreen` through `tests/_harness/child.py` (armed; it sets
@@ -57,7 +66,8 @@ on), `palette` (the eight roles of `PALETTE` as `#rrggbb`), `color_scheme_reques
 `--color-scheme` value) and, on a `7_1` screen, `not_captured`. Per widget: `manifest_id`
 (the `objectName` when it is a Glade id or hand-row id of the dialog's `.ui` file, else
 null), `tooltip`, `buddy_of` (a label's buddy), `focus_index` (the position among the
-visible, enabled widgets with `TabFocus` along `nextInFocusChain()` from the top-level),
+visible, enabled widgets with `TabFocus` and no focus proxy along `nextInFocusChain()`
+from the top-level),
 `in_viewport` (False for a widget inside a scroll area that does not lie wholly inside
 the viewport) and `text_clipped` (a label without word wrap narrower than its size hint,
 a wrapped label lower than its height for its width, a check box narrower than its size
@@ -117,7 +127,9 @@ OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` ×
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
-STEPS = ("fixture", "6_4", "7_1")
+STEPS = ("fixture", "6_4", "7_1", "7_2")
+DIALOG_STEPS = ("7_1", "7_2")  # the steps with a `fit` child and the native font
+FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 # step 7_1: capture name -> (module of `variety.qt.dialogs`, class, `.ui` file)
@@ -198,13 +210,15 @@ def _text(widget):
 
 
 def _focus_order(top):
-    """The visible, enabled widgets of `top` with `TabFocus`, in focus-chain order."""
+    """The visible, enabled widgets of `top` with `TabFocus` and no focus proxy, in
+    focus-chain order (Qt gives the focus of a widget with a proxy to the proxy: one
+    stop; review S12s FIX-53)."""
     from PySide6.QtCore import Qt
 
     order, widget = [], top.nextInFocusChain()
     while widget is not None and widget is not top and widget not in order:
         if (widget.focusPolicy() & Qt.FocusPolicy.TabFocus and widget.isEnabled()
-                and widget.isVisibleTo(top)):
+                and widget.isVisibleTo(top) and widget.focusProxy() is None):
             order.append(widget)
         widget = widget.nextInFocusChain()
     return order
@@ -281,6 +295,13 @@ def sidecar_widgets(top, ids=()):
 
 def _grab(top):
     return top.grab()
+
+
+def _settle(app, top):
+    """Lay the unshown `top` out: one grab, dropped, then an event pass, where a scroll bar
+    the layout no longer needs hides (probe 7u; review S12 FIX-40)."""
+    _grab(top)
+    app.processEvents()
 
 
 def _one_color(image):
@@ -471,8 +492,7 @@ def _capture_dialogs(app, out, args, rig, _profile):
                     top.resize(*FIT)
                 else:
                     top.resize(top.sizeHint())
-                _grab(top)  # lays the unshown dialog out (probe 7u); the image is dropped
-                app.processEvents()  # a scroll bar the layout no longer needs hides here
+                _settle(app, top)
                 values = {"busy": state == "all_on"} if busy else {}
                 failures.append(_write(app, out, args, name, "main", state, top, values,
                                        ids=ids, not_captured=skipped))
@@ -483,27 +503,75 @@ def _capture_dialogs(app, out, args, rig, _profile):
     return failures
 
 
-CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs}
+def _capture_preferences(app, out, args, rig, _profile):
+    from PySide6.QtWidgets import QCheckBox
+
+    from tests.qt import _prefs
+    from variety.qt.preferences import bindings
+
+    if args.fit and args.text_size["effective"] != 1.0:
+        return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
+                % args.text_size["effective"]]
+    top = rig.prefs
+    top.select_page("effects_box")
+    boxes = [box for box in top.findChildren(QCheckBox)
+             if box.objectName().startswith("filter_")]
+    ids = ({row["id"] for row in _prefs.entries(bindings.DONE_TABS)}
+           | {box.objectName() for box in boxes})
+    failures = []
+    for state in (("fit",) if args.fit else STATES):
+        if state == "all_on":
+            for box in boxes + [top.find("wallpaper_auto_rotate")]:
+                box.setChecked(True)
+        if state == "fit":
+            rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
+            top.update_status()
+            top.resize(*FIT)
+        else:
+            top.resize(top.sizeHint())
+        _settle(app, top)
+        values = {"wallpaper_auto_rotate": top.find("wallpaper_auto_rotate").isChecked(),
+                  "filters": {box.objectName(): box.isChecked() for box in boxes},
+                  "status_message": top.status_message.text()}
+        failures.append(_write(app, out, args, "preferences", "wallpaper", state, top,
+                               values, ids=ids, not_captured=[]))
+    return failures
+
+
+CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs,
+            "7_2": _capture_preferences}
 
 
 def _text_rig(args, profile):
     """The builder's rig at the child's text factor. Sets `args.text_size` (the sidecar key),
-    `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`)."""
+    `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`). Step
+    `7_2`: the rig of `build_prefs` with the slideshow capability and its dialog, built
+    after the text size is applied."""
     import types
 
     from tests.qt import _builder
     from variety.platform.fake import FakePlatform
 
-    platform = FakePlatform(profile)
-    platform.set_capabilities(lock_screen=False, slideshow=False)
-    platform.set_text_scale(args.text_scale)
-    rig = _builder.build(profile, platform=platform)
     follow = args.own_text_size is None
     percent = OWN_TEXT_MIN if follow else args.own_text_size
-    rig.engine.options = types.SimpleNamespace(text_size_system=follow,
-                                               text_size_percent=percent)
+    if args.step == "7_2":
+        rig = _builder.build_prefs(profile, slideshow=True, dialog=False)
+        rig.platform.set_text_scale(args.text_scale)
+        rig.engine.options.text_size_system = follow
+        rig.engine.options.text_size_percent = percent
+    else:
+        platform = FakePlatform(profile)
+        platform.set_capabilities(lock_screen=False, slideshow=False)
+        platform.set_text_scale(args.text_scale)
+        rig = _builder.build(profile, platform=platform)
+        rig.engine.options = types.SimpleNamespace(text_size_system=follow,
+                                                   text_size_percent=percent)
     rig.shell.apply_text_size()
     rig.app.processEvents()  # the font change reaches the menus before the first grab
+    if args.step == "7_2":
+        from variety.qt.preferences.dialog import PreferencesDialog
+
+        rig.prefs = PreferencesDialog(rig.shell)
     effective = rig.shell.text_factor()
     args.text_size = {"system": args.text_scale, "follow": follow, "percent": percent,
                       "effective": effective}
@@ -554,7 +622,7 @@ def _run_scale(args):
     from PySide6.QtWidgets import QApplication
 
     fonts = os.path.join(os.environ.get("WINDIR", ""), "Fonts")
-    native_font = (args.step == "7_1" and args.platform == "offscreen"
+    native_font = (args.step in DIALOG_STEPS and args.platform == "offscreen"
                    and os.path.isdir(fonts))
     if native_font:
         os.environ["QT_QPA_FONTDIR"] = fonts
@@ -699,7 +767,7 @@ def _run_children(args, out, extra=()):
                 return code
             effective = (text_scale if args.own_text_size is None
                          else args.own_text_size / 100.0)
-            if args.step != "7_1" or effective != 1.0:
+            if args.step not in DIALOG_STEPS or effective != 1.0:
                 continue
             with tempfile.TemporaryDirectory(prefix="capture-fit-") as folder:
                 try:

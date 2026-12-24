@@ -174,3 +174,74 @@ def test_gt02_handlers(rig):
         finally:
             top.deleteLater()
     assert failures == {name: [] for name in _dialogs.D2}, failures
+
+
+# ---- GT-02, Preferences shell and Wallpaper tab (TP-7.2a, `[7.2a2]`) ----------------------------
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 (RED-B), on the built, unshown Preferences dialog with the slideshow
+    capability. The expected set is `_prefs.entries(DONE_TABS)`: the entries outside every
+    tab (`preferences_variety_dialog`, `dialog-action_area1`, `save`, `notebook`,
+    `status_message`), the entries and hand rows of the done tabs, and the page root of
+    every other tab; the repeated row `filter_<name>` stands for one check box per
+    `options.filters` entry. [forward] 0 missing, 0 wrong class, and the set holds the
+    Wallpaper ids. [reverse] 0 extra; control first: the walk of a fixture `QTabWidget`
+    holds no `QToolButton`, while `findChildren(QToolButton)` gives the two scroll
+    buttons Qt puts in a `QTabBar` (`_dialogs.walk` leaves out every child of a
+    `QTabBar`; review S12s FIX-52). [handlers] the handlers
+    listed by the entries that need a widget are those of `save` and of the Wallpaper
+    entries (and `destroy` of the top-level, which `findChildren` does not give); each has
+    a receiver by the TP-7.1d criterion, and
+    `wallpaper_display_mode`, which lists two handlers on `changed`, has two receivers."""
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtWidgets import QComboBox, QTabWidget, QToolButton, QWidget
+
+    from tests._harness import glade_trace
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        rows = _prefs.entries(bindings.DONE_TABS)
+        ids = {row["id"] for row in rows}
+        assert {"save", "notebook", "status_message", "wallpaper_auto_rotate",
+                "wallpaper_display_mode", "wallpaper_mode_description", "filter_<name>",
+                "display_mode_label", "general_tab_box", "donate_box"} <= ids, sorted(ids)
+        names = _prefs.filter_names(_prefs.file_options())
+        missing, extra, wrong = glade_trace.trace(rows, _dialogs.walk(top),
+                                                  _dialogs.waivers(), names)
+        if case == "forward":
+            assert (missing, wrong) == ([], []), (missing, wrong)
+        elif case == "reverse":
+            fixture = QTabWidget()
+            fixture.setObjectName("fixture_tabs")
+            for title in ("One", "Two"):
+                fixture.addTab(QWidget(), title)
+            buttons = fixture.findChildren(QToolButton)
+            walked = _dialogs.walk(fixture)
+            fixture.deleteLater()
+            assert len(buttons) == 2, [b.objectName() for b in buttons]
+            assert [w for w in walked if w["class"] == "QToolButton"] == [], walked
+            assert {"fixture_tabs"} <= {w["objectName"] for w in walked}
+            assert [w for w in walked if w["class"] == "QTabBar"] != [], walked
+            assert extra == [], extra
+        else:
+            listed = sorted((row["id"], h["signal"]) for row in rows
+                            if glade_trace.needs_widget(row["class"])
+                            for h in row.get("handlers") or ())
+            assert listed == [("preferences_variety_dialog", "destroy"), ("save", "clicked"),
+                              ("wallpaper_auto_rotate", "toggled"),
+                              ("wallpaper_display_mode", "changed"),
+                              ("wallpaper_display_mode", "changed")], listed
+            widgets = [row for row in rows if glade_trace.needs_widget(row["class"])
+                       and row["id"] != "preferences_variety_dialog"]
+            assert _unconnected(top, widgets) == []
+            combo = _dialogs.child(top, "wallpaper_display_mode", QComboBox)
+            assert combo.receivers(SIGNAL("currentIndexChanged(int)")) >= 2
+    finally:
+        rig.close()
