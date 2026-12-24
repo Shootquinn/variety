@@ -17,7 +17,8 @@ to return. The outer drain then runs every due handle and arms the timer. `_drai
 cleared in a `finally`; a drain that an exception ends before the timer is armed posts one
 wake when the queue is not empty. Count rule (QS-02 [idle]; S6 C-12): the drains that pass
 the guard = submissions + timer shots + at most one per such exception; an idle queue with
-a handle 10 s ahead runs no drain.
+a handle 10 s ahead runs no drain. `in_callback()` returns `_draining` (a method of this
+class; the `Scheduler` Protocol has no such member): `Shell.run_modal` reads it (QSH-06).
 """
 
 import math
@@ -60,6 +61,10 @@ class QtScheduler(_Queue):
 
     def owner_thread(self):
         return self._owner
+
+    def in_callback(self):
+        """True while a scheduler callback runs on the GUI thread (S6r, W2-SE1 F-4)."""
+        return self._draining
 
     def start(self):
         with self._cond:

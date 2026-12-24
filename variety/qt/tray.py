@@ -3,10 +3,10 @@
 `:369-407`; `VarietyWindow.py` at `07dab4c`: `update_favorites_menuitems` `:695-722`,
 `update_indicator` `:724-919`, `update_indicator_icon` `:2570-2586`).
 
-`Tray(facade, ui_port, platform)` (S16r F-1) is built on the GUI thread after the port. It
-uses `ui_port.tray_icon` (6.3b) as `Tray.icon`, sets `Tray.menu` as its context menu and
-attaches itself as `ui_port.tray`; `QtUIPort.refresh_tray(state)` then calls
-`Tray.refresh(state)`. `Tray.actions`
+`Tray(facade, platform, scheduler, icon, shell)` (S16r F-1; S6r, W2-SE1 F-1, N-4) is built on
+the GUI thread by `variety.qt.shell.Shell`, which hands it the tray icon (`Tray.icon`) and
+itself (`Tray.shell`); the tray holds no port. It sets `Tray.menu` as the icon's context menu;
+`Shell.refresh_tray(state)` calls `Tray.refresh(state)`. `Tray.actions`
 maps each `tests/qt/indicator_menu_spec.json` `id` (the upstream `Indicator` attribute) to its
 `QAction`; a submenu id maps to the `QAction` of the submenu. Labels are the upstream `_()`
 strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist when
@@ -14,16 +14,19 @@ strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist
 
 Actions call `EngineFacade` members on `facade`, `manual=True` where upstream passed a widget.
 UI-side handlers: Copy to Clipboard → `clipboard.copy_quote`; History, Wallpaper Selector,
-Recent Downloads → `ui_port.thumbs_toggle(kind)` (windows at 8.3; the check mark follows
-`Tray.thumbs_showing(kind)`, False until then); Preferences, Quote Preferences, Where is it
-from?, Donate → `ui_port.show_preferences()` (pages at 7.2), Donate also
-`platform.open_url(DONATE_URL)`; About logs (dialog at 7.1).
+Recent Downloads → `shell.thumbs_toggle(kind)` (windows at 8.3; the check mark follows
+`shell.thumbs_showing(kind)`, False until then); Preferences → `shell.show_preferences()`,
+Quote Preferences → `shell.show_preferences(page="quotes_box")`, Where is it from? →
+`shell.show_preferences(focus_current=True)`, Donate →
+`shell.show_preferences(page="donate_box")` and `platform.open_url(DONATE_URL)` (upstream
+`VarietyWindow.py:342-345`; pages at 7.2); About → `shell.show_about()` (dialog at 7.1d).
 
 `refresh(state)` is the UI half of `update_indicator` and `update_indicator_icon`: one pass over
 the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
 `variety-indicator*.png`; a readable image path is used as the icon. After an automatic change
 Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
-values of the latest state. The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
+values of the latest state; the delay is one `scheduler.call_later` handle, cancelled by the
+next refresh (no `QTimer` here, QB-02). The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
 cleared and refilled on each refresh with `deleteable`; without it the entry has no menu.
 
 Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
@@ -35,7 +38,6 @@ import functools
 import logging
 import os
 
-from PySide6.QtCore import QTimer
 from PySide6.QtGui import QAction, QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
@@ -59,23 +61,20 @@ def _plain(text):
 
 
 class Tray:
-    def __init__(self, facade, ui_port, platform):
+    def __init__(self, facade, platform, scheduler, icon, shell):
         self.facade = facade
-        self.ui_port = ui_port
         self.platform = platform
-        self.icon = ui_port.tray_icon
+        self.scheduler = scheduler
+        self.icon = icon
+        self.shell = shell
         self.icon_path = None
         self.actions = {}
-        self.thumbs_showing = lambda kind: False  # the 8.3 thumbs windows replace it
         self._state = None
-        self._reenable = QTimer()
-        self._reenable.setSingleShot(True)
-        self._reenable.timeout.connect(self._file_operations)
+        self._reenable = None  # the pending `call_later` handle of the 2 s re-enable
         self.menu = QMenu()
         self._build()
         self.icon.setContextMenu(self.menu)
         self.icon.activated.connect(self._activated)
-        ui_port.tray = self
 
     # ---- menu (indicator.py:59-312) -----------------------------------------------------------
 
@@ -126,7 +125,8 @@ class Tray:
         im.addSeparator()
         add(im, "pause_resume", _("Pause on current"), lambda: e.on_pause_resume())
         im.addSeparator()
-        add(im, "focus", _("Where is it from?"), self.ui_port.show_preferences)
+        add(im, "focus", _("Where is it from?"),
+            lambda: self.shell.show_preferences(focus_current=True))
         add(im, "no_effects", _("Show without effects"),
             lambda checked: e.toggle_no_effects(checked), check=True)
         add(im, "google_image", _("Google Image Search"), lambda: e.google_image_search())
@@ -154,7 +154,8 @@ class Tray:
         add(qm, "google_quote_text", _("Google Quote"), lambda: e.google_quote_text())
         add(qm, "google_quote_author", _("Google Author"), lambda: e.google_quote_author())
         qm.addSeparator()
-        add(qm, "quotes_preferences", _("Preferences..."), self.ui_port.show_preferences)
+        add(qm, "quotes_preferences", _("Preferences..."),
+            lambda: self.shell.show_preferences(page="quotes_box"))
         add(qm, "quotes_disable", _("Turn off"), lambda: e.disable_quotes())
         m.addSeparator()
 
@@ -168,17 +169,17 @@ class Tray:
             m.addSeparator()
             add(m, "slideshow", _("Start Slideshow"), lambda: e.on_start_slideshow())
         m.addSeparator()
-        add(m, "preferences", _("Preferences..."), self.ui_port.show_preferences)
-        add(m, "about", _("About"), lambda: logger.info("qt ui: about (dialog at 7.1)"))
+        add(m, "preferences", _("Preferences..."), lambda: self.shell.show_preferences())
+        add(m, "about", _("About"), lambda: self.shell.show_about())
         add(m, "donate", _("Donate"), self._donate)
         add(m, "quit", _("Quit"), lambda: e.on_quit())
 
     def _thumbs(self, name):
-        self.ui_port.thumbs_toggle(name)
-        self.actions[name].setChecked(bool(self.thumbs_showing(name)))
+        self.shell.thumbs_toggle(name)
+        self.actions[name].setChecked(bool(self.shell.thumbs_showing(name)))
 
     def _donate(self):
-        self.ui_port.show_preferences()
+        self.shell.show_preferences(page="donate_box")
         self.platform.open_url(DONATE_URL)
 
     def _activated(self, reason):
@@ -200,10 +201,12 @@ class Tray:
         a["focus"].setEnabled(state.has_source)
         a["trash"].setVisible(bool(file))
         self._favorites_labels(state.favs_op)
-        self._reenable.stop()
+        if self._reenable is not None:
+            self.scheduler.cancel(self._reenable)
+            self._reenable = None
         self._file_operations(hold=state.auto_changed)
         if state.auto_changed:
-            self._reenable.start(REENABLE_MS)
+            self._reenable = self.scheduler.call_later(REENABLE_MS, self._reenabled)
 
         a["show_origin"].setVisible(bool(state.origin_label))
         a["show_origin"].setEnabled(state.origin_enabled)
@@ -221,7 +224,7 @@ class Tray:
         a["rating"].setMenu(self.rating_menu if state.deleteable else None)
 
         for name in THUMBS:
-            a[name].setChecked(bool(self.thumbs_showing(name)))
+            a[name].setChecked(bool(self.shell.thumbs_showing(name)))
         a["downloads"].setVisible(state.has_downloaders)
         a["downloads"].setEnabled(state.has_downloads)
         a["google_image"].setEnabled(state.has_image_url)
@@ -264,6 +267,10 @@ class Tray:
                          else _("Move to Favorites"))
             copy.setVisible(favs_op in ("copy", "both"))
             move.setVisible(favs_op in ("move", "both"))
+
+    def _reenabled(self):
+        self._reenable = None
+        self._file_operations()
 
     def _file_operations(self, hold=False):
         """Trash, Copy, Move sensitivity of the latest state; all off while `hold`."""

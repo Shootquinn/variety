@@ -104,7 +104,12 @@ def test_qb01_qt_boundary(case, tmp_path):
 # returns sorted `(file, line, text)` findings, `file` relative to `<root>`:
 # - `owner_findings(root)`: a call `Shell(` outside `app.py`; a call `QSystemTrayIcon(`, `Tray(`
 #   or `ClipboardWatcher(` outside `shell.py` (a bare name or the last attribute of a chain);
-#   line 0 when the owning file holds no call of the name.
+#   line 0 when the owning file holds no call of the name. From `[7.1a2] fix` 2 (S6r; W2-SE1
+#   F-1 d, F-9, N-4): a call `QTimer(` outside `scheduler.py`; a call `singleShot(` anywhere;
+#   a call `_blocking.run_modal(` or a bare `run_modal(` outside `shell.py`; an attribute
+#   read `.shell` on a value named `ui_port`, `_ui_port` or `port` outside `ui_port.py`.
+# - `shell_builders(roots)`: over `tests/qt/**` and `scripts/qt/**`, a call `Shell(` outside
+#   `_builder.py`; line 0 when no `_builder.py` holds one.
 # - `fixed_sizes(root, waived)`: a call of a `SIZE_CALLS` method with a numeric literal anywhere
 #   in an argument (`resize(QSize(640, 312))` counts; `resize(w.sizeHint())` does not).
 # - `color_literals(root, waived)`: a `QColor(`, `QColor.<maker>(`, `QBrush(` or `QPen(` call
@@ -112,14 +117,23 @@ def test_qb01_qt_boundary(case, tmp_path):
 #   names of `GLOBAL_COLORS`); a `setStyleSheet` call whose text holds `#` + hex digits,
 #   `rgb(`, `rgba(` or a `color` / `background` property whose value does not start with
 #   `palette(`; a `setColor` / `setBrush` call with a literal argument (S4 FIX-4, C-7).
-# - `waivers(csv)`: the `(file, line)` set of `tests/qt/glade_waivers.csv` rows whose `Glade id`
-#   reads `variety/qt/<file>:<line>`; a waived finding is dropped.
+# - `waivers(csv)`: the `(file, line, call)` set of `tests/qt/glade_waivers.csv` rows whose
+#   `Glade id` reads `variety/qt/<file>:<line>:<call>` (S6r; W2-SE1 F-9); a row waives that
+#   call on that line alone. `call` is the method name of a size finding and the first word
+#   of a color finding's text (`QColor`, `GlobalColor`, `setStyleSheet`, `setColor`).
+# - `waivable(root)`: the `(file, line, call)` set of every size and color finding with no
+#   waiver applied (GW-01 [stale] reads it).
 
 WAIVERS = CLONE / "tests" / "qt" / "glade_waivers.csv"
+TESTS_QT = CLONE / "tests" / "qt"
+SCRIPTS_QT = CLONE / "scripts" / "qt"
 OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
-         "ClipboardWatcher": "shell.py"}
+         "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py"}
+NOWHERE = {"singleShot"}
+PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",
-              "setMinimumSize", "setMaximumSize"}
+              "setMinimumSize", "setMaximumSize", "setMinimumWidth", "setMaximumWidth",
+              "setMinimumHeight", "setMaximumHeight"}
 COLOR_SETTERS = {"setColor", "setBrush"}
 COLOR_TEXT = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(")
 COLOR_PROPERTY = re.compile(r"(?<![\w-])(?:[a-z-]*color|background)\s*:(?!\s*palette\()")
@@ -127,7 +141,7 @@ COLOR_MAKERS = {"QColor", "QBrush", "QPen"}
 GLOBAL_COLORS = {"color0", "color1", "black", "white", "darkGray", "gray", "lightGray", "red",
                  "green", "blue", "cyan", "magenta", "yellow", "darkRed", "darkGreen", "darkBlue",
                  "darkCyan", "darkMagenta", "darkYellow", "transparent"}
-WAIVER_ID = re.compile(r"^variety/qt/(.+\.py):(\d+)$")
+WAIVER_ID = re.compile(r"^variety/qt/(.+\.py):(\d+):(\w+)$")
 
 
 def _trees(root):
@@ -156,8 +170,16 @@ def waivers(path=WAIVERS):
         for row in csv.DictReader(f):
             m = WAIVER_ID.match((row.get("Glade id") or "").strip())
             if m:
-                waived.add((m.group(1), int(m.group(2))))
+                waived.add((m.group(1), int(m.group(2)), m.group(3)))
     return waived
+
+
+def _run_modal_call(func):
+    """`_blocking.run_modal(` or a bare `run_modal(`; `shell.run_modal(` is the entry."""
+    if isinstance(func, ast.Name):
+        return func.id == "run_modal"
+    return (isinstance(func, ast.Attribute) and func.attr == "run_modal"
+            and _named(func.value) == "_blocking")
 
 
 def owner_findings(root):
@@ -170,7 +192,37 @@ def owner_findings(root):
                     owned.add(name)
                 else:
                     findings.append((rel, node.lineno, "%s(" % name))
+            elif isinstance(node, ast.Call) and _named(node.func) in NOWHERE:
+                findings.append((rel, node.lineno, "%s(" % _named(node.func)))
+            elif isinstance(node, ast.Call) and _run_modal_call(node.func):
+                if rel == "shell.py":
+                    owned.add("_blocking.run_modal")
+                else:
+                    findings.append((rel, node.lineno, "_blocking.run_modal("))
+            elif (isinstance(node, ast.Attribute) and node.attr == "shell"
+                  and isinstance(node.ctx, ast.Load) and _named(node.value) in PORT_NAMES
+                  and rel != "ui_port.py"):
+                findings.append((rel, node.lineno, "port.shell"))
     findings += [(OWNER[name], 0, "no %s( call" % name) for name in OWNER if name not in owned]
+    if "_blocking.run_modal" not in owned:
+        findings.append(("shell.py", 0, "no _blocking.run_modal( call"))
+    return sorted(findings)
+
+
+def shell_builders(roots):
+    """`Shell(` calls outside `_builder.py`, `file` as `<root name>/<path>`."""
+    findings, owned = [], False
+    for root in roots:
+        for rel, tree in _trees(root):
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and _named(node.func) == "Shell":
+                    if rel == "_builder.py":
+                        owned = True
+                    else:
+                        findings.append(("%s/%s" % (Path(root).name, rel), node.lineno,
+                                         "Shell("))
+    if not owned:
+        findings.append(("_builder.py", 0, "no Shell( call"))
     return sorted(findings)
 
 
@@ -179,7 +231,8 @@ def fixed_sizes(root, waived=()):
     for rel, tree in _trees(root):
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in SIZE_CALLS and (rel, node.lineno) not in waived
+                    and node.func.attr in SIZE_CALLS
+                    and (rel, node.lineno, node.func.attr) not in waived
                     and any(_number(n) for a in _arguments(node) for n in ast.walk(a))):
                 findings.append((rel, node.lineno, node.func.attr))
     return sorted(findings)
@@ -210,9 +263,15 @@ def color_literals(root, waived=()):
                 elif (isinstance(f, ast.Attribute) and f.attr in COLOR_SETTERS
                       and any(_literal(a) for a in args)):
                     text = "%s literal" % f.attr
-            if text is not None and (rel, node.lineno) not in waived:
+            if text is not None and (rel, node.lineno, text.split()[0]) not in waived:
                 findings.append((rel, node.lineno, text))
     return sorted(findings)
+
+
+def waivable(root):
+    """`(file, line, call)` of every size and color finding, no waiver applied."""
+    return ({(rel, line, text) for rel, line, text in fixed_sizes(root)}
+            | {(rel, line, text.split()[0]) for rel, line, text in color_literals(root)})
 
 
 def _planted_tree(tmp_path, source):
@@ -225,36 +284,74 @@ def _planted_tree(tmp_path, source):
 def test_qb02_one_owner(tmp_path):
     """QB-02: controls first, a planted module with a second `Shell(`, `QSystemTrayIcon(`,
     `Tray(` and `ClipboardWatcher(` → 1 hit each, with its line. Then `variety/qt/**`: `Shell(`
-    is called in `app.py` and nowhere else; the other three in `shell.py` and nowhere else."""
+    is called in `app.py` and nowhere else; the other three in `shell.py` and nowhere else.
+    `[7.1a2] fix` 2 (S6r; W2-SE1 F-1 d, F-9, N-4), one plant each: `QTimer(` (owner
+    `scheduler.py`), `singleShot(` (nowhere), `_blocking.run_modal(` (owner `shell.py`;
+    `shell.run_modal(` is no finding), a `.shell` read on a port value (a write is none); a
+    `Shell(` in a fixture copy of `tests/qt` beside `_builder.py`. Then `tests/qt/**` and
+    `scripts/qt/**`: `Shell(` in `_builder.py` and nowhere else."""
     root = _planted_tree(tmp_path, "s = Shell(e, u, p, sched, app)\n"
                                    "icon = QtWidgets.QSystemTrayIcon()\n"
-                                   "tray = Tray(e, u, p)\n"
-                                   "watcher = clipboard.ClipboardWatcher(e, c, sched)\n")
+                                   "tray = Tray(e, p, sched, icon, s)\n"
+                                   "watcher = clipboard.ClipboardWatcher(e, c, sched)\n"
+                                   "timer = QTimer()\n"
+                                   "QTimer.singleShot(0, f)\n"
+                                   "code = _blocking.run_modal(dialog)\n"
+                                   "tray = self.ui_port.shell.tray\n"
+                                   "code = self.shell.run_modal(dialog)\n"
+                                   "ui_port.shell = s\n")
     planted = [f for f in owner_findings(root) if f[0] == "planted.py"]
     assert planted == [("planted.py", 1, "Shell("), ("planted.py", 2, "QSystemTrayIcon("),
-                       ("planted.py", 3, "Tray("), ("planted.py", 4, "ClipboardWatcher(")]
+                       ("planted.py", 3, "Tray("), ("planted.py", 4, "ClipboardWatcher("),
+                       ("planted.py", 5, "QTimer("), ("planted.py", 6, "singleShot("),
+                       ("planted.py", 7, "_blocking.run_modal("),
+                       ("planted.py", 8, "port.shell")], planted
     findings = owner_findings(QT)
+    assert findings == [], findings
+    fixture = tmp_path / "tests_qt"
+    fixture.mkdir()
+    shutil.copy(TESTS_QT / "_builder.py", fixture / "_builder.py")
+    (fixture / "test_planted.py").write_text("shell = Shell(e, u, p, sched, app)\n",
+                                            encoding="utf-8")
+    assert shell_builders([fixture]) == [("tests_qt/test_planted.py", 1, "Shell(")]
+    findings = shell_builders([TESTS_QT, SCRIPTS_QT])
     assert findings == [], findings
 
 
 def test_qb03_fixed_sizes(tmp_path):
     """QB-03 (invariant at `f0fece5`): controls first, three planted calls → 3 hits, a call
-    sized from `sizeHint()` → none, and a waiver row for one planted line → 2 hits. Then
-    `variety/qt/**` with the waivers of `tests/qt/glade_waivers.csv`: 0 hits."""
+    sized from `sizeHint()` → none; `[7.1a2] fix` 2 (S6r; W2-SE1 F-9): four planted
+    `setMinimumWidth`, `setMaximumWidth`, `setMinimumHeight`, `setMaximumHeight` calls → 4
+    more. A waiver row `variety/qt/<file>:<line>:<call>` for one planted call → 6 hits; a
+    row whose call name differs from the call on its line and a row with no call name
+    waive nothing. Then `variety/qt/**` with the waivers of `tests/qt/glade_waivers.csv`:
+    0 hits."""
     root = _planted_tree(tmp_path, "w.setFixedSize(320, 160)\n"
                                    "w.resize(QSize(640, 312))\n"
                                    "w.setMinimumSize(width, 200)\n"
-                                   "w.resize(w.sizeHint())\n")
+                                   "w.resize(w.sizeHint())\n"
+                                   "w.setMinimumWidth(200)\n"
+                                   "w.setMaximumWidth(2 * 200)\n"
+                                   "w.setMinimumHeight(100)\n"
+                                   "w.setMaximumHeight(100)\n"
+                                   "w.setMinimumWidth(w.sizeHint().width())\n")
     planted = [f for f in fixed_sizes(root) if f[0] == "planted.py"]
     assert planted == [("planted.py", 1, "setFixedSize"), ("planted.py", 2, "resize"),
-                       ("planted.py", 3, "setMinimumSize")]
+                       ("planted.py", 3, "setMinimumSize"),
+                       ("planted.py", 5, "setMinimumWidth"),
+                       ("planted.py", 6, "setMaximumWidth"),
+                       ("planted.py", 7, "setMinimumHeight"),
+                       ("planted.py", 8, "setMaximumHeight")], planted
     rows = tmp_path / "waivers.csv"
     rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
                     "scroll_tip,r,c,a,6.4a\n"
-                    "variety/qt/planted.py:2,r,c,a,7.1a\n", encoding="utf-8")
-    assert waivers(rows) == {("planted.py", 2)}
+                    "variety/qt/planted.py:2:resize,r,c,a,7.1a\n"
+                    "variety/qt/planted.py:1:resize,r,c,a,7.1a\n"
+                    "variety/qt/planted.py:3,r,c,a,7.1a\n", encoding="utf-8")
+    assert waivers(rows) == {("planted.py", 2, "resize"), ("planted.py", 1, "resize")}
     waived = [f for f in fixed_sizes(root, waivers(rows)) if f[0] == "planted.py"]
-    assert [line for _file, line, _text in waived] == [1, 3], waived
+    assert [line for _file, line, _text in waived] == [1, 3, 5, 6, 7, 8], waived
+    assert ("planted.py", 2, "resize") in waivable(root)
     findings = fixed_sizes(QT, waivers())
     assert findings == [], findings
 

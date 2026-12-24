@@ -1,20 +1,19 @@
 """`QtUIPort`: the UIPort of the Qt shell (TP-6.3a UP-01; TP-7.1a QSH-02;
-`variety/core/ui_port.py` `UIPort`, 15 members; W2-SE1 N-2, F-2).
+`variety/core/ui_port.py` `UIPort`, 15 members; W2-SE1 N-2, F-1, F-2).
 
 `QtUIPort(scheduler)` is built without the engine. Every member raises `AssertionError` from an
 `if` test unless it runs on the scheduler's owner thread (the GUI thread; Threading rule, the
 `ThreadCheckingUIPort` rule at the Qt layer; no `assert` statement, which `python -O` removes,
 S16r F-6).
 
-The port holds three attributes that `variety.qt.shell.Shell` sets when it attaches: `shell`
-(None until then), `tray_icon` (the Shell's `QSystemTrayIcon`) and `tray` (set by
-`variety.qt.tray.Tray`). Eight members forward to the Shell and return its value: `notify`,
-`refresh_tray`, `alert` (`warning` as the Shell's third argument), `add_sources`,
-`show_welcome`, `ask_privacy`, `show_preferences`, `quit`. With no Shell attached each logs at
-INFO and returns its default (`add_sources` 0, `ask_privacy` False, as
-`HeadlessUIPort.ask_privacy`); `alert` shows no box (a box with no owner would hold the
-scheduler queue); `quit` still ends the application's event loop (the host's failed-start path,
-`variety/host.py` `_start`). Members owned by later parts log and return: `thumbs_*` (8.3).
+The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and `tray_icon` (the
+Shell's `QSystemTrayIcon`, read by the committed NT-01 and NT-02 until `[7.1b]`); it holds no
+other part (S6r, W2-SE1 F-1). All 15 members forward to the Shell and return its value:
+`alert` passes `warning` as the Shell's third argument and `thumbs_add` passes `at_front` as
+its third. With no Shell attached each logs at INFO and returns its default (`add_sources` 0,
+`ask_privacy` False, as `HeadlessUIPort.ask_privacy`); `alert` shows no box (a box with no
+owner would hold the scheduler queue); `quit` still ends the application's event loop (the
+host's failed-start path, `variety/host.py` `_start`).
 
 `tray_available()` is the module seam over `QSystemTrayIcon.isSystemTrayAvailable()` and
 `NOTIFY_MS` the balloon time; `Shell.notify` reads both through this module (TP-6.3b NT-01,
@@ -41,7 +40,6 @@ class QtUIPort:
         self._scheduler = scheduler
         self.shell = None
         self.tray_icon = None
-        self.tray = None
 
     def _on_gui_thread(self, member):
         owner = self._scheduler.owner_thread()
@@ -50,16 +48,11 @@ class QtUIPort:
                 "QtUIPort.%s called on thread %s; the thread rule requires the GUI thread %s"
                 % (member, threading.get_ident(), owner))
 
-    def _log(self, member, *args):
-        self._on_gui_thread(member)
-        logger.info("qt ui: %s%r", member, args)
-
     def _attached(self, member, *args):
         """The attached Shell after the thread check; with none, the call is logged at INFO."""
-        if self.shell is None:
-            self._log(member, *args)
-            return None
         self._on_gui_thread(member)
+        if self.shell is None:
+            logger.info("qt ui: %s%r", member, args)
         return self.shell
 
     def notify(self, title, message="", icon=None, important=False):
@@ -78,25 +71,39 @@ class QtUIPort:
             shell.alert(title, message, warning)
 
     def thumbs_mark_active(self, file, position=None):
-        self._log("thumbs_mark_active", file, position)
+        shell = self._attached("thumbs_mark_active", file, position)
+        if shell is not None:
+            shell.thumbs_mark_active(file, position)
 
     def thumbs_add(self, kind, file, *, at_front=False):
-        self._log("thumbs_add", kind, file, at_front)
+        shell = self._attached("thumbs_add", kind, file, at_front)
+        if shell is not None:
+            shell.thumbs_add(kind, file, at_front)
 
     def thumbs_remove(self, file):
-        self._log("thumbs_remove", file)
+        shell = self._attached("thumbs_remove", file)
+        if shell is not None:
+            shell.thumbs_remove(file)
 
     def thumbs_toggle(self, kind):
-        self._log("thumbs_toggle", kind)
+        shell = self._attached("thumbs_toggle", kind)
+        if shell is not None:
+            shell.thumbs_toggle(kind)
 
     def thumbs_repaint(self):
-        self._log("thumbs_repaint")
+        shell = self._attached("thumbs_repaint")
+        if shell is not None:
+            shell.thumbs_repaint()
 
     def options_changed(self):
-        self._log("options_changed")
+        shell = self._attached("options_changed")
+        if shell is not None:
+            shell.options_changed()
 
     def server_status_changed(self):
-        self._log("server_status_changed")
+        shell = self._attached("server_status_changed")
+        if shell is not None:
+            shell.server_status_changed()
 
     def add_sources(self, source_type, locations):
         shell = self._attached("add_sources", source_type, list(locations))
