@@ -1,4 +1,5 @@
 """The Platform seam: what the core asks of the operating system (TP-2.3; frozen at S10, 20 members; profile and hook-path signatures amended at S14).
+`text_scale`, the 21st member, was added at Step 7 by seam ruling TS-1.
 
 Records are in physical pixels and plain types. A backend subclasses
 `Platform` and implements every abstract member; an addition needs an SWE
@@ -60,6 +61,10 @@ MODES = frozenset({"os", "zoom", "centered", "scaled", "stretched", "spanned", "
 HOOK_EXTS = (".bat", ".cmd", ".ps1", ".py")
 HOOK_TIMEOUT = 10
 HOOK_HANDLED = 3
+# Top of the OS text factor and of the program's own text size (TP-7.1e; seam ruling TS-1;
+# [Q-20]). The Windows read, the `Options` clamp, the Preferences slider and the capture
+# script read this one constant.
+TEXT_SCALE_MAX = 2.25
 
 
 class NoInstance(Exception):
@@ -306,6 +311,13 @@ class Platform(abc.ABC):
         """Font file for a `fontspec` family, weight and style, or None.
 
         Never raises: no match or a registry error returns None."""
+
+    @abc.abstractmethod
+    def text_scale(self) -> float:
+        """The OS text factor (Windows "Text size"), 1.0 to `TEXT_SCALE_MAX` (the 21st
+        member; Step 7 seam ruling TS-1).
+
+        Never raises: a failed read returns 1.0. Not cached: the Qt shell polls it."""
 
     @abc.abstractmethod
     def capabilities(self) -> Capabilities:

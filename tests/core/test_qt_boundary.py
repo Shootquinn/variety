@@ -268,10 +268,71 @@ def color_literals(root, waived=()):
     return sorted(findings)
 
 
+APP_NAMES = {"QApplication", "QGuiApplication", "qApp", "app", "_app", "application"}
+FONT_OWNER = "shell.py"
+FONT_SIZE_CALLS = {"setPointSize", "setPointSizeF", "setPixelSize"}
+FONT_TEXT = re.compile(r"(?<![\w-])font(?:-size)?\s*:")
+
+
+def _application(node):
+    """True for a receiver that names the application: one of `APP_NAMES` (a bare name or the
+    last attribute of a chain, `self.app`) or a call `<x>.instance()`."""
+    if isinstance(node, ast.Call):
+        return isinstance(node.func, ast.Attribute) and node.func.attr == "instance"
+    return _named(node) in APP_NAMES
+
+
+def app_font_sites(root):
+    """`(file, line)` of every `setFont` call on the application under `root`."""
+    return sorted((rel, node.lineno) for rel, tree in _trees(root) for node in ast.walk(tree)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                  and node.func.attr == "setFont" and _application(node.func.value))
+
+
+def _font_literal(node):
+    """S10 FIX-3: `"QFont"` for a `QFont(` call whose size is a numeric literal (the second
+    positional argument or `pointSize=`); `"setStyleSheet"` for a `setStyleSheet` call with
+    a string literal that holds `font-size:` or `font:`; else None."""
+    if _named(node.func) == "QFont":
+        sizes = node.args[1:2] + [k.value for k in node.keywords if k.arg == "pointSize"]
+        return "QFont" if any(_number(a) for a in sizes) else None
+    if isinstance(node.func, ast.Attribute) and node.func.attr == "setStyleSheet" and any(
+            isinstance(n, ast.Constant) and isinstance(n.value, str)
+            and FONT_TEXT.search(n.value) for a in _arguments(node) for n in ast.walk(a)):
+        return "setStyleSheet"
+    return None
+
+
+def font_sizes(root, waived=()):
+    """`(file, line, call)` of every `setPointSize`, `setPointSizeF` and `setPixelSize` call
+    with a numeric literal in its arguments, and of every `_font_literal` call (S10 FIX-3),
+    with no waiver row."""
+    findings = []
+    for rel, tree in _trees(root):
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            text = _font_literal(node)
+            if (text is None and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in FONT_SIZE_CALLS
+                    and any(_number(n) for a in _arguments(node) for n in ast.walk(a))):
+                text = node.func.attr
+            if text is not None and (rel, node.lineno, text) not in waived:
+                findings.append((rel, node.lineno, text))
+    return sorted(findings)
+
+
+def font_findings(root, waived=()):
+    """QB-05: an application `setFont` outside `shell.py`, and each `font_sizes` row."""
+    return sorted([(rel, line, "QApplication.setFont") for rel, line in app_font_sites(root)
+                   if rel != FONT_OWNER] + font_sizes(root, waived))
+
+
 def waivable(root):
-    """`(file, line, call)` of every size and color finding, no waiver applied."""
+    """`(file, line, call)` of every size, color and font-size finding, no waiver applied."""
     return ({(rel, line, text) for rel, line, text in fixed_sizes(root)}
-            | {(rel, line, text.split()[0]) for rel, line, text in color_literals(root)})
+            | {(rel, line, text.split()[0]) for rel, line, text in color_literals(root)}
+            | set(font_sizes(root)))
 
 
 def _planted_tree(tmp_path, source):
@@ -382,3 +443,47 @@ def test_qb04_color_literals(tmp_path):
                        ("planted.py", 7, "setStyleSheet color")], planted
     findings = color_literals(QT, waivers())
     assert findings == [], findings
+
+
+def test_qb05_one_font_writer(tmp_path):
+    """QB-05 (RED-B; TP-7.1e, one writer): controls first, two plants → 2 hits (a
+    `QApplication.setFont` call outside `shell.py`, a `setPointSize` with a numeric literal);
+    `app.setFont` through `self.app` and through `QApplication.instance()` → 2 more; a
+    widget's `setFont`, a size computed from the base size and a `setPixelSize` with a
+    waiver row → none. S10 FIX-3, one plant each: `QFont("Segoe UI", 9)` and
+    `QFont(family, pointSize=11)` → `QFont`; a `setStyleSheet` literal with `font-size:` and
+    one with `font:` → `setStyleSheet`; `QFont(base)`, `QFont(family, size)` and a
+    `font-family:` sheet → none. Then `variety/qt/**` with the waivers of
+    `tests/qt/glade_waivers.csv`: 0 hits, and `shell.py` holds every application `setFont`
+    call, at least one."""
+    two = "QApplication.setFont(font)\nfont.setPointSize(12)\n"
+    root = _planted_tree(tmp_path, two)
+    planted = [f for f in font_findings(root) if f[0] == "planted.py"]
+    assert planted == [("planted.py", 1, "QApplication.setFont"),
+                       ("planted.py", 2, "setPointSize")], planted
+    (root / "planted.py").write_text(two + "self.app.setFont(font)\n"
+                                           "QApplication.instance().setFont(font)\n"
+                                           "label.setFont(font)\n"
+                                           "font.setPointSizeF(base * factor)\n"
+                                           "font.setPixelSize(14)\n"
+                                           "a = QFont(\"Segoe UI\", 9)\n"
+                                           "b = QtGui.QFont(family, pointSize=11)\n"
+                                           "label.setStyleSheet(\"font-size: 12pt\")\n"
+                                           "box.setStyleSheet(\"font: bold 10pt Arial\")\n"
+                                           "c = QFont(base)\n"
+                                           "d = QFont(family, size)\n"
+                                           "e.setStyleSheet(\"font-family: Arial\")\n",
+                                 encoding="utf-8")
+    rows = tmp_path / "waivers.csv"
+    rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
+                    "variety/qt/planted.py:7:setPixelSize,r,c,a,7.1e\n", encoding="utf-8")
+    planted = [f for f in font_findings(root, waivers(rows)) if f[0] == "planted.py"]
+    assert [(line, text) for _file, line, text in planted] == [
+        (1, "QApplication.setFont"), (2, "setPointSize"), (3, "QApplication.setFont"),
+        (4, "QApplication.setFont"), (8, "QFont"), (9, "QFont"), (10, "setStyleSheet"),
+        (11, "setStyleSheet")], planted
+    assert ("planted.py", 7, "setPixelSize") in waivable(root)
+    findings = font_findings(QT, waivers())
+    assert findings == [], findings
+    sites = app_font_sites(QT)
+    assert sites and {rel for rel, _line in sites} == {FONT_OWNER}, sites

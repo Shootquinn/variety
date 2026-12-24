@@ -4,9 +4,13 @@
 Build it on the GUI thread; `start()` makes the calling thread the owner. `call_soon` and
 `call_later(delay_ms, ...)` from any thread push a `Handle` onto the `(due, seq)` queue shared
 with `ThreadScheduler` and emit a queued signal to a `QObject` on the GUI thread. The slot runs
-every due handle in `(due, seq)` order, then arms one single-shot `QTimer` of type
-`Qt.TimerType.PreciseTimer` for the next due handle (the default `CoarseTimer` fired a 50 ms timer
-at 48.5 ms, MEASURED S10; a timer that fires before the due time re-arms). `cancel` marks the
+every due handle in `(due, seq)` order, then arms one single-shot `QTimer` for the next due
+handle: `Qt.TimerType.PreciseTimer` when it is less than `PRECISE_BELOW_MS` (1,000) ahead (the
+default `CoarseTimer` fired a 50 ms timer at 48.5 ms, MEASURED S10), `CoarseTimer` otherwise
+(TP-7.1e QS-03; W2-SE1 N-1: Qt registers a `PreciseTimer` on Windows as a 1 ms multimedia
+timer whatever the interval, `qeventdispatcher_win.cpp:364-368`, and the 2 s text-size poll
+keeps one handle pending for the life of the process). The type is set at each arming; a
+timer that fires before the due time re-arms. `cancel` marks the
 handle; it never runs. `stop(timeout)` drops every pending handle; later posts raise
 `SchedulerStopped`. A raising callback is logged and the loop goes on (`_Queue._run`).
 
@@ -28,6 +32,8 @@ import time
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from variety.core.scheduler import SchedulerStopped, _Queue
+
+PRECISE_BELOW_MS = 1000  # a nearer handle arms a `PreciseTimer`, any other a `CoarseTimer`
 
 
 class _Waker(QObject):
@@ -135,4 +141,7 @@ class QtScheduler(_Queue):
         if nxt is None:
             self._waker.timer.stop()
         else:
-            self._waker.timer.start(max(0, math.ceil((nxt - now) * 1000.0)))
+            ms = max(0, math.ceil((nxt - now) * 1000.0))
+            self._waker.timer.setTimerType(Qt.TimerType.PreciseTimer if ms < PRECISE_BELOW_MS
+                                           else Qt.TimerType.CoarseTimer)
+            self._waker.timer.start(ms)

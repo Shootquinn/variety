@@ -26,11 +26,11 @@ import pytest
 
 from tests.harness._support import CLONE, pytester_env
 
-MEMBERS_20 = (
+MEMBERS_21 = (
     "get_wallpaper", "set_wallpaper", "resolve_hook", "run_hook", "set_lock_screen",
     "acquire_instance", "ipc_serve", "ipc_send", "get_autostart", "set_autostart",
     "open_path", "open_url", "edit_file", "trash", "known_folders", "tool_path",
-    "subprocess_kwargs", "display_geometry", "find_font_file", "capabilities",
+    "subprocess_kwargs", "display_geometry", "find_font_file", "text_scale", "capabilities",
 )
 # One argument tuple per member, for the skeleton loop (PS-03; S14 arities: profile paths).
 ARGS = {
@@ -53,6 +53,7 @@ ARGS = {
     "subprocess_kwargs": (),
     "display_geometry": (),
     "find_font_file": ("Serif", "normal", "normal"),
+    "text_scale": (),
     "capabilities": (),
 }
 FORBIDDEN = {"gi", "dbus", "cairo", "PySide6", "ctypes", "winreg", "winrt", "msvcrt", "_winapi"}
@@ -100,28 +101,30 @@ WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_ho
                   "get_autostart", "set_autostart",  # [5.2a]
                   "open_path", "open_url", "edit_file", "trash",  # [5.2b]
                   "run_hook",  # [5.3a]
-                  "tool_path", "subprocess_kwargs", "find_font_file")  # [6.1a]
+                  "tool_path", "subprocess_kwargs", "find_font_file",  # [6.1a]
+                  "text_scale")  # [7.1e]
 
 
 def test_ps03_windows_skeleton(reselect, monkeypatch):
-    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 20 members outside
+    """PS-03: VARIETY_PLATFORM=windows → WindowsPlatform; each of the 21 members outside
     WINDOWS_BODIES raises NotImplementedError when called; each name in WINDOWS_BODIES resolves
     to a function with a body (the MR-02 rule, `tests/_harness/member_body.py`) and is not
     called: a real `set_wallpaper("C:/w.jpg", "zoom")` reaches `winreg.SetValueEx` and the
     desktop guard; the bodies have their own rows (S8 FIX-2)."""
     from tests._harness.member_body import has_body
 
-    assert set(ARGS) == set(MEMBERS_20)
-    assert set(WINDOWS_BODIES) <= set(MEMBERS_20)
+    assert set(ARGS) == set(MEMBERS_21) and len(MEMBERS_21) == 21
+    assert set(WINDOWS_BODIES) <= set(MEMBERS_21)
     monkeypatch.setenv("VARIETY_PLATFORM", "windows")
     reselect.reset_platform()
     p = reselect.get_platform()
     assert type(p).__name__ == "WindowsPlatform"
     assert type(p).__module__.startswith("variety.platform.windows")
     not_raising, no_body = [], []
-    for name in MEMBERS_20:
+    for name in MEMBERS_21:
         if name in WINDOWS_BODIES:
-            if not has_body(getattr(type(p), name)):
+            fn = getattr(type(p), name, None)
+            if fn is None or not has_body(fn):
                 no_body.append(name)
             continue
         try:

@@ -57,6 +57,20 @@ the dialog shows, unless `hold_queue=True` (the two first-run dialogs, which run
 `engine.start`). A scheduler with no `in_callback` is read as not in a callback. It returns
 the dialog's code; 0 is the dismiss path for every caller.
 
+Text size (TP-7.1e TS-01..TS-04; [Q-20]; seam ruling TS-1). Qt 6.12.1 does not apply the
+Windows "Text size" setting (probe 7f), so the `Shell` sets the application font. It records
+the base font (`QApplication.font()`) once at construction. `text_factor()` is the one copy
+of the rule: `facade.options` None, or its `text_size_system` True → `platform.text_scale()`;
+else `text_size_percent / 100`; the two are never multiplied. `apply_text_size()` calls
+`QApplication.setFont` with the base family at base point size × factor when the factor
+differs from the one last applied; this is the one application `setFont` site (QB-05). It
+runs at the end of `__init__`, on a poll every `TEXT_SIZE_POLL_MS` through
+`scheduler.call_later` (one handle pending at a time; no Qt signal names a text-size change)
+and on a direct call (`bindings.save`, 7.2b). A read that raises logs one WARNING, leaves the
+font and posts the next poll. An open window follows inside its layout; the `Shell` resizes
+none (probe 7j). `close()` cancels the poll and sets the base font again (W2-SE1 F-12: the
+application font is process state).
+
 One writer (S6r, W2-SE1 F-6): the `Tray` owns the tray icon's image and visibility. `Shell`
 calls `show()`, `setIcon` and `hide()` nowhere (S8 FIX-1: `close()` calls `Tray.close()`).
 """
@@ -65,7 +79,8 @@ import functools
 import logging
 
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtWidgets import QMessageBox, QSystemTrayIcon
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
@@ -76,6 +91,7 @@ logger = logging.getLogger("variety")
 NOTIFY_MS = 5000  # the balloon time passed to `showMessage`
 HIDE_MARGIN_MS = 1000  # the icon stays this long after the balloon time
 PENDING_MAX = 8  # notifications kept before the first tray refresh
+TEXT_SIZE_POLL_MS = 2000  # the period of the text-size poll
 
 
 def tray_available():
@@ -93,15 +109,25 @@ class Shell:
         self.pending = []
         self._refreshed = False
         self._closed = False
+        self._base_font = QFont(QApplication.font())
+        self._text_applied = 1.0
+        self._text_poll = None
         self.tray_icon = QSystemTrayIcon()
         self.watcher = ClipboardWatcher(facade, app.clipboard(), scheduler)
         self.tray = Tray(facade, platform, scheduler, self.tray_icon, self)
         ui_port.shell = self
+        self._poll_text_size()
 
     def close(self):
         if self._closed:
             return
         self._closed = True
+        if self._text_poll is not None:
+            self.scheduler.cancel(self._text_poll)
+            self._text_poll = None
+        if self._text_applied != 1.0:
+            QApplication.setFont(self._base_font)
+            self._text_applied = 1.0
         for box in list(self.alerts):
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
@@ -117,6 +143,34 @@ class Shell:
                 "holds every posted callback until it closes (pass hold_queue=True to accept "
                 "that)")
         return _blocking.run_modal(dialog)
+
+    # ---- text size ----------------------------------------------------------------------------
+
+    def text_factor(self):
+        options = self.facade.options
+        if options is None or options.text_size_system:
+            return self.platform.text_scale()
+        return options.text_size_percent / 100.0
+
+    def apply_text_size(self):
+        factor = self.text_factor()
+        base = self._base_font.pointSizeF()
+        if factor == self._text_applied or base <= 0:  # a pixel-size base font is left alone
+            return
+        font = QFont(self._base_font)
+        font.setPointSizeF(base * factor)
+        QApplication.setFont(font)
+        self._text_applied = factor
+
+    def _poll_text_size(self):
+        self._text_poll = None
+        if self._closed:
+            return
+        try:
+            self.apply_text_size()
+        except Exception:
+            logger.warning("text size: the read failed; the font stays", exc_info=True)
+        self._text_poll = self.scheduler.call_later(TEXT_SIZE_POLL_MS, self._poll_text_size)
 
     # ---- members `QtUIPort` forwards to -------------------------------------------------------
 

@@ -186,3 +186,28 @@ def test_qs02_idle(sched, monkeypatch):
     print("QS-02 [idle] drains in 300 ms: %d" % len(drains))
     assert 1 <= len(drains) <= 3, len(drains)
     assert sched.cancel(handle) is True
+
+
+def test_qs03_timer_type(sched):
+    """QS-03 (RED-B; TP-7.1e, timer type; W2-SE1 N-1; red at `ea13e32`: `PreciseTimer` for
+    both): one handle 2,000 ms ahead → the scheduler's one `QTimer` is active with type
+    `CoarseTimer`; that handle cancelled, then one handle 50 ms ahead → after the drain the
+    timer's type is `PreciseTimer`, and the callback runs no earlier than 49 ms after the
+    post (the bound of QS-01 [later]). The rule: `PreciseTimer` for a handle less than
+    1,000 ms ahead, `CoarseTimer` otherwise."""
+    from PySide6.QtCore import Qt
+
+    timer = sched._waker.timer
+    far = sched.call_later(2000, lambda: None)
+    assert spin(timer.isActive, 1.0), "timer not armed for the 2,000 ms handle"
+    assert timer.timerType() == Qt.TimerType.CoarseTimer, timer.timerType()
+    assert timer.remainingTime() > 1000, timer.remainingTime()
+    assert sched.cancel(far) is True
+    ran = []
+    t0 = time.monotonic()
+    sched.call_later(50, lambda: ran.append(time.monotonic() - t0))
+    assert spin(lambda: timer.isActive() and timer.interval() <= 50, 1.0), timer.interval()
+    assert timer.timerType() == Qt.TimerType.PreciseTimer, timer.timerType()
+    assert spin(lambda: ran), "call_later(50) did not run within 2 s"
+    print("QS-03 elapsed %.4f s" % ran[0])
+    assert ran[0] >= 0.049, ran

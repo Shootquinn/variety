@@ -34,11 +34,11 @@ from pathlib import Path
 
 import pytest
 
-ABSTRACT_20 = {
+ABSTRACT_21 = {
     "get_wallpaper", "set_wallpaper", "resolve_hook", "run_hook", "set_lock_screen",
     "acquire_instance", "ipc_serve", "ipc_send", "get_autostart", "set_autostart",
     "open_path", "open_url", "edit_file", "trash", "known_folders", "tool_path",
-    "subprocess_kwargs", "display_geometry", "find_font_file", "capabilities",
+    "subprocess_kwargs", "display_geometry", "find_font_file", "text_scale", "capabilities",
 }
 MODES = ("os", "zoom", "centered", "scaled", "stretched", "spanned", "wallpaper")
 HOOK_EXTS = (".bat", ".cmd", ".ps1", ".py")
@@ -129,8 +129,10 @@ def probe(platform, monkeypatch):
 
 
 def test_pc01_abstract_member_set():
-    """PC-01: `Platform.__abstractmethods__` equals the 20-name literal."""
-    assert set(_pkg().Platform.__abstractmethods__) == ABSTRACT_20
+    """PC-01: `Platform.__abstractmethods__` equals the 21-name literal (TP-7.1e, seam ruling
+    TS-1: `text_scale` after `find_font_file`)."""
+    assert len(ABSTRACT_21) == 21
+    assert set(_pkg().Platform.__abstractmethods__) == ABSTRACT_21
 
 
 def test_pc02_broken_fake_rejected(tmp_path):
@@ -461,3 +463,21 @@ def test_pc21_precedence_passes_script(probe, monkeypatch, member):
     else:
         getattr(probe.p, member)(WP, "zoom", script=s)
     assert seen == [(member, s)]
+
+
+@pytest.mark.parametrize("case", ["default", "set"])
+def test_pc22_text_scale(case, tmp_path):
+    """PC-22 (TP-7.1e; seam ruling TS-1): `Platform.text_scale() -> float`, the OS text factor,
+    1.0 to `TEXT_SCALE_MAX` (2.25, `variety/platform/base.py`). [default] the fake returns the
+    float 1.0; [set] after `set_text_scale(1.5)` it returns 1.5 and records
+    `("text_scale", ())` in `calls`."""
+    from variety.platform import base
+    from variety.platform.fake import FakePlatform
+
+    assert base.TEXT_SCALE_MAX == 2.25
+    fake = FakePlatform(str(tmp_path))
+    if case == "set":
+        fake.set_text_scale(1.5)
+    got = fake.text_scale()
+    assert type(got) is float and got == (1.5 if case == "set" else 1.0), got
+    assert fake.calls[-1] == ("text_scale", ()), fake.calls[-3:]

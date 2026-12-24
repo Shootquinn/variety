@@ -24,6 +24,23 @@ Interface this suite fixes (DECLARED, red stage S15b):
   (the ratio of the grab; the script exits 1 unless it equals the scale, S17).
 - In-process: `sidecar_widgets(top)` → the `widgets` list of a `QWidget` or `QMenu`.
 The tests start the script through `tests/_harness/child.py` (guards armed in the child).
+
+Interface CS-13 fixes (DECLARED, red stage S9; TP-7.1e, capture script):
+- `--text-scales A,B,...`: each from `TEXT_SWEEP` (1.0, 1.25, 1.5, 1.75, 2.0, 2.25; the top
+  is `TEXT_SCALE_MAX`, `variety/platform/base.py`), default `1.0`; any other value exits 2
+  before any child starts. One child per scale × text scale. The builder platform's
+  `text_scale()` returns the child's value; the font is set by `Shell`.
+- `--own-text-size P` (integer 100..225; any other value exits 2): the fixture options hold
+  `text_size_system` False and `text_size_percent` P.
+- File names: a screen whose effective text factor is 1.0 keeps its name; any other gains
+  the suffix `_t<percent>` (`tray_main_defaults_100_t225.png`).
+- Sidecar top-level keys from `[7.1e]`: `application_font` (`family`, `point_size`),
+  `text_size` (`system`, `follow`, `percent`, `effective`), `text_scale_factor` (the host
+  value as a percent in a native run; null offscreen).
+- `tests/qt/_util.py` `offscreen_screen_args(config)` → `["-platform",
+  "offscreen:configfile=<config>"]` for a `child.py` argv (plan rule 20); a path that holds a
+  colon raises `ValueError` (probe 7d: a drive-letter path kills the process).
+  `tests/qt/fixtures/screen_640x312.json` is the 640 × 312 screen.
 """
 
 import ast
@@ -47,6 +64,9 @@ TIMEOUT_S = 120
 FORBIDDEN = ("grabWindow", "ImageGrab", "showMessage", "clipboard", "QClipboard", "QScreen",
              "popup", "exec", "exec_")
 FORBIDDEN_MODULES = ("variety.host", "variety.platform.windows")
+# S10 FIX-4 (TP-7.1e, host read): the one module of the package the script may import, in
+# this spelling alone, for `text_scale()` on `--platform windows`.
+ALLOWED_IMPORT = "variety.platform.windows.display"
 TOP_KEYS = {"image", "step", "dialog", "tab", "state", "scale", "platform", "style",
             "color_scheme", "qt_version", "image_size", "state_values", "widgets"}
 WIDGET_KEYS = {"objectName", "text", "enabled", "geometry", "class", "kind", "checked"}
@@ -184,7 +204,7 @@ def _forbidden(path):
         elif isinstance(node, ast.Attribute):
             names = [node.attr]
         elif isinstance(node, ast.Import):
-            names = [a.name for a in node.names]
+            names = [a.name for a in node.names if a.name != ALLOWED_IMPORT]
         elif isinstance(node, ast.ImportFrom):
             names = [node.module or ""] + [a.name for a in node.names]
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
@@ -199,13 +219,20 @@ def _forbidden(path):
 
 def test_cs03_grab_only(tmp_path):
     """CS-03: control first, a planted `import variety.host`, `screen.grabWindow(0)` and
-    `menu.popup()` → 3 hits (S16 FIX-6); then the script: no `grabWindow`, `ImageGrab`,
+    `menu.popup()` → 3 hits (S16 FIX-6); S10 FIX-4: `import variety.platform.windows.display`
+    → no hit, `import variety.platform.windows.backend` and `from variety.platform.windows
+    import display` → 1 hit each; then the script: no `grabWindow`, `ImageGrab`,
     `showMessage`, `clipboard`, `QScreen`, `popup`, `exec`, `exec_`, no `variety.host` or
-    `variety.platform.windows`, and at least one `.grab()` call."""
+    `variety.platform.windows` but that one import, and at least one `.grab()` call."""
     planted = tmp_path / "planted.py"
     planted.write_text("import variety.host\nshot = screen.grabWindow(0)\nmenu.popup()\n",
                        encoding="utf-8")
     assert _forbidden(planted) == (["1: variety.host", "2: grabWindow", "3: popup"], 0)
+    planted.write_text("import variety.platform.windows.display\n"
+                       "import variety.platform.windows.backend\n"
+                       "from variety.platform.windows import display\n", encoding="utf-8")
+    assert _forbidden(planted) == (["2: variety.platform.windows.backend",
+                                    "3: variety.platform.windows"], 0)
     assert SCRIPT.is_file(), "missing: %s" % SCRIPT
     hits, grabs = _forbidden(SCRIPT)
     assert hits == [], hits
@@ -399,3 +426,106 @@ def test_cs07_bad_scale(tmp_path):
     assert r.returncode == 2, (r.returncode, r.stdout, r.stderr)
     assert "1.0,1.1" in r.stderr, r.stderr
     assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())
+
+
+# ---- CS-13 (TP-7.1e) ----------------------------------------------------------------------------
+
+TRAY_SCREENS = [("main", "defaults"), ("image", "defaults"), ("main", "all_on"),
+                ("image", "all_on"), ("quote", "all_on")]
+
+
+def _menu_sweep(stem, side, png, scale):
+    """The sweep assertions of CS-07 on one menu sidecar."""
+    assert side["scale"] == scale and side["device_pixel_ratio"] == scale, stem
+    size, hint = _png_size(png), side["size_hint"]
+    assert tuple(side["image_size"]) == size, (stem, side["image_size"], size)
+    assert all(abs(got - px * scale) <= 1 for got, px in zip(size, hint)), (stem, size, hint)
+    geometry = [w["geometry"] for w in side["widgets"]]
+    assert geometry, stem
+    for x, y, width, height in geometry:
+        assert width > 0 and height > 0, (stem, [x, y, width, height])
+        assert x >= 0 and y >= 0 and x + width <= hint[0] and y + height <= hint[1], (
+            stem, [x, y, width, height], hint)
+    assert _intersections(geometry) == 0, (stem, "intersecting entries", geometry)
+    assert not _uniform(png), stem
+
+
+@pytest.mark.timeout(150)
+@pytest.mark.parametrize("case", ["text_scale", "own", "bad", "config_path"])
+def test_cs13_capture_arguments(case, tmp_path):
+    """CS-13 (RED-B). [text_scale] `--step 6_4 --text-scales 2.25 --scales 1.0` → exit 0; 5
+    PNG + 5 sidecars named `tray_<menu>_<state>_100_t225`; each sidecar holds `text_size`
+    system 2.25, follow True, effective 2.25, `application_font.point_size` 20.25 and
+    `text_scale_factor` null, and passes the sweep assertions; the main menu's `size_hint`
+    is wider and taller than in a run at text factor 1.0. [own] `--own-text-size 225` →
+    system 1.0, follow False, percent 225, effective 2.25, the same font and names.
+    [bad] `--text-scales 3.0` (`TEXT_SCALE_MAX` + 0.75) and `--own-text-size 250` → exit 2,
+    stderr names the value, no file under `--out`. [config_path] `offscreen_screen_args`
+    raises `ValueError` on a drive-letter path (known-bad) and on any path that holds a
+    colon; with `tests/qt/fixtures/screen_640x312.json` a `child.py` child reads
+    `availableGeometry()` (0, 0, 640, 312)."""
+    from variety.platform.base import TEXT_SCALE_MAX
+
+    assert TEXT_SCALE_MAX == 2.25
+    if case == "bad":
+        for flag, value in (("--text-scales", str(TEXT_SCALE_MAX + 0.75)),
+                            ("--text-scales", "1.0,1.1"), ("--own-text-size", "250"),
+                            ("--own-text-size", "99")):
+            out = tmp_path / ("bad_%s_%s" % (flag.strip("-"), value.replace(",", "_")))
+            r = _cli("fixture", out, flag, value, "--scales", "1.0", "--platform", "offscreen")
+            assert r.returncode == 2, (flag, value, r.returncode, r.stdout, r.stderr)
+            assert value in r.stderr, r.stderr
+            assert not out.exists() or list(out.iterdir()) == [], list(out.iterdir())
+        return
+    if case == "config_path":
+        from tests.qt import _util
+
+        config = "tests/qt/fixtures/screen_640x312.json"
+        assert (CLONE / config).is_file()
+        for bad in (str(CLONE / config), "C:/screen.json", "fixtures:screen.json"):
+            with pytest.raises(ValueError):
+                _util.offscreen_screen_args(bad)
+        args = _util.offscreen_screen_args(config)
+        assert args == ["-platform", "offscreen:configfile=" + config], args
+        code = ("import sys\n"
+                "from PySide6.QtWidgets import QApplication\n"
+                "app = QApplication(sys.argv)\n"
+                "s = app.primaryScreen()\n"
+                "print('CS13', app.platformName(), s.geometry().getRect(),"
+                " s.availableGeometry().getRect(), s.devicePixelRatio())\n")
+        env = dict(os.environ)
+        env.pop("VARIETY_TEST_LIFT", None)
+        r = subprocess.run([sys.executable, str(CHILD), "-c", code, *args],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           cwd=str(CLONE), env=env, timeout=TIMEOUT_S)
+        assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+        assert "CS13 offscreen (0, 0, 640, 312) (0, 0, 640, 312) 1.0" in r.stdout, r.stdout
+        return
+    extra = ["--text-scales", "2.25"] if case == "text_scale" else ["--own-text-size", "225"]
+    want_size = ({"system": 2.25, "follow": True, "effective": 2.25} if case == "text_scale"
+                 else {"system": 1.0, "follow": False, "percent": 225, "effective": 2.25})
+    out, plain = tmp_path / "scaled", tmp_path / "plain"
+    r = _cli("6_4", out, *extra, "--scales", "1.0", "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    files = {p.name: p for p in sorted(out.iterdir())}
+    stems = ["tray_%s_%s_100_t225" % screen for screen in TRAY_SCREENS]
+    want = sorted([s + ".png" for s in stems] + [s + ".widgets.json" for s in stems])
+    assert sorted(files) == want, sorted(files)
+    for stem in stems:
+        side = _load(files[stem + ".widgets.json"])
+        assert {k: side["text_size"][k] for k in want_size} == want_size, side["text_size"]
+        assert set(side["text_size"]) == {"system", "follow", "percent", "effective"}
+        font = side["application_font"]
+        assert set(font) == {"family", "point_size"} and font["family"], font
+        assert font["point_size"] == 20.25, font
+        assert side["text_scale_factor"] is None, side["text_scale_factor"]
+        _menu_sweep(stem, side, files[stem + ".png"], 1.0)
+    r = _cli("6_4", plain, "--scales", "1.0", "--platform", "offscreen")
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    small = _load(plain / "tray_main_defaults_100.widgets.json")
+    assert small["text_size"]["effective"] == 1.0 and small["application_font"][
+        "point_size"] == 9.0, (small["text_size"], small["application_font"])
+    big = _load(files["tray_main_defaults_100_t225.widgets.json"])
+    assert big["size_hint"][0] > small["size_hint"][0], (big["size_hint"], small["size_hint"])
+    assert big["size_hint"][1] > small["size_hint"][1], (big["size_hint"], small["size_hint"])
+

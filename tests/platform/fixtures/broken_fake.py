@@ -1,4 +1,4 @@
-"""PC-02 known-bad: a Platform backend with 19 of the 20 members; `get_wallpaper` is missing.
+"""PC-02 known-bad: a Platform backend with 20 of the 21 members; `get_wallpaper` is missing.
 
 Imported by the test, never collected. Instantiation must raise TypeError.
 """
@@ -65,6 +65,9 @@ class BrokenFake(Platform):
 
     def find_font_file(self, family, weight, style):
         return None
+
+    def text_scale(self):
+        return 1.0
 
     def capabilities(self):
         return None

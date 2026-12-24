@@ -9,11 +9,18 @@ raises OSError before enumeration (S12r, FC4-1).
 union of all monitor rectangles, `scale` the primary monitor's effective DPI / 96. Any API
 failure raises OSError (callers: `IDisplayModesPlugin` inside `apply_display_mode`'s `try`,
 and `reload_config` only when `min_size_enabled`).
+
+`text_scale()` (TP-7.1e TSW-01; seam ruling TS-1) is the "Text size" setting: the value
+`TextScaleFactor` (a percent, `REG_DWORD`) of the HKCU key `TEXT_SCALE_KEY`,
+divided by 100 and clamped to 1.0..`TEXT_SCALE_MAX`. A missing key or value, a value that is
+no `int` and any `OSError` give 1.0; it never raises and keeps no cache (one read takes
+about 12 µs, probe 7j). `winreg` is read through this module at call time (rule 11).
 """
 
 import ctypes
+import winreg
 
-from variety.platform.base import DisplayGeometry
+from variety.platform.base import TEXT_SCALE_MAX, DisplayGeometry
 from variety.platform.windows import _win32
 
 # windef.h; Learn "DPI_AWARENESS_CONTEXT handle". VERIFIED (FC-4).
@@ -24,6 +31,9 @@ MONITORINFOF_PRIMARY = 1
 # ShellScalingApi.h; Learn "MONITOR_DPI_TYPE enumeration". VERIFIED (FC-4).
 MDT_EFFECTIVE_DPI = 0
 USER_DEFAULT_DPI = 96
+# `host_before.txt` (Step 7 open, MEASURED): 150 with the Settings slider at 150 %.
+TEXT_SCALE_KEY = r"Software\Microsoft\Accessibility"
+TEXT_SCALE_VALUE = "TextScaleFactor"
 
 
 def _fail(what):
@@ -71,3 +81,14 @@ def display_geometry():
     finally:
         if previous:
             user32.SetThreadDpiAwarenessContext(previous)
+
+
+def text_scale():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, TEXT_SCALE_KEY) as key:
+            value, _kind = winreg.QueryValueEx(key, TEXT_SCALE_VALUE)
+    except OSError:
+        return 1.0
+    if type(value) is not int:
+        return 1.0
+    return float(min(max(value / 100.0, 1.0), TEXT_SCALE_MAX))

@@ -2,7 +2,7 @@ r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
 Usage: capture_screens.py --step {fixture,6_4} --out DIR [--scales A,B,...] [--scale S]
-       [--platform {offscreen,windows}]
+       [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
 
 Writes `{dialog}_{tab}_{state}_{scale}.png` and, beside each, `.widgets.json` (the sidecar of
 part A) into DIR. `--step fixture`: the dialog of `tests/qt/fixtures/about_stub.py` in both
@@ -29,6 +29,18 @@ checks each grab: its device pixel ratio equals the scale, a menu image equals `
 scale ± 1 px, and no image is one color; a failure prints the screen name and the exit code
 is 1. The sidecar key `device_pixel_ratio` records the ratio of the grab. The tray icon is
 hidden before exit. `sidecar_widgets(top)` is the in-process entry (CS-02).
+
+Text size (TP-7.1e CS-13; [Q-20]). `--text-scales` is a comma list of `TEXT_SWEEP` values
+(default `1.0`; any other value exits 2); the script starts one child per scale × text scale
+with `--text-scale T`. `--own-text-size P` (an integer 100..225, else exit 2) gives the
+fixture options `text_size_system` False and `text_size_percent` P. Every child builds the
+rig of `tests/qt/_builder.py` with a `FakePlatform` whose `text_scale()` returns T, and the
+`Shell` sets the application font; a run is at text factor 1.0 whatever the host setting.
+A screen whose effective text factor is 1.0 keeps its name; any other gains the suffix
+`_t<percent>` (`tray_main_defaults_100_t225.png`). Sidecar keys: `application_font`
+(`family`, `point_size`), `text_size` (`system`, `follow`, `percent`, `effective`) and
+`text_scale_factor`, the host's "Text size" as a percent, read through
+`variety.platform.windows.display.text_scale()` on `--platform windows` only; null offscreen.
 """
 
 import argparse
@@ -43,11 +55,15 @@ CLONE = Path(__file__).resolve().parents[2]
 if str(CLONE) not in sys.path:
     sys.path.insert(0, str(CLONE))
 
+from variety.platform.base import TEXT_SCALE_MAX  # noqa: E402 (stdlib only)
+
 SCRIPT = Path(__file__).resolve()
 CHILD = CLONE / "tests" / "_harness" / "child.py"
 TABLE = CLONE / "tests" / "qt" / "tray_expected_states.json"
 SCALES = (1.0, 1.5)  # the visual-gate scales, the default of `--scales`
 SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # standard part E
+TEXT_SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, TEXT_SCALE_MAX)  # the text factors of `--text-scales`
+OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` × 100
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
@@ -141,7 +157,7 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
     import PySide6
     from PySide6.QtWidgets import QMenu
 
-    stem = "%s_%s_%s_%d" % (dialog, tab, state, round(args.scale * 100))
+    stem = "%s_%s_%s_%d%s" % (dialog, tab, state, round(args.scale * 100), args.suffix)
     if isinstance(top, QMenu):
         # an unshown menu keeps the size of its first grab, and `adjustSize()` caps a window at
         # 2/3 of the screen width (the offscreen screen is 800 px wide)
@@ -154,6 +170,10 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
         "color_scheme": app.styleHints().colorScheme().name, "qt_version": PySide6.__version__,
         "image_size": size, "device_pixel_ratio": pixmap.devicePixelRatio(),
         "state_values": state_values}
+    font = app.font()
+    side["application_font"] = {"family": font.family(), "point_size": font.pointSizeF()}
+    side["text_size"] = args.text_size
+    side["text_scale_factor"] = args.host_text
     failure = None
     if abs(pixmap.devicePixelRatio() - args.scale) > 0.01:
         failure = "%s: device pixel ratio %r is not the scale %s" % (
@@ -175,7 +195,7 @@ def _write(app, out, args, dialog, tab, state, top, state_values):
     return failure
 
 
-def _capture_fixture(app, out, args, _profile):
+def _capture_fixture(app, out, args, _rig, _profile):
     from tests.qt.fixtures import about_stub
 
     failures = []
@@ -187,37 +207,62 @@ def _capture_fixture(app, out, args, _profile):
     return failures
 
 
-def _capture_tray(app, out, args, profile):
+def _capture_tray(app, out, args, rig, profile):
     from PIL import Image
 
-    from tests.qt import _builder
     from variety.core.ui_port import TrayState
 
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     file = os.path.join(profile, table["file_basename"])
     Image.new("RGB", (64, 48), (70, 110, 160)).save(file, "JPEG")
-    rig = _builder.build(profile)
     port, tray = rig.port, rig.shell.tray
     failures = []
-    try:
-        for state in STATES:
-            expected = table["states"][state]
-            values = dict(expected["state_values"])
-            if values["file"]:
-                values["file"] = file
-            port.refresh_tray(TrayState(**values))
-            skipped = {row["menu"] for row in expected["not_captured"]}
-            for tab, attr in TRAY_TABS:
-                menu = tray.menu if attr is None else getattr(tray, attr)
-                if menu.title() in skipped:
-                    continue
-                failures.append(_write(app, out, args, "tray", tab, state, menu, values))
-    finally:
-        rig.close()  # the tray icon is hidden before exit
+    for state in STATES:
+        expected = table["states"][state]
+        values = dict(expected["state_values"])
+        if values["file"]:
+            values["file"] = file
+        port.refresh_tray(TrayState(**values))
+        skipped = {row["menu"] for row in expected["not_captured"]}
+        for tab, attr in TRAY_TABS:
+            menu = tray.menu if attr is None else getattr(tray, attr)
+            if menu.title() in skipped:
+                continue
+            failures.append(_write(app, out, args, "tray", tab, state, menu, values))
     return failures
 
 
 CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray}
+
+
+def _text_rig(args, profile):
+    """The builder's rig at the child's text factor. Sets `args.text_size` (the sidecar key),
+    `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`)."""
+    import types
+
+    from tests.qt import _builder
+    from variety.platform.fake import FakePlatform
+
+    platform = FakePlatform(profile)
+    platform.set_capabilities(lock_screen=False, slideshow=False)
+    platform.set_text_scale(args.text_scale)
+    rig = _builder.build(profile, platform=platform)
+    follow = args.own_text_size is None
+    percent = OWN_TEXT_MIN if follow else args.own_text_size
+    rig.engine.options = types.SimpleNamespace(text_size_system=follow,
+                                               text_size_percent=percent)
+    rig.shell.apply_text_size()
+    rig.app.processEvents()  # the font change reaches the menus before the first grab
+    effective = rig.shell.text_factor()
+    args.text_size = {"system": args.text_scale, "follow": follow, "percent": percent,
+                      "effective": effective}
+    args.suffix = "" if effective == 1.0 else "_t%d" % round(effective * 100)
+    args.host_text = None
+    if args.platform == "windows":
+        import variety.platform.windows.display
+
+        args.host_text = round(variety.platform.windows.display.text_scale() * 100)
+    return rig
 
 
 def _run_scale(args):
@@ -235,7 +280,11 @@ def _run_scale(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="variety-capture-") as profile:
-        failures = [f for f in CAPTURES[args.step](app, out, args, profile) if f]
+        rig = _text_rig(args, profile)
+        try:
+            failures = [f for f in CAPTURES[args.step](app, out, args, rig, profile) if f]
+        finally:
+            rig.close()  # the tray icon is hidden and the base font set again before exit
     for failure in failures:
         print("capture_screens: %s" % failure, file=sys.stderr)
     return 1 if failures else 0
@@ -253,12 +302,40 @@ def _scales(text):
     return scales
 
 
+def _text_scales(text):
+    """`--text-scales`: a comma list of `TEXT_SWEEP` values."""
+    try:
+        scales = tuple(float(part) for part in text.split(","))
+    except ValueError:
+        scales = ()
+    if not scales or any(scale not in TEXT_SWEEP for scale in scales):
+        raise argparse.ArgumentTypeError(
+            "%r: a comma list of %s" % (text, ", ".join(str(scale) for scale in TEXT_SWEEP)))
+    return scales
+
+
+def _own_text_size(text):
+    """`--own-text-size`: an integer percent, `OWN_TEXT_MIN`..`TEXT_SCALE_MAX` × 100."""
+    top = int(TEXT_SCALE_MAX * 100)
+    try:
+        percent = int(text)
+    except ValueError:
+        percent = None
+    if percent is None or not OWN_TEXT_MIN <= percent <= top:
+        raise argparse.ArgumentTypeError("%r: an integer from %d to %d" % (text, OWN_TEXT_MIN,
+                                                                         top))
+    return percent
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Capture screens and sidecars (part A).")
     parser.add_argument("--step", required=True, choices=STEPS)
     parser.add_argument("--out", required=True)
     parser.add_argument("--scales", type=_scales, default=SCALES)
     parser.add_argument("--scale", type=float, choices=SWEEP)
+    parser.add_argument("--text-scales", type=_text_scales, default=TEXT_SWEEP[:1])
+    parser.add_argument("--text-scale", type=float, choices=TEXT_SWEEP, default=TEXT_SWEEP[0])
+    parser.add_argument("--own-text-size", type=_own_text_size)
     parser.add_argument("--platform", default="offscreen", choices=("offscreen", "windows"))
     args = parser.parse_args(argv)
     if args.platform == "windows" and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
@@ -269,11 +346,15 @@ def main(argv=None):
     if args.scale is not None:
         return _run_scale(args)
     rest = ["--step", args.step, "--out", os.path.abspath(args.out), "--platform", args.platform]
+    if args.own_text_size is not None:
+        rest += ["--own-text-size", str(args.own_text_size)]
     for scale in args.scales:
-        code = subprocess.run(child_argv(args.platform, scale, rest), cwd=str(CLONE),
-                              env=dict(os.environ, VARIETY_PLATFORM="fake")).returncode
-        if code:
-            return code
+        for text_scale in args.text_scales:
+            code = subprocess.run(
+                child_argv(args.platform, scale, rest + ["--text-scale", str(text_scale)]),
+                cwd=str(CLONE), env=dict(os.environ, VARIETY_PLATFORM="fake")).returncode
+            if code:
+                return code
     return 0
 
 

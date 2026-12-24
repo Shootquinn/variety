@@ -10,7 +10,8 @@ marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_
 `fonts.py`, cached per `(family, weight, style)` for the instance), `capabilities` slideshow and
 fortune from `tool_path`, each field in its own `try` (CAP-1).
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
-Every member has a body from 6.1a.
+Every member has a body from 6.1a. `text_scale` (7.1e; seam ruling TS-1): `display.py`, read
+at each call, no cache.
 """
 
 import logging
@@ -100,6 +101,9 @@ class WindowsPlatform(Platform):
 
     def display_geometry(self):
         return display.display_geometry()
+
+    def text_scale(self):
+        return display.text_scale()
 
     def find_font_file(self, family, weight, style):
         cache = self.__dict__.setdefault("_font_cache", {})

@@ -42,6 +42,18 @@ def host_state(monkeypatch):
     log.setLevel(level)
 
 
+def offscreen_screen_args(config):
+    """The `child.py` argv tail that gives a child the offscreen screen of `config` (phase 3
+    plan rule 20; CS-13 [config_path]): `["-platform", "offscreen:configfile=<config>"]`.
+    `config` is a path relative to the clone. A path that holds a colon raises `ValueError`:
+    a drive-letter path kills the process with exit 0xC0000409 and no output (probe 7d)."""
+    config = str(config)
+    if ":" in config:
+        raise ValueError("offscreen config path %r holds a colon; pass a path relative to "
+                         "the clone (probe 7d)" % config)
+    return ["-platform", "offscreen:configfile=" + config]
+
+
 WATCHDOG_MS = 5000
 
 

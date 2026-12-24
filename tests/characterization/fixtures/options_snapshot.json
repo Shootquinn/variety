@@ -168,6 +168,8 @@
  "stats_enabled": true,
  "stats_notice_shown": false,
  "sync_enabled": true,
+ "text_size_percent": 100,
+ "text_size_system": true,
  "use_landscape_enabled": true,
  "wallhaven_api_key": "",
  "wallpaper_auto_rotate": false,

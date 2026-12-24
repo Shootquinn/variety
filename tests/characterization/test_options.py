@@ -36,6 +36,7 @@ WRITTEN_TOP_LEVEL = [
     "download_preference_ratio", "quota_enabled", "quota_size", "wallhaven_api_key",
     "favorites_folder", "favorites_operations", "wallpaper_auto_rotate", "wallpaper_display_mode",
     "fetched_folder", "clipboard_enabled", "clipboard_use_whitelist", "clipboard_hosts", "icon",
+    "text_size_system", "text_size_percent",
     "desired_color_enabled", "desired_color", "min_size_enabled", "min_size",
     "use_landscape_enabled", "lightness_enabled", "lightness_mode", "min_rating_enabled",
     "min_rating", "name_regex_enabled", "name_regex", "smart_notice_shown",
