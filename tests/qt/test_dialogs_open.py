@@ -31,8 +31,13 @@ table and the builders):
   `scheduler.call_soon`.
 - `add_configurable.AddConfigurableDialog(scheduler, on_add, parent=None)` with
   `set_source(source)`; `commit` calls `on_add(source.get_source_type(), final_query,
-  edited_row)` when the query is not empty. `add_wallhaven.AddWallhavenDialog(options,
-  scheduler, on_add, parent=None)` adds `apikey`.
+  edited_row)` when the query is not empty. `add_wallhaven.AddWallhavenDialog(api_key,
+  scheduler, on_add, parent=None)` adds `apikey`, which shows the passed key; `api_key` is
+  that key until a valid run, then the typed key. The dialog writes no option (review S14
+  FIX-73).
+- A `BaseDialog` built with a `BaseDialog` parent sends its `link_activated` to the
+  parent's (FIX-74). At its first show a `BaseDialog` that was never resized takes
+  `_dialogs.first_show_size(dialog)` (FIX-75).
 - `edit_favorite_operations.EditFavoriteOperationsDialog(text, parent=None)`: `text` (a
   `QPlainTextEdit`), `reset`, `btn_ok`, `btn_cancel`; `result_text()` is the text when the
   dialog was accepted, else None.
@@ -78,6 +83,7 @@ def _dl01_about(case, rig):
     dialog = _about(rig)
     assert dialog.isVisible() and not dialog.isModal()
     if case == "open":
+        assert dialog.size() == _dialogs.first_show_size(dialog), dialog.size()
         texts = [label.text() for label in dialog.findChildren(QLabel)]
         assert texts.count(varietyconfig.get_version()) == 1, texts
         return
@@ -99,10 +105,11 @@ def _dl01_about(case, rig):
 def _dl01_welcome(case, rig):
     from PySide6.QtWidgets import QAbstractButton
 
-    seen = []
+    seen, sizes = [], []
 
     def act(dialog):
         seen.append((dialog.isVisible(), dialog.isModal()))
+        sizes.append((dialog.size(), _dialogs.first_show_size(dialog)))
         if case == "accept":
             _dialogs.child(dialog, "continue_button", QAbstractButton).click()
         else:
@@ -113,6 +120,8 @@ def _dl01_welcome(case, rig):
     timer.stop()
     assert seen == [(True, True)], seen
     assert result is None, result
+    if case == "open":
+        assert sizes[0][0] == sizes[0][1], sizes
 
 
 def _dl01_privacy(case, rig):
@@ -120,10 +129,11 @@ def _dl01_privacy(case, rig):
 
     from variety.qt.shell import PrivacyRejected
 
-    seen = []
+    seen, sizes = [], []
 
     def act(dialog):
         focus = dialog.focusWidget()
+        sizes.append((dialog.size(), _dialogs.first_show_size(dialog)))
         seen.append((dialog.isVisible(), dialog.isModal(),
                      focus.objectName() if focus is not None else None,
                      _dialogs.child(dialog, "internet_enabled", QCheckBox).isChecked()))
@@ -140,19 +150,22 @@ def _dl01_privacy(case, rig):
     finally:
         timer.stop()
     assert seen == [(True, True, "accept_button", True)], seen
+    if case == "open":
+        assert sizes[0][0] == sizes[0][1], sizes
 
 
-def _dl01_add(name, case, rig):
+def _dl01_add(name, case, rig, monkeypatch):
     from PySide6.QtWidgets import QAbstractButton, QLineEdit
 
-    added, options = [], _dialogs.fake_options("stored-key")
+    added, writes = [], _dialogs.no_writes(monkeypatch)
     source = _dialogs.FakeSource()
-    dialog = _dialogs.make(name, rig, added=added, options=options, source=source)
+    dialog = _dialogs.make(name, rig, added=added, source=source)
     try:
         dialog.show()
         spin(timeout=0.05)
         assert dialog.isVisible()
         if case == "open":
+            assert dialog.size() == _dialogs.first_show_size(dialog), dialog.size()
             hidden = {n: _dialogs.child(dialog, n).isVisibleTo(dialog)
                       for n in ("message", "spinner")}
             assert hidden == {"message": False, "spinner": False}, hidden
@@ -169,7 +182,9 @@ def _dl01_add(name, case, rig):
         assert spin(lambda: not dialog.isVisible()), "%s left %s visible" % (button, name)
         spin(timeout=0.05)
         assert added == [] and source.validated == [], (added, source.validated)
-        assert (options.wallhaven_api_key, options.writes) == ("stored-key", 0), vars(options)
+        assert writes == [], writes
+        if name == "add_wallhaven":
+            assert dialog.api_key == _dialogs.STORED_KEY, dialog.api_key
     finally:
         dialog.close()
         dialog.deleteLater()
@@ -186,6 +201,7 @@ def _dl01_edit(case, rig):
         text = _dialogs.child(dialog, "text", QPlainTextEdit)
         assert text.toPlainText() == _dialogs.FAVORITE_TEXT, text.toPlainText()
         if case == "open":
+            assert dialog.size() == _dialogs.first_show_size(dialog), dialog.size()
             return
         text.setPlainText("Fetched:Move")
         button = "btn_ok" if case == "accept" else "btn_cancel"
@@ -200,7 +216,7 @@ def _dl01_edit(case, rig):
 
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("name", list(_dialogs.DIALOGS))
-def test_dl01(name, case, rig):
+def test_dl01(name, case, rig, monkeypatch):
     """DL-01 (RED-B), the table of TP-7.1d. About: [open] shown, not modal, one label equal
     to `get_version()`; [accept] `about_close` → hidden; [dismiss] Esc → hidden, a second
     `show_about()` shows the same instance and the application holds one About dialog.
@@ -210,10 +226,12 @@ def test_dl01(name, case, rig):
     `internet_enabled` checked; [accept] → True; [dismiss] `reject_button` →
     `PrivacyRejected`. Add Configurable, Add Wallhaven: [open] shown, `message` and
     `spinner` hidden, `error` hidden or blank, `apikey` holds the option value; [accept]
-    `btn_ok` with an empty query → closed, no `validate`, no add callback, the option and
-    `write()` untouched (a typed key is not saved); [dismiss] `btn_cancel` → the same. Edit
-    Favorite Operations: [open] `text` holds the passed value; [accept] `btn_ok` →
-    `result_text()` is the edited text; [dismiss] `btn_cancel` → None."""
+    `btn_ok` with an empty query → closed, no `validate`, no add callback, 0 `Options.write`
+    calls and `api_key` the stored key (a typed key is not kept); [dismiss] `btn_cancel` →
+    the same. Edit Favorite Operations: [open] `text` holds the passed value; [accept]
+    `btn_ok` → `result_text()` is the edited text; [dismiss] `btn_cancel` → None. Each
+    [open] case: the shown dialog has the size of `_dialogs.first_show_size` (review S14
+    FIX-75)."""
     _dialogs.cls_of(name)  # the red-stage reason: no `variety.qt.dialogs` package
     if name == "about":
         _dl01_about(case, rig)
@@ -224,4 +242,4 @@ def test_dl01(name, case, rig):
     elif name == "edit_favorite_operations":
         _dl01_edit(case, rig)
     else:
-        _dl01_add(name, case, rig)
+        _dl01_add(name, case, rig, monkeypatch)

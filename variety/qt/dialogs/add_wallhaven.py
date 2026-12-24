@@ -1,13 +1,15 @@
 """Add Wallhaven (TP-7.1d DL-01, DL-05; upstream `variety/AddWallhavenDialog.py:26-44`,
 `variety/data/ui/AddWallhavenDialog.ui`).
 
-`AddWallhavenDialog(options, scheduler, on_add, parent=None)`: Add Configurable with the API
+`AddWallhavenDialog(api_key, scheduler, on_add, parent=None)`: Add Configurable with the API
 key rows `wallhaven_separator`, `title1`, `wallhaven_nsfw_notice`, `apikey_instruction` (the
-buddy of `apikey`) and `apikey`, which holds `options.wallhaven_api_key` at build. The key is
+buddy of `apikey`) and `apikey`, which holds the stripped `api_key` at build. The key is
 read from `apikey` on the GUI thread in the `btn_ok` slot and handed to the worker (DECLARED,
-review S10s; upstream reads the entry on the worker, `:35`). A valid query writes the key to
-`options.wallhaven_api_key` and calls `options.write()` once, on the worker as upstream
-(`:36-41`); an error leaves both untouched. The empty label after the entry
+review S10s; upstream reads the entry on the worker, `:35`). `validate` writes nothing.
+`api_key` is the key passed in until a valid run commits, on the GUI thread, and the typed
+key of that run after it; an error leaves it. The dialog holds no `Options` and writes no
+file: its opener writes `api_key` on the GUI thread (review S14 FIX-73, W2-SE2 F-8;
+upstream writes on the worker, `:36-41`). The empty label after the entry
 (`AddWallhavenDialog.ui:227`) is not built (waiver row `wallhaven_apikey_spacer_label`).
 """
 
@@ -30,10 +32,10 @@ NOTICE = (
 
 
 class AddWallhavenDialog(AddConfigurableDialog):
-    def __init__(self, options, scheduler, on_add, parent=None):
+    def __init__(self, api_key, scheduler, on_add, parent=None):
         super().__init__(scheduler, on_add, parent, "add_wallhaven_dialog")
-        self.options = options
-        self._api_key = ""
+        self.api_key = (api_key or "").strip()
+        self._typed = ""
         line = self.add(QFrame(self.body), "wallhaven_separator", self.extra)
         line.setFrameShape(QFrame.Shape.HLine)
         line.setFrameShadow(QFrame.Shadow.Plain)
@@ -45,20 +47,18 @@ class AddWallhavenDialog(AddConfigurableDialog):
         label = self.add(QLabel(_("API Key:"), self.body), "apikey_instruction", row)
         self.apikey = self.add(QLineEdit(self.body), "apikey", row, stretch=1)
         label.setBuddy(self.apikey)
-        self.apikey.setText((options.wallhaven_api_key or "").strip())
+        self.apikey.setText(self.api_key)
         for first, second in ((self.query, notice), (notice, self.apikey),
                               (self.apikey, self.btn_ok)):
             QWidget.setTabOrder(first, second)
 
     def on_btn_ok_clicked(self, _checked=False):
-        self._api_key = self.apikey.text().strip()
+        self._typed = self.apikey.text().strip()
         super().on_btn_ok_clicked()
 
     def validate(self, query):
-        api_key = self._api_key
-        query, msg = self.source.validate(query, api_key=api_key)
-        if not msg:
-            # valid query - persist the API key for future use
-            self.options.wallhaven_api_key = api_key
-            self.options.write()
-        return query, msg
+        return self.source.validate(query, api_key=self._typed)
+
+    def commit(self, final_query):
+        self.api_key = self._typed
+        super().commit(final_query)

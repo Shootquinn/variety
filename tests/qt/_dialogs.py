@@ -5,10 +5,14 @@ The interface the 7.1d suite fixes (DECLARED, red stage S10e2) is in the docstri
 `tests/qt/test_dialogs_open.py`. This module holds the one copy of:
 - `DIALOGS`: capture name → (module under `variety.qt.dialogs`, class, top-level `objectName`,
   `.ui` file, half).
-- `FakeSource`, `fake_options()`: the collaborators of the two add dialogs.
+- `FakeSource`: the collaborator of the two add dialogs. `STORED_KEY`: the key `make` hands to
+  Add Wallhaven (review S14 FIX-73: the dialog takes the key and holds no `Options`).
 - `make(name, rig, **over)`: one built, unshown dialog. The three top-level classes of d1 are
   built with no argument (in production `shell.py` alone builds them; a test builds one to
   read it); a child dialog is built as its parent's module builds it.
+- `no_writes(monkeypatch)`: `Options.write` replaced by a recorder of the calling thread.
+- `first_show_size(dialog)`: the size a dialog takes at its first show (review S14 FIX-75):
+  `sizeHint()` bounded by the screen's available size less `PM_TitleBarHeight` in height.
 - `child(top, name, cls=None)`: the one widget of `top` with that `objectName`, else an
   `AssertionError` naming it.
 - `drive(name, action)`: a `QTimer` that calls `action(dialog)` once, when a visible top-level
@@ -26,7 +30,6 @@ The interface the 7.1d suite fixes (DECLARED, red stage S10e2) is in the docstri
 
 import json
 import threading
-import types
 from pathlib import Path
 
 CLONE = Path(__file__).resolve().parents[2]
@@ -76,15 +79,26 @@ class FakeSource:
         return query, self.error
 
 
-def fake_options(key="stored-key"):
-    """Options stand-in: `wallhaven_api_key` and a counted `write()`."""
-    options = types.SimpleNamespace(wallhaven_api_key=key, writes=0)
+STORED_KEY = "stored-key"
 
-    def write():
-        options.writes += 1
 
-    options.write = write
-    return options
+def no_writes(monkeypatch):
+    """Replaces `Options.write` for the test: nothing is written. Returns the list that gets
+    the thread id of each call."""
+    from variety.Options import Options
+
+    writes = []
+    monkeypatch.setattr(Options, "write", lambda self: writes.append(threading.get_ident()))
+    return writes
+
+
+def first_show_size(dialog):
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QStyle
+
+    available = dialog.screen().availableGeometry().size()
+    title = dialog.style().pixelMetric(QStyle.PixelMetric.PM_TitleBarHeight)
+    return dialog.sizeHint().boundedTo(QSize(available.width(), available.height() - title))
 
 
 def cls_of(name):
@@ -94,7 +108,8 @@ def cls_of(name):
     return getattr(importlib.import_module("variety.qt.dialogs." + module), cls)
 
 
-def make(name, rig, *, added=None, options=None, source=None, text=FAVORITE_TEXT, parent=None):
+def make(name, rig, *, added=None, api_key=STORED_KEY, source=None, text=FAVORITE_TEXT,
+         parent=None):
     """One built, unshown dialog of `name`. `added` collects the add callback's arguments."""
     cls = cls_of(name)
     added = [] if added is None else added
@@ -109,8 +124,7 @@ def make(name, rig, *, added=None, options=None, source=None, text=FAVORITE_TEXT
     if name == "add_configurable":
         dialog = cls(rig.scheduler, on_add, parent)
     else:
-        dialog = cls(fake_options() if options is None else options, rig.scheduler, on_add,
-                     parent)
+        dialog = cls(api_key, rig.scheduler, on_add, parent)
     dialog.set_source(FakeSource() if source is None else source)
     return dialog
 

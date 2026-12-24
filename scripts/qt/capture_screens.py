@@ -417,7 +417,6 @@ class _SourceTexts:
 def _build_dialog(name, rig):
     """One unshown dialog of step `7_1`, built as its owner builds it."""
     import importlib
-    import types
 
     module, cls, _ui = DIALOGS_71[name]
     cls = getattr(importlib.import_module("variety.qt.dialogs." + module), cls)
@@ -432,8 +431,7 @@ def _build_dialog(name, rig):
     if name == "add_wallhaven":
         from variety.plugins.builtin.downloaders.WallhavenSource import WallhavenSource
 
-        options = types.SimpleNamespace(wallhaven_api_key="", write=lambda: None)
-        dialog = cls(options, rig.scheduler, lambda *args: None)
+        dialog = cls("", rig.scheduler, lambda *args: None)
         dialog.set_source(_SourceTexts(WallhavenSource))
         return dialog
     return cls()

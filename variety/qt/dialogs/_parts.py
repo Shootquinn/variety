@@ -8,11 +8,16 @@
   `QDialogButtonBox` as a child of the dialog and puts it in `footer`, so the button row
   is in view at any dialog size while the content above it scrolls (review S12 FIX-29; D1
   Fit). A dialog calls it after its content, which keeps the buttons last in the Tab
-  order. `link_activated(str)` carries every link a label of the dialog activates; the
-  opener connects it to `Shell.open_url`. No dialog opens a link itself
-  (`openExternalLinks()` False). With `scroll=False` (the Preferences dialog, whose pages
-  scroll one by one; review S12s FIX-54) no `ScrollBody` is built: `scroll` is None and
-  `body` is a plain `QWidget` above `footer`.
+  order. `link_activated(str)` carries every link a label of the dialog activates; `Shell`
+  connects that of a top-level dialog to `Shell.open_url`, and a dialog built with a
+  `BaseDialog` parent sends its own to the parent's (review S14 FIX-74). No dialog opens a
+  link itself (`openExternalLinks()` False). With `scroll=False` (the Preferences dialog,
+  whose pages scroll one by one; review S12s FIX-54) no `ScrollBody` is built: `scroll` is
+  None and `body` is a plain `QWidget` above `footer`. First show (review S14 FIX-75): a
+  dialog that was never resized takes its `sizeHint()`, bounded by the screen's available
+  size less `PM_TitleBarHeight` in height. Qt caps a window that was never resized at 2/3
+  of the screen (`QWidget.adjustSize`), where the content would scroll on a screen that
+  holds it.
 - `ScrollBody`: a frameless `QScrollArea` whose `sizeHint()` is its content's, so a dialog at
   its natural size shows no scroll bar, and whose `minimumSizeHint()` stays small, so the
   dialog fits a 640 x 312 screen (standard row Fit) and any text size: the content scrolls.
@@ -22,7 +27,9 @@
   marks its first link, by Shift+Tab its last; the arrow keys move the mark between its
   links; Enter opens the marked link through `linkActivated`; Tab and Shift+Tab leave. A
   plain `QLabel` takes the focus first and a link only at the next Tab, and on Shift+Tab
-  finds a link at position 0 again (probe 7q, MEASURED S11b).
+  finds a link at position 0 again (probe 7q, MEASURED S11b). `setText` drops the mark: Qt
+  marks no link of a new text (review S14 FIX-76, MEASURED S15).
+- `has_link(text)`: True for a text that holds a link; the one copy of that test.
 - `rich(text)`: Pango markup as Qt rich text: `<span ...>` tags out, a newline as `<br>`.
   `heading(text)`: that text bold and one step larger, relative to the widget's font (no
   point size is set: QB-05).
@@ -30,14 +37,19 @@
 
 import re
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QLabel, QScrollArea
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QLabel, QScrollArea, QStyle
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from variety_lib import varietyconfig
 
 _SPAN = re.compile(r"</?span\b[^>]*>")
+_LINK = "<a "
+
+
+def has_link(text):
+    return _LINK in text
 
 
 def rich(text):
@@ -71,8 +83,12 @@ class LinkLabel(QLabel):
                                      | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
+    def setText(self, text):
+        self._marked = -1
+        super().setText(text)
+
     def _links(self):
-        return self.text().count("<a ")
+        return self.text().count(_LINK)
 
     def _mark(self, forward):
         """Move the focus mark one link on; False at either end. `QLabel.focusNextPrevChild`
@@ -160,6 +176,16 @@ class BaseDialog(QDialog):
         self.footer = QVBoxLayout()
         self.footer.setContentsMargins(self.rows.contentsMargins())
         outer.addLayout(self.footer)
+        if isinstance(parent, BaseDialog):
+            self.link_activated.connect(parent.link_activated)
+
+    def setVisible(self, visible):
+        if visible and not self.testAttribute(Qt.WidgetAttribute.WA_Resized):
+            available = self.screen().availableGeometry().size()
+            title = self.style().pixelMetric(QStyle.PixelMetric.PM_TitleBarHeight)
+            self.resize(self.sizeHint().boundedTo(
+                QSize(available.width(), available.height() - title)))
+        super().setVisible(visible)
 
     def button_box(self, name):
         """The dialog's `QDialogButtonBox` named `name`: a child of the dialog, in `footer`,
@@ -180,7 +206,7 @@ class BaseDialog(QDialog):
     def label(self, text, name=None, wrap=False, layout=None, **place):
         """A text label; one whose text holds a link is a `LinkLabel` wired to
         `link_activated`."""
-        if "<a " in text:
+        if has_link(text):
             label = LinkLabel(text, self.body, wrap)
             label.linkActivated.connect(self.link_activated)
         else:

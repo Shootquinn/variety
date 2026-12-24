@@ -33,7 +33,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QProgressBar
 from PySide6.QtWidgets import QVBoxLayout
 
-from variety.qt.dialogs._parts import BaseDialog, LinkLabel, bold, rich
+from variety.qt.dialogs._parts import BaseDialog, LinkLabel, bold, has_link, rich
 from variety.Util import _
 
 logger = logging.getLogger("variety")
@@ -91,7 +91,7 @@ class AbstractAddByQueryDialog(BaseDialog):
         self.title.setText(name)
         self.instruction.setText(rich(instruction))
         self.instruction.setFocusPolicy(
-            Qt.FocusPolicy.TabFocus if "<a " in instruction else Qt.FocusPolicy.NoFocus)
+            Qt.FocusPolicy.TabFocus if has_link(instruction) else Qt.FocusPolicy.NoFocus)
         self.short_instruction.setText(rich(short_instruction))
         self.query.setAccessibleName(self.short_instruction.text().strip().rstrip(":"))
 

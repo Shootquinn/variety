@@ -15,8 +15,10 @@ Shift+Tab against the reversed chain.
 label `name` holds two links. The keys, each from the widget that holds the focus: Tab
 from the widget before the label in the chain, Enter; Right, Enter; Right, Enter (the mark
 stays on the last link); Left, Enter; then Shift+Tab from the widget after the label,
-Enter. It returns one `(step, focus on the label, the addresses `linkActivated` emitted at
-that Enter, the marked link's text)` per Enter.
+Enter; then, with the mark on the last link, `setText` with a new text that holds the same
+links, Right, Enter (review S14 FIX-76: a new text starts with no mark, so Right marks the
+first link). It returns one `(step, focus on the label, the addresses `linkActivated`
+emitted at that Enter, the marked link's text)` per Enter.
 """
 
 import pytest
@@ -136,6 +138,10 @@ def link_keys(dialog, name):
     spin(timeout=0.02)
     press(Qt.Key.Key_Tab, Qt.KeyboardModifier.ShiftModifier)
     enter("Shift+Tab")
+    label.setText(label.text() + " ")
+    spin(timeout=0.02)
+    press(Qt.Key.Key_Right)
+    enter("Right after setText")
     return out
 
 
@@ -149,7 +155,9 @@ def test_kb01_small(rig):
     and Add Wallhaven `wallhaven_nsfw_notice`, two links each: Tab in, Enter →
     `linkActivated` once with the first link's address; Right, Enter → the second; Right
     again, Enter → the second; Left, Enter → the first; Shift+Tab in from the next widget,
-    Enter → the last; the focus stays on the label and the dialog stays open."""
+    Enter → the last; a new text set on the focused label, Right, Enter → the first (review
+    S14 FIX-76); the focus stays on the label and the dialog stays open. Each of the six
+    dialogs is shown at `_dialogs.first_show_size` (FIX-75)."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import (QCheckBox, QDialog, QLineEdit, QPlainTextEdit, QPushButton,
@@ -172,11 +180,12 @@ def test_kb01_small(rig):
     fixture.close()
     fixture.deleteLater()
 
-    failures, sizes = {}, {}
+    failures, sizes, shown = {}, {}, {}
     for name in _dialogs.DIALOGS:
         dialog = _dialogs.make(name, rig)
         try:
             _show(dialog)
+            shown[name] = (dialog.size(), _dialogs.first_show_size(dialog))
             sizes[name] = len(focus_chain(dialog)[0])
             failures[name] = tab_failures(dialog)
             if name == "privacy":
@@ -195,7 +204,8 @@ def test_kb01_small(rig):
                     ("Tab", True, [first], text1), ("Right", True, [second], text2),
                     ("Right at the end", True, [second], text2),
                     ("Left", True, [first], text1),
-                    ("Shift+Tab", True, [second], text2)], name
+                    ("Shift+Tab", True, [second], text2),
+                    ("Right after setText", True, [first], text1)], name
                 assert dialog.isVisible(), name
             if name == "about":
                 QTest.keyClick(dialog.focusWidget() or dialog, Qt.Key.Key_Escape)
@@ -205,6 +215,7 @@ def test_kb01_small(rig):
             dialog.deleteLater()
     assert failures == {name: [] for name in _dialogs.DIALOGS}, failures
     assert all(size >= 1 for size in sizes.values()), sizes
+    assert all(size == want for size, want in shown.values()), shown
 
 
 # ---- KB-01, Preferences shell (TP-7.2a, `[7.2a2]`; probe 7l) ------------------------------------

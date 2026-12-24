@@ -136,24 +136,32 @@ def _style_name():
 
 
 @pytest.mark.parametrize("case", ["saved", "invalid_key"])
-def test_dl05_add_wallhaven(case, rig):
+def test_dl05_add_wallhaven(case, rig, monkeypatch):
     """DL-05 (RED-B; `AddWallhavenDialog.py:34-41`). [saved] a valid run passes the typed key
-    to `source.validate(query, api_key=...)`, writes it to `options.wallhaven_api_key`,
-    calls `options.write()` once and commits; before the run the grab of
+    to `source.validate(query, api_key=...)` on a thread other than the GUI thread and
+    commits; `dialog.api_key` is the stored key before the run and the typed key after it;
+    the run makes 0 `Options.write` calls (review S14 FIX-73: the opener writes the key on
+    the GUI thread); the dialog is built under a `BaseDialog` parent that went through
+    `Shell._linked`, and one `linkActivated` of `wallhaven_nsfw_notice` gives one
+    `Platform.open_url` (FIX-74); before the run the grab of
     `wallhaven_separator` on the shown dialog holds a pixel row whose contrast against
     `palette.window` is at least 3, under the style of the test process (`fusion`) and
     under the `windows11` style set on the line (review S12 FIX-34; probe 7t; control:
     `contrast` of black on white is 21, of `#dadada` on `#f3f3f3` under 1.3).
     [invalid_key] `validate` returning
-    an error leaves the option and `write()` untouched, shows the error and keeps the
-    dialog open."""
+    an error leaves `dialog.api_key` at the stored key, makes 0 `Options.write` calls, shows
+    the error and keeps the dialog open."""
     from PySide6.QtGui import QColor, QPalette
     from PySide6.QtWidgets import QAbstractButton, QFrame, QLabel, QLineEdit, QStyleFactory
 
-    added, options = [], _dialogs.fake_options("stored-key")
+    from variety.qt.dialogs._parts import BaseDialog
+
+    added, writes = [], _dialogs.no_writes(monkeypatch)
     source = _dialogs.FakeSource(error=None if case == "saved" else "Bad API key")
-    dialog = _dialogs.make("add_wallhaven", rig, added=added, options=options, source=source)
+    parent = rig.shell._linked(BaseDialog("fixture_parent", "Fixture parent"))
+    dialog = _dialogs.make("add_wallhaven", rig, added=added, source=source, parent=parent)
     try:
+        assert dialog.api_key == _dialogs.STORED_KEY, dialog.api_key
         dialog.show()
         if case == "saved":
             assert round(contrast(QColor("#000000"), QColor("#ffffff")), 1) == 21.0
@@ -179,19 +187,25 @@ def test_dl05_add_wallhaven(case, rig):
         assert spin(lambda: source.validated), "validate was not called"
         assert source.validated[0][:2] == ("landscape", {"api_key": "typed-key"}), (
             source.validated)
+        assert source.validated[0][2] != threading.get_ident(), "validate ran on the GUI thread"
         if case == "saved":
             assert spin(lambda: not dialog.isVisible()), "the dialog stayed open"
-            assert (options.wallhaven_api_key, options.writes) == ("typed-key", 1), (
-                vars(options))
+            assert (dialog.api_key, writes) == ("typed-key", []), (dialog.api_key, writes)
             assert added == [("fixture", "landscape", None)], added
+            address = "https://wallhaven.cc/settings/account"
+            assert [c for c in rig.platform.calls if c[0] == "open_url"] == []
+            _dialogs.child(dialog, "wallhaven_nsfw_notice", QLabel).linkActivated.emit(address)
+            opened = [c for c in rig.platform.calls if c[0] == "open_url"]
+            assert opened == [("open_url", (address,))], opened
             return
         error = _dialogs.child(dialog, "error", QLabel)
         assert spin(lambda: error.text() == "Bad API key"), error.text()
         assert dialog.isVisible() and added == []
-        assert (options.wallhaven_api_key, options.writes) == ("stored-key", 0), vars(options)
+        assert (dialog.api_key, writes) == (_dialogs.STORED_KEY, []), (dialog.api_key, writes)
     finally:
         dialog.close()
         dialog.deleteLater()
+        parent.deleteLater()
 
 
 @pytest.mark.parametrize("case", ["set_source", "commit"])

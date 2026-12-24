@@ -27,9 +27,7 @@ that is not the default one (upstream `:87-90`). `Shell.show_preferences` constr
   (the GTK notebook shows every tab; Qt counts at most 200 px of the tab bar in the hint
   and scrolls the tabs). `minimumSizeHint()` stays small: on a narrower window the tab bar
   scrolls.
-- First show: the dialog takes its `sizeHint()`, bounded by the screen's available size. Qt
-  caps a window that was never resized at 2/3 of the screen width (`QWidget.adjustSize`),
-  where a page would scroll on a screen that holds the whole page.
+- First show: the rule of `BaseDialog.setVisible` (review S14 FIX-75).
 
 Wallpaper page (`.ui:735-960`): `wallpaper_auto_rotate`; `wallpaper_display_mode` with its
 label as buddy, `wallpaper_mode_description` (the description of the current mode, empty
@@ -46,7 +44,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialogButtonBox, QGridLayo
 
 from variety import Texts
 from variety.profile import get_profile_short_name, is_default_profile
-from variety.qt.dialogs._parts import BaseDialog, LinkLabel, ScrollBody, bold, rich
+from variety.qt.dialogs._parts import BaseDialog, LinkLabel, ScrollBody, bold, has_link, rich
 from variety.qt.preferences import bindings
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -237,7 +235,7 @@ class PreferencesDialog(BaseDialog):
         if SMART_URL in text:
             text = ""
         self.status_message.setText(rich(text))
-        self.status_message.setFocusPolicy(Qt.FocusPolicy.TabFocus if "<a " in text
+        self.status_message.setFocusPolicy(Qt.FocusPolicy.TabFocus if has_link(text)
                                            else Qt.FocusPolicy.NoFocus)
         self.status_message.setVisible(bool(text))
 
@@ -248,11 +246,6 @@ class PreferencesDialog(BaseDialog):
         around = hint.width() - self.notebook.sizeHint().width()
         tabs = self.notebook.tabBar().sizeHint().width()
         return QSize(max(hint.width(), tabs + around), hint.height())
-
-    def setVisible(self, visible):
-        if visible and not self.testAttribute(Qt.WidgetAttribute.WA_Resized):
-            self.resize(self.sizeHint().boundedTo(self.screen().availableGeometry().size()))
-        super().setVisible(visible)
 
     def on_save_clicked(self, _checked=False):
         self.binder.post(bindings.FAST_MS)
