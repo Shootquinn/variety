@@ -457,3 +457,127 @@ def test_pfr01_round_trip_downloading(attr, tmp_path, monkeypatch, watchdog):  #
     hosts show one a line, a new text posts no apply, `FocusOut` posts it, and the file
     holds `Util.split` of the text."""
     _round_trip_81("fetch_box", DOWNLOADING_KINDS, attr, tmp_path, monkeypatch)
+
+
+# ---- PFR-01, Filtering and Customize (TP-8.2, `[8.2a]`; W2-SE2 N-9) -----------------------------
+# The hand lists of the two tabs (upstream `variety/PreferencesVarietyDialog.py:152-211`
+# load, `:990-1060` apply). `check`, `combo` and `text` rows go through `_prefs.DRIVERS`;
+# `min_size`, `desired_color` and the three `custom` rows of Customize have the drivers
+# below. Interface: `tests/qt/_prefs.py` (8.2a), `tests/qt/test_prefs_filtering.py`,
+# `tests/qt/test_prefs_customize.py`.
+
+FILTERING_KINDS = {
+    "use_landscape_enabled": "check", "min_size_enabled": "check", "min_size": "custom",
+    "lightness_enabled": "check", "lightness_mode": "combo", "desired_color_enabled": "check",
+    "desired_color": "part", "min_rating_enabled": "check", "min_rating": "combo",
+    "name_regex_enabled": "check", "name_regex": "text"}
+# option -> the first id of its row, where it is not the option's name
+IDS_82 = {"use_landscape_enabled": "landscape_enabled", "lightness_mode": "lightness",
+          "change_lock_screen": "change_lock_screen_box",
+          "copyto_folder": "copyto_folder_chooser"}
+# the defaults of a new profile (`variety/Options.py:675`, `:688-692`, `:704`, `:711-721`,
+# `:731-732`)
+DEFAULTS_82 = {
+    "use_landscape_enabled": True, "min_size_enabled": False, "min_size": 80,
+    "lightness_enabled": False, "lightness_mode": 0, "desired_color_enabled": False,
+    "desired_color": None, "min_rating_enabled": False, "min_rating": 4,
+    "name_regex_enabled": False, "name_regex": ".*", "icon": "Light",
+    "favorites_operations": [["Downloaded", "Copy"], ["Fetched", "Move"], ["Others", "Copy"]],
+    "change_lock_screen": False, "copyto_enabled": False, "copyto_folder": "Default"}
+
+
+def _round_trip_82(tab, kinds, attr, tmp_path, monkeypatch):
+    import os
+
+    from PySide6.QtWidgets import QComboBox
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert tab in bindings.DONE_TABS, bindings.DONE_TABS
+    if tab == "customize_box":
+        _prefs.copyto_fixture(monkeypatch)
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), lock_screen=True)
+    try:
+        os.makedirs(rig.copyto_default, exist_ok=True)
+        dialog, clock = rig.prefs, rig.scheduler
+        rows = {a: row for a, row in _prefs.bound(bindings.TABLE).items() if row.tab == tab}
+        assert {a: row.kind for a, row in rows.items()} == kinds, rows
+        assert {row.apply for row in rows.values()} == {"fast"}
+        assert {(row.source, row.needs, row.scale) for row in rows.values()} == {
+            ("options", None, 1)}
+        assert {a: row.ids[0] for a, row in rows.items()} == {
+            a: IDS_82.get(a, a) for a in kinds}
+        row = rows[attr]
+        start = getattr(_prefs.file_options(), attr)
+        assert _prefs.plain(start) == DEFAULTS_82[attr], (attr, start)
+        clock.advance(bindings.LOADING_MS)
+        writes = _prefs.count_writes(monkeypatch)
+
+        def applied(count):
+            clock.advance(bindings.FAST_MS - 1)
+            assert len(writes) == count - 1, len(writes)
+            clock.advance(1)
+            assert (len(writes), _prefs.calls(rig, "reload_config")) == (count, count)
+
+        if attr == "min_size":
+            combo = _dialogs.child(dialog, "min_size", QComboBox)
+            assert combo.currentText() == str(start), combo.currentText()
+            combo.setCurrentIndex(2)
+            want = 100
+        elif attr == "desired_color":
+            part = dialog.find("desired_color")
+            assert tuple(part.value) == (160, 160, 160), part.value
+            part.load((10, 200, 30))
+            part.on_change()
+            want = [10, 200, 30]
+        elif attr == "icon":
+            combo = _dialogs.child(dialog, "icon", QComboBox)
+            assert (combo.count(), combo.currentIndex()) == (9, 0)
+            combo.setCurrentIndex(1)
+            want = "Dark"
+        elif attr == "favorites_operations":
+            combo = _dialogs.child(dialog, "favorites_operations", QComboBox)
+            assert (combo.count(), combo.currentIndex()) == (4, 3)
+            combo.setCurrentIndex(1)
+            want = [["/", "Move"]]
+        elif attr == "copyto_folder":
+            chooser = dialog.find("folder_chooser_copyto")
+            assert chooser is dialog.parts["copyto_folder_chooser"]
+            assert _prefs.same_folder(chooser.get_folder(), rig.copyto_default)
+            want = tmp_path / "copy here"
+            want.mkdir()
+            chooser.set_folder(str(want))
+            chooser.on_change()
+        else:
+            want = _prefs.DRIVERS[row.kind](dialog, row, start)
+            assert want != start, (attr, want)
+        applied(1)
+        got = getattr(_prefs.file_options(), attr)
+        if attr == "copyto_folder":
+            assert _prefs.same_folder(got, want), (got, want)
+            # upstream `:1025-1029`: the default folder is written as `Default`
+            chooser.set_folder(rig.copyto_default)
+            chooser.on_change()
+            applied(2)
+            assert _prefs.raw_option(rig.conf, attr) == ["Default"]
+            return
+        assert _prefs.plain(got) == _prefs.plain(want), (attr, got, want)
+        if isinstance(want, int) and not isinstance(want, bool):
+            assert type(got) is int and type(getattr(dialog.binder.options, attr)) is int
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("attr", sorted(FILTERING_KINDS))
+def test_pfr01_round_trip_filtering(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Filtering (RED-B; `[8.2a]`). `filtering_box` is in `DONE_TABS` and the `TABLE`
+    rows of the tab are the 11 of `FILTERING_KINDS`: six `check`, two `combo` whose item
+    data is the option value (`lightness_mode` 0 and 1, `min_rating` 1 to 5), `min_size`
+    (`custom`), `desired_color` (`part`, a `ColorControl`) and `name_regex` (`text`); each
+    `fast`, source `options`, `needs` None; the first id of each row is the Glade id of
+    its control (`IDS_82`). Per option: the default of a new profile shows, the driver sets
+    another value, 0 `write` one millisecond before 100 ms, one `write` and one
+    `reload_config` at it, and a fresh `Options` read holds the value; `min_size` and
+    `min_rating` are `int`; `desired_color` starts at None with (160, 160, 160) shown."""
+    _round_trip_82("filtering_box", FILTERING_KINDS, attr, tmp_path, monkeypatch)

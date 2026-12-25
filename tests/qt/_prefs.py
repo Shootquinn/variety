@@ -127,8 +127,8 @@ TOP = "preferences_variety_dialog"
 # TP-7.2a Behavior, Dialog: the titles in upstream order (`PreferencesVarietyDialog.ui:169`)
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
-STEP_8 = ("filtering_box", "customize_box",  # `slideshow_box` left at `[8.1b1]`, `fetch_box`
-          "tips_and_tricks_box", "changelog_box", "donate_box")  # at `[8.1b2]`
+# `slideshow_box` left at `[8.1b1]`, `fetch_box` at `[8.1b2]`, `filtering_box` at `[8.2a1]`
+STEP_8 = ("customize_box", "tips_and_tricks_box", "changelog_box", "donate_box")
 IN_PLACE = {"filters": "effects_box"}
 # review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
 # General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.
@@ -222,9 +222,11 @@ def filter_names(options):
 
 
 def value_labels(rows):
-    """The names of the value labels the `GtkScale` entries of `rows` allow with no entry
-    of their own: `<id>_value` (standard A7: GtkScale → QSlider + value label)."""
-    return {row["id"] + "_value" for row in rows if row["class"] == "GtkScale"}
+    """The names the A7 substitutions of the entries of `rows` allow with no entry of
+    their own: `<id>_value` per `GtkScale` (QSlider + value label) and, from TP-8.2,
+    `<id>_browse` per `GtkFileChooserButton` (line edit + "Browse…" button)."""
+    return ({row["id"] + "_value" for row in rows if row["class"] == "GtkScale"}
+            | {row["id"] + "_browse" for row in rows if row["class"] == "GtkFileChooserButton"})
 
 
 # the fixed entries of the add menu (upstream `variety/PreferencesVarietyDialog.py:405-431`)

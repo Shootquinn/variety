@@ -386,12 +386,13 @@ ITALIC = {"effects_box": ("wallpaper_mode_description", "display_mode_experiment
           "filtering_box": ("label9",)}
 
 
-@pytest.mark.parametrize("page", ["effects_box", "slideshow_box"])
+@pytest.mark.parametrize("page", ["effects_box", "slideshow_box", "filtering_box"])
 def test_it01_italic_labels(page, make):
     """IT-01 ([slideshow_box] RED-B at `8fc3167`: `label80` is upright; [effects_box] an
-    invariant with the known-bad `label_upright`). On a rig with the slideshow capability
-    the object names of the page's `QLabel`s whose `font().italic()` is True equal the
-    page's entry of the hand list `ITALIC`; the `.ui` holds as many
+    invariant with the known-bad `label_upright`; [filtering_box] RED-B until `[8.2a1]`
+    builds the page, review S8 F8-25, known-bad `label9_upright`). On a rig with the
+    slideshow capability the object names of the page's `QLabel`s whose `font().italic()`
+    is True equal the page's entry of the hand list `ITALIC`; the `.ui` holds as many
     `<attribute name="style" value="italic"/>` lines as the list holds names
     (`PreferencesVarietyDialog.ui:830`, `:849`, `:2628`, `:3184`)."""
     from PySide6.QtWidgets import QLabel

@@ -726,3 +726,100 @@ def test_gt02_preferences_downloading(case, tmp_path, watchdog):  # noqa: F811
     four `toggled` handlers have receivers and `clipboard_enabled` has two; the
     `focus-out-event` of `clipboard_hosts` is DN-01 [hosts_focus_out]."""
     _gt02_tab_81("downloading", case, tmp_path)
+
+
+# ---- GT-02, Filtering and Customize tabs (TP-8.2, `[8.2a]`; NR-4) -------------------------------
+# Per page: (page id, manifest entries + hand rows, the handlers its entries list on a
+# widget, sorted; {id: Qt class}; the names A7 allows with no entry, {name: Qt class};
+# {id: (Qt signal, receivers)} for an id with two handlers on one signal; the labels read
+# by a text of their own, {id: text}).
+
+_CHECKS_82 = ("desired_color_enabled", "lightness_enabled", "min_rating_enabled",
+              "min_size_enabled", "name_regex_enabled")
+FILTERING_HANDLERS = sorted(
+    [(name, "toggled") for name in _CHECKS_82 * 2] + [
+        ("landscape_enabled", "toggled"), ("desired_color", "color-set"),
+        ("lightness", "changed"), ("min_rating", "changed"), ("min_size", "changed"),
+        ("name_regex", "changed")])
+TABS_82 = {
+    "filtering": ("filtering_box", 29, FILTERING_HANDLERS, dict(
+        dict.fromkeys(_CHECKS_82 + ("landscape_enabled",), "QCheckBox"),
+        min_size="QComboBox", lightness="QComboBox", min_rating="QComboBox",
+        desired_color="QPushButton", name_regex="QLineEdit", min_size_label="QLabel",
+        label8="QLabel", label13="QLabel", label36="QLabel", label9="QLabel",
+        label32="QLabel", label68="QLabel"), {},
+        dict.fromkeys(_CHECKS_82, ("toggled(bool)", 2)), {}),
+}
+
+
+def _gt02_page_82(spec, case, tmp_path, done=None):
+    """One page of TP-8.2 by the TP-8.1 criterion. `spec`: a `TABS_82` value. `done`: the
+    page ids the entries are read for (default `DONE_TABS`)."""
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtWidgets import QLabel, QWidget
+
+    from tests._harness import glade_trace
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    page, count, handlers, classes, allowed, doubles, own_text = spec
+    assert page in bindings.DONE_TABS, bindings.DONE_TABS
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        top = rig.prefs
+        jumble = _prefs.quote_fixture(rig)
+        rows = _prefs.entries(done or bindings.DONE_TABS)
+        names = _prefs.repeated_names(_prefs.file_options(), jumble)
+        want = glade_trace.expected(rows, names)
+        walked = walk_with_actions(top)
+        found = {w["objectName"]: w["class"] for w in walked if w["objectName"]}
+        missing, extra, wrong = glade_trace.trace(rows, walked, _dialogs.waivers(), names)
+        own = [row for row in rows if (row.get("tab") or {}).get("id") == page]
+        assert len(own) == count, len(own)
+        if case == "forward":
+            assert set(classes) <= set(want), sorted(set(classes) - set(want))
+            assert (missing, wrong) == ([], []), (missing, wrong)
+            assert {name: found.get(name) for name in classes} == classes
+            texts = {row["id"]: row["label"] for row in own
+                     if row["class"] == "GtkLabel" and not row.get("tab_label")}
+            texts.update(own_text)
+            shown = {name: _dialogs.child(top, name, QLabel).text() for name in texts}
+            unlike = {name: (shown[name], text) for name, text in texts.items()
+                      if (text or "").strip() and (text or "").strip()[:20] not in
+                      shown[name].replace("&&", "&")}
+            assert unlike == {}, unlike
+        elif case == "reverse":
+            assert _prefs.value_labels(own) == set(allowed)
+            assert {name: found.get(name) for name in allowed} == allowed
+            assert [name for name in extra if name not in _prefs.value_labels(rows)] == [], extra
+            inside = [w.objectName() for w in top.pages[page].findChildren(QWidget)
+                      if w.objectName() and not w.objectName().startswith("qt_")
+                      and w.objectName() not in want and w.objectName() not in allowed]
+            assert inside == [], inside
+        else:
+            widgets = [row for row in own if glade_trace.needs_widget(row["class"])]
+            listed = sorted((row["id"], h["signal"]) for row in widgets
+                            for h in row.get("handlers") or ())
+            assert listed == handlers, listed
+            assert _unconnected(top, widgets) == []
+            loose = ["%s: %s" % (name, signal) for name, (signal, least) in doubles.items()
+                     if _dialogs.child(top, name).receivers(SIGNAL(signal)) < least]
+            assert loose == [], loose
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_filtering(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Filtering (RED-B; `[8.2a]`), on the built, unshown Preferences dialog;
+    `filtering_box` is in `DONE_TABS`; the page has 29 manifest entries. [forward] 0
+    missing, 0 wrong class; the 18 ids of `TABS_82` have its classes (`desired_color` a
+    `QPushButton`, the three combos `QComboBox`, `name_regex` a `QLineEdit`); each label
+    shows its manifest text. [reverse] 0 extra, and the page holds no named widget without
+    an entry. [handlers] the handlers listed on the page's widgets are
+    `FILTERING_HANDLERS`; each has a receiver by the TP-7.1d criterion (`color-set` on
+    `clicked(bool)`, `changed` on `currentIndexChanged(int)` of a combo and
+    `textChanged(QString)` of the line); each of the five check boxes with two `toggled`
+    handlers has two receivers (the apply and the sensitivity pass)."""
+    _gt02_page_82(TABS_82["filtering"], case, tmp_path)

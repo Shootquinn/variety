@@ -30,13 +30,16 @@ built by `Page.slider_row` (`[8.1a]`): the value label's width follows the font.
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the widgets whose Tab order follows a load.
 
-`ColorControl(button, on_change=None, name="", title="")` (GtkColorButton → a swatch
-button that opens `QColorDialog`, A7) is the part of `quotes_text_color` and
-`quotes_bg_color`: `load(value)` takes the option's three 0-255 components and shows them
-as the button's icon; `save(current)` returns a tuple of three `int` (`current` while none
-was loaded; upstream `:1068-1071`). A click asks `_blocking.get_color(<QColor of the held
-color>, <the button's window>, title)`; a valid `QColor` is held, shown and followed by one
-`on_change()`; None or an invalid `QColor` changes nothing. The button's accessible name is
+`ColorControl(button, on_change=None, name="", title="", default=None)` (GtkColorButton → a
+swatch button that opens `QColorDialog`, A7) is the part of `quotes_text_color`,
+`quotes_bg_color` and, on the Filtering page, `desired_color`: `load(value)` takes the
+option's three 0-255 components (`default` for an empty value: the Filtering page's option
+starts at None, upstream `:188-195`) and shows them as the button's icon; `save(current)`
+returns a tuple of three `int` (`current` while none was loaded; upstream `:1068-1071`). A
+click asks `_blocking.get_color(<QColor of the held color>, <the button's window>, title)`;
+a valid `QColor` is held, shown and followed by one `on_change()`; None or an invalid
+`QColor` changes nothing. `dependents()` gives the button: a form row whose dependent is
+the control's id acts on it. The button's accessible name is
 `<name>: <r>, <g>, <b>`. The swatch is `SWATCH_CHARS` average characters wide and one line
 high, with a frame of one logical pixel in the color of the button palette's role
 `ButtonText`, so a color equal to the button face shows its extent; the control is an
@@ -104,22 +107,26 @@ def _name(text):
 
 
 class ColorControl(QObject):
-    def __init__(self, button, on_change=None, name="", title=""):
+    def __init__(self, button, on_change=None, name="", title="", default=None):
         super().__init__(button)
         self.button = button
         self.on_change = on_change
         self.name = name
         self.title = title
+        self.default = default
         self.value = None
         button.clicked.connect(self._clicked)
         button.installEventFilter(self)
 
     def load(self, value):
-        self.value = tuple(int(c) for c in tuple(value)[:3])
+        self.value = tuple(int(c) for c in tuple(value or self.default)[:3])
         self._show()
 
     def save(self, current):
         return current if self.value is None else self.value
+
+    def dependents(self):
+        return (self.button,)
 
     def eventFilter(self, watched, event):
         if (watched is self.button and event.type() in REDRAW_ON

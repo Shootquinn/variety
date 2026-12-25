@@ -85,15 +85,35 @@ index, the first entry for anything else; the save writes `"All"` or the index a
 widget whose `value()` is a `float` loads and writes a `float`, `:1127`) and the three
 sliders with `scale` 100.
 
-`Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None)`: `find(id)` gives the
-widget (or the part) of an id; `shell` gives the facade, the scheduler and `alert`; `caps` is
-the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
+Filtering page (TP-8.2, `[8.2a1]`; `filtering_box` joins `DONE_TABS`; upstream `:187-211`,
+`:1031-1060`): 11 rows, each `fast`. Six `check` (`use_landscape_enabled` on
+`landscape_enabled`); `lightness_mode` on `lightness` and `min_rating` (`combo`: the item data
+is the option value); `MIN_SIZE_ROW` (`custom`: the load selects the first entry of
+`MIN_SIZES` not below the stored value, the last when all are below, `:198-202`; the save
+writes the `int` of the entry's text, `:1036-1039`); `desired_color` (`part`, a
+`quotes.ColorControl` that shows `filtering.GRAY` for a stored None, `:188-195`);
+`name_regex` (`text` with `apply="fast"`, `.ui:3344`). `SENSITIVITY` holds the six rows of
+upstream `:1178-1192` and the row of `label9`, which has no controller and the predicate
+False (`.ui:3179`).
+
+Dependency form (TP-8.2, `[8.2a1]`; SN-1). `VISIBILITY` holds rows of the `SENSITIVITY`
+shape; the predicate gives the dependent's visible state. `Binder.evaluate()` runs both
+lists: `_set` is the one writer of an enabled state and `_show(dependent, visible)` the one
+writer of a visible state (`setVisible` on the widget, or on each object of
+`dependents()`). The state of a `QComboBox` controller is its `currentIndex()`, and
+`connect()` connects its `currentIndexChanged`. `evaluate()` adds the key `"caps"` (the
+binder's `caps`) to the values of every predicate (LK-1, review S8): a predicate reads
+`caps` None as every capability present, as `rows()` does.
+
+`Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None, visibility=VISIBILITY)`:
+`find(id)` gives the widget (or the part) of an id; `shell` gives the facade, the scheduler
+and `alert`; `caps` is the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
 - `Row.needs` names a `Capabilities` field. `rows()` gives the rows in force: those with
   `needs` None or a true field of `caps`, and every row with `caps` None. `connect`, `load`,
   `show`, `held` and `save` read `rows()`: no id of a skipped row is passed to `find`, and
-  `save`, which starts from a fresh read, leaves its option at the file's value. `form()`
-  gives the `sensitivity` rows whose dependent and controllers are no id of a skipped row;
-  `connect` and `evaluate` read it.
+  `save`, which starts from a fresh read, leaves its option at the file's value.
+  `form(rows=None)` gives the rows of `rows` (default `sensitivity`) whose dependent and
+  controllers are no id of a skipped row; `connect` and `evaluate` read it for both lists.
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
   set, then `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
   `:364-373`); a second `load()` inside that time starts the time again.
@@ -136,12 +156,14 @@ TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
 DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
-             "fetch_box")
+             "fetch_box", "filtering_box")
 GENERAL = "general_tab_box"
 QUOTES = "quotes_box"
 CLOCK = "clock_box"
 SLIDESHOW = "slideshow_box"
 DOWNLOADING = "fetch_box"
+FILTERING = "filtering_box"
+MIN_SIZES = (50, 80, 100)  # the entries of `min_size`, percent of the screen (`.ui:3028-3030`)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -238,8 +260,25 @@ def _hosts_save(binder, options):  # upstream `:985-988`
     options.clipboard_hosts = Util.split(binder.find("clipboard_hosts").toPlainText())
 
 
+def _min_size_load(binder, options):  # upstream `:198-202`
+    index = 0
+    while MIN_SIZES[index] < options.min_size and index < len(MIN_SIZES) - 1:
+        index += 1
+    binder.find("min_size").setCurrentIndex(index)
+
+
+def _min_size_save(binder, options):  # upstream `:1036-1039`
+    try:
+        options.min_size = int(binder.find("min_size").currentText())
+    except ValueError:
+        pass
+
+
 MONITOR_ROW = Row("slideshow_monitor", ("slideshow_monitor",), SLIDESHOW, "custom",
                   load=_monitor_load, save=_monitor_save, needs="slideshow")
+# the page posts the apply at `currentIndexChanged` of the combo
+MIN_SIZE_ROW = Row("min_size", ("min_size",), FILTERING, "custom", load=_min_size_load,
+                   save=_min_size_save)
 # the page posts the apply at `FocusOut` of the edit (`downloading.LeaveWatch`)
 HOSTS_ROW = Row("clipboard_hosts", ("clipboard_hosts",), DOWNLOADING, "custom",
                 load=_hosts_load, save=_hosts_save)
@@ -309,6 +348,18 @@ TABLE = [
     Row("clipboard_enabled", ("clipboard_enabled",), DOWNLOADING, "check"),
     Row("clipboard_use_whitelist", ("clipboard_use_whitelist",), DOWNLOADING, "check"),
     HOSTS_ROW,
+    # the Filtering page (upstream `:187-211`, `:1031-1060`)
+    Row("use_landscape_enabled", ("landscape_enabled",), FILTERING, "check"),
+    Row("min_size_enabled", ("min_size_enabled",), FILTERING, "check"),
+    MIN_SIZE_ROW,
+    Row("lightness_enabled", ("lightness_enabled",), FILTERING, "check"),
+    Row("lightness_mode", ("lightness",), FILTERING, "combo"),
+    Row("desired_color_enabled", ("desired_color_enabled",), FILTERING, "check"),
+    Row("desired_color", ("desired_color",), FILTERING, "part"),
+    Row("min_rating_enabled", ("min_rating_enabled",), FILTERING, "check"),
+    Row("min_rating", ("min_rating",), FILTERING, "combo"),
+    Row("name_regex_enabled", ("name_regex_enabled",), FILTERING, "check"),
+    Row("name_regex", ("name_regex",), FILTERING, "text", apply="fast"),
 ]
 
 
@@ -356,15 +407,28 @@ SENSITIVITY = [
     ("quotes_sources_grid", (), lambda v: False),
     # upstream `update_clipboard_state`, `:1221-1222`
     ("clipboard_use_whitelist", ("clipboard_enabled",), lambda v: v["clipboard_enabled"]),
+    # the Filtering page: upstream `:1178-1192`
+    ("desired_color", ("desired_color_enabled",), lambda v: v["desired_color_enabled"]),
+    ("min_size", ("min_size_enabled",), lambda v: v["min_size_enabled"]),
+    ("min_size_label", ("min_size_enabled",), lambda v: v["min_size_enabled"]),
+    ("min_rating", ("min_rating_enabled",), lambda v: v["min_rating_enabled"]),
+    ("name_regex", ("name_regex_enabled",), lambda v: v["name_regex_enabled"]),
+    ("lightness", ("lightness_enabled",), lambda v: v["lightness_enabled"]),
+    # no controller: the note beside the color is disabled in every state (`.ui:3179`)
+    ("label9", (), lambda v: False),
 ]
+
+# (dependent id, controller ids, predicate): the predicate gives the visible state
+VISIBILITY = []
 
 
 class Binder:
-    def __init__(self, shell, find, table=None, sensitivity=None, caps=None):
+    def __init__(self, shell, find, table=None, sensitivity=None, caps=None, visibility=None):
         self.shell = shell
         self.find = find
         self.table = TABLE if table is None else table
         self.sensitivity = SENSITIVITY if sensitivity is None else sensitivity
+        self.visibility = VISIBILITY if visibility is None else visibility
         self.caps = caps
         self.loading = False
         self.options = None
@@ -383,11 +447,11 @@ class Binder:
         return [row for row in self.table
                 if row.needs is None or getattr(self.caps, row.needs)]
 
-    def form(self):
-        """The `sensitivity` rows that name no id of a skipped row."""
+    def form(self, rows=None):
+        """The rows of `rows` (default: `sensitivity`) that name no id of a skipped row."""
         active = self.rows()
         skipped = {name for row in self.table if row not in active for name in row.ids}
-        return [entry for entry in self.sensitivity
+        return [entry for entry in (self.sensitivity if rows is None else rows)
                 if entry[0] not in skipped and not skipped.intersection(entry[1])]
 
     # ---- wiring -------------------------------------------------------------------------------
@@ -409,20 +473,26 @@ class Binder:
             elif row.kind == "text":
                 self.find(row.ids[0]).textChanged.connect(slot)
         names = []
-        for _dependent, controllers, _predicate in self.form():
+        for _dependent, controllers, _predicate in self.form() + self.form(self.visibility):
             names += [name for name in controllers if name not in names]
         for name in names:
             controller = self.find(name)
             if hasattr(controller, "toggled"):
                 controller.toggled.connect(lambda *_args: self.evaluate())
+            elif hasattr(controller, "currentIndexChanged"):
+                controller.currentIndexChanged.connect(lambda *_args: self.evaluate())
             else:
                 controller.on_state = self.evaluate
 
     @staticmethod
     def _state(controller):
-        """The state a predicate reads: the checked state of a check box, `state()` of a
-        part."""
-        return controller.isChecked() if hasattr(controller, "isChecked") else controller.state()
+        """The state a predicate reads: the checked state of a check box, the current index
+        of a combo box, `state()` of a part."""
+        if hasattr(controller, "isChecked"):
+            return controller.isChecked()
+        if hasattr(controller, "currentIndex"):
+            return controller.currentIndex()
+        return controller.state()
 
     @staticmethod
     def _set(dependent, enabled):
@@ -432,10 +502,19 @@ class Binder:
         for target in targets:
             target.setEnabled(enabled)
 
+    @staticmethod
+    def _show(dependent, visible):
+        """The one writer of a visible state, on the targets `_set` takes."""
+        targets = dependent.dependents() if hasattr(dependent, "dependents") else (dependent,)
+        for target in targets:
+            target.setVisible(visible)
+
     def evaluate(self):
-        for dependent, controllers, predicate in self.form():
-            values = {name: self._state(self.find(name)) for name in controllers}
-            self._set(self.find(dependent), bool(predicate(values)))
+        for rows, write in ((self.form(), self._set), (self.form(self.visibility), self._show)):
+            for dependent, controllers, predicate in rows:
+                values = {name: self._state(self.find(name)) for name in controllers}
+                values["caps"] = self.caps
+                write(self.find(dependent), bool(predicate(values)))
 
     # ---- load ---------------------------------------------------------------------------------
 

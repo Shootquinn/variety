@@ -580,3 +580,187 @@ def test_pa01_apply_timing(case, make, monkeypatch):
         clock.advance(100)
         assert (len(alerts), state()) == (1, (3, 1)), (alerts, state())
     fx.close()
+
+
+# ---- SN-01: the dependency form with `visible`, the combo reader (TP-8.2, `[8.2a]`; SN-1) -------
+# Interface (DECLARED, red stage S7): `tests/qt/_prefs.py` (8.2a).
+
+
+class _Part:
+    """A part as a controller (`state()`, `on_state` set by `Binder.connect`) and as a
+    dependent that stands for several widgets (`dependents()`)."""
+
+    def __init__(self, widgets=()):
+        self.held, self.on_state, self.widgets = "start", None, tuple(widgets)
+
+    def state(self):
+        return self.held
+
+    def dependents(self):
+        return self.widgets
+
+
+class FormFixture:
+    """An unshown `QDialog` with a check box `ctl`, a combo box `combo` of three items, a
+    part `part`, the labels `dep_v`, `dep_c`, `dep_e`, `dep_p`, `dep_k`, and the part
+    `dep_part` over the labels `dep_a` and `dep_b`; a `Binder` over an empty table with
+    the `sensitivity` and `visibility` rows passed and `caps` as its capabilities."""
+
+    def __init__(self, rig, sensitivity=(), visibility=(), caps=None):
+        from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QLabel, QVBoxLayout
+
+        from variety.qt.preferences import bindings
+
+        self.top = QDialog()
+        layout = QVBoxLayout(self.top)
+        self.widgets = {"ctl": QCheckBox("Controller", self.top), "combo": QComboBox(self.top)}
+        self.widgets["combo"].addItems(["zero", "one", "two"])
+        for name in ("dep_v", "dep_c", "dep_e", "dep_p", "dep_k", "dep_a", "dep_b"):
+            self.widgets[name] = QLabel(name, self.top)
+        for widget in self.widgets.values():
+            layout.addWidget(widget)
+        self.widgets["part"] = _Part()
+        self.widgets["dep_part"] = _Part((self.widgets["dep_a"], self.widgets["dep_b"]))
+        self.binder = bindings.Binder(rig.shell, self.widgets.__getitem__, table=[],
+                                      sensitivity=list(sensitivity),
+                                      visibility=list(visibility), caps=caps)
+        self.binder.connect()
+
+    def visible(self, name):
+        return self.widgets[name].isVisibleTo(self.top)
+
+    def close(self):
+        self.binder.close()
+        self.top.close()
+        self.top.deleteLater()
+
+
+@pytest.mark.parametrize("case", ["visible", "combo_reader", "part_controller"])
+def test_sn01_form(case, make, monkeypatch):
+    """SN-01 (RED-B; `variety/qt/preferences/bindings.py:393-436`). `bindings.VISIBILITY`
+    is a list of 3-tuples. [visible] a `VISIBILITY` row of `dep_v` on the check box `ctl`:
+    after `load()` (which ends with `evaluate()`) `dep_v` is not visible to its unshown
+    dialog; checking `ctl` shows it and unchecking hides it, with no call of `evaluate` by
+    the test; every change went through `Binder._show` (the spy holds each `(dependent,
+    visible)` pair) and `Binder._set` got no call for a `VISIBILITY` row; a row with no
+    controller and a constant predicate (`dep_k`, False) is written at each pass; a part
+    dependent with `dependents()` has each of its widgets hidden and shown; a `SENSITIVITY`
+    row of the same dependent keeps its own writer (`dep_v` is disabled and visible, then
+    enabled and hidden, by two rows with opposite predicates); a row with no controller
+    whose predicate reads `v["caps"]` hides its dependent on a binder whose capabilities
+    hold `lock_screen` False and shows it with `lock_screen` True and with `caps` None
+    (LK-1; review S8 F8-24). [combo_reader]
+    `Binder._state` of a `QComboBox` is its `currentIndex()` (of a check box its checked
+    state, of a part `state()`); a `VISIBILITY` row and a `SENSITIVITY` row with the combo
+    as controller follow `setCurrentIndex` with no call of `evaluate` by the test: index 2
+    shows `dep_c`, index 0 disables `dep_e`; the combo holds no attribute `on_state` after
+    `connect()` (known-bad `combo_as_part`). [part_controller] a two-controller row (`ctl`
+    and the part): `connect()` sets the part's `on_state`; the dependent is visible only
+    with `ctl` checked and the part's state `other`, after a toggle of `ctl` and after a
+    call of the part's `on_state()`."""
+    from PySide6.QtWidgets import QComboBox
+
+    from variety.qt.preferences import bindings
+
+    rig = make()
+    assert isinstance(bindings.VISIBILITY, list)
+    assert all(len(row) == 3 and isinstance(row[1], tuple) and callable(row[2])
+               for row in bindings.VISIBILITY), bindings.VISIBILITY
+    shows, sets = [], []
+    real_show, real_set = bindings.Binder._show, bindings.Binder._set
+
+    def spy_show(dependent, visible):
+        shows.append((dependent, visible))
+        real_show(dependent, visible)
+
+    def spy_set(dependent, enabled):
+        sets.append((dependent, enabled))
+        real_set(dependent, enabled)
+
+    monkeypatch.setattr(bindings.Binder, "_show", staticmethod(spy_show))
+    monkeypatch.setattr(bindings.Binder, "_set", staticmethod(spy_set))
+    if case == "visible":
+        fx = FormFixture(rig, sensitivity=[("dep_v", ("ctl",), lambda v: not v["ctl"])],
+                         visibility=[("dep_v", ("ctl",), lambda v: v["ctl"]),
+                                     ("dep_k", (), lambda v: False),
+                                     ("dep_part", ("ctl",), lambda v: v["ctl"])])
+        w = fx.widgets
+        assert all(fx.visible(name) for name in ("dep_v", "dep_k", "dep_a", "dep_b"))
+        fx.binder.load()
+        assert [fx.visible(n) for n in ("dep_v", "dep_k", "dep_a", "dep_b")] == [False] * 4
+        assert (w["dep_v"].isEnabled(), w["dep_k"].isEnabled()) == (True, True)
+        assert (w["dep_v"], False) in shows and (w["dep_k"], False) in shows
+        assert (w["dep_part"], False) in shows
+        assert [d for d, _e in sets] == [w["dep_v"]], sets
+        del shows[:], sets[:]
+        w["dep_k"].setVisible(True)
+        w["ctl"].setChecked(True)
+        assert [fx.visible(n) for n in ("dep_v", "dep_k", "dep_a", "dep_b")] == [
+            True, False, True, True]
+        assert w["dep_v"].isEnabled() is False
+        assert (w["dep_v"], True) in shows and (w["dep_k"], False) in shows
+        assert set(sets) == {(w["dep_v"], False)}, sets
+        w["ctl"].setChecked(False)
+        assert [fx.visible(n) for n in ("dep_v", "dep_a", "dep_b")] == [False] * 3
+        assert w["dep_v"].isEnabled() is True
+        # review S8 F8-24 (LK-1): `evaluate` hands the binder's capabilities to each
+        # predicate under the key `"caps"`; known-bad `caps_not_passed` → `KeyError`
+        from variety.platform.base import Capabilities
+
+        def lock_row(v):
+            return v["caps"] is None or v["caps"].lock_screen
+
+        seen = {}
+        for name, lock_screen in (("false", False), ("true", True), ("none", None)):
+            caps = None if lock_screen is None else Capabilities(
+                lock_screen=lock_screen, slideshow=False, fortune=False, trash=True)
+            other = FormFixture(rig, visibility=[("dep_k", (), lock_row)], caps=caps)
+            try:
+                other.binder.load()
+                seen[name] = other.visible("dep_k")
+            finally:
+                other.close()
+        assert seen == {"false": False, "true": True, "none": True}, seen
+    elif case == "combo_reader":
+        fx = FormFixture(rig, sensitivity=[("dep_e", ("combo",), lambda v: v["combo"] != 0)],
+                         visibility=[("dep_c", ("combo",), lambda v: v["combo"] == 2)])
+        w = fx.widgets
+        assert isinstance(w["combo"], QComboBox)
+        assert bindings.Binder._state(w["combo"]) == 0
+        w["ctl"].setChecked(True)
+        assert bindings.Binder._state(w["ctl"]) is True
+        assert bindings.Binder._state(w["part"]) == "start"
+        fx.binder.load()
+        assert (fx.visible("dep_c"), w["dep_e"].isEnabled()) == (False, False)
+        assert not hasattr(w["combo"], "on_state")  # known-bad `combo_as_part`
+        states = []
+        for index in (2, 1, 0, 2):
+            w["combo"].setCurrentIndex(index)
+            assert bindings.Binder._state(w["combo"]) == index
+            states.append((fx.visible("dep_c"), w["dep_e"].isEnabled()))
+        assert states == [(True, True), (False, True), (False, False), (True, True)], states
+        assert (w["dep_c"], True) in shows and (w["dep_e"], True) in sets
+        assert [d for d, _v in shows if d is not w["dep_c"]] == []
+        assert [d for d, _e in sets if d is not w["dep_e"]] == []
+    else:
+        def both(v):
+            return v["ctl"] and v["part"] == "other"
+
+        fx = FormFixture(rig, sensitivity=[("dep_e", ("ctl", "part"), both)],
+                         visibility=[("dep_p", ("ctl", "part"), both)])
+        w = fx.widgets
+        assert callable(w["part"].on_state)
+        fx.binder.load()
+        assert (fx.visible("dep_p"), w["dep_e"].isEnabled()) == (False, False)
+        w["ctl"].setChecked(True)
+        assert (fx.visible("dep_p"), w["dep_e"].isEnabled()) == (False, False)
+        w["part"].held = "other"
+        w["part"].on_state()
+        assert (fx.visible("dep_p"), w["dep_e"].isEnabled()) == (True, True)
+        w["ctl"].setChecked(False)
+        assert (fx.visible("dep_p"), w["dep_e"].isEnabled()) == (False, False)
+        w["ctl"].setChecked(True)
+        w["part"].held = "start"
+        w["part"].on_state()
+        assert (fx.visible("dep_p"), w["dep_e"].isEnabled()) == (False, False)
+    fx.close()

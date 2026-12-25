@@ -328,3 +328,46 @@ def test_pfs01_downloading(tmp_path, watchdog):  # noqa: F811
         assert find("clipboard_hosts").isEnabled() is True
     finally:
         rig.close()
+
+
+# ---- PFS-01, Filtering (TP-8.2, `[8.2a1]`; GM-05) ------------------------------------------------
+
+# upstream line -> (dependent, controller); `variety/PreferencesVarietyDialog.py:1178-1192`
+FILTERING_LINES = {1179: ("desired_color", "desired_color_enabled"),
+                   1182: ("min_size", "min_size_enabled"),
+                   1183: ("min_size_label", "min_size_enabled"),
+                   1186: ("min_rating", "min_rating_enabled"),
+                   1189: ("name_regex", "name_regex_enabled"),
+                   1192: ("lightness", "lightness_enabled")}
+
+
+@pytest.mark.parametrize("line", sorted(FILTERING_LINES))
+def test_pfs01_filtering(line, tmp_path, watchdog):  # noqa: F811
+    """PFS-01 Filtering (RED-B; upstream `variety/PreferencesVarietyDialog.py:1178-1192`).
+    `filtering_box` is in `DONE_TABS` and its manifest entries are the six lines of
+    `FILTERING_LINES`. The entry of that upstream line has one row in `SENSITIVITY` with
+    its one controller, and each of its cases, driven on the built dialog, gives the
+    dependent's `isEnabled()`. A new profile (the controller False) shows the dependent
+    disabled at the load; a file with True shows it enabled."""
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert "filtering_box" in bindings.DONE_TABS, bindings.DONE_TABS
+    on_page = _prefs.sens_entries(("filtering_box",))
+    assert {s["line"]: (s["id"], tuple(s["controllers"])) for s in on_page} == {
+        n: (dependent, (controller,)) for n, (dependent, controller) in FILTERING_LINES.items()}
+    entry = [s for s in on_page if s["line"] == line][0]
+    dependent, controller = FILTERING_LINES[line]
+    rows = [row for row in bindings.SENSITIVITY if row[0] == dependent]
+    assert [tuple(row[1]) for row in rows] == [(controller,)], rows
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    try:
+        find = _prefs.finder(rig.prefs)
+        assert (find(controller).isChecked(), find(dependent).isEnabled()) == (False, False)
+        rig.conf.write_text("%s = True\n" % controller, encoding="utf-8")
+        rig.prefs.reload()
+        assert (find(controller).isChecked(), find(dependent).isEnabled()) == (True, True)
+        rig.scheduler.advance(bindings.LOADING_MS)
+        assert _prefs.sens_failures([entry], find) == []
+    finally:
+        rig.close()

@@ -468,3 +468,73 @@ def test_ax01_preferences_downloading(tmp_path, watchdog):  # noqa: F811
     `clipboard_hosts` is `EditableText` with a name; the tab bar is a `PageTabList` named
     "Downloading"."""
     _ax01_tab_81("downloading", tmp_path)
+
+
+# ---- AX-01, Filtering and Customize (TP-8.2, `[8.2a]`; [Q-24] C8) -------------------------------
+
+FILTERING_ROLES = dict(
+    dict.fromkeys(("landscape_enabled", "min_size_enabled", "lightness_enabled",
+                   "desired_color_enabled", "min_rating_enabled", "name_regex_enabled"),
+                  "CheckBox"),
+    min_size="ComboBox", lightness="ComboBox", min_rating="ComboBox",
+    desired_color="Button", name_regex="EditableText")
+# control -> the widget whose text its accessible name holds
+NAMED_BY_82 = {"min_size": "min_size_enabled", "lightness": "lightness_enabled",
+               "min_rating": "min_rating_enabled", "name_regex": "name_regex_enabled",
+               "desired_color": "desired_color_enabled", "icon": "label71",
+               "favorites_operations": "label70", "copyto_folder_chooser": "label26"}
+TABS_82 = {"filtering": ("filtering_box", "Filtering", FILTERING_ROLES, ())}
+
+
+def _ax01_page_82(spec, tmp_path, texts=()):
+    """One page of TP-8.2 by the TP-7.1d criterion. `spec`: (page id, tab title, {id:
+    role}, the link labels of the page). `texts`: the text views and line edits of the
+    page that hold a name."""
+    from PySide6.QtGui import QAccessible
+    from PySide6.QtWidgets import QLabel
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    page, title, roles, links = spec
+    assert page in bindings.DONE_TABS, bindings.DONE_TABS
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    try:
+        top = rig.prefs
+        top.select_page(page)
+        ids = {row["id"] for row in _prefs.entries(bindings.DONE_TABS)} | set(roles)
+        seen = []
+        failures = ax_failures(top, ids, seen)
+        for row in seen:
+            print("AX-01 preferences %s: %s role %s name %r" % ((page,) + row))
+        assert failures == [], failures
+        met = {label.split(" (")[0]: (role, name) for label, role, name in seen}
+        assert {name: met.get(name, (None, ""))[0] for name in roles} == roles
+        assert all(met[name][1].strip() for name in tuple(roles) + tuple(texts)), met
+        assert ("PageTabList", title) in [(r, n.replace("&", "")) for r, n in met.values()]
+        for control, source in NAMED_BY_82.items():
+            if control not in roles:
+                continue
+            text = _dialogs.child(top, source).text().replace("&", "").strip().rstrip(":")
+            assert text.strip() and text.strip() in met[control][1], (
+                control, text, met[control])
+        for name in links:
+            label = _dialogs.child(top, name, QLabel)
+            interface = QAccessible.queryAccessibleInterface(label)
+            named = interface.text(QAccessible.Text.Name).strip()
+            print("AX-01 preferences %s: %s role %s name %r" % (
+                page, name, interface.role().name, named))
+            assert named and "<a" not in named, (name, named)
+    finally:
+        rig.close()
+
+
+def test_ax01_preferences_filtering(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Filtering (RED-B; `[8.2a]`), on the built, unshown Preferences dialog, the
+    Filtering page current: no line from `ax_failures` over the ids of
+    `_prefs.entries(DONE_TABS)`; the row met each id of `FILTERING_ROLES` with that role
+    and a name; the names of the three combo boxes, `name_regex` and `desired_color` hold
+    the text of the check box in front of each (`NAMED_BY_82`); the tab bar is a
+    `PageTabList` named "Filtering"."""
+    _ax01_page_82(TABS_82["filtering"], tmp_path)

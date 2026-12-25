@@ -31,6 +31,11 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   does nothing. `Options.folders_provider` is the rig platform's `known_folders` from the
   build until `close()`, which puts the earlier object back (FIX-71). `fortune=False`
   (TP-7.3) is the platform's `fortune` capability, read by the dialog at its build.
+  `lock_screen=False` (TP-8.2 LS-01) is the platform's `lock_screen` capability. The
+  engine's `get_actual_copyto_folder(option=None)` (TP-8.2 CZ-01; upstream
+  `VarietyWindow.py:1529`) gives `rig.copyto_default` (`<profile>/Copyto default`; the
+  build does not make it) for `Default`, the normalized folder for another text, and reads
+  `options.copyto_folder` with no argument.
 - `SHELLS`: each `Shell` `build` returned (and so each of `build_prefs`), read and emptied by
   the autouse teardown of `tests/qt/conftest.py` (harness rule 22; HT-01).
 No `WindowsPlatform` is built here.
@@ -123,13 +128,20 @@ class PrefsEngine(FakeEngine):
         self.running = True
         self.server_options = {}
         self._modes = list(modes)
+        self._copyto_default = None
 
     def get_display_modes(self):
         return list(self._modes)
 
+    def get_actual_copyto_folder(self, option=None):
+        import os
+
+        option = option or self.options.copyto_folder
+        return self._copyto_default if option == "Default" else os.path.normpath(option)
+
 
 def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
-                dialog=True, default_profile=False, fortune=False):
+                dialog=True, default_profile=False, fortune=False, lock_screen=False):
     import variety.profile as profile_module
     from variety.Options import Options
     from variety.platform.fake import FakePlatform
@@ -142,7 +154,7 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
     path = profile / "variety.conf"
     path.write_text(conf, encoding="utf-8")
     platform = FakePlatform(str(profile))
-    platform.set_capabilities(lock_screen=False, slideshow=slideshow, fortune=fortune)
+    platform.set_capabilities(lock_screen=lock_screen, slideshow=slideshow, fortune=fortune)
     provider = Options.folders_provider
     Options.folders_provider = platform.known_folders
     options = Options()
@@ -154,7 +166,10 @@ def build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=Fals
         scheduler = QtScheduler()
         scheduler.start()
     engine = PrefsEngine(scheduler, options, modes)
+    copyto = profile / "Copyto default"  # made by the test that needs the folder
+    engine._copyto_default = str(copyto)
     rig = build(profile, platform=platform, scheduler=scheduler, engine=engine)
+    rig.copyto_default = str(copyto)
     rig.conf = path
     rig.prefs = rig.shell.preferences() if dialog else None
     closed, close_rig = [], rig.close
