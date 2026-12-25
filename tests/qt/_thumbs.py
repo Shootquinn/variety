@@ -138,3 +138,25 @@ def write_ui_conf(profile, position="bottom", size=120, limit=200):
     (Path(profile) / "ui.conf").write_text(
         "thumbs_position = %s\nthumbs_size = %s\nthumbs_limit = %s\n" % (position, size, limit),
         encoding="utf-8")
+
+
+def pointer(win, kind, fraction=0.5):
+    """Send `enter`, `move` or `leave` to the view's viewport, the pointer at `fraction` of
+    the strip's length and at the middle across it."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QEnterEvent, QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    viewport = win.view.viewport()
+    horizontal = win.position in ("bottom", "top")
+    local = (QPointF(viewport.width() * fraction, viewport.height() / 2) if horizontal
+             else QPointF(viewport.width() / 2, viewport.height() * fraction))
+    scene = QPointF(viewport.mapToGlobal(local.toPoint()))
+    if kind == "enter":
+        event = QEnterEvent(local, scene, scene)
+    elif kind == "move":
+        event = QMouseEvent(QEvent.Type.MouseMove, local, scene, Qt.MouseButton.NoButton,
+                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    else:
+        event = QEvent(QEvent.Type.Leave)
+    QApplication.sendEvent(viewport, event)

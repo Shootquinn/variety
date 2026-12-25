@@ -28,8 +28,10 @@ other code does (QB-02; review S14 FIX-65).
   `quotes_font`, `quotes_bg_color`, `quotes_sources_grid`). `find(id)` gives the part of
   an id, else the widget named by it, else the menu entry named by it, else `KeyError`
   (FIX-66).
-- `add_sources(type, locations) -> int` and `focus_source(source)` (`[7.2b2]`): the `sources`
-  part's `add` and, with the General page made current, its `focus`.
+- `add_sources(type, locations) -> int` and `focus_source(source, image=None)` (`[7.2b2]`):
+  the `sources` part's `add` and, with the General page made current, its `focus`. Close,
+  Escape and `save` cancel a pending thumbnail preview and call
+  `shell.thumbs_hide(force=False)` (`[8.3b1]`; upstream `:1205`).
 - `footer`: `status_message` (`.ui:4425`), then the box `dialog-action_area1` with `save`
   ("Close", `.ui:144`).
 - `binder`: the `bindings.Binder` of the dialog over `bindings.TABLE`.
@@ -161,9 +163,9 @@ class PreferencesDialog(BaseDialog):
     def add_sources(self, source_type, locations):
         return self.sources.add(source_type, list(locations))
 
-    def focus_source(self, source):
+    def focus_source(self, source, image=None):
         self.select_page("general_tab_box")
-        self.sources.focus(source)
+        self.sources.focus(source, image)
 
     def select_page(self, page_id):
         page = self.pages.get(page_id)
@@ -173,7 +175,9 @@ class PreferencesDialog(BaseDialog):
         self.notebook.setCurrentWidget(page)
 
     def shutdown(self):
-        """No handle of the binder stays posted (SD-1; `Shell.close`)."""
+        """No handle of the binder or of the sources preview stays posted (SD-1;
+        `Shell.close`)."""
+        self.sources.cancel_preview()
         self.binder.close()
 
     # ---- load ---------------------------------------------------------------------------------
@@ -226,7 +230,13 @@ class PreferencesDialog(BaseDialog):
         self.binder.post(bindings.FAST_MS)
         self.hide()
         self._clear_errors()
+        self._hide_preview()
         self.shell.facade.trigger_download()
+
+    def _hide_preview(self):
+        # upstream `:1205`: an unpinned thumbnail window does not outlive the dialog
+        self.sources.cancel_preview()
+        self.shell.thumbs_hide(force=False)
 
     def _clear_errors(self):
         # upstream `close`, `:925-927`: the two folder errors do not outlive the window
@@ -239,4 +249,5 @@ class PreferencesDialog(BaseDialog):
         # Escape and the window's close button (`QDialog.closeEvent` calls `reject`)
         super().reject()
         self._clear_errors()
+        self._hide_preview()
         self.shell.facade.trigger_download()

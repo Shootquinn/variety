@@ -178,9 +178,10 @@ def source_order(kinds):
     return "shuffle"
 
 
-def list_sources(images, folders, order):
-    """`images`, then the images under `folders` in `order` (upstream `:862-871`). File
-    access only: a `ListJob` runs it on a pool thread."""
+def list_sources(images, folders, order, first=None):
+    """`images`, then the images under `folders` in `order` (upstream `:862-871`); `first`,
+    when given, is moved or added to the front (`:871-878`). File access only: a `ListJob`
+    runs it on a pool thread."""
     found = list(Util.list_files(folders=folders, filter_func=Util.is_image, max_files=10000))
     if order == "name":
         found.sort()
@@ -188,7 +189,12 @@ def list_sources(images, folders, order):
         found.sort(key=os.path.getmtime)
     else:
         random.shuffle(found)
-    return list(images) + found
+    files = list(images) + found
+    if first is not None:
+        if first in files:
+            files.remove(first)
+        files.insert(0, first)
+    return files
 
 
 def add_action(kind, at_front, showing_kind, files, folders, file):

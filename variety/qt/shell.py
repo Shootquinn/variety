@@ -69,7 +69,14 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   `_windows["thumbs"]`, built here with the Shell's scheduler (the carrier's owner). A show
   destroys the window before it; a toggle ends with `facade.update_indicator`; a mark set
   with no window applies at the next show. A dropped window is stopped and hidden at once
-  and deleted from a posted call.
+  and deleted from a posted call. From `[8.3b1]`: a left click on a row calls
+  `facade.move_to_history_position(row)` for the history kind, else
+  `facade.set_wallpaper(file)`; the window's close is `thumbs_hide(force=True)`.
+  `thumbs_hide(force=False)` leaves a pinned window (Preferences close).
+  `thumbs_preview(rows, first=None)` shows the images of those sources table rows as kind
+  None, unpinned, after a forced hide (upstream `PreferencesVarietyDialog.py:841-887`).
+  `show_preferences(file=)` focuses the source of that file, and the preview shows the
+  file first (upstream `focus_in_preferences(widget, file)`).
 - `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
   (SD-1): a load is stopped before its window is deleted.
 
@@ -367,7 +374,31 @@ class Shell:
         if window is None or not window.all_files:
             return
         if window.kind in ("history", "downloads") or window.folders is not None:
-            self._thumbs_show(window.kind, window.folders).start(window.all_files)
+            pinned = window.pinned
+            new = self._thumbs_show(window.kind, window.folders)
+            new.pinned = pinned
+            new.start(window.all_files)
+
+    def thumbs_hide(self, force=True):
+        """Hide the thumbnail window; with `force` False a pinned window stays (upstream
+        `ThumbsManager.hide`, `:442-462`)."""
+        window = self._windows.get("thumbs")
+        if window is None or (window.pinned and not force):
+            return
+        self._thumbs_drop()
+        self.facade.update_indicator(auto_changed=False)
+
+    def thumbs_preview(self, rows, first=None):
+        """The unpinned window of kind None over the images of the sources table rows `rows`
+        (upstream `show_thumbs`, `PreferencesVarietyDialog.py:841-887`). The show starts with
+        a forced hide (`:846`), so it replaces a pinned window. `first`, when given, is the
+        first file (`:871-878`)."""
+        if not rows:
+            return
+        self.thumbs_hide(force=True)
+        images, folders, order = self._sources_of(rows)
+        self._thumbs_show(None, folders).list(
+            functools.partial(core_thumbs.list_sources, images, folders, order, first))
 
     def _thumbs_show(self, kind, folders=None):
         """A new window of `kind` with the `ui.conf` values of this moment; the window
@@ -375,9 +406,23 @@ class Shell:
         self._thumbs_drop()
         options = core_thumbs.load_options(self.facade.config_folder)
         window = self._windows["thumbs"] = ThumbsWindow(self.scheduler, kind, options, folders)
+        window.on_click = functools.partial(self._thumbs_clicked, window)
+        window.on_close = functools.partial(self._thumbs_closed, window)
         file, position = self._thumbs_mark
         window.model.mark(file=file, position=position)
         return window
+
+    def _thumbs_clicked(self, window, row, file):
+        """Upstream `on_click`, `ThumbsManager.py:316-321`."""
+        if window.kind == "history":
+            self.facade.move_to_history_position(row)
+        else:
+            self.facade.set_wallpaper(file)
+
+    def _thumbs_closed(self, window):
+        """The window's close hides with force (upstream `_on_close`, `:389-392`)."""
+        if self._windows.get("thumbs") is window:
+            self.thumbs_hide(force=True)
 
     def _thumbs_drop(self):
         """Stop, hide and retire the thumbnail window. The deletion is posted: a hide can
@@ -402,7 +447,11 @@ class Shell:
         order of the folder images (upstream `VarietyWindow.py:812-822`;
         `PreferencesVarietyDialog.py:841-870`)."""
         part = self.preferences().sources
-        rows = [row for row, source in enumerate(part.model.rows) if source[0]]
+        return self._sources_of([row for row, source in enumerate(part.model.rows) if source[0]])
+
+    def _sources_of(self, rows):
+        """`(images, folders, order)` for the rows `rows` of the sources table."""
+        part = self.preferences().sources
         images, folders = [], []
         for row in rows:
             source = part.source(row)
@@ -433,10 +482,10 @@ class Shell:
     def add_sources(self, source_type, locations):
         return self.preferences().add_sources(source_type, list(locations))
 
-    def show_preferences(self, page=None, focus_current=False):
+    def show_preferences(self, page=None, focus_current=False, file=None):
         source = None
-        if focus_current:
-            source = self.facade.get_source()
+        if focus_current or file is not None:
+            source = self.facade.get_source() if file is None else self.facade.get_source(file)
             if source is None:
                 self.facade.show_notification(_("Current wallpaper is not in the image sources"))
                 return
@@ -447,7 +496,7 @@ class Shell:
         if page is not None:
             preferences.select_page(page)
         if source is not None:
-            preferences.focus_source(source)
+            preferences.focus_source(source, file)
 
     def quit(self):
         for title, _message, _important in self.pending:

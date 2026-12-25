@@ -650,9 +650,11 @@ def test_sd01_shutdown(case, tmp_path, caplog):
         win = _thumbs.window(r.shell)
         pool, delivered = win.loader.pool, []
         win.model.dataChanged.connect(lambda *args: delivered.append(args[0].row()))
-        # `[8.3b1]` adds here (review S13 F8-40): `_thumbs.pointer(win, "enter", 0.9)`,
-        # `_thumbs.pointer(win, "move", 0.9)` and
-        # `assert _thumbs.owned(r.scheduler, win) or _thumbs.pending(r.scheduler)`
+        # `[8.3b1]` (review S13 F8-40): the pointer inside the strip, one hover handle of the
+        # window pending at the close
+        _thumbs.pointer(win, "enter", 0.9)
+        _thumbs.pointer(win, "move", 0.9)
+        assert len(_thumbs.owned(r.scheduler, win)) == 1, _thumbs.pending(r.scheduler)
         with caplog.at_level(logging.DEBUG):
             r.shell.close()
             assert pool.activeThreadCount() == 0 and pool.waitForDone(0)

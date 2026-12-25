@@ -42,7 +42,16 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   `_blocking.get_open_file_names` and `_blocking.get_existing_directory` with the
   Preferences dialog as parent and add the picked images, or the picked folder.
 
+  Thumbnail preview (TP-8.3 `[8.3b1]`; upstream `:818-824`, `:841-887`): a selection change
+  cancels the pending preview handle and, with a row selected, posts one through
+  `shell.scheduler.call_later(PREVIEW_MS, ...)`; the handle calls
+  `shell.thumbs_preview(<selected rows>, focused_image)`. `focus(source, image)` sets
+  `focused_image`, the file the next preview shows first. `cancel_preview()` cancels the
+  handle (Preferences close, `PreferencesDialog.shutdown`).
+
 Declared difference: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
+Declared difference: a preview still pending when Preferences closes is canceled (upstream
+lets its 0.3 s timer show the window after the close).
 """
 
 import collections
@@ -68,6 +77,7 @@ REFRESHER = ("Using this source requires wallpaper changing enabled at intervals
 IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.bmp *.tiff *.svg)"
 State = collections.namedtuple("State", "selected enabled types")
 HINT_MARGINS = 2
+PREVIEW_MS = 300  # a selection shows its thumbnails this long after (upstream `:823`)
 
 
 def shown(kind, location):
@@ -194,7 +204,10 @@ class Sources:
         self.on_state = None
         self.on_selection = None
         self.model.on_toggle = self._toggled
+        self.focused_image = None
+        self._preview = None
         view.selectionModel().selectionChanged.connect(self._state_changed)
+        view.selectionModel().selectionChanged.connect(self._selection_changed)
         view.doubleClicked.connect(lambda index: self.edit(index.row()))
 
     # ---- the part -----------------------------------------------------------------------------
@@ -238,6 +251,26 @@ class Sources:
         for call in (self.on_state, self.on_selection):
             if call is not None:
                 call()
+
+    # ---- the thumbnail preview (upstream `:818-824`, `:841-887`) ------------------------------
+
+    def _selection_changed(self, *_args):
+        self.cancel_preview()
+        if self.selected():
+            self._preview = self.dialog.shell.scheduler.call_later(PREVIEW_MS,
+                                                                   self._show_preview)
+
+    def _show_preview(self):
+        self._preview = None
+        rows = self.selected()
+        if rows:
+            first, self.focused_image = self.focused_image, None
+            self.dialog.shell.thumbs_preview(rows, first)
+
+    def cancel_preview(self):
+        if self._preview is not None:
+            self.dialog.shell.scheduler.cancel(self._preview)
+            self._preview = None
 
     # ---- the check cells ----------------------------------------------------------------------
 
@@ -403,12 +436,13 @@ class Sources:
         self._state_changed()
         return added
 
-    def focus(self, source):
-        """The row whose type and location are the source's is the selection (upstream
-        `focus_source_and_image`, `:707-715`)."""
+    def focus(self, source, image=None):
+        """The row whose type and location are the source's is the selection, and `image`
+        comes first in its preview (upstream `focus_source_and_image`, `:707-715`)."""
         self.view.clearSelection()
         for row in range(len(self.model.rows)):
             if self.source(row)[1:] == list(source[1:]):
+                self.focused_image = image
                 self.select(row)
                 break
         self._state_changed()
