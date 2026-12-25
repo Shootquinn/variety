@@ -741,6 +741,12 @@ FILTERING_HANDLERS = sorted(
         ("landscape_enabled", "toggled"), ("desired_color", "color-set"),
         ("lightness", "changed"), ("min_rating", "changed"), ("min_size", "changed"),
         ("name_regex", "changed")])
+CUSTOMIZE_HANDLERS = sorted(
+    [(name, "changed") for name in ("icon", "favorites_operations") * 2] + [
+        ("copyto_enabled", "toggled"), ("copyto_enabled", "toggled"),
+        ("copyto_fix_permissions", "clicked"), ("copyto_use_default", "clicked"),
+        ("edit_favorites_operations", "clicked"), ("edit_favorites_operations", "clicked"),
+        ("icon_chooser", "selection-changed")])
 TABS_82 = {
     "filtering": ("filtering_box", 29, FILTERING_HANDLERS, dict(
         dict.fromkeys(_CHECKS_82 + ("landscape_enabled",), "QCheckBox"),
@@ -749,6 +755,20 @@ TABS_82 = {
         label8="QLabel", label13="QLabel", label36="QLabel", label9="QLabel",
         label32="QLabel", label68="QLabel"), {},
         dict.fromkeys(_CHECKS_82, ("toggled(bool)", 2)), {}),
+    "customize": ("customize_box", 32 + 1, CUSTOMIZE_HANDLERS, dict(
+        dict.fromkeys(("label66", "label71", "label67", "label69", "label70", "label10",
+                       "label26", "label25", "label19", "copyto_faq_link",
+                       "copyto_encrypted_note", "copyto_write_permissions_warning",
+                       "copyto_read_permissions_warning"), "QLabel"),
+        icon="QComboBox", favorites_operations="QComboBox", icon_chooser="QLineEdit",
+        edit_favorites_operations="QPushButton", copyto_folder_chooser="QPushButton",
+        copyto_use_default="QPushButton", copyto_fix_permissions="QPushButton",
+        change_lock_screen_box="QCheckBox", copyto_enabled="QCheckBox"),
+        {"icon_chooser_browse": "QPushButton"},
+        {"icon": ("currentIndexChanged(int)", 2),
+         "favorites_operations": ("currentIndexChanged(int)", 2),
+         "copyto_enabled": ("toggled(bool)", 2)},
+        {"label19": "Privacy warning"}),  # `.ui:3852` holds markup
 }
 
 
@@ -823,3 +843,19 @@ def test_gt02_preferences_filtering(case, tmp_path, watchdog):  # noqa: F811
     `textChanged(QString)` of the line); each of the five check boxes with two `toggled`
     handlers has two receivers (the apply and the sensitivity pass)."""
     _gt02_page_82(TABS_82["filtering"], case, tmp_path)
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_customize(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Customize (RED-B; `[8.2a]`); `customize_box` is in `DONE_TABS`; the page has
+    32 manifest entries and one hand row. [forward] 0 missing, 0 wrong class; the 22 ids
+    of `TABS_82` have its classes (`icon_chooser` a `QLineEdit`, `copyto_faq_link` a
+    `QLabel`, `change_lock_screen_box` a `QCheckBox` on a platform that hides it); each
+    label shows its manifest text and `label19` holds `Privacy warning`. [reverse] 0
+    extra: `icon_chooser_browse` is a `QPushButton` with no entry of its own (standard
+    A7: GtkFileChooserButton → line edit and "Browse…" button). [handlers] the handlers
+    listed are `CUSTOMIZE_HANDLERS`; each has a receiver (`selection-changed` on
+    `textChanged(QString)`); `icon`, `favorites_operations` and `copyto_enabled` have two
+    (the apply and the form pass); the second `clicked` handler of
+    `edit_favorites_operations`, `delayed_apply`, is CZ-01 [favops_edit]."""
+    _gt02_page_82(TABS_82["customize"], case, tmp_path)

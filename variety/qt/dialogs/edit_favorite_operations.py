@@ -4,7 +4,8 @@
 
 `EditFavoriteOperationsDialog(text, parent=None)`: `label1`, `label2` (the buddy of `text`),
 `text` (the GtkTextView as a `QPlainTextEdit` holding `text`; Tab leaves it), `label3` and,
-in `dialog-action_area1`, `reset` (writes `RESET_TEXT`), `btn_ok` and `btn_cancel`.
+in `dialog-action_area1`, `reset` (writes `RESET_TEXT`), `btn_ok` and `btn_cancel` (the two
+are attributes of the dialog too).
 `result_text()` is the edited text once the dialog was accepted, else None. The
 GtkScrolledWindow around the text view is not built: a `QPlainTextEdit` scrolls itself
 (waiver row `scrolled_window`).
@@ -46,9 +47,9 @@ class EditFavoriteOperationsDialog(BaseDialog):
         box = self.button_box("dialog-action_area1")
         reset = box.addButton(_("Reset to Default"), QDialogButtonBox.ButtonRole.ResetRole)
         reset.setObjectName("reset")
-        ok = box.addButton(QDialogButtonBox.StandardButton.Ok)
+        ok = self.btn_ok = box.addButton(QDialogButtonBox.StandardButton.Ok)
         ok.setObjectName("btn_ok")
-        cancel = box.addButton(QDialogButtonBox.StandardButton.Cancel)
+        cancel = self.btn_cancel = box.addButton(QDialogButtonBox.StandardButton.Cancel)
         cancel.setObjectName("btn_cancel")
         reset.clicked.connect(self.on_reset_clicked)
         ok.clicked.connect(self.accept)

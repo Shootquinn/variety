@@ -12,6 +12,9 @@
 - `label(text, name, layout=None, *, wrap=False, italic=False)`: a `QLabel`; a text that
   holds a link gives a `LinkLabel` whose `linkActivated` goes out through the dialog's
   `link_activated`;
+- `link(uri, name, text=None, layout=None)` (`[8.2a2]`; GtkLinkButton, standard A8): a
+  `LinkLabel` of one link to `uri`, routed as the links of `label`. It shows `text` with
+  the URI as its tool tip, or the URI itself with no `text`;
 - `add(widget, name, layout=None)`: names the widget, adds it to `layout` and returns it;
 - `slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1, indent=0)`
   (`[8.1a]`; C8-1): row `at` of `grid` in the columns `TITLE, LOW, TRACK, VALUE, HIGH`.
@@ -29,6 +32,8 @@ as the `layout` of `add`, `label` and `heading`: the widget takes `span` columns
 size hint in that direction. The columns of a grid follow the size hints of their widgets,
 so they hold after a change of the text size.
 """
+
+import html
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSlider, QStyle, QVBoxLayout
@@ -116,6 +121,15 @@ class Page(ScrollBody):
             font = widget.font()
             font.setItalic(True)
             widget.setFont(font)
+        return self.add(widget, name, layout)
+
+    def link(self, uri, name, text=None, layout=None):
+        shown = uri if text is None else text
+        widget = LinkLabel('<a href="%s">%s</a>' % (html.escape(uri), html.escape(shown)),
+                           self.body, wrap=False)
+        widget.linkActivated.connect(self.dialog.link_activated)
+        if text is not None:
+            widget.setToolTip(uri)
         return self.add(widget, name, layout)
 
     def heading(self, text, name, layout=None):

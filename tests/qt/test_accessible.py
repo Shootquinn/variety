@@ -478,12 +478,18 @@ FILTERING_ROLES = dict(
                   "CheckBox"),
     min_size="ComboBox", lightness="ComboBox", min_rating="ComboBox",
     desired_color="Button", name_regex="EditableText")
+CUSTOMIZE_ROLES = dict(
+    dict.fromkeys(("edit_favorites_operations", "copyto_folder_chooser", "copyto_use_default",
+                   "copyto_fix_permissions", "icon_chooser_browse"), "Button"),
+    icon="ComboBox", favorites_operations="ComboBox", icon_chooser="EditableText",
+    change_lock_screen_box="CheckBox", copyto_enabled="CheckBox")
 # control -> the widget whose text its accessible name holds
 NAMED_BY_82 = {"min_size": "min_size_enabled", "lightness": "lightness_enabled",
                "min_rating": "min_rating_enabled", "name_regex": "name_regex_enabled",
                "desired_color": "desired_color_enabled", "icon": "label71",
                "favorites_operations": "label70", "copyto_folder_chooser": "label26"}
-TABS_82 = {"filtering": ("filtering_box", "Filtering", FILTERING_ROLES, ())}
+TABS_82 = {"filtering": ("filtering_box", "Filtering", FILTERING_ROLES, ()),
+           "customize": ("customize_box", "Customize", CUSTOMIZE_ROLES, ("copyto_faq_link",))}
 
 
 def _ax01_page_82(spec, tmp_path, texts=()):
@@ -538,3 +544,13 @@ def test_ax01_preferences_filtering(tmp_path, watchdog):  # noqa: F811
     the text of the check box in front of each (`NAMED_BY_82`); the tab bar is a
     `PageTabList` named "Filtering"."""
     _ax01_page_82(TABS_82["filtering"], tmp_path)
+
+
+def test_ax01_preferences_customize(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Customize (RED-B; `[8.2a]`), the Customize page current: no line from
+    `ax_failures`; each id of `CUSTOMIZE_ROLES` has that role and a name
+    (`icon_chooser_browse` and the hidden `change_lock_screen_box` included); the names of
+    `icon`, `favorites_operations` and `copyto_folder_chooser` hold the texts of `label71`,
+    `label70` and `label26`; the link label `copyto_faq_link` gives a name with no markup;
+    the tab bar is a `PageTabList` named "Customize"."""
+    _ax01_page_82(TABS_82["customize"], tmp_path)

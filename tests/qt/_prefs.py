@@ -127,8 +127,9 @@ TOP = "preferences_variety_dialog"
 # TP-7.2a Behavior, Dialog: the titles in upstream order (`PreferencesVarietyDialog.ui:169`)
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
-# `slideshow_box` left at `[8.1b1]`, `fetch_box` at `[8.1b2]`, `filtering_box` at `[8.2a1]`
-STEP_8 = ("customize_box", "tips_and_tricks_box", "changelog_box", "donate_box")
+# `slideshow_box` left at `[8.1b1]`, `fetch_box` at `[8.1b2]`, `filtering_box` at `[8.2a1]`,
+# `customize_box` at `[8.2a2]`
+STEP_8 = ("tips_and_tricks_box", "changelog_box", "donate_box")
 IN_PLACE = {"filters": "effects_box"}
 # review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
 # General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.
@@ -660,3 +661,114 @@ def refuse_access(monkeypatch, folder):
     monkeypatch.setattr(os, "access", lambda path, mode, **kwargs: False if (
         os.path.normcase(str(path)) == os.path.normcase(str(folder))) else real(
             path, mode, **kwargs))
+
+
+# ---- 8.2a: the form with `visible`, the Filtering and Customize pages (TP-8.2, `[8.2a]`) --------
+# Interface (DECLARED, red stage S7; `tests/qt/test_prefs_bindings.py` SN-01,
+# `tests/qt/test_prefs_filtering.py`, `tests/qt/test_prefs_customize.py`):
+# - `bindings.VISIBILITY`: rows `(dependent id, controller ids, predicate)`, the shape of
+#   `SENSITIVITY`. `Binder(shell, find, table=None, sensitivity=None, caps=None,
+#   visibility=None)`; `evaluate()` runs both lists; `Binder._show(dependent, visible)` is
+#   the one writer of a visible state. `Binder._state` gives `currentIndex()` for a
+#   `QComboBox`; `connect()` connects `currentIndexChanged` of a combo controller.
+# - `variety/qt/preferences/filtering.py` and `customize.py`: `build(dialog, page)`.
+# - `customize.copyto_state(folder)` → `(under_encrypted, can_write, can_read)`, read by
+#   the page through the module at each call (upstream `:1258-1263`).
+# - `dialog.parts["folder_chooser_copyto"]` (also under `copyto_folder_chooser`, the id of
+#   its `FolderButton`): the chooser part, with `get_folder()`, `set_folder(folder)`,
+#   `folder` and `on_change` (the page's handler: the form is evaluated again and the apply
+#   posted, upstream `on_copyto_changed`, `:1250-1272`).
+# - `icon_chooser` is a `QLineEdit`; its "Browse…" button is `icon_chooser_browse` and asks
+#   `_blocking.get_open_file(parent, title, folder, name_filter)` → a path or `""`.
+# - `variety/qt/_blocking.py` gains `get_open_file`.
+
+FILTERING, CUSTOMIZE = "filtering_box", "customize_box"
+ICONS = ["Light", "Dark", "1", "2", "3", "4", "Current", None, "None"]  # index 7: a file
+FAVOPS = [[["/", "Copy"]], [["/", "Move"]], [["/", "Both"]]]  # index 0, 1, 2
+FAVOPS_DEFAULT = [["Downloaded", "Copy"], ["Fetched", "Move"], ["Others", "Copy"]]
+# `copyto_state` results: (under_encrypted, can_write, can_read)
+COPYTO_OK = (False, True, True)
+COPYTO_STATES = (COPYTO_OK, (True, True, True), (False, False, True), (False, True, False),
+                 (True, False, False))
+COPYTO_DEPENDENTS = ("copyto_encrypted_note", "copyto_faq_link", "copyto_permissions_box",
+                     "copyto_write_permissions_warning", "copyto_read_permissions_warning")
+# PFV-01: dependent -> the upstream lines of its manifest `visibility` entries
+VISIBILITY_LINES = {
+    "icon_chooser": (1239,), "edit_favorites_operations": (1242,),
+    "copyto_encrypted_note": (1261, 1270), "copyto_faq_link": (1264, 1269),
+    "copyto_permissions_box": (1265, 1271), "copyto_write_permissions_warning": (1266,),
+    "copyto_read_permissions_warning": (1267,)}
+# the manifest `visibility` lines a node covers with no `VISIBILITY` row: line -> (file,
+# function, case)
+VISIBILITY_NODES = {121: ("test_prefs_tabs.py", "test_psp01_show_preferences", "status"),
+                    313: ("test_prefs_tabs.py", "test_pfw01_wallpaper_tab", "filters"),
+                    328: ("test_prefs_quotes.py", "test_qt01_quotes_tab", "sources")}
+
+
+def copyto_visible(enabled, state):
+    """{dependent: visible} of the five copy-to dependents (upstream `:1250-1271`):
+    `enabled` is `copyto_enabled` with a folder chosen; `state` a `copyto_state` result. A
+    warning inside the hidden box is not visible."""
+    encrypted, can_write, can_read = state
+    if not enabled:
+        return dict(dict.fromkeys(COPYTO_DEPENDENTS, False), copyto_faq_link=True)
+    return {"copyto_encrypted_note": encrypted,
+            "copyto_faq_link": bool(can_write and can_read and not encrypted),
+            "copyto_permissions_box": not can_write or not can_read,
+            "copyto_write_permissions_warning": not can_write,
+            "copyto_read_permissions_warning": not can_read}
+
+
+def copyto_fixture(monkeypatch, state=COPYTO_OK):
+    """`customize.copyto_state` gives `held["state"]` and appends its folder to
+    `held["asked"]`. Call it before the rig is built. Returns `held`."""
+    customize = importlib.import_module("variety.qt.preferences.customize")
+    held = {"state": state, "asked": []}
+
+    def copyto_state(folder):
+        held["asked"].append(folder)
+        return held["state"]
+
+    monkeypatch.setattr(customize, "copyto_state", copyto_state)
+    return held
+
+
+def file_answers(monkeypatch):
+    """`_blocking.get_open_file` gives the next text of the returned list (`""`: the user
+    canceled). The function exists from `[8.2a2]` (review S8 F8-27): the replacement fails
+    where `_blocking` has none."""
+    from variety.qt import _blocking
+
+    answers = []
+    monkeypatch.setattr(_blocking, "get_open_file",
+                        lambda parent, title, folder, name_filter="": answers.pop(0))
+    return answers
+
+
+def shown(dialog, name):
+    """The explicit hide state of the one widget named `name` and of each parent up to its
+    notebook page, on a dialog that is not shown: `isVisibleTo(<its page>)`. While the page
+    is the current one this equals `isVisibleTo(dialog)`; the notebook hides every other
+    page, so there `isVisibleTo(dialog)` is False for every child (MEASURED S7,
+    `cr_scratch/step8_logs/S7/p_visible.out.txt`; TP-8.2 UNVERIFIED 1)."""
+    from PySide6.QtWidgets import QWidget
+
+    found = dialog.findChildren(QWidget, name)
+    assert len(found) == 1, (name, len(found))
+    pages = [page for page in dialog.pages.values() if page.isAncestorOf(found[0])]
+    assert len(pages) == 1, (name, len(pages))
+    visible = found[0].isVisibleTo(pages[0])
+    if dialog.notebook.currentWidget() is pages[0]:
+        assert found[0].isVisibleTo(dialog) is visible, name
+    return visible
+
+
+def vis_gaps(lines, rows, nodes):
+    """The manifest `visibility` entries `(line, id)` of `lines` that no row of `rows` (a
+    `VISIBILITY` list) names as its dependent and no key of `nodes` covers, sorted."""
+    held = {row[0] for row in rows}
+    return sorted((line, name) for line, name in lines if name not in held and line not in nodes)
+
+
+def manifest_visibility():
+    return [(v["line"], v["id"]) for v in _manifest()["visibility"]]

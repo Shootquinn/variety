@@ -145,7 +145,11 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     try:
         rig.scheduler.advance(bindings.LOADING_MS)
         find = _prefs.finder(rig.prefs)
-        assert _prefs.sens_failures(wanted, find, _prefs.sources_driver(rig.prefs)) == []
+        # `[8.2a2]`: the four Customize entries hang on the chooser part
+        # `folder_chooser_copyto`; `test_pfs01_customize` drives each of their cases
+        apart = _prefs.sens_entries(("customize_box",))
+        driven = [s for s in wanted if s not in apart]
+        assert _prefs.sens_failures(driven, find, _prefs.sources_driver(rig.prefs)) == []
     finally:
         rig.close()
 
@@ -370,4 +374,229 @@ def test_pfs01_filtering(line, tmp_path, watchdog):  # noqa: F811
         rig.scheduler.advance(bindings.LOADING_MS)
         assert _prefs.sens_failures([entry], find) == []
     finally:
+        rig.close()
+
+
+# ---- PFS-01, Customize (TP-8.2, `[8.2a2]`; GM-05) ------------------------------------------------
+
+# upstream line -> dependent; `variety/PreferencesVarietyDialog.py:1246-1255`
+CUSTOMIZE_LINES = {1247: "folder_chooser_copyto", 1248: "copyto_use_default",
+                   1252: "copyto_faq_link", 1255: "copyto_use_default"}
+# manifest id -> the widget that carries its enabled state
+CUSTOMIZE_WIDGETS = {"folder_chooser_copyto": "copyto_folder_chooser"}
+COPYTO_FOLDERS = ("no_folder", "the_default_folder", "another_folder")
+
+
+@pytest.mark.parametrize("line", sorted(CUSTOMIZE_LINES))
+def test_pfs01_customize(line, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFS-01 Customize (RED-B; upstream `variety/PreferencesVarietyDialog.py:1246-1255`),
+    with `customize.copyto_state` replaced. `customize_box` is in `DONE_TABS` and its
+    manifest entries are the four lines of `CUSTOMIZE_LINES` on three dependents. The entry
+    of that upstream line has one row in `SENSITIVITY` whose controllers are the entry's
+    (`copyto_enabled`; for `copyto_use_default` also the chooser part
+    `folder_chooser_copyto`, read through `state()`). Each case of the entry, driven on
+    the built dialog, gives the dependent's `isEnabled()`: a folder state of
+    `COPYTO_FOLDERS` sets the chooser's folder (None, the engine's default folder, another
+    folder) and calls its `on_change`; every such state of the entry was driven. The
+    enabled state of the entry `folder_chooser_copyto` is read on the button
+    `copyto_folder_chooser`. A new profile (`copyto_enabled` False) shows the three
+    dependents disabled at the load."""
+    import os
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert "customize_box" in bindings.DONE_TABS, bindings.DONE_TABS
+    on_page = _prefs.sens_entries(("customize_box",))
+    assert {s["line"]: s["id"] for s in on_page} == CUSTOMIZE_LINES, on_page
+    entry = [s for s in on_page if s["line"] == line][0]
+    rows = [row for row in bindings.SENSITIVITY if row[0] == entry["id"]]
+    assert [sorted(row[1]) for row in rows] == [sorted(entry["controllers"])], rows
+    states = {(controller, state) for case in entry["cases"]
+              for controller, state in case["when"].items() if not isinstance(state, bool)}
+    assert all(c == "folder_chooser_copyto" and s in COPYTO_FOLDERS for c, s in states), states
+    _prefs.copyto_fixture(monkeypatch)
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    try:
+        other = tmp_path / "copy here"
+        for folder in (rig.copyto_default, other):
+            os.makedirs(folder, exist_ok=True)
+        named = _prefs.finder(rig.prefs)
+        chooser = rig.prefs.find("folder_chooser_copyto")
+
+        def find(name):
+            return named(CUSTOMIZE_WIDGETS.get(name, name))
+
+        assert {name: find(name).isEnabled() for name in set(CUSTOMIZE_LINES.values())} == (
+            dict.fromkeys(CUSTOMIZE_LINES.values(), False))
+        rig.scheduler.advance(bindings.LOADING_MS)
+        driven = []
+
+        def drive(entry_, controller, state):
+            driven.append((controller, state))
+            if state == "no_folder":
+                chooser.folder = None
+            else:
+                chooser.set_folder(rig.copyto_default if state == "the_default_folder"
+                                   else str(other))
+            chooser.on_change()
+
+        assert _prefs.sens_failures([entry], find, drive) == []
+        assert set(driven) == states, (sorted(driven), sorted(states))
+    finally:
+        rig.close()
+
+
+# ---- PFV-01: visibility (TP-8.2, `[8.2a2]`; `tests/qt/glade_manifest.json:403`) ------------------
+
+
+def _pfv01_rig(tmp_path, monkeypatch):
+    import os
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    held = _prefs.copyto_fixture(monkeypatch)
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    os.makedirs(rig.copyto_default, exist_ok=True)
+    rig.prefs.select_page("customize_box")
+    rig.scheduler.advance(bindings.LOADING_MS)
+    return rig, held
+
+
+@pytest.mark.parametrize("dependent", sorted(_prefs.VISIBILITY_LINES))
+def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFV-01 (RED-B; upstream `variety/PreferencesVarietyDialog.py:1238-1271`), one case
+    per dependent of the ten Customize `visibility` entries, on the built, unshown dialog
+    with the Customize page current and `customize.copyto_state` replaced. The manifest
+    lines of the dependent are those of `_prefs.VISIBILITY_LINES`, and `VISIBILITY` holds
+    a row for it. `_prefs.shown` reads `isVisibleTo` of the page, equal to
+    `isVisibleTo(dialog)` on the current page. [icon_chooser] visible at index 7 of `icon`
+    alone, over the nine indexes. [edit_favorites_operations] visible at the load (the
+    default list is index 3) and at index 3 alone. The five copy-to dependents: with
+    `copyto_enabled` off the state of `_prefs.copyto_visible(False, ...)` (the link
+    visible, the note and the box hidden); with it on, for each of the five results of
+    `_prefs.COPYTO_STATES`, the state of `copyto_visible(True, result)`; a new result
+    followed by the chooser's `on_change` changes it with the box still checked;
+    `copyto_state` was asked with the chooser's folder."""
+    from PySide6.QtWidgets import QCheckBox, QComboBox
+
+    from tests.qt import _dialogs
+    from variety.qt.preferences import bindings
+
+    assert "customize_box" in bindings.DONE_TABS, bindings.DONE_TABS
+    lines = tuple(n for n, name in _prefs.manifest_visibility() if name == dependent)
+    assert lines == _prefs.VISIBILITY_LINES[dependent], lines
+    assert [row[0] for row in bindings.VISIBILITY if row[0] == dependent], bindings.VISIBILITY
+    rig, held = _pfv01_rig(tmp_path, monkeypatch)
+    try:
+        dialog = rig.prefs
+        if dependent in ("icon_chooser", "edit_favorites_operations"):
+            combo_name, at, count, first = {
+                "icon_chooser": ("icon", 7, 9, False),
+                "edit_favorites_operations": ("favorites_operations", 3, 4, True)}[dependent]
+            combo = _dialogs.child(dialog, combo_name, QComboBox)
+            assert combo.count() == count
+            assert _prefs.shown(dialog, dependent) is first
+            got = {}
+            for index in list(range(count)) + [0, at]:
+                combo.setCurrentIndex(index)
+                got[index] = _prefs.shown(dialog, dependent)
+            assert got == {index: index == at for index in range(count)}, got
+            return
+        box = _dialogs.child(dialog, "copyto_enabled", QCheckBox)
+        chooser = dialog.find("folder_chooser_copyto")
+        assert box.isChecked() is False
+        assert _prefs.shown(dialog, dependent) is _prefs.copyto_visible(
+            False, _prefs.COPYTO_OK)[dependent]
+        got, want = {}, {}
+        for state in _prefs.COPYTO_STATES:
+            box.setChecked(False)
+            held["state"] = state
+            box.setChecked(True)
+            got[state] = _prefs.shown(dialog, dependent)
+            want[state] = _prefs.copyto_visible(True, state)[dependent]
+        assert got == want, got
+        assert held["asked"] and all(
+            _prefs.same_folder(folder, chooser.get_folder()) for folder in held["asked"])
+        for state in (_prefs.COPYTO_OK, (False, False, True)):
+            held["state"] = state
+            chooser.on_change()
+            assert _prefs.shown(dialog, dependent) is _prefs.copyto_visible(
+                True, state)[dependent], state
+        box.setChecked(False)
+        assert _prefs.shown(dialog, dependent) is _prefs.copyto_visible(
+            False, state)[dependent]
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("case", ["complete", "known_bad"])
+def test_pfv01_visibility_complete(case, tmp_path, watchdog):  # noqa: F811
+    """PFV-01 (RED-B). [complete] the manifest holds 13 `visibility` lines; ten are the
+    lines of `_prefs.VISIBILITY_LINES`, each with a `VISIBILITY` row on its dependent; the
+    three others are covered by the nodes of `_prefs.VISIBILITY_NODES` (`:121` PSP-01
+    [status], `:313` PFW-01 [filters], `:328` QT-01 [sources]), each found in its file with
+    its case; `_prefs.vis_gaps` gives no line; every `VISIBILITY` dependent is a manifest
+    `visibility` id or `change_lock_screen_box` (the port's own row, LS-01). [known_bad]
+    `vis_gaps` on a fixture: three lines, two rows and one node → no gap; one row dropped →
+    its line; the node dropped → its line. Then a fixture dialog with a check box `ctl`
+    and a label `dep` under a `Binder` with one `visibility` row: the label follows the
+    box; with the row dropped the label stays visible with the box unchecked, which the
+    case list names."""
+    from PySide6.QtWidgets import QCheckBox, QDialog, QLabel, QVBoxLayout
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    if case == "complete":
+        lines = _prefs.manifest_visibility()
+        assert len(lines) == 13, lines
+        mine = sorted((n, name) for name, numbers in _prefs.VISIBILITY_LINES.items()
+                      for n in numbers)
+        assert len(mine) == 10 and set(mine) <= set(lines), sorted(set(mine) - set(lines))
+        assert sorted(n for n, _name in set(lines) - set(mine)) == sorted(
+            _prefs.VISIBILITY_NODES)
+        for file_name, function, name in _prefs.VISIBILITY_NODES.values():
+            text = (_prefs.CLONE / "tests" / "qt" / file_name).read_text(encoding="utf-8")
+            assert "def %s(" % function in text and '"%s"' % name in text, (function, name)
+        assert _prefs.vis_gaps(lines, bindings.VISIBILITY, _prefs.VISIBILITY_NODES) == []
+        ids = {name for _n, name in lines} | {"change_lock_screen_box"}
+        assert sorted({row[0] for row in bindings.VISIBILITY} - ids) == []
+        assert "customize_box" in bindings.DONE_TABS, bindings.DONE_TABS
+        return
+    fixture = [(1, "a"), (2, "b"), (3, "c")]
+    rows = [("a", (), None), ("b", (), None)]
+    assert _prefs.vis_gaps(fixture, rows, {3: ("f.py", "test_c", "c")}) == []
+    assert _prefs.vis_gaps(fixture, rows[:1], {3: ("f.py", "test_c", "c")}) == [(2, "b")]
+    assert _prefs.vis_gaps(fixture, rows, {}) == [(3, "c")]
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), dialog=False)
+    tops = []
+    try:
+        def failures(visibility):
+            top = QDialog()
+            tops.append(top)
+            layout = QVBoxLayout(top)
+            widgets = {"ctl": QCheckBox("Controller", top), "dep": QLabel("dep", top)}
+            for widget in widgets.values():
+                layout.addWidget(widget)
+            binder = bindings.Binder(rig.shell, widgets.__getitem__, table=[], sensitivity=[],
+                                     visibility=visibility)
+            binder.connect()
+            binder.load()
+            out = []
+            for checked in (True, False):
+                widgets["ctl"].setChecked(checked)
+                if widgets["dep"].isVisibleTo(top) is not checked:
+                    out.append("dep: visible %r with ctl %r" % (not checked, checked))
+            binder.close()
+            return out
+
+        row = ("dep", ("ctl",), lambda v: v["ctl"])
+        assert failures([row]) == []
+        assert failures([]) == ["dep: visible True with ctl False"]
+    finally:
+        for top in tops:
+            top.close()
+            top.deleteLater()
         rig.close()

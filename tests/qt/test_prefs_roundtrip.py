@@ -471,6 +471,9 @@ FILTERING_KINDS = {
     "lightness_enabled": "check", "lightness_mode": "combo", "desired_color_enabled": "check",
     "desired_color": "part", "min_rating_enabled": "check", "min_rating": "combo",
     "name_regex_enabled": "check", "name_regex": "text"}
+CUSTOMIZE_KINDS = {"icon": "custom", "favorites_operations": "custom",
+                   "change_lock_screen": "check", "copyto_enabled": "check",
+                   "copyto_folder": "custom"}
 # option -> the first id of its row, where it is not the option's name
 IDS_82 = {"use_landscape_enabled": "landscape_enabled", "lightness_mode": "lightness",
           "change_lock_screen": "change_lock_screen_box",
@@ -581,3 +584,17 @@ def test_pfr01_round_trip_filtering(attr, tmp_path, monkeypatch, watchdog):  # n
     `reload_config` at it, and a fresh `Options` read holds the value; `min_size` and
     `min_rating` are `int`; `desired_color` starts at None with (160, 160, 160) shown."""
     _round_trip_82("filtering_box", FILTERING_KINDS, attr, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("attr", sorted(CUSTOMIZE_KINDS))
+def test_pfr01_round_trip_customize(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Customize (RED-B; `[8.2a]`), on a rig whose platform reports `lock_screen`
+    True, with `customize.copyto_state` replaced. `customize_box` is in `DONE_TABS` and the
+    `TABLE` rows of the tab are the five of `CUSTOMIZE_KINDS`: `icon`,
+    `favorites_operations` and `copyto_folder` (`custom`), `change_lock_screen` and
+    `copyto_enabled` (`check`). The criterion of PFR-01 Filtering per option: `icon` index
+    1 writes `Dark`; `favorites_operations` starts at index 3 (the default list is no
+    fixed entry) and index 1 writes `[["/", "Move"]]`; `copyto_folder` shows the engine's
+    default folder, another folder is written as its path and the default folder as
+    `Default`."""
+    _round_trip_82("customize_box", CUSTOMIZE_KINDS, attr, tmp_path, monkeypatch)

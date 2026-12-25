@@ -596,3 +596,110 @@ def test_kb01_preferences_slideshow_downloading(tmp_path, monkeypatch, watchdog)
     finally:
         rig.prefs.close()
         rig.close()
+
+
+# ---- KB-01, Filtering and Customize (TP-8.2, `[8.2a]`; AT-1) ------------------------------------
+
+FILTERING_ORDER = ["landscape_enabled", "min_size_enabled", "min_size", "lightness_enabled",
+                   "lightness", "desired_color_enabled", "desired_color", "min_rating_enabled",
+                   "min_rating", "name_regex_enabled", "name_regex"]
+CUSTOMIZE_ORDER = ["icon", "icon_chooser", "icon_chooser_browse", "favorites_operations",
+                   "edit_favorites_operations", "copyto_enabled", "copyto_folder_chooser",
+                   "copyto_use_default", "copyto_faq_link"]
+# hidden at the start of the Customize part; `icon_chooser` and its button after index 0
+CUSTOMIZE_HIDDEN = ("change_lock_screen_box", "copyto_fix_permissions")
+# combo → (index at the start, the key that moves it by one, the index after)
+COMBO_KEYS = {"min_size": (1, "Key_Down", 2), "lightness": (0, "Key_Down", 1),
+              "min_rating": (3, "Key_Down", 4), "icon": (7, "Key_Down", 8),
+              "favorites_operations": (3, "Key_Up", 2)}
+
+
+def test_kb01_preferences_filtering_customize(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """KB-01 Filtering and Customize (RED-B). The Preferences dialog shown offscreen on a
+    profile with the five `*_enabled` filters True, `icon` a file, `copyto_enabled` True
+    with a folder that is not the default, `customize.copyto_state` replaced, and the
+    platform's `lock_screen` False. With the Filtering page current the focus chain from
+    the tab bar holds `FILTERING_ORDER` in that order, each once, and ends at `save`;
+    `tab_failures` gives no line; Space on the focused `landscape_enabled` unchecks it.
+    With the Customize page current the chain holds `CUSTOMIZE_ORDER` in that order, each
+    once, and no id of `FILTERING_ORDER`; the hidden `change_lock_screen_box` and
+    `copyto_fix_permissions` are no Tab stop; `tab_failures` gives no line. On each combo
+    of `COMBO_KEYS`, focused on its page: the key moves the index by one and the opposite
+    key moves it back. With `icon` at index 0 the chain holds neither `icon_chooser` nor
+    `icon_chooser_browse`. Each read after a key waits on its condition, 2 s at most
+    (harness rule 21)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QCheckBox, QComboBox, QTabWidget
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert {"filtering_box", "customize_box"} <= set(bindings.DONE_TABS), bindings.DONE_TABS
+    other, image = tmp_path / "copy here", tmp_path / "my icon.png"
+    other.mkdir()
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
+    conf = "".join("%s_enabled = True\n" % name for name in (
+        "min_size", "lightness", "desired_color", "min_rating", "name_regex", "copyto"))
+    conf += "icon = %s\ncopyto_folder = %s\n" % (image, other)
+    _prefs.copyto_fixture(monkeypatch)
+    rig = _prefs.rig(tmp_path / "profile", conf=conf, scheduler=ManualScheduler())
+    try:
+        dialog = rig.prefs
+        bar = _dialogs.child(dialog, "notebook", QTabWidget).tabBar()
+
+        def focus(widget):
+            widget.setFocus()
+            assert spin(lambda: dialog.focusWidget() is widget, 2.0), widget.objectName()
+
+        def key(code, done):
+            QTest.keyClick(dialog.focusWidget(), code)
+            spin(done, 2.0)
+
+        def chain_names(order):
+            focus(bar)
+            chain, start = focus_chain(dialog)
+            names = [w.objectName() for w in chain]
+            assert start is bar and names[-1] == "save", names
+            assert [n for n in names if n in order] == order, names
+            return names
+
+        def combos(page):
+            for name, (first, code, after) in COMBO_KEYS.items():
+                combo = _dialogs.child(dialog, name, QComboBox)
+                if not dialog.pages[page].isAncestorOf(combo):
+                    continue
+                focus(combo)
+                back = "Key_Up" if code == "Key_Down" else "Key_Down"
+                got = [combo.currentIndex()]
+                for step, want in ((code, after), (back, first)):
+                    key(getattr(Qt.Key, step), lambda want=want: combo.currentIndex() == want)
+                    got.append(combo.currentIndex())
+                assert got == [first, after, first], (name, got)
+
+        dialog.select_page("filtering_box")
+        dialog.show()
+        dialog.activateWindow()
+        assert spin(dialog.isActiveWindow, 2.0), "the offscreen dialog is not the active window"
+        chain_names(FILTERING_ORDER)
+        assert tab_failures(dialog) == []
+        box = _dialogs.child(dialog, "landscape_enabled", QCheckBox)
+        focus(box)
+        assert box.isChecked() is True
+        key(Qt.Key.Key_Space, lambda: not box.isChecked())
+        assert box.isChecked() is False
+        combos("filtering_box")
+
+        dialog.select_page("customize_box")
+        names = chain_names(CUSTOMIZE_ORDER)
+        assert [n for n in names if n in FILTERING_ORDER + list(CUSTOMIZE_HIDDEN)] == [], names
+        assert tab_failures(dialog) == []
+        combos("customize_box")
+        _dialogs.child(dialog, "icon", QComboBox).setCurrentIndex(0)
+        focus(bar)
+        names = [w.objectName() for w in focus_chain(dialog)[0]]
+        assert [n for n in names if n.startswith("icon")] == ["icon"], names
+    finally:
+        rig.prefs.close()
+        rig.close()

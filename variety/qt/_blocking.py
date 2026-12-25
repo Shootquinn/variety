@@ -11,11 +11,13 @@ timer. This is the only module under `variety/qt/` that calls `QFileDialog.get*`
   when the user cancels.
 - `get_open_file_names(parent, title, folder, name_filter="") -> list[str]`: the system's file
   dialog; `[]` when the user cancels.
+- `get_open_file(parent, title, folder, name_filter="") -> str`: the system's file dialog for
+  one file; `""` when the user cancels.
 - `get_color(initial, parent, title) -> QColor or None`: the system's color dialog; None when
   the user cancels.
 - `get_font(initial, parent, title) -> QFont or None`: the system's font dialog; None when
   the user cancels.
-Each getter takes the opening window as `parent`. The four open native dialogs, whose modal
+Each getter takes the opening window as `parent`. The five open native dialogs, whose modal
 loop `QCoreApplication.quit()` does not end (declared difference ND-1); no test opens one.
 """
 
@@ -32,6 +34,10 @@ def get_existing_directory(parent, title, folder):
 
 def get_open_file_names(parent, title, folder, name_filter=""):
     return QFileDialog.getOpenFileNames(parent, title, folder or "", name_filter)[0]
+
+
+def get_open_file(parent, title, folder, name_filter=""):
+    return QFileDialog.getOpenFileName(parent, title, folder or "", name_filter)[0]
 
 
 def get_color(initial, parent, title):

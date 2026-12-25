@@ -122,7 +122,8 @@ def test_au01_autostart(case, make, tmp_path, monkeypatch):
     running engine makes it. [unchanged] an apply
     with the box untouched → one `write`, no `set_autostart`, for the stored value False and
     True. [ast] control first: a planted import of `get_autostart_file_path` and a planted
-    `Util.is_home_encrypted()` are named; `variety/qt/**` holds neither name; the table
+    `Util.is_home_encrypted()` are named; `variety/qt/**` holds neither name but the one
+    call of `is_home_encrypted` in `preferences/customize.py` (`[8.2a2]`, HE-1); the table
     holds one row with ids `("autostart",)`, `attr` None and source `platform`."""
     from variety.qt.preferences import bindings
 
@@ -134,8 +135,11 @@ def test_au01_autostart(case, make, tmp_path, monkeypatch):
             "if Util.is_home_encrypted():\n    pass\n", encoding="utf-8")
         assert banned_names(planted) == [("planted.py", 1, "get_autostart_file_path"),
                                          ("planted.py", 2, "is_home_encrypted")]
-        assert banned_names(QT) == []
-        rows = [row for row in bindings.TABLE if row.ids == ("autostart",)]
+        # TP-8.2 HE-1 (review S8 F8-26; CZ-01 [copyto_state]): `customize.copyto_state`
+        # keeps the upstream call (`variety/PreferencesVarietyDialog.py:1258`), once
+        found = [(path, name) for path, _line, name in banned_names(QT)]
+        assert found == [("preferences/customize.py", "is_home_encrypted")], found
+        rows =[row for row in bindings.TABLE if row.ids == ("autostart",)]
         assert [(row.attr, row.source, row.tab) for row in rows] == [
             (None, "platform", PAGE)], rows
         return
@@ -331,10 +335,10 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
     characters and is over `minimumSizeHint().width()`; shown at its hint with the
     300-character folder the text is elided in the middle, its advance is at most the
     button's width and the tooltip is the folder; with the 10-character folder the text is
-    whole. [dialog] on a rig with the slideshow capability the three choosers of
-    `dialog.parts` have a `FolderButton`; `PreferencesDialog.sizeHint().width()` with each
-    set to the 300-character folder equals the width with each set to the 10-character
-    folder."""
+    whole. [dialog] on a rig with the slideshow capability the four choosers of
+    `dialog.parts` have a `FolderButton` (the copy-to chooser under two ids);
+    `PreferencesDialog.sizeHint().width()` with each set to the 300-character folder equals
+    the width with each set to the 10-character folder."""
     from PySide6.QtCore import QCoreApplication, QEvent
 
     from variety.qt.dialogs.folder_chooser import FolderButton, FolderChooser
@@ -375,7 +379,9 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
         dialog = rig.prefs
         choosers = {name: part for name, part in dialog.parts.items()
                     if isinstance(getattr(part, "button", None), FolderButton)}
-        assert sorted(choosers) == ["favorites_folder_chooser", "fetched_folder_chooser",
+        # `[8.2a2]`: the copy-to chooser is one part under two ids
+        assert sorted(choosers) == ["copyto_folder_chooser", "favorites_folder_chooser",
+                                    "fetched_folder_chooser", "folder_chooser_copyto",
                                     "slideshow_custom_chooser"], sorted(dialog.parts)
         widths = {}
         for size in (10, 300, 10):
@@ -391,9 +397,10 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
                     widget = widget.parentWidget()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
             pages = tuple(dialog.pages[name].sizeHint().width()
-                          for name in ("general_tab_box", "slideshow_box", "fetch_box"))
+                          for name in ("general_tab_box", "slideshow_box", "fetch_box",
+                                       "customize_box"))
             widths.setdefault(size, []).append((dialog.sizeHint().width(),) + pages)
-        # the dialog's width and the widths of the three pages that hold a chooser
+        # the dialog's width and the widths of the four pages that hold a chooser
         assert widths[300] == widths[10][:1] and len(set(widths[10])) == 1, widths
     finally:
         rig.close()

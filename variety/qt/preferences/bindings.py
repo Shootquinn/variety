@@ -105,9 +105,27 @@ writer of a visible state (`setVisible` on the widget, or on each object of
 binder's `caps`) to the values of every predicate (LK-1, review S8): a predicate reads
 `caps` None as every capability present, as `rows()` does.
 
+Customize page (TP-8.2, `[8.2a2]`; `customize_box` joins `DONE_TABS`; upstream `:152-185`,
+`:990-1029`): five rows, each `fast`. `ICON_ROW` (`custom`): the index of `ICONS`; a stored
+text that is no entry shows `ICON_FILE` with the text in the part `icon_chooser`; at
+`ICON_FILE` the save writes that text when it names a readable file, else `Light`
+(`:1006-1011`). `FAVOPS_ROW` (`custom`): the index of `FAVOPS`, else `FAVOPS_CUSTOM` with
+the list held in `state["favorites_operations"]`; the save writes the entry of the index, or
+the held list at `FAVOPS_CUSTOM`. `change_lock_screen` on `change_lock_screen_box` and
+`copyto_enabled` (`check`). `COPYTO_ROW` (`custom`, on `copyto_folder_chooser`): the load
+shows `facade.get_actual_copyto_folder(<the stored text>)`; the save writes `Default` for
+the engine's default folder and the normalized path for another (`:1025-1029`); with no
+folder the option keeps its value. `SENSITIVITY` holds the three rows of upstream
+`:1246-1255`; `VISIBILITY` the seven dependents of `:1238-1271` and the row of
+`change_lock_screen_box`, which has no controller and reads `caps.lock_screen` (LK-1; C9).
+A copy-to row reads the chooser part through `state()`: `is_default()` and, only while
+`copyto_enabled` is checked and a folder is held, `read()` (`customize.copyto_state`).
+
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None, visibility=VISIBILITY)`:
 `find(id)` gives the widget (or the part) of an id; `shell` gives the facade, the scheduler
-and `alert`; `caps` is the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
+and `alert`; `caps` is the `Capabilities` the dialog read (`[8.1a]`, CAP-1). With no
+`visibility`, `VISIBILITY` is read at construction by a binder built with neither `table`
+nor `sensitivity`; a binder given either one has no visibility rows (`[8.2a2]`).
 - `Row.needs` names a `Capabilities` field. `rows()` gives the rows in force: those with
   `needs` None or a true field of `caps`, and every row with `caps` None. `connect`, `load`,
   `show`, `held` and `save` read `rows()`: no id of a skipped row is passed to `find`, and
@@ -141,6 +159,7 @@ and `alert`; `caps` is the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
 
 import dataclasses
 import logging
+import os
 from typing import Any, Callable, Optional, Tuple
 
 from variety.Options import Options
@@ -156,7 +175,7 @@ TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
 DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
-             "fetch_box", "filtering_box")
+             "fetch_box", "filtering_box", "customize_box")
 GENERAL = "general_tab_box"
 QUOTES = "quotes_box"
 CLOCK = "clock_box"
@@ -164,6 +183,13 @@ SLIDESHOW = "slideshow_box"
 DOWNLOADING = "fetch_box"
 FILTERING = "filtering_box"
 MIN_SIZES = (50, 80, 100)  # the entries of `min_size`, percent of the screen (`.ui:3028-3030`)
+CUSTOMIZE = "customize_box"
+# the option value of each entry of `icon` (upstream `:152-170`); `ICON_FILE`: an image file
+ICONS = ("Light", "Dark", "1", "2", "3", "4", "Current", None, "None")
+ICON_FILE = 7
+# the option value of the first three entries of `favorites_operations` (`:171-178`)
+FAVOPS = ([["/", "Copy"]], [["/", "Move"]], [["/", "Both"]])
+FAVOPS_CUSTOM = 3
 
 
 @dataclasses.dataclass(frozen=True)
@@ -274,6 +300,91 @@ def _min_size_save(binder, options):  # upstream `:1036-1039`
         pass
 
 
+def _icon_load(binder, options):  # upstream `:152-170`
+    named = isinstance(options.icon, str) and options.icon in ICONS
+    binder.find("icon").setCurrentIndex(ICONS.index(options.icon) if named else ICON_FILE)
+    if not named:
+        binder.find("icon_chooser").set_text(str(options.icon or ""))
+
+
+def _icon_save(binder, options):  # upstream `:990-1011`
+    index = binder.find("icon").currentIndex()
+    if index == ICON_FILE:
+        path = binder.find("icon_chooser").text()
+        options.icon = path if path and os.access(path, os.R_OK) else "Light"
+    elif index >= 0:
+        options.icon = ICONS[index]
+
+
+def _favops_load(binder, options):  # upstream `:171-180`
+    held = binder.state["favorites_operations"] = [
+        list(pair) for pair in options.favorites_operations]
+    binder.find("favorites_operations").setCurrentIndex(
+        FAVOPS.index(held) if held in FAVOPS else FAVOPS_CUSTOM)
+
+
+def _favops_save(binder, options):  # upstream `:970`, `:1013-1021`
+    index = binder.find("favorites_operations").currentIndex()
+    if 0 <= index < FAVOPS_CUSTOM:
+        options.favorites_operations = [list(pair) for pair in FAVOPS[index]]
+    elif "favorites_operations" in binder.state:
+        options.favorites_operations = binder.state["favorites_operations"]
+
+
+def _copyto_load(binder, options):  # upstream `:185`
+    folder = binder.shell.facade.get_actual_copyto_folder(options.copyto_folder)
+    binder.find("copyto_folder_chooser").set_folder(folder)
+
+
+def _copyto_save(binder, options):  # upstream `:1025-1029`
+    chooser = binder.find("copyto_folder_chooser")
+    if chooser.get_folder():
+        options.copyto_folder = "Default" if chooser.is_default() else chooser.get_folder()
+
+
+def _copyto(v):
+    """The chooser part while `copyto_enabled` is checked and a folder is held, else None
+    (upstream `:1251`)."""
+    chooser = v["folder_chooser_copyto"]
+    return chooser if v["copyto_enabled"] and chooser.get_folder() else None
+
+
+def _copyto_note(v):  # upstream `:1261`, `:1270`
+    chooser = _copyto(v)
+    return chooser is not None and chooser.read()[0]
+
+
+def _copyto_link(v):  # `:1264`, `:1269`
+    chooser = _copyto(v)
+    if chooser is None:
+        return True
+    encrypted, can_write, can_read = chooser.read()
+    return can_write and can_read and not encrypted
+
+
+def _copyto_box(v):  # `:1265`, `:1271`
+    chooser = _copyto(v)
+    return chooser is not None and not all(chooser.read()[1:])
+
+
+def _copyto_write(v):  # `:1266`
+    chooser = _copyto(v)
+    return chooser is not None and not chooser.read()[1]
+
+
+def _copyto_read(v):  # `:1267`
+    chooser = _copyto(v)
+    return chooser is not None and not chooser.read()[2]
+
+
+# the page posts the apply of the three rows: at `currentIndexChanged` of a combo, at
+# `textChanged` of `icon_chooser`, after the Edit dialog and at the chooser's `on_change`
+ICON_ROW = Row("icon", ("icon", "icon_chooser"), CUSTOMIZE, "custom", load=_icon_load,
+               save=_icon_save)
+FAVOPS_ROW = Row("favorites_operations", ("favorites_operations",), CUSTOMIZE, "custom",
+                 load=_favops_load, save=_favops_save)
+COPYTO_ROW = Row("copyto_folder", ("copyto_folder_chooser",), CUSTOMIZE, "custom",
+                 load=_copyto_load, save=_copyto_save)
 MONITOR_ROW = Row("slideshow_monitor", ("slideshow_monitor",), SLIDESHOW, "custom",
                   load=_monitor_load, save=_monitor_save, needs="slideshow")
 # the page posts the apply at `currentIndexChanged` of the combo
@@ -360,6 +471,12 @@ TABLE = [
     Row("min_rating", ("min_rating",), FILTERING, "combo"),
     Row("name_regex_enabled", ("name_regex_enabled",), FILTERING, "check"),
     Row("name_regex", ("name_regex",), FILTERING, "text", apply="fast"),
+    # the Customize page (upstream `:152-185`, `:990-1029`)
+    ICON_ROW,
+    FAVOPS_ROW,
+    Row("change_lock_screen", ("change_lock_screen_box",), CUSTOMIZE, "check"),
+    Row("copyto_enabled", ("copyto_enabled",), CUSTOMIZE, "check"),
+    COPYTO_ROW,
 ]
 
 
@@ -416,10 +533,28 @@ SENSITIVITY = [
     ("lightness", ("lightness_enabled",), lambda v: v["lightness_enabled"]),
     # no controller: the note beside the color is disabled in every state (`.ui:3179`)
     ("label9", (), lambda v: False),
+    # the Customize page: upstream `:1246-1255`
+    ("folder_chooser_copyto", ("copyto_enabled",), lambda v: v["copyto_enabled"]),
+    ("copyto_use_default", ("copyto_enabled", "folder_chooser_copyto"),
+     lambda v: v["copyto_enabled"] and not v["folder_chooser_copyto"].is_default()),
+    ("copyto_faq_link", ("copyto_enabled",), lambda v: v["copyto_enabled"]),
 ]
 
+COPYTO = ("copyto_enabled", "folder_chooser_copyto")
 # (dependent id, controller ids, predicate): the predicate gives the visible state
-VISIBILITY = []
+VISIBILITY = [
+    # the Customize page: upstream `:1238-1271`
+    ("icon_chooser", ("icon",), lambda v: v["icon"] == ICON_FILE),
+    ("edit_favorites_operations", ("favorites_operations",),
+     lambda v: v["favorites_operations"] == FAVOPS_CUSTOM),
+    ("copyto_encrypted_note", COPYTO, _copyto_note),
+    ("copyto_faq_link", COPYTO, _copyto_link),
+    ("copyto_permissions_box", COPYTO, _copyto_box),
+    ("copyto_write_permissions_warning", COPYTO, _copyto_write),
+    ("copyto_read_permissions_warning", COPYTO, _copyto_read),
+    # no controller: the platform cannot set the lock screen (LK-1; C9)
+    ("change_lock_screen_box", (), lambda v: v["caps"] is None or v["caps"].lock_screen),
+]
 
 
 class Binder:
@@ -428,7 +563,9 @@ class Binder:
         self.find = find
         self.table = TABLE if table is None else table
         self.sensitivity = SENSITIVITY if sensitivity is None else sensitivity
-        self.visibility = VISIBILITY if visibility is None else visibility
+        if visibility is None:  # the module's rows go with the module's table and form
+            visibility = VISIBILITY if table is None and sensitivity is None else []
+        self.visibility = visibility
         self.caps = caps
         self.loading = False
         self.options = None
