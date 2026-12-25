@@ -31,6 +31,8 @@ The one fake engine and the one rig for every row that builds a `Shell`, and for
   does nothing. `Options.folders_provider` is the rig platform's `known_folders` from the
   build until `close()`, which puts the earlier object back (FIX-71). `fortune=False`
   (TP-7.3) is the platform's `fortune` capability, read by the dialog at its build.
+- `SHELLS`: each `Shell` `build` returned (and so each of `build_prefs`), read and emptied by
+  the autouse teardown of `tests/qt/conftest.py` (harness rule 22; HT-01).
 No `WindowsPlatform` is built here.
 """
 
@@ -43,6 +45,8 @@ from variety.core.facade import EngineFacade
 MEMBERS = frozenset(typing.get_protocol_members(EngineFacade))
 ATTRIBUTES = frozenset(EngineFacade.__annotations__) & MEMBERS
 ENGINE_EXTRAS = ("calls", "scheduler", "query", "dispatch")
+# every `Shell` `build` made since the last teardown (harness rule 22; `tests/qt/conftest.py`)
+SHELLS = []
 
 
 class FakeEngine:
@@ -91,6 +95,7 @@ def build(profile, *, platform=None, scheduler=None, engine=None, slideshow=Fals
         platform.set_capabilities(lock_screen=False, slideshow=slideshow)
     port = QtUIPort(scheduler)
     shell = Shell(engine, port, platform, scheduler, app)
+    SHELLS.append(shell)
 
     def close():
         shell.close()
