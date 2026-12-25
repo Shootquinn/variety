@@ -209,6 +209,21 @@ def test_tp01_port_members(case, build, tmp_path):
             _thumbs.window(rig.shell) is not None
             and _thumbs.window(rig.shell).model.files() == engine.used))
         assert _showing(rig) == _only("history")
+        # `[8.3] fix` (review S17r-1; D-12): each reload builds a window on the Shell's pool
+        import variety.qt.shell as shell_mod
+
+        pools = [_thumbs.window(rig.shell).loader.pool]
+        for i in range(2):
+            more = _thumbs.images(tmp_path / ("more%d" % i), 1, prefix="more%d" % i)[0]
+            before = _thumbs.window(rig.shell)
+            engine.used = engine.used + [more]
+            port.thumbs_add("history", more, at_front=False)
+            assert _thumbs.pump(rig.scheduler, lambda: (
+                _thumbs.window(rig.shell) not in (None, before)
+                and _thumbs.window(rig.shell).model.files() == engine.used))
+            pools.append(_thumbs.window(rig.shell).loader.pool)
+        assert all(pool is rig.shell.pool for pool in pools) and len(pools) == 3
+        assert rig.shell.pool.maxThreadCount() == shell_mod.THUMBS_THREADS == 4
     elif case == "add_downloads":
         port.thumbs_add("downloads", new)
         _thumbs.settle(rig.scheduler)

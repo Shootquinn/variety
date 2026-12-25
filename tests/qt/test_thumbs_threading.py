@@ -3,7 +3,8 @@ Known-bad; phase 3 plan rule 25; carrier `variety/qt/scheduler.py:96-126`; upstr
 `variety/ThumbsWindow.py:165-201`).
 
 Interface this suite fixes (DECLARED, red stage S12): `variety.qt.thumbs.loader`.
-- `Loader(scheduler, pool=None)`; `Loader.pool` is its `QThreadPool`.
+- `Loader(scheduler, pool)`; `Loader.pool` is the `QThreadPool` it was given (`[8.3] fix`,
+  review S17r: `Shell` owns the one pool of `variety/qt/**`; each node here passes its own).
 - `Loader.decode(path, breadth, horizontal)` → a `QImage` or None; it raises
   `AssertionError` on the scheduler's owner thread. A job calls it through the instance
   (`self.loader.decode`), so a row can wrap it. On a horizontal strip the image is `breadth`
@@ -14,9 +15,12 @@ Interface this suite fixes (DECLARED, red stage S12): `variety.qt.thumbs.loader`
   `variety` logger that names the file. The caller binds the model's generation:
   `functools.partial(model.deliver, generation)`.
 - `Loader.list(lister, deliver)`: one `ListJob`; `deliver(files)` on the GUI thread.
-- `Loader.stop()`: bumps the generation, clears the pool's queue, waits for the running
-  jobs and cancels the loader's pending scheduler handles. After it returns no `deliver`
-  is called and no pending handle of the scheduler is a bound method of the loader.
+- `Loader.stop()` (`[8.3] fix`, review S17r F-1): sets the stopped flag, bumps the
+  generation, empties the receiver table and cancels the scheduler handles the loader holds.
+  It waits for nothing and leaves the pool's queue. After it returns no `deliver` is called;
+  a job that was running posts later and `Loader._deliver` drops that post.
+- A job holds its loader, its generation, an integer token and plain data; no receiver
+  (review S19 F8-49).
 - `loader.py` holds no `Signal(` and no `invokeMethod`.
 
 Every node joins the pool threads it started (`waitForDone`) before it ends; the module
@@ -74,19 +78,23 @@ def thread_counts(request):
 
 @pytest.fixture
 def make():
-    """`make(horizontal=True)` → a namespace with a started `QtScheduler`, a `Loader` on it
-    and a `ThumbsModel`. At the end each loader is stopped, its pool joined and each
-    scheduler stopped."""
+    """`make(horizontal=True)` → a namespace with a started `QtScheduler`, a `QThreadPool`
+    of the node, a `Loader` on both and a `ThumbsModel`. At the end each loader is stopped,
+    its pool joined and each scheduler stopped."""
     made = []
 
     def build(horizontal=True):
+        from PySide6.QtCore import QThreadPool
+
         from variety.qt.scheduler import QtScheduler
         from variety.qt.thumbs.loader import Loader
         from variety.qt.thumbs.model import ThumbsModel
 
         scheduler = QtScheduler()
         scheduler.start()
-        parts = types.SimpleNamespace(scheduler=scheduler, loader=Loader(scheduler),
+        pool = QThreadPool()
+        parts = types.SimpleNamespace(scheduler=scheduler, pool=pool,
+                                      loader=Loader(scheduler, pool),
                                       model=ThumbsModel(horizontal=horizontal))
         made.append(parts)
         return parts
@@ -94,10 +102,29 @@ def make():
     yield build
     for parts in made:
         parts.loader.stop()
-        joined = parts.loader.pool.waitForDone(10000)
-        active = parts.loader.pool.activeThreadCount()
+        joined = parts.pool.waitForDone(10000)
+        active = parts.pool.activeThreadCount()
         parts.scheduler.stop(1)
         assert joined and active == 0, (joined, active)
+
+
+def _reached(job):
+    """Every object a job's attributes reach through `functools.partial` members and
+    `__self__` (review S19 F8-49)."""
+    import functools
+
+    seen, todo = [], list(vars(job).values())
+    while todo:
+        value = todo.pop()
+        if any(value is s for s in seen):
+            continue
+        seen.append(value)
+        if isinstance(value, functools.partial):
+            todo += [value.func] + list(value.args) + list(value.keywords.values())
+        owner = getattr(value, "__self__", None)
+        if owner is not None:
+            todo.append(owner)
+    return seen
 
 
 def _slow(loader, delay, threads=None):
@@ -140,7 +167,8 @@ def _format_fixtures(folder):
 
 
 @pytest.mark.parametrize("case", ["zero", "known_bad", "deliver_off_thread", "order", "cancel",
-                                  "carrier", "bad_file", "scaled", "formats", "stopped"])
+                                  "late_job", "carrier", "bad_file", "scaled", "formats",
+                                  "stopped"])
 def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     """TL-01 (RED-B). [zero] 12 files through the pool: every `decode` on a thread other
     than the GUI thread, every `deliver` on it, 12 rows with a pixmap (condition wait);
@@ -149,8 +177,17 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     GUI thread → `AssertionError`. [deliver_off_thread] `model.deliver` from a pool
     thread → `AssertionError`, recorded on that thread and raised again here; the row
     has no pixmap. [order] 40 files, the first five decoded last: each row's pixmap has
-    its own file's color. [cancel] `stop()` during a load of 40 on two threads: fewer
-    than 40 deliveries, none after `stop()` returns, no pending handle of the loader.
+    its own file's color. [cancel] `stop()` during a load of 40 on two threads, with at
+    least one posted delivery pending: every handle the loader held at `stop()` is
+    cancelled; after the node's `pool.waitForDone(10000)` and a drain fewer than 40
+    deliveries, none after `stop()` returned, no pending handle of the loader. Known-bad
+    `stop_no_cancel`. [late_job] (review S17r F-1 (b) to (d); S19 F8-49) a recorder on
+    `pool.start` keeps the jobs of one `load` and one `list`: no attribute of a job
+    reaches a `QObject` through `functools.partial` members and `__self__`; with the
+    decode held on an event that a `threading.Timer` sets after 1.0 s, `stop()` returns
+    in under 0.5 s with `pool.activeThreadCount()` 1; after the release,
+    `pool.waitForDone(10000)` and a drain: 0 receiver calls and 0 records at WARNING or
+    above. Known-bads `stop_waits`, `late_delivered`, `job_holds_receiver`.
     [carrier] each of 12 deliveries runs with `scheduler.in_callback()` True, and
     `loader.py` holds no `Signal` call and no `invokeMethod`, and calls `call_soon`.
     [bad_file] a text file named `.jpg`: `deliver(file, None)`, one WARNING that names
@@ -257,13 +294,75 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
 
         loader.load(files, 120, True, 1.0, deliver)
         assert spin(lambda: len(delivered) >= 1, timeout=10.0)
+        # no event pass from here to `stop()`: the posts of the running jobs stay pending
+        end = time.monotonic() + 5.0
+        while not _thumbs.owned(scheduler, loader) and time.monotonic() < end:
+            time.sleep(0.005)
+        held = _thumbs.owned(scheduler, loader)
+        assert held, "no delivery was pending at stop()"
         loader.stop()
         at_stop = len(delivered)
-        assert loader.pool.activeThreadCount() == 0
-        assert _thumbs.owned(scheduler, loader) == []
+        assert [h for h in held if h._state != h._CANCELLED] == []
+        assert parts.pool.waitForDone(10000)
         _thumbs.settle(scheduler)
+        assert _thumbs.owned(scheduler, loader) == []
         assert len(delivered) == at_stop and at_stop < 40, (at_stop, len(delivered))
         assert sum(not p.isNull() for p in _pixmaps(model)) == at_stop
+        return
+
+    if case == "late_job":
+        import functools
+
+        from PySide6.QtCore import QObject
+
+        class Owner(QObject):  # stands for the window: a `QObject` with the list receiver
+            def start(self, found):
+                calls.append(("list", found))
+
+        files = _thumbs.images(tmp_path, 1)
+        started, release, calls, jobs = threading.Event(), threading.Event(), [], []
+        decode, start, owner = loader.decode, parts.pool.start, Owner()
+
+        def held_decode(path, breadth, horizontal):
+            started.set()
+            release.wait(10.0)
+            return decode(path, breadth, horizontal)
+
+        def lister():
+            return list(files)
+
+        def deliver(generation, file, image):
+            calls.append(("decode", file))
+            model.deliver(generation, file, image)
+
+        loader.decode = held_decode
+        parts.pool.setMaxThreadCount(1)  # two jobs stay queued behind the held decode
+        generation = model.set_files(files)
+        with caplog.at_level(logging.DEBUG), pytest.MonkeyPatch.context() as patch:
+            patch.setattr(parts.pool, "start", lambda job: (jobs.append(job), start(job))[1],
+                          raising=False)
+            # the receivers the window passes: a partial over the model's bound `deliver`
+            # and a bound method of a `QObject`
+            loader.load(files, 120, True, 1.0, functools.partial(deliver, generation))
+            loader.load(files, 120, True, 1.0, functools.partial(model.deliver, generation))
+            loader.list(lister, owner.start)
+            assert len(jobs) == 3, jobs
+            reached = [(type(job).__name__, type(found).__name__)
+                       for job in jobs for found in _reached(job) if isinstance(found, QObject)]
+            assert started.wait(10.0)
+            threading.Timer(1.0, release.set).start()
+            begin = time.monotonic()
+            loader.stop()
+            took = time.monotonic() - begin
+            active = parts.pool.activeThreadCount()
+            assert release.wait(10.0) and parts.pool.waitForDone(10000)
+            _thumbs.settle(scheduler)
+            _thumbs.settle(scheduler)
+        assert (reached, took < 0.5, active) == ([], True, 1), (reached, took, active)
+        assert calls == [], calls
+        assert _pixmaps(model)[0].isNull()
+        assert [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING] == []
+        assert "Traceback" not in capfd.readouterr().err
         return
 
     if case == "bad_file":

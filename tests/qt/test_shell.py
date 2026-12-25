@@ -585,8 +585,73 @@ class _Window:
         self.log.append((self.name, "deleteLater"))
 
 
-@pytest.mark.parametrize("case", ["shutdown", "no_handles"])
-def test_sd01_shutdown(case, tmp_path, caplog):
+def _sd01_deadline(tmp_path, caplog, monkeypatch):
+    """SD-01 [deadline] (review S17r F-1 (e), (f); `[8.3] fix`). `THUMBS_STOP_MS` 200 and one
+    decode held on an event that a `threading.Timer` sets after 3.0 s."""
+    import gc
+
+    from PySide6.QtCore import QThreadPool
+
+    import variety.qt.thumbs.loader as loader_mod
+    from tests.qt import _builder, _thumbs
+
+    shell_mod = _shell_mod()
+    started, release, order = threading.Event(), threading.Event(), []
+    decode = loader_mod.Loader.decode
+
+    def held(self, path, breadth, horizontal):
+        started.set()
+        release.wait(10.0)
+        return decode(self, path, breadth, horizontal)
+
+    monkeypatch.setattr(loader_mod.Loader, "decode", held)
+    monkeypatch.setattr(shell_mod, "THUMBS_STOP_MS", 200)
+    r = _builder.build(tmp_path / "profile")
+    app, scheduler = r.app, r.scheduler
+    try:
+        assert r.shell.pool.parent() is app  # known-bad `pool_unparented` fails here
+        assert r.shell.pool.maxThreadCount() == shell_mod.THUMBS_THREADS == 4
+        _thumbs.equip(r.engine, r.profile, used=_thumbs.images(tmp_path / "walls", 1))
+        r.shell.thumbs_toggle("history")
+        assert _thumbs.pump(r.scheduler, started.is_set)
+        tray_close, wait = r.shell.tray.close, r.shell.pool.waitForDone
+        r.shell.tray.close = lambda: (order.append("tray.close"), tray_close())[1]
+        r.shell.pool.waitForDone = lambda *args: (order.append(("waitForDone",) + args),
+                                                  wait(*args))[1]
+        threading.Timer(3.0, release.set).start()
+        with caplog.at_level(logging.DEBUG, logger="variety"):
+            caplog.clear()  # the `ui.conf` default lines of the first show
+            begin = time.monotonic()
+            r.shell.close()
+            took = time.monotonic() - begin
+        assert took < 2.0, took  # known-bad `close_unbounded`
+        assert order == ["tray.close", ("waitForDone", 200)], order  # `tray_after_wait`
+        warnings = [rec for rec in caplog.records if rec.levelno >= logging.WARNING]
+        assert len(warnings) == 1 and warnings[0].levelno == logging.WARNING \
+            and 1 in warnings[0].args, [(rec.levelname, rec.getMessage()) for rec in warnings]
+        assert not release.is_set()
+        # the release of the Shell object while the job still runs
+        del r.shell.tray.close, r.shell.pool.waitForDone, tray_close, wait
+        _builder.SHELLS.remove(r.shell)
+        r.port.shell = None
+        begin = time.monotonic()
+        del r
+        gc.collect()
+        released = time.monotonic() - begin
+        pools = [p for p in app.findChildren(QThreadPool) if p.activeThreadCount() == 1]
+        assert released < 0.5 and len(pools) == 1 and not release.is_set(), (released, pools)
+        assert release.wait(10.0) and pools[0].waitForDone(10000)
+    finally:
+        release.set()
+        for pool in app.findChildren(QThreadPool):  # the join, then the pool goes
+            pool.waitForDone(10000)
+            pool.deleteLater()
+        _thumbs.settle(scheduler)
+        scheduler.stop(1)
+
+
+@pytest.mark.parametrize("case", ["shutdown", "no_handles", "deadline"])
+def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
     """SD-01 (RED-B). [shutdown] `BaseDialog.shutdown()` exists and returns None;
     `PreferencesDialog.shutdown()` calls `binder.close()` once; `Shell.close()` calls
     `shutdown()`, then `hide()`, then `deleteLater()`, once each, on every window of
@@ -596,13 +661,23 @@ def test_sd01_shutdown(case, tmp_path, caplog):
     hover handle pending; review S13 F8-40): the window's pool has no active thread, the
     scheduler holds no pending handle (the loader's and the binder's among them), no
     delivery and no ERROR record arrives after. Known-bad `shutdown_skipped`
-    (`Shell.close` without the `shutdown()` call) fails [no_handles] at `[8.3a3]`."""
+    (`Shell.close` without the `shutdown()` call) fails [no_handles] at `[8.3a3]`.
+    [deadline] (`[8.3] fix`; review S17r) with `THUMBS_STOP_MS` 200 and one decode held for
+    3.0 s: the Shell's pool is a child of the application; `Shell.close()` returns in under
+    2 s; `tray.close` ran before the one `pool.waitForDone(200)`; one WARNING record whose
+    arguments hold the active thread count 1; the Shell's references dropped and
+    `gc.collect()` return in under 0.5 s with the job still running on a pool the
+    application holds; the node then joins that pool and deletes it. Known-bads
+    `close_unbounded`, `pool_unparented`, `tray_after_wait`."""
     import ast
     import inspect
     import textwrap
 
     from tests.qt import _builder, _thumbs
 
+    if case == "deadline":
+        _sd01_deadline(tmp_path, caplog, monkeypatch)
+        return
     shell_mod = _shell_mod()
     if case == "shutdown":
         from variety.qt.dialogs._parts import BaseDialog
@@ -648,7 +723,8 @@ def test_sd01_shutdown(case, tmp_path, caplog):
         r.shell.thumbs_toggle("history")
         assert _thumbs.pump(r.scheduler, lambda: _thumbs.window(r.shell) is not None)
         win = _thumbs.window(r.shell)
-        pool, delivered = win.loader.pool, []
+        pool, delivered = r.shell.pool, []  # `[8.3] fix` (review S17r-5): the Shell's pool
+        assert win.loader.pool is pool
         win.model.dataChanged.connect(lambda *args: delivered.append(args[0].row()))
         # `[8.3b1]` (review S13 F8-40): the pointer inside the strip, one hover handle of the
         # window pending at the close

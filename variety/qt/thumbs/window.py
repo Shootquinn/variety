@@ -4,7 +4,9 @@
 A frameless top-level that takes no focus (upstream `set_decorated(False)`,
 `set_accept_focus(False)`, `ThumbsWindow.py:46-47`), with the title of its kind and the
 Variety icon. It holds a `QListView` on a `ThumbsModel`, painted by `ThumbsDelegate`, and a
-`Loader` on the scheduler it is given. `Shell` builds it (QB-02) and passes its scheduler.
+`Loader` on the scheduler and the pool it is given. `Shell` builds it (QB-02) and passes its
+scheduler and its `QThreadPool` (`[8.3] fix`): `ThumbsWindow(scheduler, pool, kind, options,
+folders=None, parent=None)`.
 
 - `kind`: `history`, `downloads`, `selector` or None (the Preferences preview). `position`,
   `breadth`, `limit`: the `ui.conf` values in force when it was built. `folders`: the
@@ -37,7 +39,7 @@ Variety icon. It holds a `QListView` on a `ThumbsModel`, painted by `ThumbsDeleg
   `resume_scrolling()` and the next move (an open context menu).
 - `shutdown()`: stops the loader and cancels the hover handle. `Shell` calls it before it
   hides and deletes the window, so no delivery reaches a deleted model and no handle of the
-  window stays posted.
+  window stays posted. It waits for no job (`Loader.stop`).
 """
 
 import functools
@@ -72,7 +74,7 @@ def work_area():
 
 
 class ThumbsWindow(QWidget):
-    def __init__(self, scheduler, kind, options, folders=None, parent=None):
+    def __init__(self, scheduler, pool, kind, options, folders=None, parent=None):
         super().__init__(parent, Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setObjectName("thumbs_window")
@@ -94,7 +96,7 @@ class ThumbsWindow(QWidget):
         self.horizontal = core_thumbs.is_horizontal(self.position)
         self.across = core_thumbs.strip_breadth(work_area(), self.position, self.breadth)
         self.model = ThumbsModel(kind, self.horizontal, self)
-        self.loader = Loader(scheduler)
+        self.loader = Loader(scheduler, pool)
         self.view = view = QListView(self)
         view.setObjectName("thumbs_view")
         view.setAccessibleName(self.windowTitle())

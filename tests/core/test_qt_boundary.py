@@ -133,7 +133,9 @@ OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
          "AboutDialog": "shell.py", "WelcomeDialog": "shell.py", "PreferencesDialog": "shell.py",
          "PrivacyNoticeDialog": "shell.py",
          # TP-8.3 `[8.3a3]`: the thumbnail window is built by the `Shell` alone
-         "ThumbsWindow": "shell.py"}
+         "ThumbsWindow": "shell.py",
+         # TP-8.3 `[8.3] fix` (review S17r-1; W2-SE1 F-1): the one pool of `variety/qt/**`
+         "QThreadPool": "shell.py"}
 NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",
@@ -387,6 +389,16 @@ def test_qb02_one_owner(tmp_path):
                        ("planted.py", 7, "_blocking.run_modal("),
                        ("planted.py", 8, "port.shell"),
                        ("planted.py", 11, "PreferencesDialog(")], planted
+    # `[8.3] fix` (review S17r-6; W2-SE1 N-6): a second pool in the copy of
+    # `thumbs/loader.py` and a `ThumbsWindow(` in a second module, each reported
+    loader = root / "thumbs" / "loader.py"
+    text = loader.read_text(encoding="utf-8")
+    loader.write_text(text + "\npool = QThreadPool()\n", encoding="utf-8")
+    (root / "thumbs" / "second.py").write_text("window = ThumbsWindow(s, p, kind, options)\n",
+                                               encoding="utf-8")
+    planted = [f for f in owner_findings(root) if f[0].startswith("thumbs/")]
+    assert planted == [("thumbs/loader.py", text.count("\n") + 2, "QThreadPool("),
+                       ("thumbs/second.py", 1, "ThumbsWindow(")], planted
     findings = owner_findings(QT)
     assert findings == [], findings
     fixture = tmp_path / "tests_qt"

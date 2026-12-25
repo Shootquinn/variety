@@ -82,6 +82,24 @@ scheduler handle that a part posted is pending (S8 FIX-1).
 - `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
   (SD-1): a load is stopped before its window is deleted.
 
+Pool owner (TP-8.3 `[8.3] fix`; review S17r; W2-SE1 F-1). `pool` is the one `QThreadPool` of
+`variety/qt/**` (QB-02), built here as a child of the application with
+`setMaxThreadCount(THUMBS_THREADS)` and passed by constructor to each `ThumbsWindow` and its
+`Loader`. `_thumbs_drop` stops a window's loader and returns; it waits for no job.
+
+Close order. `close()`: the text-size poll and the font; the alert boxes; `tray.close()`
+(the icon leaves before any wait); `pool.clear()`; `pool.waitForDone(THUMBS_STOP_MS)`, the
+one pool wait of `variety/qt/**`; when it returns False, one WARNING with
+`pool.activeThreadCount()`; then `shutdown()`, `hide()` and `deleteLater()` on each window,
+so the cancel inside `Loader.stop()` takes the handles the jobs posted during the wait; the
+retired windows; `watcher.close()`; when the wait returned True, `pool.deleteLater()`.
+After a passed deadline the pool stays a child of the application: `~QThreadPool` waits
+with no deadline (`qthreadpool.cpp:481-487` at Qt `v6.12.1`), and it then runs when the
+application object goes, after `host.run` closed the IPC server, stopped the engine and
+released the instance lock. The release of the `Shell` object runs no pool destructor. A
+job that ends after the deadline posts to a stopped scheduler (`Loader.post` swallows
+`SchedulerStopped`) or to a stopped loader (`Loader._deliver` drops it).
+
 Members the tray entries call (S6r, F-1): `show_preferences(page=None, focus_current=False)`
 (`page` a notebook page id, `"quotes_box"` or `"donate_box"`; `focus_current` for "Where is it
 from?", upstream `VarietyWindow.py:342-345`), `show_about()`, `thumbs_toggle(kind)` and
@@ -126,7 +144,7 @@ calls `show()`, `setIcon` and `hide()` nowhere (S8 FIX-1: `close()` calls `Tray.
 import functools
 import logging
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtCore import QCoreApplication, QThreadPool
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
 
@@ -148,6 +166,8 @@ HIDE_MARGIN_MS = 1000  # the icon stays this long after the balloon time
 PENDING_MAX = 8  # notifications kept before the first tray refresh
 TEXT_SIZE_POLL_MS = 2000  # the period of the text-size poll
 THUMBS_KINDS = ("history", "downloads", "selector")
+THUMBS_THREADS = 4  # decode threads of the one pool (upstream decodes on one thread)
+THUMBS_STOP_MS = 5000  # `close()` waits this long for running jobs (`host.STOP_SCHEDULER_S`)
 
 
 def tray_available():
@@ -176,6 +196,8 @@ class Shell:
         self._thumbs_mark = (None, None)
         self._retired = []
         self._retire = None
+        self.pool = QThreadPool(app)
+        self.pool.setMaxThreadCount(THUMBS_THREADS)
         self.tray_icon = QSystemTrayIcon()
         self.watcher = ClipboardWatcher(facade, app.clipboard(), scheduler)
         self.tray = Tray(facade, platform, scheduler, self.tray_icon, self)
@@ -196,6 +218,12 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
+        self.tray.close()
+        self.pool.clear()
+        done = self.pool.waitForDone(THUMBS_STOP_MS)
+        if not done:
+            logger.warning("qt shell: %d thumbnail job(s) still running after %d ms; the "
+                           "close goes on", self.pool.activeThreadCount(), THUMBS_STOP_MS)
         for window in self._windows.values():
             window.shutdown()
             window.hide()
@@ -204,8 +232,9 @@ class Shell:
         if self._retire is not None:
             self.scheduler.cancel(self._retire)
         self._delete_retired()
-        self.tray.close()
         self.watcher.close()
+        if done:
+            self.pool.deleteLater()
 
     def run_modal(self, dialog, *, hold_queue=False):
         in_callback = getattr(self.scheduler, "in_callback", None)
@@ -417,7 +446,8 @@ class Shell:
         before it is destroyed (upstream `ThumbsManager.py:343-357`)."""
         self._thumbs_drop()
         options = core_thumbs.load_options(self.facade.config_folder)
-        window = self._windows["thumbs"] = ThumbsWindow(self.scheduler, kind, options, folders)
+        window = self._windows["thumbs"] = ThumbsWindow(self.scheduler, self.pool, kind, options,
+                                                        folders)
         window.on_click = functools.partial(self._thumbs_clicked, window)
         window.on_close = functools.partial(self._thumbs_closed, window)
         window.menu_builder = functools.partial(thumbs_menu.build_menu, window, self)
@@ -439,7 +469,8 @@ class Shell:
 
     def _thumbs_drop(self):
         """Stop, hide and retire the thumbnail window. The deletion is posted: a hide can
-        come from an event of the window itself (upstream `ThumbsManager.py:454-460`)."""
+        come from an event of the window itself (upstream `ThumbsManager.py:454-460`). No
+        job is waited for: a running decode ends on the pool and its post is dropped."""
         window = self._windows.pop("thumbs", None)
         if window is None:
             return
