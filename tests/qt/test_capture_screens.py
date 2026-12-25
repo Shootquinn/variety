@@ -1228,8 +1228,16 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
 #   `resize_log` on a dialog (`_sized(app, top, size)`: `requested_size`, `created`, `first`,
 #   `settled` and, after a capped first resize, `second`); per widget `orientation`
 #   (`horizontal` or `vertical` on a `QScrollBar`, else null) and `cells_clipped` (on an
-#   item view: the `[row, column]` cells of columns 0 and 1 narrower than the delegate's
-#   size hint; else null).
+#   item view, else null).
+# Interface of `[7.2b4] fix` 2 (review S18 FIX-109, FIX-112, FIX-115, FIX-118):
+# - `_cells_clipped(view)` reads the paint: a cell with display text, outside the stretched
+#   last section, is listed when the delegate's paint into the cell's rectangle differs,
+#   inside the cell's width, from its paint into a rectangle twice as wide (FIX-109).
+# - A menu sidecar carries `menu_enabled` (`QMenu.isEnabled()`), and a menu entry's `enabled`
+#   is `menu.isEnabled() and action.isEnabled()`. The rig's file holds a fourth row, of the
+#   type `folder`; the screen `preferences_general_remove_menu_local` (that row selected)
+#   stands where `_remove_menu_favorites` stood (FIX-115).
+# - `manifest_id` is the `objectName` for a `quote_source_<name>` check box (FIX-118).
 
 TABS_72 = ("general", "wallpaper")
 GENERAL_CHECKS = ("autostart", "change_enabled", "change_on_start", "internet_enabled")
@@ -1248,9 +1256,99 @@ MENUS_72 = {"add_menu_on": (ADD_ENTRIES, ()),
             "add_menu_off": (ADD_ENTRIES, ("add_menu_Online",)),
             "remove_menu_editable": (REMOVE_ENTRIES, ()),
             # a selection with no editable type: `remove_menu_delete_files` is disabled
-            # (`glade_manifest.json` `sensitivity`, `selection_holds_no_editable_type`)
-            "remove_menu_favorites": (REMOVE_ENTRIES, ("remove_menu_delete_files",))}
+            # (`glade_manifest.json` `sensitivity`, `selection_holds_no_editable_type`);
+            # the row of the type `folder`, which leaves `remove_sources` enabled (review
+            # S18 FIX-115)
+            "remove_menu_local": (REMOVE_ENTRIES, ("remove_menu_delete_files",))}
 STEP_TABS_72 = ("general_tab_box", "effects_box")  # FIX-96: the pages of `--step 7_2`
+
+
+def _short_hint(parent):
+    """A delegate whose size hint is half the base hint's width: the column a header in
+    `ResizeToContents` sizes from it is narrower than the text its paint needs (the form of
+    the defect the hint compare of S16 could not see; review S18 FIX-109)."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QStyledItemDelegate
+
+    class ShortHint(QStyledItemDelegate):
+        def sizeHint(self, option, index):
+            hint = super().sizeHint(option, index)
+            return QSize(hint.width() // 2, hint.height())
+
+    return ShortHint(parent)
+
+
+def _cells_controls(clipped, view, column=1):
+    """The controls of review S18 FIX-109 on `view`, whose header is in `ResizeToContents`
+    with a stretched last section; `clipped` is the capture script's `_cells_clipped`.
+    Returns `(whole, half, short, wanted, after)`: the key as the view stands; with `column`
+    fixed at half the larger of its two hints; with a `_short_hint` delegate on `column`
+    and the sections sized again; the `[row, column]` cells whose text is wider than
+    `column` then is; and the key with the first delegate back. The view ends as it began."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHeaderView
+
+    header, model = view.horizontalHeader(), view.model()
+    contents = QHeaderView.ResizeMode.ResizeToContents
+    header.resizeSections(contents)
+    whole = clipped(view)
+    hint = max(header.sectionSizeHint(column), view.sizeHintForColumn(column))
+    header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+    header.resizeSection(column, hint // 2)
+    half = clipped(view)
+    header.setSectionResizeMode(column, contents)
+    delegate = _short_hint(view)
+    view.setItemDelegateForColumn(column, delegate)
+    header.resizeSections(contents)
+    short = clipped(view)
+    metrics = view.fontMetrics()
+    wanted = [[row, column] for row in range(model.rowCount())
+              if metrics.horizontalAdvance(str(model.index(row, column).data(
+                  Qt.ItemDataRole.DisplayRole) or "")) > view.columnWidth(column)]
+    view.setItemDelegateForColumn(column, None)
+    delegate.deleteLater()
+    header.resizeSections(contents)
+    return whole, half, short, wanted, clipped(view)
+
+
+def _styles():
+    """The styles the FIX-109 controls run under: the application's (None; `fusion`
+    offscreen) and, where the host has it, `windows11`, the style of a named run and of
+    `QT_STYLE_OVERRIDE=windows11`, set on the view and its header."""
+    from PySide6.QtWidgets import QStyleFactory
+
+    return [None] + [QStyleFactory.create(key) for key in QStyleFactory.keys()
+                     if key.lower() == "windows11"]
+
+
+def _cells_table():
+    """An unshown `QTableView` of three rows in the form of the `sources` view: a check
+    cell, a type, a location; the header in `ResizeToContents`, the last section
+    stretched."""
+    from PySide6.QtGui import QStandardItem, QStandardItemModel
+    from PySide6.QtWidgets import QHeaderView, QTableView
+
+    view = QTableView()
+    model = QStandardItemModel(0, 3, view)
+    model.setHorizontalHeaderLabels(["Enabled", "Type", "Location"])
+    for kind in ("favorites", "fetched", "online"):
+        check = QStandardItem()
+        check.setCheckable(True)
+        model.appendRow([check, QStandardItem(kind), QStandardItem("The %s folder" % kind)])
+    view.setModel(model)
+    view.verticalHeader().hide()
+    view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    view.horizontalHeader().setStretchLastSection(True)
+    view.resize(480, 200)
+    return view
+
+
+def _page_bar_failures(side, page_id, controls):
+    """Review S18 FIX-112 on one Preferences `fit` sidecar, any page: the scroll bar rules
+    of `_scroll_failures`, and the page's vertical bar is in view when an entry of
+    `controls` (the page's controls as listed) is out of view."""
+    below = [w for w in controls if w["in_viewport"] is False]
+    return _scroll_failures(side, page_id, needs_bar=bool(below))
 
 
 def _names_72(scales, suffix="", fit=True):
@@ -1348,9 +1446,11 @@ def _general_failures(side, state):
             state == "defaults", state != "defaults", state == "defaults"):
         out.append("%s: text_size_system %r (state_values %r), text_size_percent enabled %r"
                    % (state, system, values.get("text_size_system"), slider))
-    # FIX-102: one row of an editable type; FIX-98: no cell of the view is clipped
-    if "online" not in [row[1] for row in values.get("sources") or []]:
-        out.append("no row of the type online: %r" % values.get("sources"))
+    # FIX-102: one row of an editable type; review S18 FIX-115: one of the type `folder`;
+    # FIX-98, FIX-109: no cell of the view is clipped
+    for kind in ("online", "folder"):
+        if kind not in [row[1] for row in values.get("sources") or []]:
+            out.append("no row of the type %s: %r" % (kind, values.get("sources")))
     if _entry_72(side, "sources").get("cells_clipped") != []:
         out.append("sources: cells_clipped %r" % _entry_72(side, "sources").get("cells_clipped"))
     return out
@@ -1385,9 +1485,13 @@ def _size_failures(side):
 
 
 def _menu_failures(side, state):
-    """Review S16 FIX-102 on the sidecar of one menu screen of `MENUS_72`."""
+    """Review S16 FIX-102 on the sidecar of one menu screen of `MENUS_72`. Review S18
+    FIX-115: the menu itself is enabled (a menu whose parent button is disabled draws every
+    entry disabled, and no user opens it)."""
     names, disabled = MENUS_72[state]
     out, entries = [], side["widgets"]
+    if side.get("menu_enabled") is not True:
+        out.append("menu_enabled %r" % side.get("menu_enabled"))
     if [e["objectName"] for e in entries] != list(names):
         out.append("entries %r" % [e["objectName"] for e in entries])
     for e in entries:
@@ -1416,7 +1520,12 @@ def test_cs11_step_7_2(case, sweep_72):
     disabled; `all_on`: the four checked, every `sources` row enabled, row 0 selected,
     `open_folder` and `use_button` enabled; `text_size_system` checked and
     `text_size_percent` disabled in `defaults`, unchecked and enabled in `all_on` (review
-    S16 FIX-101); a row of the type `online`; `cells_clipped` of `sources` empty (FIX-98);
+    S16 FIX-101); a row of the type `online` and one of the type `folder`; `cells_clipped`
+    of `sources` empty (FIX-98), the key reading the paint (review S18 FIX-109; controls
+    under the application style and `windows11`: the Type column at half its hint lists its
+    cells, and so does a column sized from a hint under its text); each menu sidecar has
+    `menu_enabled` True (FIX-115; a planted False gives one line) and the second remove-menu
+    screen is `remove_menu_local`, the `folder` row selected;
     `size` equals `requested_size` (FIX-99; control: `_sized` on a top-level whose first
     resize is capped resizes once more); `not_captured` empty and the four menu screens of
     `MENUS_72` at each scale with their entries, texts, tooltips and enabled states
@@ -1432,7 +1541,8 @@ def test_cs11_step_7_2(case, sweep_72):
     and the `QTabBar` in view inside 640 x 312; the page `general_tab_box` inside 640 x
     312 between the tab bar and `status_message`; every General control in view lies
     inside the page; each `QScrollBar` entry of both pages names its `orientation`, none is
-    horizontal, the vertical bar of the General page is in view, and `text_size_value` is
+    horizontal, a page with a control out of view shows its vertical bar (both pages have
+    one at 640 x 312; review S18 FIX-112, planted control), and `text_size_value` is
     in view with `text_clipped` False (review S16 FIX-97; planted control). [focus] the
     Preferences sidecars of both tabs and three states at
     1.0: `focus_index` order equals reading order; no `defaults` or `all_on` sidecar skips
@@ -1450,9 +1560,14 @@ def test_cs11_step_7_2(case, sweep_72):
             w["checked"] = w["objectName"] in on
         values = {name: name in on for name in GENERAL_CHECKS + ("text_size_system",)}
         planted = {"image": "planted", "widgets": widgets,
-                   "state_values": dict(values, sources=[[True, "fetched"], [False, "online"]],
+                   "state_values": dict(values, sources=[[True, "fetched"], [False, "online"],
+                                                         [False, "folder"]],
                                         sources_selected=[])}
         assert _general_failures(planted, "defaults") == []
+        del planted["state_values"]["sources"][2]  # review S18 FIX-115: the `folder` row
+        assert _general_failures(planted, "defaults") == [
+            "no row of the type folder: [[True, 'fetched'], [False, 'online']]"]
+        planted["state_values"]["sources"].append([False, "folder"])
         widgets[0]["checked"] = planted["state_values"]["autostart"] = True
         bad = _general_failures(planted, "defaults")
         assert len(bad) == 1 and bad[0].startswith("defaults:"), bad
@@ -1468,6 +1583,31 @@ def test_cs11_step_7_2(case, sweep_72):
         assert len(_size_failures({"size": [533, 400], "requested_size": [640, 400]})) == 1
         assert len(_size_failures({"size": [640, 400]})) == 1
         capture = _module()
+        # review S18 FIX-109: the key reads the paint. Under each style: whole text → [];
+        # the Type column at half its hint → its three cells; the column sized from a hint
+        # under the text (the S16 compare reads [] there) → each cell whose text is wider
+        # than the column; the first delegate back → []
+        for style in _styles():
+            view = _cells_table()
+            if style is not None:
+                view.setStyle(style)
+                view.horizontalHeader().setStyle(style)
+            whole, half, short, wanted, after = _cells_controls(capture._cells_clipped, view)
+            name = view.style().name()
+            assert (whole, after) == ([], []), (name, whole, after)
+            assert half == [[0, 1], [1, 1], [2, 1]], (name, half)
+            assert wanted and all(cell in short for cell in wanted), (name, short, wanted)
+            assert all(cell[1] == 1 for cell in short), (name, short)
+            view.deleteLater()
+        # review S18 FIX-115: a menu sidecar whose menu is disabled gives one line
+        menu = {"menu_enabled": True, "widgets": [
+            {"objectName": name, "kind": "action", "text": "t", "tooltip": None,
+             "enabled": name != "remove_menu_delete_files"} for name in REMOVE_ENTRIES]}
+        assert _menu_failures(menu, "remove_menu_local") == []
+        menu["menu_enabled"] = False
+        assert _menu_failures(menu, "remove_menu_local") == ["menu_enabled False"]
+        del menu["menu_enabled"]
+        assert _menu_failures(menu, "remove_menu_local") == ["menu_enabled None"]
         # FIX-96: `--step 7_2` reads its own two pages, whatever `DONE_TABS` holds
         assert capture.STEP_TABS["7_2"] == STEP_TABS_72
         assert "DONE_TABS" not in SCRIPT.read_text(encoding="utf-8")
@@ -1549,14 +1689,14 @@ def test_cs11_step_7_2(case, sweep_72):
                     found.append("named %r" % [side["dialog"], side["tab"], side["state"]])
                 if found:
                     failures[stem] = found
+        assert failures == {}, failures
         one = {state: _sides_prefs(sweep_72, (state,), tabs=("general",), only=1.0)[
             "preferences_general_%s_100" % state][0] for state in MENUS_72}
         assert one["add_menu_on"]["state_values"] == {"internet_enabled": True}
         assert one["add_menu_off"]["state_values"] == {"internet_enabled": False}
         picked = [one[state]["state_values"] for state in ("remove_menu_editable",
-                                                           "remove_menu_favorites")]
-        assert [p["selected_type"] for p in picked] == ["online", "favorites"], picked
-        assert failures == {}, failures
+                                                           "remove_menu_local")]
+        assert [p["selected_type"] for p in picked] == ["online", "folder"], picked
         return
     if case == "fit":
         def button(name, in_viewport):
@@ -1585,11 +1725,23 @@ def test_cs11_step_7_2(case, sweep_72):
         assert _scroll_failures(scrolled, "p") == [
             "QScrollBar at [594, 41, 15, 198]: orientation None",
             "p: no vertical scroll bar of the page in view"]
-        failures = {}
+        # review S18 FIX-112: any page with a control out of view shows its vertical bar
+        hidden = dict(button("wallpaper_display_mode", False), **{"class": "QComboBox"})
+        cut = {"widgets": [page, hidden]}
+        assert _page_bar_failures(cut, "p", [hidden]) == [
+            "p: no vertical scroll bar of the page in view"]
+        cut["widgets"].append(bar("vertical", [594, 41, 15, 198]))
+        assert _page_bar_failures(cut, "p", [hidden]) == []
+        assert _page_bar_failures({"widgets": [page]}, "p", [button("save", True)]) == []
+        failures, below = {}, 0
         for stem, (side, _png, _scale) in _sides_prefs(sweep_72, ("fit",),
                                                        tabs=("wallpaper",)).items():
-            if _scroll_failures(side, "effects_box", needs_bar=False):
-                failures[stem] = _scroll_failures(side, "effects_box", needs_bar=False)
+            controls = [w for w in side["widgets"]
+                        if w["objectName"].startswith(("wallpaper_", "filter_"))]
+            below += any(w["in_viewport"] is False for w in controls)
+            if _page_bar_failures(side, "effects_box", controls):
+                failures[stem] = _page_bar_failures(side, "effects_box", controls)
+        assert below == len(SWEEP), below  # the Wallpaper page scrolls at 640 x 312
         sides = _sides_prefs(sweep_72, ("fit",), tabs=("general",))
         assert len(sides) == len(SWEEP)
         for stem, (side, _png, _scale) in sides.items():
@@ -1607,7 +1759,10 @@ def test_cs11_step_7_2(case, sweep_72):
                 outside += buttons
             if side["not_captured"] != []:
                 found.append("not_captured %r" % side["not_captured"])
-            found += _scroll_failures(side, "general_tab_box")
+            listed = [w for w in side["widgets"] if w["objectName"] in GENERAL_CONTROLS]
+            if not any(w["in_viewport"] is False for w in listed):
+                found.append("no General control out of view at 640 x 312")
+            found += _page_bar_failures(side, "general_tab_box", listed)
             value = _entry_72(side, "text_size_value")
             if (value["in_viewport"], value["text_clipped"]) != (True, False):
                 found.append("text_size_value: in_viewport %r, text_clipped %r"
@@ -1724,6 +1879,9 @@ HEADINGS_73 = dict(HEADINGS_72,
                    quotes=("quotes_box", ("label37", "label41", "label43", "label42")),
                    clock=("clock_box", ("label28", "label52")))
 SWATCHES_73 = ("quotes_text_color", "quotes_bg_color")
+# the check boxes of the rig's quote sources (`_prefs.QuoteJumble`): review S18 FIX-118
+QUOTE_SOURCES_73 = ("quote_source_Fixture A", "quote_source_Fixture B",
+                    "quote_source_UNIX fortune program")
 STEP_TABS_73 = STEP_TABS_72 + ("quotes_box", "clock_box")
 
 
@@ -1778,6 +1936,12 @@ def _tab_failures_73(side, tab, state):
                 for name in SWATCHES_73
                 if name in listed and (listed[name]["class"] != "QPushButton"
                                        or min(listed[name]["geometry"][2:]) < 8)]
+        # review S18 FIX-118: each quote source box carries its hand-row id
+        sources = [w for w in side["widgets"] if w["objectName"].startswith("quote_source_")]
+        if len(sources) != len(QUOTE_SOURCES_73):
+            out.append("%d quote source boxes" % len(sources))
+        out += ["%s: manifest_id %r" % (w["objectName"], w["manifest_id"])
+                for w in sources if w["manifest_id"] != w["objectName"]]
     out += ["%s: in_viewport False" % (w["objectName"] or w["class"])
             for w in side["widgets"] if w["in_viewport"] is False]
     if out:
@@ -1825,7 +1989,9 @@ def test_cs12_step_7_3(case, sweep_73):
     (`HEADINGS_73`), no item view has a clipped cell (the General rules of CS-11 hold on
     the General sidecars) and `not_captured` is empty; the two color swatches of
     `SWATCHES_73` are `QPushButton` entries at least 8 px wide and high, in view (control:
-    a planted swatch 0 px wide gives one line). [fit] `preferences_quotes_fit`
+    a planted swatch 0 px wide gives one line); the three `quote_source_<name>` boxes of
+    `QUOTE_SOURCES_73` carry their name as `manifest_id` (review S18 FIX-118; control: a
+    planted null gives one line). [fit] `preferences_quotes_fit`
     and `preferences_clock_fit` at each scale: the standing row Fit with the five buttons
     of `PAGE_BUTTONS_73` as page controls; `save`, `status_message` and the `QTabBar` in
     view inside 640 x 312; every page control in view lies inside the page; each
@@ -1848,9 +2014,14 @@ def test_cs12_step_7_3(case, sweep_73):
         swatch = {"widgets": [dict(entry(name, False), enabled=False, geometry=[0, 0, 40, 20],
                                    **{"class": "QPushButton"})
                               for name in CONTROLS_73["quotes"]]
-                  + [dict(entry(name, None), manifest_id=None) for name in VALUE_LABELS_73],
+                  + [dict(entry(name, None), manifest_id=None) for name in VALUE_LABELS_73]
+                  + [entry(name, True) for name in QUOTE_SOURCES_73],
                   "state_values": dict.fromkeys(CHECKS_73["quotes"], False)}
         assert _tab_failures_73(swatch, "quotes", "defaults") == []
+        swatch["widgets"][-1]["manifest_id"] = None  # review S18 FIX-118
+        assert _tab_failures_73(swatch, "quotes", "defaults") == [
+            "quote_source_UNIX fortune program: manifest_id None"]
+        swatch["widgets"][-1]["manifest_id"] = QUOTE_SOURCES_73[-1]
         swatch["widgets"][5]["geometry"] = [0, 0, 0, 20]
         assert swatch["widgets"][5]["objectName"] == "quotes_text_color"
         assert _tab_failures_73(swatch, "quotes", "defaults") == [
@@ -1923,8 +2094,8 @@ def test_cs12_step_7_3(case, sweep_73):
                       if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
             # review S16 FIX-107 (FIX-97): each scroll bar names its orientation, none is
             # horizontal, and a page with a control out of view shows its vertical bar
-            below = [w["objectName"] for w in controls if w["in_viewport"] is False]
-            found += _scroll_failures(side, tab + "_box", needs_bar=bool(below))
+            # (review S18 FIX-112: the one rule of every page)
+            found += _page_bar_failures(side, tab + "_box", controls)
             if found:
                 failures[stem] = found
         assert failures == {}, failures

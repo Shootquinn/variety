@@ -47,17 +47,22 @@ a box checked after its first paint (measurement M-2, `cr_scratch/step7_logs/S17
 `state_values`: each check box of the page by id (the filter boxes under `filters`), per
 item view `<id>` (one `[enabled, type]` per row) and `<id>_selected`, and
 `status_message`. `not_captured` is empty. The rig's file holds the Favorites row, the
-Fetched row and one row of the type `online` (`RIG_SOURCE`), with two configurable sources
+Fetched row, one row of the type `online` (`RIG_SOURCE`) and one of the type `folder`
+(`RIG_FOLDER`; review S18 FIX-115), with two configurable sources
 on `Options` (`Online`, `Local`), and `text_size_percent` = the child's text factor × 100,
 so the slider that `all_on` enables shows the factor and the font stays (FIX-101). After
 `defaults` of the General page each child takes four menu screens, `QMenu.grab()` with no
 `popup` and no `exec` (FIX-102): `preferences_general_add_menu_on` and `_add_menu_off`
 (`internet_enabled` checked, unchecked), `_remove_menu_editable` and
-`_remove_menu_favorites` (the `online` row, the Favorites row selected); `state_values`
-holds `internet_enabled`, or `sources_selected` and `selected_type`. The children, the
+`_remove_menu_local` (the `online` row, the `folder` row selected: both entries enabled,
+then `remove_menu_delete_files` disabled); `state_values`
+holds `internet_enabled`, or `sources_selected` and `selected_type`. A menu sidecar holds
+`menu_enabled`, the menu's `isEnabled()`, and a menu entry's `enabled` is the menu's and
+the action's (review S18 FIX-115: a menu whose parent button is disabled draws every
+entry disabled). The children, the
 font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
-`_prefs.entries(STEP_TABS[step])` and for the filter check boxes (the four text size ids
-carry null).
+`_prefs.entries(STEP_TABS[step])`, for the filter check boxes and for the
+`quote_source_<name>` check boxes (FIX-118; the four text size ids carry null).
 
 `--step 7_3` (TP-7.3 CS-12): the set of `7_2` and the Quotes and Clock pages (`tab`
 `quotes`, `clock`) in the three states; `STEP_TABS["7_3"]` names the four pages. The rig's
@@ -74,8 +79,8 @@ measurement M-3); on a `7_1` dialog of a child that is no `fit` child `tray_icon
 differ by more than it, as rendered (`render`) and with the application font's style
 strategy `NoSubpixelAntialias` (`no_subpixel`). Per widget: `orientation` (`horizontal` or
 `vertical` on a `QScrollBar`, else null; FIX-97) and `cells_clipped` (on an item view the
-`[row, column]` cells of columns 0 and 1 narrower than the delegate's size hint, else
-null; FIX-98). Per menu entry: `tooltip`.
+`[row, column]` cells the delegate paints cut, read from the paint by `_cells_clipped`,
+else null; FIX-98, review S18 FIX-109). Per menu entry: `tooltip`.
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -173,6 +178,8 @@ STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
              "7_3": ("general_tab_box", "effects_box", "quotes_box", "clock_box")}
 ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
 RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type (FIX-102)
+# the rig's one row of a type that is removable and not editable (review S18 FIX-115)
+RIG_FOLDER = "False|folder|C:\\Users\\Public\\Pictures"
 SPREAD = 40  # M-4: a pixel is counted when its channels differ by more than this
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
@@ -238,7 +245,8 @@ def _menu_entries(menu):
             kind = "check" if action.isCheckable() else "action"
         entries.append({
             "objectName": action.objectName(), "text": action.text(),
-            "enabled": action.isEnabled(),
+            # a disabled menu draws every entry disabled (review S18 FIX-115)
+            "enabled": menu.isEnabled() and action.isEnabled(),
             "geometry": [rect.x(), rect.y(), rect.width(), rect.height()],
             "class": type(action).__name__, "kind": kind,
             "checked": action.isChecked() if action.isCheckable() else None,
@@ -247,20 +255,59 @@ def _menu_entries(menu):
 
 
 def _cells_clipped(view):
-    """The `[row, column]` cells of columns 0 and 1 of `view` whose rectangle is narrower
-    than the delegate's size hint (review S16 FIX-93, FIX-98)."""
-    from PySide6.QtWidgets import QStyleOptionViewItem
+    """The `[row, column]` cells of `view` that the delegate paints cut (review S18 FIX-109).
+    Read on each cell that holds display text, outside the stretched last section of a
+    horizontal header: the delegate paints the cell into an image of the cell's rectangle
+    and into one twice as wide with the same left edge, with the option of
+    `initViewItemOption` less `State_Selected`, `State_MouseOver` and `State_HasFocus`
+    (the delegate's `paint` runs `initStyleOption` on it). The cell is listed when the two
+    images differ inside the cell's width: an elided text ends in an ellipsis there, a
+    whole text paints the same in both. A cell of no width or height is listed. The hint
+    compare of S16 (FIX-93, FIX-98) held by construction on a column sized from that hint."""
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
 
     model, cells = view.model(), []
     if model is None:
         return cells
+    header = getattr(view, "horizontalHeader", lambda: None)()
+    stretched = None
+    if header is not None and header.stretchLastSection():
+        shown = [c for c in range(header.count()) if not header.isSectionHidden(c)]
+        stretched = max(shown, key=header.visualIndex) if shown else None
+    ratio = view.devicePixelRatioF()
+    off = (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver
+           | QStyle.StateFlag.State_HasFocus)
+
+    def painted(index, width, height):
+        image = QImage(round(width * ratio), round(height * ratio),
+                       QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(ratio)
+        image.fill(view.palette().base().color())
+        option = QStyleOptionViewItem()
+        view.initViewItemOption(option)
+        option.rect = QRect(0, 0, width, height)
+        option.state &= ~off
+        painter = QPainter(image)
+        try:
+            view.itemDelegateForIndex(index).paint(painter, option, index)
+        finally:
+            painter.end()
+        return image
+
     for row in range(model.rowCount()):
-        for column in range(min(2, model.columnCount())):
+        for column in range(model.columnCount()):
             index = model.index(row, column)
-            option = QStyleOptionViewItem()
-            view.initViewItemOption(option)
-            hint = view.itemDelegateForIndex(index).sizeHint(option, index)
-            if view.visualRect(index).width() < hint.width():
+            if column == stretched or not index.data(Qt.ItemDataRole.DisplayRole):
+                continue
+            rect = view.visualRect(index)
+            if rect.width() < 1 or rect.height() < 1:
+                cells.append([row, column])
+                continue
+            narrow = painted(index, rect.width(), rect.height())
+            wide = painted(index, 2 * rect.width(), rect.height())
+            if narrow != wide.copy(0, 0, narrow.width(), narrow.height()):
                 cells.append([row, column])
     return cells
 
@@ -434,6 +481,8 @@ def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_ca
         "state_values": state_values}
     if resize_log is not None:
         side["resize_log"] = resize_log
+    if isinstance(top, QMenu):
+        side["menu_enabled"] = top.isEnabled()  # review S18 FIX-115
     if getattr(args, "tray_spread", None) is not None:
         side["tray_icon_spread"] = args.tray_spread
     font = app.font()
@@ -701,8 +750,9 @@ def _select_row(view, row=None):
 def _menu_screens(app, out, args, top):
     """The four menu screens of the General page (review S16 FIX-102): `QMenu.grab()` of
     `add_menu` with `internet_enabled` checked and unchecked and of `remove_menu` with the
-    row of the type of `RIG_SOURCE` and with the Favorites row selected; no `popup`, no
-    `exec`. The box and the selection end as they began."""
+    row of the type of `RIG_SOURCE` and with the row of the type of `RIG_FOLDER` selected
+    (review S18 FIX-115: a Favorites row disables `remove_sources` and with it the menu);
+    no `popup`, no `exec`. The box and the selection end as they began."""
     from PySide6.QtWidgets import QCheckBox, QMenu
 
     def write(state, name, values):
@@ -718,7 +768,7 @@ def _menu_screens(app, out, args, top):
     box.setChecked(was)
     types = [view.model().index(row, 1).data() for row in range(view.model().rowCount())]
     for state, kind in (("remove_menu_editable", RIG_SOURCE.split("|")[1]),
-                        ("remove_menu_favorites", "favorites")):
+                        ("remove_menu_local", RIG_FOLDER.split("|")[1])):
         row = types.index(kind)
         _select_row(view, row)
         failures.append(write(state, "remove_menu",
@@ -772,9 +822,10 @@ def _capture_preferences(app, out, args, rig, profile):
     if args.fit and args.text_size["effective"] != 1.0:
         return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
                 % args.text_size["effective"]]
+    # the hand rows `filter_<name>` and `quote_source_<name>` (review S18 FIX-118)
     ids = ({row["id"] for row in _prefs.entries(STEP_TABS[args.step])}
            | {box.objectName() for box in rig.prefs.findChildren(QCheckBox)
-              if box.objectName().startswith("filter_")})
+              if box.objectName().startswith(("filter_", "quote_source_"))})
     if args.fit:
         failures = _prefs_state(app, out, args, rig, "fit", ids)
     else:
@@ -827,7 +878,8 @@ def _text_rig(args, profile):
         # the font stays (FIX-101)
         shown = round(args.text_scale * 100) if follow else percent
         conf = ("text_size_percent = %d\n[sources]\nsrc1 = True|favorites|The Favorites folder\n"
-                "src2 = True|fetched|The Fetched folder\nsrc3 = %s\n" % (shown, RIG_SOURCE))
+                "src2 = True|fetched|The Fetched folder\nsrc3 = %s\nsrc4 = %s\n"
+                % (shown, RIG_SOURCE, RIG_FOLDER))
         rig = _builder.build_prefs(profile, conf=conf, slideshow=True, dialog=False)
         rig.platform.set_text_scale(args.text_scale)
         rig.engine.options.text_size_system = follow

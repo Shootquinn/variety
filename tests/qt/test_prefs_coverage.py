@@ -24,7 +24,8 @@ def test_pfc01_coverage(case):
     `load` and `save` or `after` (review S16 FIX-89: `AUTOSTART_ROW`); the ids of a row
     that binds a listed
     option are not empty and are ids the option list gives that option (review S14 FIX-72;
-    W2-SE2 N-9 b). [known_bad] a fixture table over a
+    W2-SE2 N-9 b); no widget id sits in two rows (review S18 FIX-116).
+    [known_bad] a fixture table over a
     three-row fixture list: complete → 0 missing; one binding removed → that attribute
     named; a row on a tab that is not done → not asked for; a fixture in-place attribute
     on the done tab → named until a row binds it."""
@@ -83,6 +84,11 @@ def test_pfc01_coverage(case):
         if tab_of.get(row.attr) != row.tab:
             wrong.append((row.attr, "tab %r, the option list has %r"
                           % (row.tab, tab_of.get(row.attr))))
+    # review S18 FIX-116: a widget id is bound by one row (a second row would load its
+    # value into the first row's widget and both rows would write it)
+    ids = [name for row in bindings.TABLE for name in row.ids]
+    twice = sorted({name for name in ids if ids.count(name) > 1})
+    assert twice == [], twice
     assert wrong == [], wrong
     attrs = [row.attr for row in bindings.TABLE if row.attr]
     assert len(attrs) == len(set(attrs)), sorted(attrs)

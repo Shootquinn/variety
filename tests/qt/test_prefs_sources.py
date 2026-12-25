@@ -216,7 +216,10 @@ class _Refresher:
 def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     """SRC-01 (RED-B). [load] the seven supported rows of the fixture file in order with
     their flags, types and Location texts, the three header texts, no selection and the
-    four buttons disabled; an apply with nothing changed writes the seven rows and then the
+    four buttons disabled; shown at 640 x 312 the table keeps its header and three rows
+    (review S16 FIX-94) and no cell is painted cut (`_cells_clipped` of the capture script,
+    with its two controls under the application style and `windows11`; review S18 FIX-109);
+    an apply with nothing changed writes the seven rows and then the
     entry of the unsupported type; Zero: a file with an empty `[sources]` section and
     `Options.parse_autosources` replaced (it appends `favorites` and `fetched` to any
     file) → 0 rows, the four buttons disabled. [toggle] the check cell of `folder_b` set on
@@ -338,18 +341,24 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         dialog.show()
         spin(timeout=0.05)
         assert view.height() >= floor, (view.height(), floor)
-        # review S16 FIX-93: no cell of columns 0 and 1 is narrower than its size hint
-        from PySide6.QtWidgets import QStyleOptionViewItem
+        # review S18 FIX-109 (FIX-93): no cell is painted cut, read by the capture script's
+        # key. Controls under each style: the Type column at half its hint lists its seven
+        # cells; sized from a hint under its text it lists each cell wider than the column
+        from tests.qt import test_capture_screens as capture_tests
 
-        clipped = []
-        for row in range(model.rowCount()):
-            for column in (0, 1):
-                index, option = model.index(row, column), QStyleOptionViewItem()
-                view.initViewItemOption(option)
-                hint = view.itemDelegateForIndex(index).sizeHint(option, index).width()
-                if view.visualRect(index).width() < hint:
-                    clipped.append((row, column, view.visualRect(index).width(), hint))
-        assert model.rowCount() == 7 and clipped == [], clipped
+        clipped = capture_tests._module()._cells_clipped
+        assert model.rowCount() == 7
+        for style in capture_tests._styles():
+            if style is not None:
+                view.setStyle(style)
+                view.horizontalHeader().setStyle(style)
+            whole, half, short, wanted, after = capture_tests._cells_controls(clipped, view)
+            name = view.style().name()
+            assert (whole, after) == ([], []), (name, whole, after)
+            assert half == [[row, 1] for row in range(7)], (name, half)
+            assert wanted and all(cell in short for cell in wanted), (name, short, wanted)
+            view.setStyle(None)
+            view.horizontalHeader().setStyle(None)
         dialog.hide()
         _loaded(rig)
         writes = _prefs.count_writes(monkeypatch)
