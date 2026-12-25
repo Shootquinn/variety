@@ -18,7 +18,9 @@ other code does (QB-02; review S14 FIX-65).
   `quotes.build(dialog, page)` (`[7.3b]`), and `slideshow.build(dialog, page)`
   (`[8.1b1]`) on a dialog that has the page, `downloading.build(dialog, page)`
   (`[8.1b2]`), `filtering.build(dialog, page)` (`[8.2a1]`) and
-  `customize.build(dialog, page)` (`[8.2a2]`). Every other page is empty.
+  `customize.build(dialog, page)` (`[8.2a2]`), and `static.build_tips`,
+  `static.build_changelog` and `static.build_donate` (`[8.2b]`): each of the 11 pages is
+  built.
 - `options_changed()`: the boxes of `ENGINE_SIDE` (`change_enabled`, `quotes_enabled`,
   `quotes_change_enabled`) show the values of `facade.options`; no apply is posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
@@ -63,7 +65,8 @@ from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QToolButton, QWidget
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
 from variety.qt.preferences import (
-    bindings, clock, customize, downloading, filtering, general, quotes, slideshow, wallpaper)
+    bindings, clock, customize, downloading, filtering, general, quotes, slideshow, static,
+    wallpaper)
 from variety.qt.preferences.page import Page
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -80,7 +83,9 @@ SMART_URL = "%SMART_PROFILE_URL%"
 BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build,
             "quotes_box": quotes.build, "clock_box": clock.build,
             "slideshow_box": slideshow.build, "fetch_box": downloading.build,
-            "filtering_box": filtering.build, "customize_box": customize.build}
+            "filtering_box": filtering.build, "customize_box": customize.build,
+            "tips_and_tricks_box": static.build_tips,
+            "changelog_box": static.build_changelog, "donate_box": static.build_donate}
 # the options the engine changes while the dialog is open (upstream `VarietyWindow.py:238-245`,
 # `:306-313`)
 ENGINE_SIDE = ("change_enabled", "quotes_enabled", "quotes_change_enabled")

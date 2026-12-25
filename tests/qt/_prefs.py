@@ -128,8 +128,8 @@ TOP = "preferences_variety_dialog"
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
 # `slideshow_box` left at `[8.1b1]`, `fetch_box` at `[8.1b2]`, `filtering_box` at `[8.2a1]`,
-# `customize_box` at `[8.2a2]`
-STEP_8 = ("tips_and_tricks_box", "changelog_box", "donate_box")
+# `customize_box` at `[8.2a2]`, the three static pages at `[8.2b]`
+STEP_8 = ()
 IN_PLACE = {"filters": "effects_box"}
 # review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
 # General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.
@@ -772,3 +772,32 @@ def vis_gaps(lines, rows, nodes):
 
 def manifest_visibility():
     return [(v["line"], v["id"]) for v in _manifest()["visibility"]]
+
+
+# ---- 8.2b: the Tips, Changelog and Donate pages (TP-8.2, `[8.2b]`) ------------------------------
+# Interface (DECLARED, red stage S7; `tests/qt/test_prefs_static.py`):
+# `variety/qt/preferences/static.py` with `build_tips`, `build_changelog`, `build_donate`
+# (`(dialog, page)` each) and `CHANGES`, the path of `data/ui/changes.txt`, read through
+# the module at each build. Each `GtkLinkButton` is a `LinkLabel` named by its Glade id
+# whose `linkActivated` goes out through the dialog's `link_activated`.
+
+STATIC_PAGES = ("tips_and_tricks_box", "changelog_box", "donate_box")
+SITE = "https://github.com/varietywalls/variety"
+PAYPAL = ("https://www.paypal.com/donate/?business=DHQUELMQRQW46&no_recurring=0"
+          "&item_name=Variety+Wallpaper+Changer&currency_code=EUR")
+# link label -> (page, the `.ui` URI, the `.ui` label or None: GTK shows the URI)
+# (`.ui:3731-3742`, `:3971-3980`, `:4004-4013`, `:4037-4046`, `:4167-4176`, `:4200-4209`,
+# `:4233-4242`, `:4337-4350`)
+LINKS = {
+    "copyto_faq_link": (CUSTOMIZE, "https://answers.launchpad.net/variety/+faq/2271",
+                        "Still doesn't work?"),
+    "linkbutton3": ("tips_and_tricks_box", SITE, None),
+    "linkbutton1": ("tips_and_tricks_box", SITE + "/issues", None),
+    "linkbutton5": ("tips_and_tricks_box", PAYPAL, "Donate via PayPal"),
+    "linkbutton6": ("changelog_box", SITE, None),
+    "linkbutton7": ("changelog_box", SITE + "/issues", None),
+    "linkbutton9": ("changelog_box", PAYPAL, "Donate via PayPal"),
+    "linkbutton4": ("donate_box", PAYPAL, "Donate via PayPal")}
+BITCOIN = "bc1qgxlvmwe2pj5lvku6vm53edes3q7c3ykta7xyu4"  # `.ui:4383`
+TEXT_VIEWS = {"textview1": "tips_and_tricks_box", "textview2": "changelog_box"}
+SCROLLED_82 = ("tips_scrolled_window", "changes_scrolled_window")  # waiver rows, `[8.2b]`

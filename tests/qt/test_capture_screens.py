@@ -2539,3 +2539,345 @@ def test_cs15_step_8_1_runs(case, tmp_path):
     assert failures == {}, failures
     assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
     assert over == {}, over
+
+
+# ---- CS-16: capture step `8_2` (TP-8.2, `[8.2b]`; standard part E) ------------------------------
+# Interface (DECLARED, red stage S7): `--step 8_2` is the set of `8_1` and the Filtering,
+# Customize, Tips, Changelog and Donate pages (`tab` `filtering`, `customize`, `tips`,
+# `changelog`, `donate`) in the three states: 51 screens a scale. `STEP_TABS["8_2"]` names
+# the 11 pages; `STEPS` and `DIALOG_STEPS` hold `8_2`. The `all_on` rig: the platform
+# reports `lock_screen` True, `icon` is at index 7, `favorites_operations` at index 3,
+# `copyto_enabled` is on and `customize.copyto_state` gives (True, False, True) (an
+# encrypted home, a folder that cannot be written). The `defaults` and `fit` rigs: the
+# platform reports `lock_screen` False and `copyto_state` is not asked. `icon_chooser_browse`
+# has a null `manifest_id`. A widget that is not visible is in no sidecar (CS-02).
+
+NEW_82 = ("filtering", "customize", "tips", "changelog", "donate")
+TABS_82 = TABS_81 + NEW_82
+PAGES_82 = {"filtering": "filtering_box", "customize": "customize_box",
+            "tips": "tips_and_tricks_box", "changelog": "changelog_box", "donate": "donate_box"}
+STEP_TABS_82 = STEP_TABS_81 + tuple(PAGES_82.values())
+# check box -> its state on a new profile (`variety/Options.py:711-721`, `:731`)
+CHECKS_82 = {
+    "filtering": {"landscape_enabled": True, "min_size_enabled": False,
+                  "lightness_enabled": False, "desired_color_enabled": False,
+                  "min_rating_enabled": False, "name_regex_enabled": False},
+    "customize": {"copyto_enabled": False},
+    "tips": {}, "changelog": {}, "donate": {}}
+LOCK_BOX_82 = "change_lock_screen_box"  # listed and checked in `all_on` alone (LS-01)
+# the controls of a page listed in every state; then per state
+CONTROLS_82 = {
+    "filtering": tuple(CHECKS_82["filtering"]) + (
+        "min_size", "lightness", "desired_color", "min_rating", "name_regex"),
+    "customize": ("icon", "favorites_operations", "edit_favorites_operations",
+                  "copyto_enabled", "copyto_folder_chooser", "copyto_use_default"),
+    "tips": ("textview1", "linkbutton3", "linkbutton1", "linkbutton5"),
+    "changelog": ("textview2", "linkbutton6", "linkbutton7", "linkbutton9"),
+    "donate": ("linkbutton4", "donate_bitcoin_address")}
+# Customize: the visibility dependents a state lists and the ones it does not
+# (`_prefs.copyto_visible`; upstream `:1238-1271`)
+SHOWN_82 = {"defaults": ("copyto_faq_link",),
+            "all_on": ("icon_chooser", LOCK_BOX_82, "copyto_encrypted_note",
+                       "copyto_write_permissions_warning", "copyto_fix_permissions")}
+HIDDEN_82 = {"defaults": ("icon_chooser", "icon_chooser_browse", LOCK_BOX_82,
+                          "copyto_encrypted_note", "copyto_write_permissions_warning",
+                          "copyto_read_permissions_warning", "copyto_fix_permissions"),
+             "all_on": ("copyto_faq_link", "copyto_read_permissions_warning")}
+SHOWN_82["fit"], HIDDEN_82["fit"] = SHOWN_82["defaults"], HIDDEN_82["defaults"]
+NO_ENTRY_82 = ("icon_chooser_browse",)  # listed in `all_on` with a null `manifest_id`
+# the controls a check box enables: enabled in `all_on`, disabled in `defaults`
+FOLLOW_82 = {"filtering": ("min_size", "lightness", "desired_color", "min_rating",
+                           "name_regex"),
+             "customize": ("copyto_folder_chooser",)}
+PAGE_BUTTONS_82 = ("desired_color", "edit_favorites_operations", "copyto_folder_chooser",
+                   "copyto_use_default")
+# `.ui:2938`, `:2962`, `:3073`, `:3214`, `:3295`; `:3398`, `:3516`, `:3615`
+HEADINGS_82 = dict(HEADINGS_81,
+                   filtering=("filtering_box", ("label8", "label13", "label36", "label32",
+                                                "label68")),
+                   customize=("customize_box", ("label66", "label69", "label10")))
+
+
+def _names_82(scales, suffix="", fit=True):
+    """The sorted file names of a `--step 8_2` run over `scales`: 51 screens a scale with
+    `fit`, 34 without."""
+    states = PREFS_STATES if fit else STATES
+    stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+             for tab in TABS_82 for state in states for scale in scales]
+    stems += ["preferences_general_%s_%d%s" % (state, round(scale * 100), suffix)
+              for state in MENUS_72 for scale in scales]
+    stems += ["%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix)
+              for dialog, state in _screens_71(fit) for scale in scales]
+    return _names_71(stems)
+
+
+def _sides_82(run, states, scales=SWEEP, suffix="", fit=True, tabs=NEW_82, only=None):
+    """`_sides_81` for an `8_2` run: the file set is checked against `_names_82`."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    names = _names_82(scales, suffix, fit)
+    assert sorted(files) == names, sorted(set(files) ^ set(names))[:12]
+    out = {}
+    for tab in tabs:
+        for state in states:
+            for scale in scales:
+                if only not in (None, scale):
+                    continue
+                stem = "preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+                out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _controls_82(tab, state):
+    """`(names listed with their `manifest_id`, names listed with null, names in no
+    sidecar)` of one page and state."""
+    if tab != "customize":
+        return CONTROLS_82[tab], (), ()
+    return (CONTROLS_82[tab] + SHOWN_82[state],
+            NO_ENTRY_82 if state == "all_on" else (), HIDDEN_82[state])
+
+
+def _tab_failures_82(side, tab, state):
+    """The page rules of CS-16 [sweep] on one sidecar of `tab`."""
+    out = []
+    listed = {w["objectName"]: w for w in side["widgets"]}
+    with_id, without_id, absent = _controls_82(tab, state)
+    for name in with_id + without_id:
+        want = name if name in with_id else None
+        if name not in listed:
+            out.append("%s: not listed" % name)
+        elif listed[name]["manifest_id"] != want:
+            out.append("%s: manifest_id %r" % (name, listed[name]["manifest_id"]))
+    out += ["%s: listed" % name for name in absent if name in listed]
+    out += ["%s: in_viewport False" % (w["objectName"] or w["class"])
+            for w in side["widgets"] if w["in_viewport"] is False]
+    if out or state == "fit":
+        return out
+    want = dict(CHECKS_82[tab])
+    if state == "all_on":
+        want = dict.fromkeys(want, True)
+        if tab == "customize":
+            want[LOCK_BOX_82] = True
+    checks = {name: listed[name]["checked"] for name in want}
+    values = side["state_values"]
+    if {name: values.get(name) for name in want} != checks:
+        out.append("state_values %r, the check boxes %r" % (values, checks))
+    if checks != want:
+        out.append("%s: %r" % (state, checks))
+    out += ["%s: %s enabled %r" % (state, name, listed[name]["enabled"])
+            for name in FOLLOW_82.get(tab, ()) if listed[name]["enabled"] is not (
+                state == "all_on")]
+    return out
+
+
+@pytest.fixture(scope="module")
+def sweep_82(tmp_path_factory):
+    """One `--step 8_2 --scales <the seven>` run, shared by CS-16 [sweep], [fit], [focus]."""
+    out = tmp_path_factory.mktemp("step82_sweep")
+    r = _cli("8_2", out, "--scales", ",".join(str(s) for s in SWEEP), "--platform",
+             "offscreen", timeout=900)
+    return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+
+@pytest.mark.timeout(1000)
+@pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
+def test_cs16_step_8_2(case, sweep_82):
+    """CS-16 (RED-B), on one `--step 8_2` run over the seven sweep scales. The file set is
+    `_names_82`: 51 screens a scale, the files of `8_1` and `preferences_<tab>_*` for the
+    five tabs of `NEW_82` in the three states. [sweep] controls first: a planted Filtering
+    sidecar passes in both states, one with `min_size` enabled in `defaults` gives one
+    line; a planted Customize sidecar passes in both states, a `defaults` one that lists
+    `change_lock_screen_box` gives one line, an `all_on` one that lists `copyto_faq_link`
+    gives one line, and one whose `icon_chooser_browse` has a `manifest_id` gives one
+    line. `STEPS` and `DIALOG_STEPS` hold `8_2` and `STEP_TABS["8_2"]` is the 11 pages.
+    Then the `defaults` and `all_on` screens of the 11 pages at each scale: the standing
+    row Sweep, no PNG of one color, `step` `8_2`, `dialog` `preferences`, the top-level
+    keys of 7.1; on the five new pages each control of `_controls_82` is listed with its
+    `manifest_id` (`icon_chooser_browse` with null), no entry has `in_viewport` False, the
+    check boxes hold the new profile's states in `defaults` and are all checked in
+    `all_on`, `state_values` holds the same, and each control of `FOLLOW_82` is disabled
+    in `defaults` and enabled in `all_on`; on Customize the visibility dependents of
+    `SHOWN_82` are listed and those of `HIDDEN_82` are in no sidecar, so each dependent
+    that can show is in the `defaults` or the `all_on` sidecar and
+    `copyto_read_permissions_warning` in neither; `change_lock_screen_box` is listed and
+    checked in `all_on` alone. On every page `size` equals `requested_size`, no item view
+    has a clipped cell, `not_captured` is empty and the column rules of
+    `_column_failures_81` hold; on the pages of `HEADINGS_82` each control starts right
+    of the heading above it. The four menu screens of `MENUS_72` are in the file set with
+    `step` `8_2`. [fit] `preferences_<tab>_fit` of the five new tabs at each scale: the
+    standing row Fit with the buttons of `PAGE_BUTTONS_82` as page controls; `save`,
+    `status_message` and the `QTabBar` in view inside 640 x 312; every page control in
+    view lies inside the page; the scroll bar rules of `_page_bar_failures`. [focus] the
+    sidecars of the 11 tabs and three states at 1.0: `focus_index` order equals reading
+    order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
+    widgets."""
+    if case == "sweep":
+        def planted(tab, state="defaults"):
+            with_id, without_id, _absent = _controls_82(tab, state)
+            checks = dict(CHECKS_82[tab])
+            if state == "all_on":
+                checks = dict.fromkeys(checks, True)
+                if tab == "customize":
+                    checks[LOCK_BOX_82] = True
+            widgets = [{"objectName": name, "class": "QWidget",
+                        "manifest_id": name if name in with_id else None,
+                        "in_viewport": True, "checked": checks.get(name),
+                        "enabled": state == "all_on" or name not in FOLLOW_82.get(tab, ()),
+                        "geometry": [200, 0, 300, 18]} for name in with_id + without_id]
+            return {"widgets": widgets, "state_values": checks}
+
+        for tab in NEW_82:
+            for state in STATES:
+                assert _tab_failures_82(planted(tab, state), tab, state) == [], (tab, state)
+        side = planted("filtering")
+        named = {w["objectName"]: w for w in side["widgets"]}
+        named["min_size"]["enabled"] = True
+        assert _tab_failures_82(side, "filtering", "defaults") == [
+            "defaults: min_size enabled True"]
+        side = planted("customize")
+        side["widgets"].append(dict(side["widgets"][0], objectName=LOCK_BOX_82))
+        assert _tab_failures_82(side, "customize", "defaults") == [
+            "change_lock_screen_box: listed"]
+        side = planted("customize", "all_on")
+        side["widgets"].append(dict(side["widgets"][0], objectName="copyto_faq_link"))
+        assert _tab_failures_82(side, "customize", "all_on") == ["copyto_faq_link: listed"]
+        side = planted("customize", "all_on")
+        named = {w["objectName"]: w for w in side["widgets"]}
+        named["icon_chooser_browse"]["manifest_id"] = "icon_chooser_browse"
+        assert _tab_failures_82(side, "customize", "all_on") == [
+            "icon_chooser_browse: manifest_id 'icon_chooser_browse'"]
+        capture = _module()
+        assert "8_2" in capture.STEPS and "8_2" in capture.DIALOG_STEPS
+        assert capture.STEP_TABS["8_2"] == STEP_TABS_82, capture.STEP_TABS
+        failures = {}
+        for state in STATES:
+            sides = _sides_82(sweep_82, (state,), tabs=TABS_82)
+            assert len(sides) == len(TABS_82) * len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+                assert (side["step"], side["dialog"], side["state"], side["scale"]) == (
+                    "8_2", "preferences", state, scale), stem
+                tab = side["tab"]
+                assert tab in TABS_82 and "_%s_" % tab in stem, stem
+                found = _sweep_failures(side, _png_size(png))
+                if _uniform(png):
+                    found.append("one color")
+                if tab in NEW_82:
+                    found += _tab_failures_82(side, tab, state)
+                elif tab in NEW_81:
+                    found += _tab_failures_81(side, tab, state)
+                elif tab in NEW_73:
+                    found += _tab_failures_73(side, tab, state)
+                elif tab == "general":
+                    found += _general_failures(side, state)
+                found += _column_failures_81(side, tab) + _size_failures(side)
+                if tab in HEADINGS_82:
+                    found += _indent_failures(side, tab, HEADINGS_82)
+                found += ["%s: cells_clipped %r" % (w["objectName"], w["cells_clipped"])
+                          for w in side["widgets"] if w["cells_clipped"] not in (None, [])]
+                if side["not_captured"] != []:
+                    found.append("not_captured %r" % side["not_captured"])
+                if found:
+                    failures[stem] = found
+        for state in MENUS_72:
+            sides = _sides_82(sweep_82, (state,), tabs=("general",))
+            assert len(sides) == len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                found = _menu_failures(side, state) + _size_failures(side)
+                if (side["step"], side["dialog"], side["tab"], side["state"], side["scale"]) != (
+                        "8_2", "preferences", "general", state, scale):
+                    found.append("named %r" % [side["dialog"], side["tab"], side["state"]])
+                if found:
+                    failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        failures = {}
+        sides = _sides_82(sweep_82, ("fit",))
+        assert len(sides) == len(NEW_82) * len(SWEEP)
+        whole = [0, 0, FIT[0], FIT[1]]
+        for stem, (side, _png, _scale) in sides.items():
+            tab = side["tab"]
+            found = _fit_failures(side, in_page=PAGE_BUTTONS_82)
+            bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
+            if len(bars) != 1:
+                found.append("%d QTabBar entries" % len(bars))
+            for w in bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]:
+                if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
+                    found.append("%s: %r not in view" % (w["objectName"] or w["class"],
+                                                        w["geometry"]))
+            page = _entry_72(side, PAGES_82[tab])["geometry"]
+            if not _inside(page, whole):
+                found.append("%s: %r outside %r" % (PAGES_82[tab], page, FIT))
+            with_id, _without_id, absent = _controls_82(tab, "fit")
+            controls = [w for w in side["widgets"] if w["objectName"] in with_id]
+            if len(controls) != len(with_id):
+                found.append("%d of the %d controls listed" % (len(controls), len(with_id)))
+            found += ["%s: listed" % w["objectName"] for w in side["widgets"]
+                      if w["objectName"] in absent]
+            found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"], page)
+                      for w in controls
+                      if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
+            found += _page_bar_failures(side, PAGES_82[tab], controls)
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    sides = _sides_82(sweep_82, PREFS_STATES, tabs=TABS_82, only=1.0)
+    assert len(sides) == len(TABS_82) * len(PREFS_STATES), sorted(sides)
+    failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                if (found := _focus_failures(side["widgets"])[0])}
+    assert failures == {}, failures
+    skips = _focus_skips({stem: side for stem, (side, _png, _scale) in sides.items()})
+    assert skips == {}, skips
+    numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
+                for stem, (side, _png, _scale) in sides.items()}
+    assert all(count >= 2 for count in numbered.values()), numbered
+
+
+@pytest.mark.timeout(1000)
+@pytest.mark.parametrize("case", ["text_sweep", "dark"])
+def test_cs16_step_8_2_runs(case, tmp_path):
+    """CS-16 (RED-B), one run per case. [text_sweep] `--step 8_2 --text-scales 1.5,2.25
+    --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the 11 Preferences
+    tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen (34 screens a
+    scale and factor); on each sidecar of the five new tabs the standing row Sweep,
+    `application_font.point_size` = 9 × the factor and `text_size.effective` = the
+    factor; at text factor 2.25 and scale 1.0 each `minimum_size_hint` lies within 640 ×
+    312. [dark] `--color-scheme dark --scales 1.0` → exit 0, the file set of one scale,
+    and each of the 33 Preferences sidecars reads `color_scheme_requested` `dark` and
+    `color_scheme` `Unknown` (standard row Dark offscreen)."""
+    def run(out, *extra, timeout=TIMEOUT_S):
+        r = _cli("8_2", out, *extra, "--platform", "offscreen", timeout=timeout)
+        return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+    if case == "dark":
+        sides = _sides_82(run(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0",
+                              timeout=600), PREFS_STATES, scales=(1.0,), tabs=TABS_82)
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert len(schemes) == 33 and set(schemes.values()) == {("dark", "Unknown")}, schemes
+        return
+    r, files = run(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                   timeout=900)
+    failures, over, count = {}, {}, 0
+    for factor in (1.5, 2.25):
+        suffix = "_t%d" % round(factor * 100)
+        part = {n: p for n, p in files.items()
+                if suffix + "." in n or n.startswith("tray_icon_")}
+        sides = _sides_82((r, part), STATES, scales=(1.0, 3.0), suffix=suffix, fit=False)
+        count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
+        for stem, (side, png, scale) in sides.items():
+            found = _sweep_failures(side, _png_size(png))
+            if side["application_font"]["point_size"] != 9 * factor:
+                found.append("application_font %r" % side["application_font"])
+            if side["text_size"]["effective"] != factor:
+                found.append("text_size %r" % side["text_size"])
+            hint = side["minimum_size_hint"]
+            if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
+                over[stem] = hint
+            if found:
+                failures[stem] = found
+    assert failures == {}, failures
+    assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
+    assert over == {}, over

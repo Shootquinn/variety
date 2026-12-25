@@ -175,7 +175,8 @@ TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
 DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
-             "fetch_box", "filtering_box", "customize_box")
+             "fetch_box", "filtering_box", "customize_box", "tips_and_tricks_box",
+             "changelog_box", "donate_box")
 GENERAL = "general_tab_box"
 QUOTES = "quotes_box"
 CLOCK = "clock_box"

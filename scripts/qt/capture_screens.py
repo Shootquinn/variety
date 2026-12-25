@@ -1,7 +1,8 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3,8_1} --out DIR [--scales A,B,...] [--scale S]
+Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3,8_1,8_2} --out DIR
+       [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
 
@@ -73,6 +74,16 @@ four value labels `<id>_value` carry a null `manifest_id`.
 `--step 8_1` (TP-8.1 CS-15): the set of `7_3` and the Slideshow and Downloading pages (`tab`
 `slideshow`, `downloading`) in the three states; `STEP_TABS["8_1"]` names the six pages. The
 three value labels of the Slideshow sliders carry a null `manifest_id`.
+
+`--step 8_2` (TP-8.2 CS-16): the set of `8_1` and the Filtering, Customize, Tips, Changelog
+and Donate pages (`tab` `filtering`, `customize`, `tips`, `changelog`, `donate`) in the three
+states; `STEP_TABS["8_2"]` names the 11 pages. The `all_on` rig's platform reports
+`lock_screen` True; `all_on` sets `icon` to `ALL_ON_ICON` (an image file) and replaces
+`customize.copyto_state` with a function that gives `ALL_ON_COPYTO` (an encrypted home, a
+folder that cannot be written), so each visibility dependent that can show is in the
+`defaults` or the `all_on` sidecar. The `defaults` and `fit` rigs report `lock_screen`
+False and leave `copyto_enabled` unchecked. `icon_chooser_browse` carries a null
+`manifest_id`.
 
 Sidecar keys from `[7.2b4] fix` (review S16). Top-level: `size` (the top-level's logical
 size at the grab) and `requested_size` (the size the capture asked for: FIX-99); on a
@@ -171,18 +182,26 @@ OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` ×
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
-STEPS = ("fixture", "6_4", "7_1", "7_2", "7_3", "8_1")
-DIALOG_STEPS = ("7_1", "7_2", "7_3", "8_1")  # the steps with a `fit` child and the native font
+STEPS = ("fixture", "6_4", "7_1", "7_2", "7_3", "8_1", "8_2")
+# the steps with a `fit` child and the native font
+DIALOG_STEPS = ("7_1", "7_2", "7_3", "8_1", "8_2")
 FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
 # page id: `tab`
 PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper", "quotes_box": "quotes",
-              "clock_box": "clock", "slideshow_box": "slideshow", "fetch_box": "downloading"}
+              "clock_box": "clock", "slideshow_box": "slideshow", "fetch_box": "downloading",
+              "filtering_box": "filtering", "customize_box": "customize",
+              "tips_and_tricks_box": "tips", "changelog_box": "changelog",
+              "donate_box": "donate"}
 # the pages a step captures (review S16 FIX-96): a later step names its own
 STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
              "7_3": ("general_tab_box", "effects_box", "quotes_box", "clock_box"),
              "8_1": ("general_tab_box", "effects_box", "quotes_box", "clock_box",
                      "slideshow_box", "fetch_box")}
+STEP_TABS["8_2"] = STEP_TABS["8_1"] + ("filtering_box", "customize_box",
+                                       "tips_and_tricks_box", "changelog_box", "donate_box")
 ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
+ALL_ON_ICON = 7  # `bindings.ICON_FILE`: `all_on` shows `icon_chooser` and its button
+ALL_ON_COPYTO = (True, False, True)  # `customize.copyto_state` in `all_on` (TP-8.2 CS-16)
 RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type (FIX-102)
 # the rig's one row of a type that is removable and not editable (review S18 FIX-115)
 RIG_FOLDER = "False|folder|C:\\Users\\Public\\Pictures"
@@ -798,6 +817,13 @@ def _prefs_state(app, out, args, rig, state, ids):
             view for view in page.findChildren(QAbstractItemView)
             if not isinstance(view, QHeaderView) and _check_cells(view)])
     if state == "all_on":
+        if "customize_box" in parts:
+            from PySide6.QtWidgets import QComboBox
+
+            from variety.qt.preferences import customize
+
+            customize.copyto_state = lambda folder: ALL_ON_COPYTO
+            top.findChild(QComboBox, "icon").setCurrentIndex(ALL_ON_ICON)
         for boxes, views in parts.values():
             for box in boxes:
                 box.setChecked(box.objectName() not in ALL_ON_OFF)
@@ -842,7 +868,8 @@ def _capture_preferences(app, out, args, rig, profile):
         scaled = QFont(app.font())
         app.setFont(args.base_font)
         with tempfile.TemporaryDirectory(prefix="variety-capture-") as second:
-            fresh = _text_rig(args, second)
+            fresh = _text_rig(args, second,
+                              lock_screen="customize_box" in STEP_TABS[args.step])
             try:
                 failures += _prefs_state(app, out, args, fresh, "all_on", ids)
             finally:
@@ -854,10 +881,10 @@ def _capture_preferences(app, out, args, rig, profile):
 
 CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs,
             "7_2": _capture_preferences, "7_3": _capture_preferences,
-            "8_1": _capture_preferences}
+            "8_1": _capture_preferences, "8_2": _capture_preferences}
 
 
-def _text_rig(args, profile):
+def _text_rig(args, profile, lock_screen=False):
     """The builder's rig at the child's text factor. Sets `args.text_size` (the sidecar key),
     `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`). Step
     of `STEP_TABS` (`7_2`, `7_3`): the rig of `build_prefs` with the slideshow capability and
@@ -887,7 +914,8 @@ def _text_rig(args, profile):
         conf = ("text_size_percent = %d\n[sources]\nsrc1 = True|favorites|The Favorites folder\n"
                 "src2 = True|fetched|The Fetched folder\nsrc3 = %s\nsrc4 = %s\n"
                 % (shown, RIG_SOURCE, RIG_FOLDER))
-        rig = _builder.build_prefs(profile, conf=conf, slideshow=True, dialog=False)
+        rig = _builder.build_prefs(profile, conf=conf, slideshow=True, dialog=False,
+                                   lock_screen=lock_screen)
         rig.platform.set_text_scale(args.text_scale)
         rig.engine.options.text_size_system = follow
         rig.engine.options.text_size_percent = shown
