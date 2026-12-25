@@ -73,6 +73,13 @@ def on_owner(f):
     return wrapped
 
 
+def _callback_name(fn):
+    """A callback's name for a log line: its `__qualname__`, else its type's name. Never its
+    `repr`: the `repr` of a bound method of a deleted `QObject` raises (LG-1, probe 8e)."""
+    name = getattr(fn, "__qualname__", None)
+    return name if isinstance(name, str) else type(fn).__name__
+
+
 class SchedulerStopped(RuntimeError):
     """Work was submitted to a stopped ThreadScheduler."""
 
@@ -166,7 +173,7 @@ class _Queue:
         try:
             h.fn(*h.args)
         except Exception:
-            logger.error("scheduled callback %r raised", h.fn, exc_info=True)
+            logger.error("scheduled callback %s raised", _callback_name(h.fn), exc_info=True)
 
 
 class ManualScheduler(_Queue):
