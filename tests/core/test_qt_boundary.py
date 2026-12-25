@@ -131,7 +131,9 @@ OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
          "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py",
          # TP-7.1d window route: a top-level window class is constructed in `shell.py` only
          "AboutDialog": "shell.py", "WelcomeDialog": "shell.py", "PreferencesDialog": "shell.py",
-         "PrivacyNoticeDialog": "shell.py"}
+         "PrivacyNoticeDialog": "shell.py",
+         # TP-8.3 `[8.3a3]`: the thumbnail window is built by the `Shell` alone
+         "ThumbsWindow": "shell.py"}
 NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",

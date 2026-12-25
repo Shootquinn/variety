@@ -565,3 +565,103 @@ def test_qsh06_run_modal(rig, watchdog):  # noqa: F811
     assert spin(lambda: "c" in out), out
     assert out["c"] == QDialog.DialogCode.Rejected and out["c_visible"] is True, out
     assert out["c_in_callback"] is False and scheduler.in_callback() is False
+
+
+# ---- SD-01 (TP-8.3 `[8.3a3]`; SD-1; W2-SE2 N-6; review S13 F8-40) ------------------------------
+
+class _Window:
+    """A stand-in for a window of `Shell._windows`: records each call in `log`."""
+
+    def __init__(self, name, log):
+        self.name, self.log = name, log
+
+    def shutdown(self):
+        self.log.append((self.name, "shutdown"))
+
+    def hide(self):
+        self.log.append((self.name, "hide"))
+
+    def deleteLater(self):
+        self.log.append((self.name, "deleteLater"))
+
+
+@pytest.mark.parametrize("case", ["shutdown", "no_handles"])
+def test_sd01_shutdown(case, tmp_path, caplog):
+    """SD-01 (RED-B). [shutdown] `BaseDialog.shutdown()` exists and returns None;
+    `PreferencesDialog.shutdown()` calls `binder.close()` once; `Shell.close()` calls
+    `shutdown()`, then `hide()`, then `deleteLater()`, once each, on every window of
+    `_windows` (two stand-ins and the Preferences dialog); the source of `Shell.close`
+    holds no `preferences` name, attribute or string. [no_handles] `Shell.close()` during
+    a History load of 40 files (from `[8.3b1]` with the pointer inside the strip and a
+    hover handle pending; review S13 F8-40): the window's pool has no active thread, the
+    scheduler holds no pending handle (the loader's and the binder's among them), no
+    delivery and no ERROR record arrives after. Known-bad `shutdown_skipped`
+    (`Shell.close` without the `shutdown()` call) fails [no_handles] at `[8.3a3]`."""
+    import ast
+    import inspect
+    import textwrap
+
+    from tests.qt import _builder, _thumbs
+
+    shell_mod = _shell_mod()
+    if case == "shutdown":
+        from variety.qt.dialogs._parts import BaseDialog
+
+        plain = BaseDialog("sd01", "SD-01")
+        assert plain.shutdown() is None
+        plain.deleteLater()
+        r = _builder.build_prefs(tmp_path / "profile")
+        try:
+            log, prefs = [], r.prefs
+            binder_close = prefs.binder.close
+            prefs.binder.close = lambda: (log.append(("binder", "close")), binder_close())[1]
+            prefs.shutdown()
+            assert log == [("binder", "close")]
+            del log[:]
+            real = {name: getattr(prefs, name) for name in ("shutdown", "hide")}
+            for name, call in real.items():
+                setattr(prefs, name, lambda name=name, call=call: (
+                    log.append(("preferences", name)), call())[1])
+            r.shell._windows["sd01_a"] = _Window("a", log)
+            r.shell._windows["sd01_b"] = _Window("b", log)
+            r.shell.close()
+            for name in ("a", "b"):
+                assert [step for who, step in log if who == name] == [
+                    "shutdown", "hide", "deleteLater"], log
+            assert [step for who, step in log if who == "preferences"] == ["shutdown", "hide"]
+            assert log.index(("binder", "close")) > log.index(("preferences", "shutdown"))
+            assert r.shell._windows == {}
+        finally:
+            r.close()
+        tree = ast.parse(textwrap.dedent(inspect.getsource(shell_mod.Shell.close)))
+        named = [n for n in ast.walk(tree)
+                 if (isinstance(n, ast.Name) and "preferences" in n.id)
+                 or (isinstance(n, ast.Attribute) and "preferences" in n.attr)
+                 or (isinstance(n, ast.Constant) and isinstance(n.value, str)
+                     and "preferences" in n.value)]
+        assert named == [], [ast.dump(n) for n in named]
+        return
+    r = _builder.build(tmp_path / "profile")
+    try:
+        files = _thumbs.images(tmp_path / "walls", 40)
+        _thumbs.equip(r.engine, r.profile, used=files)
+        r.shell.thumbs_toggle("history")
+        assert _thumbs.pump(r.scheduler, lambda: _thumbs.window(r.shell) is not None)
+        win = _thumbs.window(r.shell)
+        pool, delivered = win.loader.pool, []
+        win.model.dataChanged.connect(lambda *args: delivered.append(args[0].row()))
+        # `[8.3b1]` adds here (review S13 F8-40): `_thumbs.pointer(win, "enter", 0.9)`,
+        # `_thumbs.pointer(win, "move", 0.9)` and
+        # `assert _thumbs.owned(r.scheduler, win) or _thumbs.pending(r.scheduler)`
+        with caplog.at_level(logging.DEBUG):
+            r.shell.close()
+            assert pool.activeThreadCount() == 0 and pool.waitForDone(0)
+            assert _thumbs.pending(r.scheduler) == []
+            at_close = len(delivered)
+            _thumbs.settle(r.scheduler)
+        assert len(delivered) == at_close, (at_close, len(delivered))
+        assert _thumbs.pending(r.scheduler) == []
+        assert [rec.getMessage() for rec in caplog.records
+                if rec.levelno >= logging.ERROR] == []
+    finally:
+        r.close()

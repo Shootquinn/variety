@@ -64,9 +64,14 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   `add_sources`, the dialog built unshown when there is none.
 - `options_changed()` (`[7.2b1]`, OC-01): the Preferences dialog, when one is built, shows
   the engine's `change_enabled` (`PreferencesDialog.options_changed`); no apply is posted.
-- `thumbs_mark_active`, `thumbs_add`,
-  `thumbs_remove`, `thumbs_toggle`, `thumbs_repaint` (8.3): log and return until their part
-  lands (S6r, F-2).
+- `thumbs_toggle(kind)`, `thumbs_showing(kind)`, `thumbs_add`, `thumbs_remove`,
+  `thumbs_mark_active`, `thumbs_repaint` (TP-8.3 `[8.3a3]`): one thumbnail window,
+  `_windows["thumbs"]`, built here with the Shell's scheduler (the carrier's owner). A show
+  destroys the window before it; a toggle ends with `facade.update_indicator`; a mark set
+  with no window applies at the next show. A dropped window is stopped and hidden at once
+  and deleted from a posted call.
+- `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
+  (SD-1): a load is stopped before its window is deleted.
 
 Members the tray entries call (S6r, F-1): `show_preferences(page=None, focus_current=False)`
 (`page` a notebook page id, `"quotes_box"` or `"donate_box"`; `focus_current` for "Where is it
@@ -116,10 +121,13 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
 
+from variety.core import thumbs as core_thumbs
+from variety.Options import Options
 from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.dialogs import about, privacy, welcome
 from variety.qt.preferences.dialog import PreferencesDialog
+from variety.qt.thumbs.window import ThumbsWindow
 from variety.qt.tray import Tray
 from variety.Util import _
 
@@ -129,6 +137,7 @@ NOTIFY_MS = 5000  # the balloon time passed to `showMessage`
 HIDE_MARGIN_MS = 1000  # the icon stays this long after the balloon time
 PENDING_MAX = 8  # notifications kept before the first tray refresh
 TEXT_SIZE_POLL_MS = 2000  # the period of the text-size poll
+THUMBS_KINDS = ("history", "downloads", "selector")
 
 
 def tray_available():
@@ -154,6 +163,9 @@ class Shell:
         self._base_font = QFont(QApplication.font())
         self._text_applied = 1.0
         self._text_poll = None
+        self._thumbs_mark = (None, None)
+        self._retired = []
+        self._retire = None
         self.tray_icon = QSystemTrayIcon()
         self.watcher = ClipboardWatcher(facade, app.clipboard(), scheduler)
         self.tray = Tray(facade, platform, scheduler, self.tray_icon, self)
@@ -174,13 +186,14 @@ class Shell:
             box.close()  # emits `finished`: `_alert_finished` destroys it
             box.deleteLater()  # also a box that emitted nothing
         del self.alerts[:]
-        preferences = self.preferences(create=False)
-        if preferences is not None:
-            preferences.binder.close()
         for window in self._windows.values():
+            window.shutdown()
             window.hide()
             window.deleteLater()
         self._windows.clear()
+        if self._retire is not None:
+            self.scheduler.cancel(self._retire)
+        self._delete_retired()
         self.tray.close()
         self.watcher.close()
 
@@ -305,23 +318,101 @@ class Shell:
             self.alerts.remove(box)
             box.deleteLater()
 
+    # ---- the thumbnail window (TP-8.3) --------------------------------------------------------
+
     def thumbs_mark_active(self, file, position=None):
-        logger.info("qt shell: thumbs_mark_active%r", (file, position))
+        self._thumbs_mark = (file, position)
+        window = self._windows.get("thumbs")
+        if window is not None:
+            window.model.mark(file=file, position=position)
 
     def thumbs_add(self, kind, file, at_front=False):
-        logger.info("qt shell: thumbs_add%r", (kind, file, at_front))
+        window = self._windows.get("thumbs")
+        if window is None:
+            return
+        action = core_thumbs.add_action(kind, at_front, window.kind, window.model.files(),
+                                        window.folders, file)
+        if action == "reload":
+            self._thumbs_show("history").start(self.facade.used or [])
+        elif action is not None:
+            window.add(file)
 
     def thumbs_remove(self, file):
-        logger.info("qt shell: thumbs_remove%r", (file,))
+        window = self._windows.get("thumbs")
+        if window is not None:
+            window.remove(file)
 
     def thumbs_toggle(self, kind):
-        logger.info("qt shell: thumbs_toggle%r", (kind,))
+        if kind not in THUMBS_KINDS:
+            raise ValueError("unknown thumbs kind: %r" % (kind,))
+        if self.thumbs_showing(kind):
+            self._thumbs_drop()
+        elif kind == "history":
+            self._thumbs_show(kind).start(self.facade.used or [])
+        elif kind == "downloads":
+            folder = self.facade.real_download_folder
+            self._thumbs_show(kind).list(functools.partial(core_thumbs.list_downloads, folder))
+        else:
+            images, folders, order = self._selector_sources()
+            self._thumbs_show(kind, folders).list(
+                functools.partial(core_thumbs.list_sources, images, folders, order))
+        self.facade.update_indicator(auto_changed=False)
 
     def thumbs_showing(self, kind):
-        return False
+        window = self._windows.get("thumbs")
+        return window is not None and window.kind == kind
 
     def thumbs_repaint(self):
-        logger.info("qt shell: thumbs_repaint()")
+        window = self._windows.get("thumbs")
+        if window is None or not window.all_files:
+            return
+        if window.kind in ("history", "downloads") or window.folders is not None:
+            self._thumbs_show(window.kind, window.folders).start(window.all_files)
+
+    def _thumbs_show(self, kind, folders=None):
+        """A new window of `kind` with the `ui.conf` values of this moment; the window
+        before it is destroyed (upstream `ThumbsManager.py:343-357`)."""
+        self._thumbs_drop()
+        options = core_thumbs.load_options(self.facade.config_folder)
+        window = self._windows["thumbs"] = ThumbsWindow(self.scheduler, kind, options, folders)
+        file, position = self._thumbs_mark
+        window.model.mark(file=file, position=position)
+        return window
+
+    def _thumbs_drop(self):
+        """Stop, hide and retire the thumbnail window. The deletion is posted: a hide can
+        come from an event of the window itself (upstream `ThumbsManager.py:454-460`)."""
+        window = self._windows.pop("thumbs", None)
+        if window is None:
+            return
+        window.shutdown()
+        window.hide()
+        self._retired.append(window)
+        if self._retire is None:
+            self._retire = self.scheduler.call_soon(self._delete_retired)
+
+    def _delete_retired(self):
+        self._retire = None
+        for window in self._retired:
+            window.deleteLater()
+        del self._retired[:]
+
+    def _selector_sources(self):
+        """The image rows and the folders of the enabled rows of the sources table, and the
+        order of the folder images (upstream `VarietyWindow.py:812-822`;
+        `PreferencesVarietyDialog.py:841-870`)."""
+        part = self.preferences().sources
+        rows = [row for row, source in enumerate(part.model.rows) if source[0]]
+        images, folders = [], []
+        for row in rows:
+            source = part.source(row)
+            if source[1] == Options.SourceType.IMAGE:
+                images.append(source[2])
+            else:
+                folder = self.facade.get_folder_of_source(source)
+                if folder:
+                    folders.append(folder)
+        return images, folders, core_thumbs.source_order(part.model.rows[row][1] for row in rows)
 
     def options_changed(self):
         preferences = self.preferences(create=False)

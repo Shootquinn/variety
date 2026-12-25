@@ -11,11 +11,13 @@ is `int(breadth * area width / area height)` wide.
 
 import logging
 import os
+import random
 from dataclasses import dataclass
 from typing import Union
 
 from configobj import ConfigObj
 
+from variety.Options import Options
 from variety.Util import Util
 
 logger = logging.getLogger("variety")
@@ -154,6 +156,39 @@ def save_options(config_folder, options):
         config.write()
     except Exception:
         logger.exception("Could not save ui.conf")
+
+
+def list_downloads(folder):
+    """The images under `folder`, newest first (upstream `VarietyWindow.py:799-807`). File
+    access only: a `ListJob` runs it on a pool thread."""
+    files = list(Util.list_files(files=[], folders=[folder], filter_func=Util.is_image,
+                                 randomize=False))
+    return sorted(files, key=lambda f: os.stat(f).st_mtime, reverse=True)
+
+
+def source_order(kinds):
+    """The order of the folder images for source rows of the types `kinds`: `"name"` for one
+    album-by-filename row, `"date"` for one album-by-date row, else `"shuffle"` (upstream
+    `PreferencesVarietyDialog.py:865-870`)."""
+    kinds = list(kinds)
+    if kinds == [Options.SourceType.ALBUM_FILENAME]:
+        return "name"
+    if kinds == [Options.SourceType.ALBUM_DATE]:
+        return "date"
+    return "shuffle"
+
+
+def list_sources(images, folders, order):
+    """`images`, then the images under `folders` in `order` (upstream `:862-871`). File
+    access only: a `ListJob` runs it on a pool thread."""
+    found = list(Util.list_files(folders=folders, filter_func=Util.is_image, max_files=10000))
+    if order == "name":
+        found.sort()
+    elif order == "date":
+        found.sort(key=os.path.getmtime)
+    else:
+        random.shuffle(found)
+    return list(images) + found
 
 
 def add_action(kind, at_front, showing_kind, files, folders, file):

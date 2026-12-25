@@ -172,6 +172,10 @@ class PreferencesDialog(BaseDialog):
             return
         self.notebook.setCurrentWidget(page)
 
+    def shutdown(self):
+        """No handle of the binder stays posted (SD-1; `Shell.close`)."""
+        self.binder.close()
+
     # ---- load ---------------------------------------------------------------------------------
 
     def reload(self):

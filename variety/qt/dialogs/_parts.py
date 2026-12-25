@@ -203,6 +203,10 @@ class BaseDialog(QDialog):
         if isinstance(parent, BaseDialog):
             self.link_activated.connect(parent.link_activated)
 
+    def shutdown(self):
+        """`Shell.close` calls this on each window before it hides and deletes it (SD-1).
+        A dialog that holds a scheduler handle or a worker overrides it."""
+
     def setVisible(self, visible):
         if visible and not self.testAttribute(Qt.WidgetAttribute.WA_Resized):
             available = self.screen().availableGeometry().size()
