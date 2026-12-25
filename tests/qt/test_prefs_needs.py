@@ -260,3 +260,63 @@ def test_pfr01_absent_page(tmp_path, monkeypatch, watchdog):  # noqa: F811
     finally:
         logging.getLogger("variety").removeHandler(errors)
         rig.close()
+
+
+# ---- BC-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-20; Open BC-1) -----------------------------------
+
+
+def test_bc01_no_post_after_close(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """BC-01 (RED-B at `8fc3167`: `Binder.post` has no closed state;
+    `variety/qt/preferences/bindings.py:590-606`, `variety/qt/shell.py:177-183`). The dialog
+    shown offscreen and active on a `ManualScheduler`, the focus in `clipboard_hosts`. On
+    the open binder each of `post(FAST_MS)`, `changed(HOSTS_ROW)` and a sent
+    `QEvent.Type.FocusOut` on the edit leaves a pending apply (the control). After
+    `binder.close()` each of the three leaves `binder._pending` None; then
+    `rig.shell.close()` and 5,000 ms on the scheduler: 0 `write`, 0 ERROR records on the
+    `variety` logger, 0 alerts."""
+    from PySide6.QtWidgets import QPlainTextEdit
+
+    from tests.qt._util import spin
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    rig = _prefs.rig(tmp_path / "profile", conf="", scheduler=ManualScheduler())
+    errors = _Errors()
+    logging.getLogger("variety").addHandler(errors)
+    try:
+        dialog, clock = rig.prefs, rig.scheduler
+        binder = dialog.binder
+        dialog.select_page("fetch_box")
+        clock.advance(bindings.LOADING_MS)
+        assert binder.loading is False
+        dialog.show()
+        dialog.activateWindow()
+        assert spin(dialog.isActiveWindow, 2.0), "the offscreen dialog is not the active window"
+        edit = _dialogs.child(dialog, "clipboard_hosts", QPlainTextEdit)
+        edit.setFocus()
+        assert spin(lambda: dialog.focusWidget() is edit, 2.0), dialog.focusWidget()
+        writes = _prefs.count_writes(monkeypatch)
+        alerts = []
+        monkeypatch.setattr(rig.shell, "alert", lambda *args, **kwargs: alerts.append(args))
+        acts = (("post", lambda: binder.post(bindings.FAST_MS)),
+                ("changed", lambda: binder.changed(bindings.HOSTS_ROW)),
+                ("focus_out", lambda: _prefs.focus_out(edit)))
+
+        def pending():
+            out = []
+            for name, act in acts:
+                binder.cancel()
+                act()
+                out.append((name, binder._pending is not None))
+            return out
+
+        assert pending() == [(name, True) for name, _act in acts]
+        binder.close()
+        assert binder._pending is None
+        assert pending() == [(name, False) for name, _act in acts]
+        rig.shell.close()
+        clock.advance(5000)
+        assert (len(writes), errors.records, alerts) == (0, [], [])
+    finally:
+        logging.getLogger("variety").removeHandler(errors)
+        rig.close()

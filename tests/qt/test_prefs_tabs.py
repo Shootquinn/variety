@@ -376,3 +376,32 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         left = [w for w in QApplication.allWidgets()
                 if w.objectName() == TOP and w not in stale]
         assert left == [], left
+
+
+# ---- IT-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-17; designer review 8.1 A3) ----------------------
+
+UI_FILE = _prefs.CLONE / "variety" / "data" / "ui" / _prefs.UI
+ITALIC = {"effects_box": ("wallpaper_mode_description", "display_mode_experimental_note"),
+          "slideshow_box": ("label80",),
+          "filtering_box": ("label9",)}
+
+
+@pytest.mark.parametrize("page", ["effects_box", "slideshow_box"])
+def test_it01_italic_labels(page, make):
+    """IT-01 ([slideshow_box] RED-B at `8fc3167`: `label80` is upright; [effects_box] an
+    invariant with the known-bad `label_upright`). On a rig with the slideshow capability
+    the object names of the page's `QLabel`s whose `font().italic()` is True equal the
+    page's entry of the hand list `ITALIC`; the `.ui` holds as many
+    `<attribute name="style" value="italic"/>` lines as the list holds names
+    (`PreferencesVarietyDialog.ui:830`, `:849`, `:2628`, `:3184`)."""
+    from PySide6.QtWidgets import QLabel
+
+    rig = make(slideshow=True)
+    body = rig.prefs.pages[page].body
+    labels = body.findChildren(QLabel)
+    assert len(labels) >= len(ITALIC[page]), labels
+    got = sorted(label.objectName() for label in labels if label.font().italic())
+    assert got == sorted(ITALIC[page]), got
+    lines = [line for line in UI_FILE.read_text(encoding="utf-8").splitlines()
+             if line.strip() == '<attribute name="style" value="italic"/>']
+    assert len(lines) == sum(len(names) for names in ITALIC.values()) == 4, len(lines)

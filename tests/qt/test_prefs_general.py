@@ -317,6 +317,88 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     assert (dialog.isVisible(), error.text()) == (False, "")
 
 
+# ---- FB-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-18; Open FB-1) -----------------------------------
+
+FOLDERS = {10: "C:\\" + "a" * 7, 60: "C:\\" + "c" * 50 + "\\end123",
+           300: "C:\\" + "b" * 290 + "\\end123"}
+
+
+@pytest.mark.parametrize("case", ["hint", "dialog"])
+def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
+    """FB-01 (RED-B at `8fc3167`: `FolderButton.sizeHint()` is the hint of the whole path,
+    `variety/qt/dialogs/folder_chooser.py:71-72`). [hint] a `FolderButton` under a
+    `FolderChooser`: `sizeHint().width()` is one value for folders of 10, 60 and 300
+    characters and is over `minimumSizeHint().width()`; shown at its hint with the
+    300-character folder the text is elided in the middle, its advance is at most the
+    button's width and the tooltip is the folder; with the 10-character folder the text is
+    whole. [dialog] on a rig with the slideshow capability the three choosers of
+    `dialog.parts` have a `FolderButton`; `PreferencesDialog.sizeHint().width()` with each
+    set to the 300-character folder equals the width with each set to the 10-character
+    folder."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    from variety.qt.dialogs.folder_chooser import FolderButton, FolderChooser
+
+    assert {size: len(folder) for size, folder in FOLDERS.items()} == {10: 10, 60: 60, 300: 300}
+    if case == "hint":
+        button = FolderButton()
+        try:
+            chooser = FolderChooser(button)
+            hints = {}
+            for size, folder in FOLDERS.items():
+                chooser.set_folder(folder)
+                hints[size] = button.sizeHint().width()
+            assert len(set(hints.values())) == 1, hints
+            assert hints[300] > button.minimumSizeHint().width(), (
+                hints, button.minimumSizeHint())
+            button.resize(button.sizeHint())
+            button.show()
+            long = FOLDERS[300]
+            assert spin(lambda: button.isVisible() and button.text() != long, 2.0), button.text()
+            text = button.text().replace("&&", "&")
+            assert text.startswith("C:\\bbb") and text.endswith("123") and "\u2026" in text, text
+            assert button.width() == hints[300], (button.width(), hints)
+            assert button.fontMetrics().horizontalAdvance(text) <= button.width(), text
+            assert button.toolTip() == long
+            chooser.set_folder(FOLDERS[10])
+            assert spin(lambda: button.text() == FOLDERS[10], 2.0), button.text()
+            assert button.toolTip() == FOLDERS[10]
+        finally:
+            button.close()
+            button.deleteLater()
+        return
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", conf="", scheduler=ManualScheduler(),
+                     slideshow=True)
+    try:
+        dialog = rig.prefs
+        choosers = {name: part for name, part in dialog.parts.items()
+                    if isinstance(getattr(part, "button", None), FolderButton)}
+        assert sorted(choosers) == ["favorites_folder_chooser", "fetched_folder_chooser",
+                                    "slideshow_custom_chooser"], sorted(dialog.parts)
+        widths = {}
+        for size in (10, 300, 10):
+            for part in choosers.values():
+                part.set_folder(FOLDERS[size])
+                # an unshown dialog never activated its layouts, so a nested layout and each
+                # layout item keep the hint they first computed: the page's layout is
+                # activated and every widget up to the dialog drops its cached hint
+                widget = part.button.parentWidget()
+                widget.layout().activate()
+                while widget is not dialog:
+                    widget.updateGeometry()
+                    widget = widget.parentWidget()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+            pages = tuple(dialog.pages[name].sizeHint().width()
+                          for name in ("general_tab_box", "slideshow_box", "fetch_box"))
+            widths.setdefault(size, []).append((dialog.sizeHint().width(),) + pages)
+        # the dialog's width and the widths of the three pages that hold a chooser
+        assert widths[300] == widths[10][:1] and len(set(widths[10])) == 1, widths
+    finally:
+        rig.close()
+
+
 def test_oc01_engine_side_toggle(make, monkeypatch):
     """OC-01 [change_enabled] (RED-B; S6r; W2-SE1 F-2; `variety/core/commands.py:329`).
     Preferences open, the engine's `options.change_enabled` flipped,

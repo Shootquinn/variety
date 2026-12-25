@@ -109,7 +109,8 @@ the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
   widgets of a `custom` row calls `changed(row)` itself.
 - `changed(row)` posts `save` after `FAST_MS` or `SLOW_MS`; `post(delay_ms)` does it for a
   delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
-  `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard.
+  `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard,
+  and nothing is posted on a closed binder (review S8 F8-20).
   Delays are milliseconds on `shell.scheduler`.
 - `show(attr, value)`: the row of `attr` shows `value`; no apply is posted. `held(attr)`:
   the value the widgets of a `check` or `time` row hold.
@@ -370,6 +371,7 @@ class Binder:
         self.state = {}
         self._pending = None
         self._guard = None
+        self._closed = False
 
     # ---- the rows in force (CAP-1) ------------------------------------------------------------
 
@@ -588,7 +590,7 @@ class Binder:
         self.post(SLOW_MS if row.apply == "slow" else FAST_MS)
 
     def post(self, delay_ms):
-        if self.loading:
+        if self.loading or self._closed:
             return
         self.cancel()
         self._pending = self.shell.scheduler.call_later(delay_ms, self.save)
@@ -599,7 +601,9 @@ class Binder:
             self._pending = None
 
     def close(self):
-        """Drop the pending apply and the load guard: no handle of the binder stays posted."""
+        """Drop the pending apply and the load guard: no handle of the binder stays posted,
+        and `post` posts none from here on (a `FocusOut` at the hide that follows)."""
+        self._closed = True
         self.cancel()
         if self._guard is not None:
             self.shell.scheduler.cancel(self._guard)

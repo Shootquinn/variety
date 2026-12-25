@@ -58,7 +58,8 @@ def test_dn01_downloading_tab(case, make, tmp_path, monkeypatch):
     [fetched_unwritable] a pick of a folder `os.access` refuses shows "No write
     permissions" in `error_fetched` (plain text, no style sheet, right of the button's
     left edge on the page) and the apply leaves the option; a writable pick clears the
-    text and is written. [hosts] a file with `a.com,b.org` shows two lines; the text
+    text and is written; a text shown again is empty after `on_save_clicked` and after
+    `reject` (review S8 F8-19). [hosts] a file with `a.com,b.org` shows two lines; the text
     `a.com, c.net` is written as `["a.com", "c.net"]`; `clipboard_hosts` is enabled with
     `clipboard_enabled` off and on, and has `tabChangesFocus`. [hosts_focus_out] four keys
     typed into the edit post no apply (0 `write` after 5 s); `FocusOut` posts one: 0
@@ -112,6 +113,16 @@ def test_dn01_downloading_tab(case, make, tmp_path, monkeypatch):
         assert error.text() == ""
         applied(2)
         assert _prefs.same_folder(_prefs.file_options().fetched_folder, picked)
+        # review S8 F8-19 (upstream `close`, `:925-927`): the text does not outlive the
+        # window, by Save and by Cancel
+        left = {}
+        for name, close in (("save", dialog.on_save_clicked), ("reject", dialog.reject)):
+            answers.append(str(locked))
+            button.click()
+            assert error.text() == NO_WRITE, (name, error.text())
+            close()
+            left[name] = error.text()
+        assert left == {"save": "", "reject": ""}, left
         return
     edit = _dialogs.child(dialog, "clipboard_hosts", QPlainTextEdit)
     if case == "hosts":

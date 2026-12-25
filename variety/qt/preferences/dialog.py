@@ -218,10 +218,11 @@ class PreferencesDialog(BaseDialog):
         self.shell.facade.trigger_download()
 
     def _clear_errors(self):
-        # upstream `close`, `:927`: the favorites error does not outlive the window
-        chooser = self.parts.get("favorites_folder_chooser")
-        if chooser is not None:
-            chooser.clear_error()
+        # upstream `close`, `:925-927`: the two folder errors do not outlive the window
+        for name in ("favorites_folder_chooser", "fetched_folder_chooser"):
+            chooser = self.parts.get(name)
+            if chooser is not None:
+                chooser.clear_error()
 
     def reject(self):
         # Escape and the window's close button (`QDialog.closeEvent` calls `reject`)

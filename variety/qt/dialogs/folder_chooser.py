@@ -20,8 +20,9 @@ False and is empty otherwise (upstream `variety/PreferencesVarietyDialog.py:1207
 `FolderButton(parent=None)` (review S16 FIX-88) is the push button of a chooser on a page
 that scrolls. `set_path(text)` gives it the path to show: the button shows it whole while it
 is wide enough and elided in the middle at any smaller width, at the call and at each
-resize. `sizeHint()` is the hint of the whole path; `minimumSizeHint()` is the hint of
-`MIN_CHARS` average characters, whatever the path, so a long path does not widen the page.
+resize. `sizeHint()` is the hint of `HINT_CHARS` average characters and `minimumSizeHint()`
+the hint of `MIN_CHARS`, whatever the path (review S8 F8-18), so the folder changes the
+width of no page and of no dialog; the tooltip holds the folder.
 A button that was never given a size shows the whole path. `FolderChooser.set_folder` calls
 `set_path` on a button that has it and `setText` on any other button.
 """
@@ -39,6 +40,7 @@ logger = logging.getLogger("variety")
 
 ICON_GAP = 4  # the width `QPushButton.sizeHint` adds beside an icon
 MIN_CHARS = 12  # the least text a `FolderButton` shows, in average character widths
+HINT_CHARS = 40  # the text its size hint has room for, in average character widths
 
 
 class FolderButton(QPushButton):
@@ -69,7 +71,7 @@ class FolderButton(QPushButton):
         return MIN_CHARS * self.fontMetrics().averageCharWidth()
 
     def sizeHint(self):
-        return self._hint(max(self.fontMetrics().horizontalAdvance(self._path), self._least()))
+        return self._hint(HINT_CHARS * self.fontMetrics().averageCharWidth())
 
     def minimumSizeHint(self):
         return self._hint(self._least())
