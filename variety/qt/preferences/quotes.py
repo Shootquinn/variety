@@ -25,7 +25,8 @@ check boxes, `:1067-1086` apply, `:1170-1176` the interval's sensitivity).
 - `label42`: `label48`, `quotes_sources_grid`, `label49` (the link "More plugins"),
   `label38`, then `quotes_tags` and `quotes_authors` with their labels and examples.
 A GtkScale is a `QSlider` (0 to 100, single step 1, page step 10, `.ui:64-83`) with a
-`QLabel` `<id>_value` that shows its value and with its title label as buddy (standard A7).
+`QLabel` `<id>_value` that shows its value and with its title label as buddy (standard A7),
+built by `Page.slider_row` (`[8.1a]`): the value label's width follows the font.
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the widgets whose Tab order follows a load.
 
@@ -57,24 +58,26 @@ checked state and tooltip are as loaded. Declared difference: upstream lays the 
 four a row (`:331`); two a row keep six plugin names inside 640 px.
 """
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize
 from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLineEdit
-from PySide6.QtWidgets import QPushButton, QSlider, QWidget
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from variety.plugins.IQuoteSource import IQuoteSource
 from variety.qt import _blocking
 from variety.qt.preferences import bindings
 from variety.qt.preferences.clock import font_row
 from variety.qt.preferences.general import UNITS
-from variety.qt.preferences.page import Cell
+from variety.qt.preferences.page import HIGH, TITLE, TRACK, Cell
 from variety.Util import _
 
 SOURCE_COLUMNS = 2
 SWATCH_CHARS = 6  # the swatch's width in average character widths; its height is one line
 # the changes of the button after which the swatch is drawn again (review S18 FIX-120)
-REDRAW_ON = (QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.StyleChange)
-TITLE, LOW, TRACK, VALUE, HIGH = range(5)  # the columns of a slider row (review S18 FIX-121)
+# `DevicePixelRatioChange` (`[8.1a]`): Qt sends it to every child widget of a window whose
+# ratio changed (`qwidgetwindow.cpp:772-796` at v6.12.1)
+REDRAW_ON = (QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
+             QEvent.Type.DevicePixelRatioChange)
 TOOLS = {"FortuneSource": "fortune"}
 INTERVAL_TIP = "Minimum interval is 10 seconds"
 COLOR_TITLE = "Pick a Color"  # the title of the GTK color chooser dialog
@@ -224,19 +227,7 @@ def build(dialog, page):
         return button
 
     def slider(grid, at, name):
-        title_id, title, low_id, low, high_id, high = SLIDERS[name]
-        label = page.label(_(title), title_id, Cell(grid, at, TITLE, indent=indent))
-        page.label(_(low), low_id, Cell(grid, at, LOW))
-        widget = page.add(QSlider(Qt.Orientation.Horizontal, body), name, Cell(grid, at, TRACK))
-        widget.setRange(0, 100)
-        widget.setSingleStep(1)
-        widget.setPageStep(10)
-        label.setBuddy(widget)
-        value = page.label(str(widget.value()), name + "_value", Cell(grid, at, VALUE))
-        value.setMinimumWidth(value.fontMetrics().horizontalAdvance(str(widget.maximum())))
-        widget.valueChanged.connect(lambda held, value=value: value.setText(str(held)))
-        page.label(_(high), high_id, Cell(grid, at, HIGH))
-        return widget
+        return page.slider_row(grid, at, name, SLIDERS[name], indent=indent)
 
     page.heading(_("Quotes"), "label37")
     top = page.indented()

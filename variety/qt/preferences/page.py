@@ -13,6 +13,13 @@
   holds a link gives a `LinkLabel` whose `linkActivated` goes out through the dialog's
   `link_activated`;
 - `add(widget, name, layout=None)`: names the widget, adds it to `layout` and returns it;
+- `slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1, indent=0)`
+  (`[8.1a]`; C8-1): row `at` of `grid` in the columns `TITLE, LOW, TRACK, VALUE, HIGH`.
+  `labels` is (title id, text, low id, text, high id, text); a row with no title id has no
+  title label and its low label takes the indent and the buddy. It builds the `QSlider`
+  `name` (0 to `maximum`) and the `ValueLabel` `<name>_value`, which shows the option
+  value: the position with `scale` 1, `position / scale` with two decimals otherwise
+  (standard A7). Returns the slider;
 - `end()`: the stretch under the last row.
 `layout=None` is the column. A widget of a page has `body` as its parent.
 
@@ -23,9 +30,47 @@ size hint in that direction. The columns of a grid follow the size hints of thei
 so they hold after a change of the text size.
 """
 
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QStyle, QVBoxLayout
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSlider, QStyle, QVBoxLayout
 
 from variety.qt.dialogs._parts import LinkLabel, ScrollBody, bold, has_link
+from variety.Util import _
+
+TITLE, LOW, TRACK, VALUE, HIGH = range(5)  # the columns of a slider row (review S18 FIX-121)
+NO_MINIMUM = 0  # `QWidget.minimumWidth()` of a widget with no minimum set
+
+
+def value_text(position, scale):
+    """The option value a slider at `position` stands for, as the value label shows it."""
+    return str(position) if scale == 1 else "%.2f" % (position / scale)
+
+
+class ValueLabel(QLabel):
+    """The value label of a slider row. Its minimum width is the width of its own size hint
+    for the widest text of `texts`, taken at the build and at each `FontChange`, so the
+    value column and the track beside it keep their width whatever value shows."""
+
+    def __init__(self, text, texts, parent=None):
+        super().__init__(text, parent)
+        self.texts = tuple(texts)
+        self.fit()
+
+    def fit(self):
+        metrics = self.fontMetrics()
+        widest = max(self.texts, key=metrics.horizontalAdvance)
+        shown = self.text()
+        # `QLabel.sizeHint` grows to the minimum size in force; without this the width
+        # would never go down after the font did
+        self.setMinimumWidth(NO_MINIMUM)
+        self.setText(widest)
+        width = self.sizeHint().width()
+        self.setText(shown)
+        self.setMinimumWidth(width)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            self.fit()
 
 
 class Cell:
@@ -91,6 +136,28 @@ class Page(ScrollBody):
         layout = QGridLayout()
         self.rows.addLayout(layout)
         return layout
+
+    def slider_row(self, grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1,
+                   indent=0):
+        title_id, title, low_id, low, high_id, high = labels
+        body = self.body
+        named = None
+        if title_id:
+            named = self.label(_(title), title_id, Cell(grid, at, TITLE, indent=indent))
+        low_label = self.label(_(low), low_id, Cell(grid, at, LOW, indent=0 if title_id
+                                                    else indent))
+        widget = self.add(QSlider(Qt.Orientation.Horizontal, body), name,
+                          Cell(grid, at, TRACK))
+        widget.setRange(0, maximum)
+        widget.setSingleStep(single)
+        widget.setPageStep(page)
+        (named or low_label).setBuddy(widget)
+        texts = [value_text(position, scale) for position in range(maximum + 1)]
+        value = self.add(ValueLabel(value_text(widget.value(), scale), texts, body),
+                         name + "_value", Cell(grid, at, VALUE))
+        widget.valueChanged.connect(lambda held: value.setText(value_text(held, scale)))
+        self.label(_(high), high_id, Cell(grid, at, HIGH))
+        return widget
 
     def end(self):
         self.rows.addStretch(1)

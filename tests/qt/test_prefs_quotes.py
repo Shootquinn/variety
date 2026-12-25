@@ -352,3 +352,141 @@ def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
     now = _prefs.file_options()
     assert (now.quotes_enabled, now.quotes_change_enabled, now.quotes_text_shadow) == (
         False, True, other.isChecked())
+
+
+# ---- SL-01 [helper], [font_quotes]; SW-01 (TP-8.1, `[8.1a]`; C8-1; FIX-121) ---------------------
+# Interface (DECLARED, red stage S3):
+# - `page.Page.slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1,
+#   indent=0)` builds one slider row in the columns `TITLE, LOW, TRACK, VALUE, HIGH` and
+#   returns the `QSlider`. Two `QSlider(` calls stand under `variety/qt/preferences/`: the
+#   helper in `page.py` and the text size row at `general.py:99` (one row, no end labels;
+#   review S4 F8-9).
+#   The value label `<name>_value` shows the option value: the position with `scale` 1,
+#   `position / scale` with two decimals otherwise.
+# - The value label's minimum width is the widest `horizontalAdvance` over the texts the
+#   slider's range can show, set at the build and at each `FontChange` of the label.
+# - `quotes.REDRAW_ON` holds `QEvent.Type.DevicePixelRatioChange`.
+
+
+def slider_calls(path):
+    """The line numbers of the calls `QSlider(...)` (a bare name or the last attribute of a
+    chain) in the module `path`."""
+    import ast
+
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return sorted(node.lineno for node in ast.walk(tree) if isinstance(node, ast.Call)
+                  and getattr(node.func, "id", getattr(node.func, "attr", None)) == "QSlider")
+
+
+def _shown(rig, monkeypatch=None):
+    """The rig's dialog shown offscreen with the Quotes page laid out; the four sliders and
+    their value labels."""
+    from PySide6.QtWidgets import QLabel, QSlider
+
+    from tests.qt._util import spin
+
+    dialog = rig.prefs
+    dialog.show()
+    sliders = [_dialogs.child(dialog, name, QSlider) for name in SLIDERS]
+    labels = [_dialogs.child(dialog, name + "_value", QLabel) for name in SLIDERS]
+    assert spin(lambda: all(s.isVisible() and s.width() > 0 for s in sliders), 2.0)
+    return dialog, sliders, labels
+
+
+@pytest.mark.parametrize("case", ["helper", "font_quotes"])
+def test_sl01_slider_helper(case, make, tmp_path):
+    """SL-01 (RED-B; `variety/qt/preferences/quotes.py:226-239`; probe 8b). [helper]
+    control first: a scratch module with two `QSlider(` calls gives their two lines. Then
+    `quotes.py`, and `slideshow.py` once it exists, hold no `QSlider(` call, `page.py`
+    holds one and `Page` has `slider_row`; on the dialog shown offscreen the four Quotes
+    sliders share x and right edge and their value labels share x (the asserts of CS-12
+    (d)). [font_quotes] the dialog shown offscreen, the text factor set to 2.25 and applied
+    live by `Shell.apply_text_size()`, then a wait of 2 s at most for the labels' font and
+    the page layout (harness rule 21): the four `<id>_value` labels share x and each
+    `minimumWidth()` is at least `fontMetrics().horizontalAdvance("100")` at the new font;
+    with every slider at 0 and then at 100 the sliders keep one x and one right edge."""
+    from tests.qt._util import spin
+    from variety.qt.preferences import page
+
+    preferences = _prefs.CLONE / "variety" / "qt" / "preferences"
+    if case == "helper":
+        scratch = tmp_path / "scratch.py"
+        scratch.write_text("a = QSlider(o, body)\n\n\ndef f():\n    return W.QSlider(o)\n",
+                           encoding="utf-8")
+        assert slider_calls(scratch) == [1, 5]
+        assert slider_calls(preferences / "quotes.py") == []
+        if (preferences / "slideshow.py").exists():
+            assert slider_calls(preferences / "slideshow.py") == []
+        assert len(slider_calls(preferences / "page.py")) == 1
+        assert callable(getattr(page.Page, "slider_row", None))
+        rig = make()
+        dialog, sliders, labels = _shown(rig)
+        try:
+            edges = {(s.x(), s.x() + s.width()) for s in sliders}
+            assert len(edges) == 1, edges
+            assert len({label.x() for label in labels}) == 1, [label.x() for label in labels]
+        finally:
+            dialog.hide()
+        return
+    rig = make()
+    dialog, sliders, labels = _shown(rig)
+    try:
+        before = labels[0].fontMetrics().horizontalAdvance("100")
+        assert all(label.minimumWidth() >= before for label in labels)
+        built = [label.minimumWidth() for label in labels]
+        rig.platform.set_text_scale(2.25)
+        rig.shell.apply_text_size()
+
+        def wide(label):
+            return label.fontMetrics().horizontalAdvance("100")
+
+        def settled():
+            return (all(wide(label) > before and label.width() >= label.minimumWidth()
+                        for label in labels)
+                    and len({label.x() for label in labels}) == 1
+                    and len({(s.x(), s.x() + s.width()) for s in sliders}) == 1)
+
+        spin(settled, timeout=2.0)
+        assert all(wide(label) > before for label in labels), (before, wide(labels[0]))
+        assert len({label.x() for label in labels}) == 1, [label.x() for label in labels]
+        short = {label.objectName(): (label.minimumWidth(), wide(label)) for label in labels
+                 if label.minimumWidth() < wide(label)}
+        assert short == {}, short
+        edges = []
+        for value in (0, 100):
+            for slider in sliders:
+                slider.setValue(value)
+            spin(lambda: all(label.text() == str(value) for label in labels), 2.0)
+            spin(lambda: len({(s.x(), s.x() + s.width()) for s in sliders}) == 1, 2.0)
+            edges.append({(s.x(), s.x() + s.width()) for s in sliders})
+        assert len(edges[0]) == 1 and edges[0] == edges[1], edges
+        # back at 1.0 the minimum is the one of the build: `QLabel.sizeHint` grows to the
+        # minimum size in force, so the width is measured with none (S5; N8-M1 read 45
+        # against 18 here before the fix)
+        rig.platform.set_text_scale(1.0)
+        rig.shell.apply_text_size()
+        spin(lambda: [label.minimumWidth() for label in labels] == built, timeout=2.0)
+        assert [label.minimumWidth() for label in labels] == built, built
+    finally:
+        dialog.hide()
+
+
+def test_sw01_swatch_ratio_redraw(make):
+    """SW-01 [color_ratio] (RED-B; `variety/qt/preferences/quotes.py:76`, `:121-125`;
+    TP-8.1 UNVERIFIED (1): the event type). `QEvent.Type.DevicePixelRatioChange` sent to
+    `quotes_text_color`: the button's icon is drawn again, so its `cacheKey()` changes; an
+    event of a type outside `REDRAW_ON` (`EnabledChange`) leaves it."""
+    from PySide6.QtCore import QEvent
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    from variety.qt.preferences import quotes
+
+    rig = make()
+    button = _dialogs.child(rig.prefs, "quotes_text_color", QPushButton)
+    key = button.icon().cacheKey()
+    assert QEvent.Type.EnabledChange not in quotes.REDRAW_ON
+    QApplication.sendEvent(button, QEvent(QEvent.Type.EnabledChange))
+    assert button.icon().cacheKey() == key
+    QApplication.sendEvent(button, QEvent(QEvent.Type.DevicePixelRatioChange))
+    assert button.icon().cacheKey() != key, quotes.REDRAW_ON
+    assert QEvent.Type.DevicePixelRatioChange in quotes.REDRAW_ON

@@ -74,8 +74,15 @@ with `scale` 1 and `value() / scale` otherwise; `text`, where `ids[0]` is a `QLi
 has no controller and the predicate False: `evaluate()` disables the objects of the part's
 `dependents()` (review S16 FIX-106).
 
-`Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
-the part) of an id; `shell` gives the facade, the scheduler and `alert`.
+`Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None)`: `find(id)` gives the
+widget (or the part) of an id; `shell` gives the facade, the scheduler and `alert`; `caps` is
+the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
+- `Row.needs` names a `Capabilities` field. `rows()` gives the rows in force: those with
+  `needs` None or a true field of `caps`, and every row with `caps` None. `connect`, `load`,
+  `show`, `held` and `save` read `rows()`: no id of a skipped row is passed to `find`, and
+  `save`, which starts from a fresh read, leaves its option at the file's value. `form()`
+  gives the `sensitivity` rows whose dependent and controllers are no id of a skipped row;
+  `connect` and `evaluate` read it.
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
   set, then `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
   `:364-373`); a second `load()` inside that time starts the time again.
@@ -134,6 +141,7 @@ class Row:
     minimum: int = 5
     after: Optional[Callable[..., Any]] = None
     scale: int = 1
+    needs: Optional[str] = None  # a `Capabilities` field; the row is in force while it is true
 
     def __post_init__(self):
         if self.apply is None:
@@ -269,21 +277,39 @@ SENSITIVITY = [
 
 
 class Binder:
-    def __init__(self, shell, find, table=None, sensitivity=None):
+    def __init__(self, shell, find, table=None, sensitivity=None, caps=None):
         self.shell = shell
         self.find = find
         self.table = TABLE if table is None else table
         self.sensitivity = SENSITIVITY if sensitivity is None else sensitivity
+        self.caps = caps
         self.loading = False
         self.options = None
         self.state = {}
         self._pending = None
         self._guard = None
 
+    # ---- the rows in force (CAP-1) ------------------------------------------------------------
+
+    def rows(self):
+        """The rows of the table whose `needs` is None or names a true field of `caps`, in
+        table order; every row while `caps` is None."""
+        if self.caps is None:
+            return list(self.table)
+        return [row for row in self.table
+                if row.needs is None or getattr(self.caps, row.needs)]
+
+    def form(self):
+        """The `sensitivity` rows that name no id of a skipped row."""
+        active = self.rows()
+        skipped = {name for row in self.table if row not in active for name in row.ids}
+        return [entry for entry in self.sensitivity
+                if entry[0] not in skipped and not skipped.intersection(entry[1])]
+
     # ---- wiring -------------------------------------------------------------------------------
 
     def connect(self):
-        for row in self.table:
+        for row in self.rows():
             slot = (lambda *_args, row=row: self.changed(row))
             if row.kind == "check":
                 self.find(row.ids[0]).toggled.connect(slot)
@@ -299,7 +325,7 @@ class Binder:
             elif row.kind == "text":
                 self.find(row.ids[0]).textChanged.connect(slot)
         names = []
-        for _dependent, controllers, _predicate in self.sensitivity:
+        for _dependent, controllers, _predicate in self.form():
             names += [name for name in controllers if name not in names]
         for name in names:
             controller = self.find(name)
@@ -323,7 +349,7 @@ class Binder:
             target.setEnabled(enabled)
 
     def evaluate(self):
-        for dependent, controllers, predicate in self.sensitivity:
+        for dependent, controllers, predicate in self.form():
             values = {name: self._state(self.find(name)) for name in controllers}
             self._set(self.find(dependent), bool(predicate(values)))
 
@@ -340,7 +366,7 @@ class Binder:
         try:
             self.options = Options()
             self.options.read()
-            for row in self.table:
+            for row in self.rows():
                 self._load_row(row, self.options)
             self.evaluate()
         finally:
@@ -357,7 +383,7 @@ class Binder:
         made: `Shell.options_changed`)."""
         loading, self.loading = self.loading, True
         try:
-            for row in self.table:
+            for row in self.rows():
                 if row.attr == attr and row.kind != "custom":
                     self._show_row(row, value)
         finally:
@@ -428,7 +454,7 @@ class Binder:
     def held(self, attr):
         """The value the widgets of the `check` or `time` row of `attr` hold now; None for
         a time whose text is no number."""
-        row = [r for r in self.table if r.attr == attr and r.kind in ("check", "time")][0]
+        row = [r for r in self.rows() if r.attr == attr and r.kind in ("check", "time")][0]
         return self.find(row.ids[0]).isChecked() if row.kind == "check" else self._seconds(row)
 
     def write(self, attr, value):
@@ -455,13 +481,13 @@ class Binder:
         try:
             options = Options()
             options.read()
-            for row in self.table:
+            for row in self.rows():
                 self._save_row(row, options)
             self.options = options
             options.write()
             if facade.running:
                 facade.reload_config()
-                for row in self.table:
+                for row in self.rows():
                     if row.after is not None:
                         row.after(self, options)
         except Exception:

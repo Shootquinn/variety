@@ -111,7 +111,7 @@ class PreferencesDialog(BaseDialog):
         self.save = box.addButton(QDialogButtonBox.StandardButton.Close)
         self.save.setObjectName("save")
         self.save.clicked.connect(self.on_save_clicked)
-        self.binder = bindings.Binder(shell, self.find)
+        self.binder = bindings.Binder(shell, self.find, caps=self.caps)
         self.binder.connect()
         self.mode.currentIndexChanged.connect(self.on_wallpaper_display_mode_changed)
         self.filters.on_fill = self.quote_sources.on_fill = self._retab

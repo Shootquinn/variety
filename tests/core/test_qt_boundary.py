@@ -650,3 +650,54 @@ def test_qw10_write_quote_one_caller(tmp_path):
                  if isinstance(node, ast.Call) for keyword in node.keywords
                  if keyword.arg == "quote_renderer"]
     assert renderers == ["QuoteWriter.make_renderer(platform)"], renderers
+
+
+# ---- QB-06 (TP-8.1, `[8.1a]`; CAP-1; W2-SE2 F-4) ------------------------------------------------
+# `capability_readers(root)`: `(file, enclosing function)` of every call `capabilities(...)`
+# (a bare name or the last attribute of a chain) in `<root>/**/*.py`, sorted, one entry per
+# call; `file` is `variety/qt/preferences/<path under root>`.
+
+PREFERENCES = QT / "preferences"
+CAPABILITY_READERS = [("variety/qt/preferences/dialog.py", "PreferencesDialog.__init__")]
+
+
+def capability_readers(root):
+    root = Path(root)
+    found = []
+
+    def visit(node, rel, stack):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            stack = stack + [node.name]
+        if isinstance(node, ast.Call) and _named(node.func) == "capabilities":
+            found.append((rel, ".".join(stack) or "<module>"))
+        for child in ast.iter_child_nodes(node):
+            visit(child, rel, stack)
+
+    for path in sorted(root.rglob("*.py")):
+        visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)),
+              "variety/qt/preferences/" + path.relative_to(root).as_posix(), [])
+    return sorted(found)
+
+
+def test_qb06_one_capability_read(tmp_path):
+    """QB-06 (invariant with control; run at S3). Control first, a copy of
+    `variety/qt/preferences/` with a scratch page module that calls
+    `dialog.shell.platform.capabilities()`: the list holds the scratch site and differs
+    from the pin; a `caps` attribute read and the name `capabilities` in a string are no
+    call. Then `variety/qt/preferences/**`: the call sites equal `CAPABILITY_READERS`, the
+    one read at `PreferencesDialog.__init__` (`dialog.py:90`)."""
+    root = tmp_path / "preferences"
+    shutil.copytree(PREFERENCES, root, ignore=shutil.ignore_patterns("__pycache__"))
+    assert capability_readers(root) == CAPABILITY_READERS
+    (root / "scratch.py").write_text(
+        "TEXT = 'capabilities()'\n"
+        "\n"
+        "\n"
+        "def build(dialog, page):\n"
+        "    held = dialog.caps.slideshow\n"
+        "    return dialog.shell.platform.capabilities().slideshow and held\n",
+        encoding="utf-8")
+    planted = capability_readers(root)
+    assert planted == CAPABILITY_READERS + [("variety/qt/preferences/scratch.py", "build")]
+    assert planted != CAPABILITY_READERS
+    assert capability_readers(PREFERENCES) == CAPABILITY_READERS
