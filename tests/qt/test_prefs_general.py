@@ -425,7 +425,6 @@ def test_tsp01_text_size(case, make, monkeypatch):
     assert abs(QApplication.font().pointSizeF() - base * 1.5) < 0.01, QApplication.font()
     assert dialog.isVisible() and value.text() == "150 %"
     if case == "live":
-        spin(timeout=0.05)
         import importlib.util
 
         spec = importlib.util.spec_from_file_location(
@@ -433,10 +432,17 @@ def test_tsp01_text_size(case, make, monkeypatch):
         capture_screens = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(capture_screens)
         page = dialog.pages[PAGE]
-        clipped = [w.objectName() or type(w).__name__ for w in page.findChildren(QWidget)
-                   if w.isVisibleTo(dialog) and capture_screens._in_viewport(w, dialog)
-                   and capture_screens._text_clipped(w)]
-        assert clipped == [], clipped
+
+        def clipped():
+            return [w.objectName() or type(w).__name__ for w in page.findChildren(QWidget)
+                    if w.isVisibleTo(dialog) and capture_screens._in_viewport(w, dialog)
+                    and capture_screens._text_clipped(w)]
+
+        # the layout follows the font change over several event passes: wait for it, 2 s at
+        # most (S17b: a fixed 50 ms left 9 widgets clipped in 1 of 4 full QT runs at
+        # `800562c`, with four built pages)
+        spin(lambda: clipped() == [], timeout=2.0)
+        assert clipped() == [], clipped()
         return
     rig.platform.set_text_scale(1.25)
     box.setChecked(True)
