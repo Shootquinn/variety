@@ -153,7 +153,7 @@ def build(dialog, page):
         dialog.shell.facade.on_start_slideshow()
 
     reset.clicked.connect(on_reset)
-    page.label(_(RESTART), "label80", None, wrap=True).setAlignment(
+    page.label(_(RESTART), "label80", page.indented(), wrap=True).setAlignment(
         Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     start_row = QHBoxLayout()
     page.rows.addLayout(start_row)

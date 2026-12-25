@@ -282,3 +282,49 @@ def test_pfs01_quotes(line, tmp_path, watchdog):  # noqa: F811
         assert _prefs.sens_failures([entry], find) == []
     finally:
         rig.close()
+
+
+# ---- PFS-01, Downloading and Slideshow (TP-8.1, `[8.1b]`; GM-05) --------------------------------
+
+
+def test_pfs01_downloading(tmp_path, watchdog):  # noqa: F811
+    """PFS-01 Downloading (RED-B; upstream `variety/PreferencesVarietyDialog.py:1221-1224`).
+    `fetch_box` and `slideshow_box` are in `DONE_TABS`. The one manifest entry of
+    `fetch_box` is the entry of upstream line 1222 (`clipboard_use_whitelist`, controller
+    `clipboard_enabled`); it has one row in `SENSITIVITY`, and each of its cases, driven on
+    the built dialog, gives the dependent's `isEnabled()`. A new profile
+    (`clipboard_enabled` False) shows the dependent disabled at the load and
+    `clipboard_hosts` enabled; a file with True shows both enabled. Slideshow: the manifest
+    holds 0 entries on `slideshow_box`, and no `SENSITIVITY` row names a dependent or a
+    controller that is an id of a `TABLE` row of that tab."""
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert {"fetch_box", "slideshow_box"} <= set(bindings.DONE_TABS), bindings.DONE_TABS
+    entries = _prefs.sens_entries(("fetch_box",))
+    assert [(s["line"], s["id"], list(s["controllers"])) for s in entries] == [
+        (1222, "clipboard_use_whitelist", ["clipboard_enabled"])], entries
+    entry = entries[0]
+    rows = [row for row in bindings.SENSITIVITY if row[0] == entry["id"]]
+    assert [tuple(row[1]) for row in rows] == [("clipboard_enabled",)], rows
+    assert _prefs.sens_entries(("slideshow_box",)) == []
+    slideshow_ids = {name for row in bindings.TABLE if row.tab == "slideshow_box"
+                     for name in row.ids}
+    assert len(slideshow_ids) == 12, sorted(slideshow_ids)
+    assert [row[0] for row in bindings.SENSITIVITY
+            if ({row[0]} | set(row[1])) & slideshow_ids] == []
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        find = _prefs.finder(rig.prefs)
+        assert find("clipboard_enabled").isChecked() is False
+        assert (find(entry["id"]).isEnabled(), find("clipboard_hosts").isEnabled()) == (
+            False, True)
+        rig.conf.write_text("clipboard_enabled = True\n", encoding="utf-8")
+        rig.prefs.reload()
+        assert (find(entry["id"]).isEnabled(), find("clipboard_hosts").isEnabled()) == (
+            True, True)
+        rig.scheduler.advance(bindings.LOADING_MS)
+        assert _prefs.sens_failures([entry], find) == []
+        assert find("clipboard_hosts").isEnabled() is True
+    finally:
+        rig.close()

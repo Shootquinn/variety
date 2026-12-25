@@ -484,3 +484,115 @@ def test_kb01_preferences_quotes_clock(tmp_path, watchdog):  # noqa: F811
     finally:
         rig.prefs.close()
         rig.close()
+
+
+# ---- KB-01, Slideshow and Downloading (TP-8.1, `[8.1b]`; AT-1) ----------------------------------
+# The order of the controls in the `.ui`: `slideshow_box` `:2049`, `:2068`, `:2086`, `:2111`,
+# `:2129`, `:2184`, `:2259`, `:2295`, `:2384`, `:2442`, `:2496`, `:2549`, `:2591`, `:2638`;
+# `fetch_box` `:2726`, `:2837`, `:2859`, `:2890`.
+SLIDESHOW_ORDER = ["slideshow_favorites_enabled", "slideshow_sources_enabled",
+                   "slideshow_downloads_enabled", "slideshow_custom_enabled",
+                   "slideshow_custom_chooser", "slideshow_sort_order", "slideshow_monitor",
+                   "slideshow_mode", "slideshow_seconds", "slideshow_fade", "slideshow_zoom",
+                   "slideshow_pan", "btn_slideshow_reset", "btn_slideshow_start"]
+DOWNLOADING_ORDER = ["fetched_folder_chooser", "clipboard_enabled", "clipboard_use_whitelist",
+                     "clipboard_hosts"]
+# slider → (default position, single step)
+SLIDESHOW_STEPS = {"slideshow_fade": (40, 5), "slideshow_zoom": (20, 5), "slideshow_pan": (5, 1)}
+
+
+def test_kb01_preferences_slideshow_downloading(tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """KB-01 Slideshow and Downloading (RED-B). The Preferences dialog shown offscreen on a
+    rig with the slideshow capability and `clipboard_enabled` True, so every control of
+    the two pages is enabled. With the Slideshow page current, the focus chain from the tab
+    bar holds the ids of `SLIDESHOW_ORDER` in that order, each once, and ends at `save`;
+    `tab_failures` gives no line. On each of the three sliders, focused: Left, Left, Right
+    → the default less one single step, less two, less one. On the focused
+    `slideshow_seconds`: Up, Down, Down → 6.5, 6.0, 5.5. With the Downloading page current
+    the chain holds `DOWNLOADING_ORDER` in that order, each once, and no id of
+    `SLIDESHOW_ORDER`; `tab_failures` gives no line; Tab on the focused `clipboard_hosts`
+    moves the focus to the next stop of the chain and leaves its text (`tabChangesFocus`).
+    With four keys typed into the edit first, no apply is posted before the Tab (0 `write`
+    after 5 s) and the Tab posts one: 0 `write` at 99 ms, one at 100 ms (review S4 F8-10).
+    Each read after a key waits on its condition, 2 s at most (harness rule 21)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QDoubleSpinBox, QPlainTextEdit, QSlider, QTabWidget
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", conf="clipboard_enabled = True\n",
+                     scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        dialog = rig.prefs
+        assert {"slideshow_box", "fetch_box"} <= set(bindings.DONE_TABS), bindings.DONE_TABS
+        bar = _dialogs.child(dialog, "notebook", QTabWidget).tabBar()
+
+        def focus(widget):
+            widget.setFocus()
+            assert spin(lambda: dialog.focusWidget() is widget, 2.0), widget.objectName()
+
+        def key(code, done):
+            QTest.keyClick(dialog.focusWidget(), code)
+            spin(done, 2.0)
+
+        dialog.select_page("slideshow_box")
+        dialog.show()
+        dialog.activateWindow()
+        assert spin(dialog.isActiveWindow, 2.0), "the offscreen dialog is not the active window"
+        focus(bar)
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        assert start is bar and names[-1] == "save", names
+        assert [n for n in names if n in SLIDESHOW_ORDER] == SLIDESHOW_ORDER, names
+        assert tab_failures(dialog) == []
+        for name, (default, step) in SLIDESHOW_STEPS.items():
+            slider = _dialogs.child(dialog, name, QSlider)
+            focus(slider)
+            values = [slider.value()]
+            for code, want in ((Qt.Key.Key_Left, default - step),
+                               (Qt.Key.Key_Left, default - 2 * step),
+                               (Qt.Key.Key_Right, default - step)):
+                key(code, lambda want=want: slider.value() == want)
+                values.append(slider.value())
+            assert values == [default, default - step, default - 2 * step, default - step], (
+                name, values)
+        seconds = _dialogs.child(dialog, "slideshow_seconds", QDoubleSpinBox)
+        focus(seconds)
+        values = [seconds.value()]
+        for code, want in ((Qt.Key.Key_Up, 6.5), (Qt.Key.Key_Down, 6.0), (Qt.Key.Key_Down, 5.5)):
+            key(code, lambda want=want: seconds.value() == want)
+            values.append(seconds.value())
+        assert values == [6.0, 6.5, 6.0, 5.5], values
+
+        dialog.select_page("fetch_box")
+        focus(bar)
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        assert start is bar and names[-1] == "save", names
+        assert [n for n in names if n in DOWNLOADING_ORDER] == DOWNLOADING_ORDER, names
+        assert [n for n in names if n in SLIDESHOW_ORDER] == [], names
+        assert tab_failures(dialog) == []
+        hosts = _dialogs.child(dialog, "clipboard_hosts", QPlainTextEdit)
+        focus(hosts)
+        rig.scheduler.advance(5000)  # the applies the keys above posted have run
+        writes = _prefs.count_writes(monkeypatch)
+        QTest.keyClicks(hosts, "x.io")
+        text = hosts.toPlainText()
+        assert "x.io" in text, text
+        rig.scheduler.advance(5000)
+        assert len(writes) == 0, len(writes)
+        after = chain[(chain.index(hosts) + 1) % len(chain)]
+        key(Qt.Key.Key_Tab, lambda: dialog.focusWidget() is after)
+        assert dialog.focusWidget() is after, dialog.focusWidget()
+        assert hosts.toPlainText() == text
+        rig.scheduler.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 0, len(writes)
+        rig.scheduler.advance(1)
+        assert len(writes) == 1, len(writes)
+    finally:
+        rig.prefs.close()
+        rig.close()

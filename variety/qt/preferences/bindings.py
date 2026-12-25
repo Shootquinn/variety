@@ -124,6 +124,7 @@ from typing import Any, Callable, Optional, Tuple
 
 from variety.Options import Options
 from variety.profile import get_profile_path
+from variety.Util import Util
 
 logger = logging.getLogger("variety")
 
@@ -133,11 +134,13 @@ LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
-DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box")
+DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
+             "fetch_box")
 GENERAL = "general_tab_box"
 QUOTES = "quotes_box"
 CLOCK = "clock_box"
 SLIDESHOW = "slideshow_box"
+DOWNLOADING = "fetch_box"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -226,8 +229,19 @@ def _monitor_save(binder, options):  # upstream `:1113-1116`
     options.slideshow_monitor = "All" if index <= 0 else index
 
 
+def _hosts_load(binder, options):  # upstream `:150`
+    binder.find("clipboard_hosts").setPlainText("\n".join(options.clipboard_hosts))
+
+
+def _hosts_save(binder, options):  # upstream `:985-988`
+    options.clipboard_hosts = Util.split(binder.find("clipboard_hosts").toPlainText())
+
+
 MONITOR_ROW = Row("slideshow_monitor", ("slideshow_monitor",), SLIDESHOW, "custom",
                   load=_monitor_load, save=_monitor_save, needs="slideshow")
+# the page posts the apply at `FocusOut` of the edit (`downloading.LeaveWatch`)
+HOSTS_ROW = Row("clipboard_hosts", ("clipboard_hosts",), DOWNLOADING, "custom",
+                load=_hosts_load, save=_hosts_save)
 AUTOSTART_ROW = Row(None, ("autostart",), GENERAL, "custom", source="platform",
                     load=_autostart_load, after=_autostart_after)
 TEXT_SIZE_ROW = Row("text_size_percent", ("text_size_percent",), GENERAL, "custom",
@@ -289,6 +303,11 @@ TABLE = [
         needs="slideshow"),
     Row("slideshow_pan", ("slideshow_pan",), SLIDESHOW, "value", scale=100,
         needs="slideshow"),
+    # the Downloading page (upstream `:147-150`, `:981-988`)
+    Row("fetched_folder", ("fetched_folder_chooser",), DOWNLOADING, "part"),
+    Row("clipboard_enabled", ("clipboard_enabled",), DOWNLOADING, "check"),
+    Row("clipboard_use_whitelist", ("clipboard_use_whitelist",), DOWNLOADING, "check"),
+    HOSTS_ROW,
 ]
 
 
@@ -334,6 +353,8 @@ SENSITIVITY = [
     # no controller: the dependents are the check boxes of the quote sources whose tool the
     # platform lacks (`quotes.QuoteSources.dependents()`; N-2; review S16 FIX-106)
     ("quotes_sources_grid", (), lambda v: False),
+    # upstream `update_clipboard_state`, `:1221-1222`
+    ("clipboard_use_whitelist", ("clipboard_enabled",), lambda v: v["clipboard_enabled"]),
 ]
 
 

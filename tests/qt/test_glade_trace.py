@@ -645,6 +645,16 @@ def _gt02_tab_81(tab, case, tmp_path):
                 assert shown["error_fetched1"] == ""
             else:
                 assert all(shown[name].startswith(text) for name, text in DROP_LABELS.items())
+                # review S4 F8-11: the scrolled window of the hosts edit has a waiver row
+                import csv
+
+                assert "hosts_scrolled_window" in {row["id"] for row in own}
+                assert "hosts_scrolled_window" not in found
+                with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
+                    held = {row["Glade id"]: (row["NR-4 clause"], row["approver"],
+                                              row["sub-task"]) for row in csv.DictReader(f)}
+                assert held.get("hosts_scrolled_window") == (
+                    "no removed features", "SWE S4", "8.1b2"), held.get("hosts_scrolled_window")
         elif case == "reverse":
             mine = _prefs.value_labels(own)
             assert mine == {name + "_value" for name in SCALES_81 if tab == "slideshow"}
@@ -703,3 +713,16 @@ def test_gt02_preferences_slideshow(case, tmp_path, watchdog):  # noqa: F811
     each of the three sliders has a `valueChanged(int)` receiver and
     `slideshow_sources_enabled` a `toggled` receiver (SLS-1)."""
     _gt02_tab_81("slideshow", case, tmp_path)
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_downloading(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Downloading (RED-B; `[8.1b]`); `fetch_box` is in `DONE_TABS`; the page has 16
+    manifest entries and one hand row. [forward] 0 missing (`hosts_scrolled_window`
+    included: a widget or a waiver row), 0 wrong class; the ten ids of `TABS_81` have its
+    classes (`clipboard_hosts` a `QPlainTextEdit`); each label shows its manifest text,
+    `label16` and `label17` with the drop-target strings (NR-4; Open DD-8). [reverse] 0
+    extra; no value label. [handlers] the handlers listed are `DOWNLOADING_HANDLERS`; the
+    four `toggled` handlers have receivers and `clipboard_enabled` has two; the
+    `focus-out-event` of `clipboard_hosts` is DN-01 [hosts_focus_out]."""
+    _gt02_tab_81("downloading", case, tmp_path)

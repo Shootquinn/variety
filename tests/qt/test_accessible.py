@@ -459,3 +459,12 @@ def test_ax01_preferences_slideshow(tmp_path, watchdog):  # noqa: F811
     and their names hold those texts; the name of `slideshow_custom_chooser` holds "Custom
     folder"; the tab bar is a `PageTabList` named "Slideshow"."""
     _ax01_tab_81("slideshow", tmp_path)
+
+
+def test_ax01_preferences_downloading(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Downloading (RED-B; `[8.1b]`), the Downloading page current: no line from
+    `ax_failures`; `fetched_folder_chooser` is a `Button`, the buddy of `label15`, with a
+    name that holds that label's text; the two check boxes are `CheckBox`;
+    `clipboard_hosts` is `EditableText` with a name; the tab bar is a `PageTabList` named
+    "Downloading"."""
+    _ax01_tab_81("downloading", tmp_path)

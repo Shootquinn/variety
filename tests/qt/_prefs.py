@@ -127,8 +127,8 @@ TOP = "preferences_variety_dialog"
 # TP-7.2a Behavior, Dialog: the titles in upstream order (`PreferencesVarietyDialog.ui:169`)
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
-STEP_8 = ("fetch_box", "filtering_box", "customize_box",  # `slideshow_box` left at `[8.1b1]`
-          "tips_and_tricks_box", "changelog_box", "donate_box")
+STEP_8 = ("filtering_box", "customize_box",  # `slideshow_box` left at `[8.1b1]`, `fetch_box`
+          "tips_and_tricks_box", "changelog_box", "donate_box")  # at `[8.1b2]`
 IN_PLACE = {"filters": "effects_box"}
 # review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
 # General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.

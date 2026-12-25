@@ -446,3 +446,14 @@ def test_pfr01_round_trip_slideshow(attr, tmp_path, monkeypatch, watchdog):  # n
     a `float`; `slideshow_monitor` at index 2 is the `int` 2 on the options written;
     `slideshow_custom_folder` is read from the file's text."""
     _round_trip_81("slideshow_box", SLIDESHOW_KINDS, attr, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("attr", sorted(DOWNLOADING_KINDS))
+def test_pfr01_round_trip_downloading(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Downloading (RED-B; `[8.1b]`). `fetch_box` is in `DONE_TABS` and the `TABLE`
+    rows of the tab are the four of `DOWNLOADING_KINDS`: `fetched_folder` (`part`), two
+    `check`, `clipboard_hosts` (`custom`); each `fast`, source `options`, `needs` None.
+    The criterion of PFR-01 Slideshow per option; `clipboard_hosts`: the seven default
+    hosts show one a line, a new text posts no apply, `FocusOut` posts it, and the file
+    holds `Util.split` of the text."""
+    _round_trip_81("fetch_box", DOWNLOADING_KINDS, attr, tmp_path, monkeypatch)

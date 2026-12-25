@@ -16,7 +16,8 @@ other code does (QB-02; review S14 FIX-65).
   `wallpaper.build(dialog, page)`, `general.build(dialog, page)` for General
   (`[7.2b1]`..`[7.2b3]`), `clock.build(dialog, page)` (`[7.3a]`) and
   `quotes.build(dialog, page)` (`[7.3b]`), and `slideshow.build(dialog, page)`
-  (`[8.1b1]`) on a dialog that has the page. Every other page is empty.
+  (`[8.1b1]`) on a dialog that has the page, and `downloading.build(dialog, page)`
+  (`[8.1b2]`). Every other page is empty.
 - `options_changed()`: the boxes of `ENGINE_SIDE` (`change_enabled`, `quotes_enabled`,
   `quotes_change_enabled`) show the values of `facade.options`; no apply is posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
@@ -60,7 +61,8 @@ from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QToolButton, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
-from variety.qt.preferences import bindings, clock, general, quotes, slideshow, wallpaper
+from variety.qt.preferences import (
+    bindings, clock, downloading, general, quotes, slideshow, wallpaper)
 from variety.qt.preferences.page import Page
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -76,7 +78,7 @@ PAGES = (("general_tab_box", "General"), ("effects_box", "Wallpaper"), ("quotes_
 SMART_URL = "%SMART_PROFILE_URL%"
 BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build,
             "quotes_box": quotes.build, "clock_box": clock.build,
-            "slideshow_box": slideshow.build}
+            "slideshow_box": slideshow.build, "fetch_box": downloading.build}
 # the options the engine changes while the dialog is open (upstream `VarietyWindow.py:238-245`,
 # `:306-313`)
 ENGINE_SIDE = ("change_enabled", "quotes_enabled", "quotes_change_enabled")

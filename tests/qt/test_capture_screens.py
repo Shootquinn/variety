@@ -2211,3 +2211,331 @@ def test_cs12_step_7_3_runs(case, tmp_path):
     assert failures == {}, failures
     assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
     assert over == {}, over
+
+
+# ---- CS-15: capture step `8_1` (TP-8.1, `[8.1b]`; standard part E) ------------------------------
+# Interface (DECLARED, red stage S3): `--step 8_1` is the set of `7_3` and the Slideshow and
+# Downloading pages (`tab` `slideshow`, `downloading`; pages `slideshow_box`, `fetch_box`) in
+# the three states; `STEP_TABS["8_1"]` names the six pages; `STEPS` and `DIALOG_STEPS` hold
+# `8_1`. A value label `<id>_value` has a null `manifest_id`.
+
+TABS_81 = TABS_73 + ("slideshow", "downloading")
+NEW_81 = ("slideshow", "downloading")
+PAGES_81 = {"slideshow": "slideshow_box", "downloading": "fetch_box"}
+STEP_TABS_81 = STEP_TABS_73 + ("slideshow_box", "fetch_box")
+# check box -> its state on a new profile (`variety/Options.py:698-699`, `:760-763`)
+CHECKS_81 = {
+    "slideshow": {"slideshow_favorites_enabled": True, "slideshow_sources_enabled": True,
+                  "slideshow_downloads_enabled": False, "slideshow_custom_enabled": False},
+    "downloading": {"clipboard_enabled": False, "clipboard_use_whitelist": True}}
+SLIDERS_81 = ("slideshow_fade", "slideshow_zoom", "slideshow_pan")
+VALUE_LABELS_81 = tuple(name + "_value" for name in SLIDERS_81)
+CONTROLS_81 = {
+    "slideshow": tuple(CHECKS_81["slideshow"]) + (
+        "slideshow_custom_chooser", "slideshow_sort_order", "slideshow_monitor",
+        "slideshow_mode", "slideshow_seconds") + SLIDERS_81 + (
+            "btn_slideshow_reset", "btn_slideshow_start"),
+    "downloading": ("fetched_folder_chooser",) + tuple(CHECKS_81["downloading"]) + (
+        "clipboard_hosts",)}
+PAGE_BUTTONS_81 = ("slideshow_custom_chooser", "btn_slideshow_reset", "btn_slideshow_start",
+                   "fetched_folder_chooser")
+# tab -> (page id, the headings of the page): `.ui:2020`, `:2217`, `:2340`; `:2687`, `:2764`,
+# `:2818`
+HEADINGS_81 = dict(HEADINGS_73,
+                   slideshow=("slideshow_box", ("Folders", "label76", "label78")),
+                   downloading=("fetch_box", ("label12", "label16", "label18")))
+
+
+def _names_81(scales, suffix="", fit=True):
+    """The sorted file names of a `--step 8_1` run over `scales`: those of `7_3` and the
+    screens of the Slideshow and Downloading pages."""
+    states = PREFS_STATES if fit else STATES
+    stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+             for tab in TABS_81 for state in states for scale in scales]
+    stems += ["preferences_general_%s_%d%s" % (state, round(scale * 100), suffix)
+              for state in MENUS_72 for scale in scales]
+    stems += ["%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix)
+              for dialog, state in _screens_71(fit) for scale in scales]
+    return _names_71(stems)
+
+
+def _sides_81(run, states, scales=SWEEP, suffix="", fit=True, tabs=NEW_81, only=None):
+    """`_sides_prefs` for an `8_1` run: the file set is checked against `_names_81`."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    names = _names_81(scales, suffix, fit)
+    assert sorted(files) == names, sorted(set(files) ^ set(names))[:12]
+    out = {}
+    for tab in tabs:
+        for state in states:
+            for scale in scales:
+                if only not in (None, scale):
+                    continue
+                stem = "preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+                out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _column_failures_81(side, tab):
+    """The column rules of one sidecar: `_column_failures` on a Quotes or Clock sidecar; on
+    a Slideshow sidecar the three sliders of `SLIDERS_81` share x and right edge and their
+    `<id>_value` labels share x. One line per group that does not."""
+    if tab in NEW_73:
+        return _column_failures(side, tab)
+    if tab != "slideshow":
+        return []
+    listed = {w["objectName"]: w["geometry"] for w in side["widgets"]}
+    out = []
+    for names, what, key in ((SLIDERS_81, "slider x and right edge",
+                              lambda g: (g[0], g[0] + g[2])),
+                             (VALUE_LABELS_81, "value label x", lambda g: g[0])):
+        got = {name: key(listed[name]) for name in names if name in listed}
+        if len(got) != len(names) or len(set(got.values())) != 1:
+            out.append("%s: %r" % (what, got))
+    return out
+
+
+def _tab_failures_81(side, tab, state):
+    """The page rules of CS-15 [sweep] on one `defaults` or `all_on` sidecar of `tab`."""
+    out = []
+    listed = {w["objectName"]: w for w in side["widgets"]}
+    for name in CONTROLS_81[tab]:
+        if name not in listed:
+            out.append("%s: not listed" % name)
+        elif listed[name]["manifest_id"] != name:
+            out.append("%s: manifest_id %r" % (name, listed[name]["manifest_id"]))
+    if tab == "slideshow":
+        out += ["%s: %s" % (name, "not listed" if name not in listed else "manifest_id %r"
+                            % listed[name]["manifest_id"])
+                for name in VALUE_LABELS_81
+                if name not in listed or listed[name]["manifest_id"] is not None]
+    out += ["%s: in_viewport False" % (w["objectName"] or w["class"])
+            for w in side["widgets"] if w["in_viewport"] is False]
+    if out:
+        return out
+    checks = {name: listed[name]["checked"] for name in CHECKS_81[tab]}
+    values = side["state_values"]
+    if {name: values.get(name) for name in CHECKS_81[tab]} != checks:
+        out.append("state_values %r, the check boxes %r" % (values, checks))
+    want = dict.fromkeys(CHECKS_81[tab], True) if state == "all_on" else CHECKS_81[tab]
+    if checks != want:
+        out.append("%s: %r" % (state, checks))
+    if tab == "downloading":
+        # upstream `:1221-1224`: the whitelist box follows `clipboard_enabled`; the hosts
+        # edit stays enabled
+        for name, enabled in (("clipboard_use_whitelist", state == "all_on"),
+                              ("clipboard_hosts", True)):
+            if listed[name]["enabled"] is not enabled:
+                out.append("%s: %s enabled %r" % (state, name, listed[name]["enabled"]))
+    return out
+
+
+@pytest.fixture(scope="module")
+def sweep_81(tmp_path_factory):
+    """One `--step 8_1 --scales <the seven>` run, shared by CS-15 [sweep], [fit], [focus]."""
+    out = tmp_path_factory.mktemp("step81_sweep")
+    r = _cli("8_1", out, "--scales", ",".join(str(s) for s in SWEEP), "--platform",
+             "offscreen", timeout=600)
+    return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+
+@pytest.mark.timeout(700)
+@pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
+def test_cs15_step_8_1(case, sweep_81):
+    """CS-15 (RED-B), on one `--step 8_1` run over the seven sweep scales. The file set is
+    `_names_81`: the files of `7_3` and, per scale, `preferences_slideshow_*` and
+    `preferences_downloading_*` in the three states. [sweep] controls first: a planted
+    Slideshow sidecar passes, one with `slideshow_downloads_enabled` checked in `defaults`
+    gives one line, a slider 1 px shorter and a value label 1 px to the right give one
+    line each, a value label with a `manifest_id` gives one line, a Downloading `defaults`
+    sidecar with the whitelist box enabled gives one line. `STEPS` and `DIALOG_STEPS` hold
+    `8_1` and `STEP_TABS["8_1"]` is the six pages. Then the `defaults` and `all_on`
+    screens of the six pages at each scale: the standing row Sweep, no PNG of one color,
+    `step` `8_1`, `dialog` `preferences`, the top-level keys of 7.1; on the two new pages
+    each control of `CONTROLS_81` is listed with its `manifest_id` and the three value
+    labels with null, no entry has `in_viewport` False, the check boxes hold the new
+    profile's states in `defaults` and are all checked in `all_on`, `state_values` holds
+    the same, `clipboard_use_whitelist` is disabled in `defaults` and enabled in `all_on`,
+    `clipboard_hosts` is enabled in both; on every page `size` equals `requested_size`,
+    each control starts right of the heading above it (`HEADINGS_81`), no item view has a
+    clipped cell, `not_captured` is empty and the column rules of `_column_failures_81`
+    hold (the three Slideshow sliders share x and right edge, their value labels share
+    x). The four menu screens of `MENUS_72` are in the file set with `step` `8_1`. [fit]
+    `preferences_slideshow_fit` and `preferences_downloading_fit` at each scale: the
+    standing row Fit with the buttons of `PAGE_BUTTONS_81` as page controls; `save`,
+    `status_message` and the `QTabBar` in view inside 640 x 312; every page control in
+    view lies inside the page; the scroll bar rules of `_page_bar_failures`. [focus] the
+    sidecars of the six tabs and three states at 1.0: `focus_index` order equals reading
+    order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
+    widgets."""
+    if case == "sweep":
+        def entry(name, checked, **more):
+            return dict({"objectName": name, "class": "QWidget", "manifest_id": name,
+                         "in_viewport": True, "checked": checked, "enabled": True,
+                         "geometry": [200, 0, 300, 18]}, **more)
+
+        def planted(tab, state="defaults"):
+            checks = (dict.fromkeys(CHECKS_81[tab], True) if state == "all_on"
+                      else dict(CHECKS_81[tab]))
+            widgets = [entry(name, checks.get(name)) for name in CONTROLS_81[tab]]
+            if tab == "slideshow":
+                widgets += [entry(name, None, manifest_id=None, geometry=[506, 0, 21, 18])
+                            for name in VALUE_LABELS_81]
+            return {"widgets": widgets, "state_values": checks}
+
+        side = planted("slideshow")
+        assert _tab_failures_81(side, "slideshow", "defaults") == []
+        assert _column_failures_81(side, "slideshow") == []
+        assert _tab_failures_81(planted("slideshow", "all_on"), "slideshow", "all_on") == []
+        named = {w["objectName"]: w for w in side["widgets"]}
+        named["slideshow_zoom"]["geometry"] = [200, 0, 299, 18]
+        named["slideshow_pan_value"]["geometry"] = [507, 0, 21, 18]
+        assert _column_failures_81(side, "slideshow") == [
+            "slider x and right edge: {'slideshow_fade': (200, 500), 'slideshow_zoom': "
+            "(200, 499), 'slideshow_pan': (200, 500)}",
+            "value label x: {'slideshow_fade_value': 506, 'slideshow_zoom_value': 506, "
+            "'slideshow_pan_value': 507}"]
+        named["slideshow_downloads_enabled"]["checked"] = True
+        side["state_values"]["slideshow_downloads_enabled"] = True
+        assert len(_tab_failures_81(side, "slideshow", "defaults")) == 1
+        named["slideshow_fade_value"]["manifest_id"] = "slideshow_fade_value"
+        assert _tab_failures_81(side, "slideshow", "defaults") == [
+            "slideshow_fade_value: manifest_id 'slideshow_fade_value'"]
+        down = planted("downloading")
+        assert _tab_failures_81(down, "downloading", "defaults") == [
+            "defaults: clipboard_use_whitelist enabled True"]
+        assert down["widgets"][2]["objectName"] == "clipboard_use_whitelist"
+        down["widgets"][2]["enabled"] = False
+        assert _tab_failures_81(down, "downloading", "defaults") == []
+        capture = _module()
+        assert "8_1" in capture.STEPS and "8_1" in capture.DIALOG_STEPS
+        assert capture.STEP_TABS["8_1"] == STEP_TABS_81, capture.STEP_TABS
+        failures = {}
+        for state in STATES:
+            sides = _sides_81(sweep_81, (state,), tabs=TABS_81)
+            assert len(sides) == len(TABS_81) * len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+                assert (side["step"], side["dialog"], side["state"], side["scale"]) == (
+                    "8_1", "preferences", state, scale), stem
+                tab = side["tab"]
+                assert tab in TABS_81 and "_%s_" % tab in stem, stem
+                found = _sweep_failures(side, _png_size(png))
+                if _uniform(png):
+                    found.append("one color")
+                if tab in NEW_81:
+                    found += _tab_failures_81(side, tab, state)
+                elif tab in NEW_73:
+                    found += _tab_failures_73(side, tab, state)
+                elif tab == "general":
+                    found += _general_failures(side, state)
+                found += _column_failures_81(side, tab)
+                found += _size_failures(side) + _indent_failures(side, tab, HEADINGS_81)
+                found += ["%s: cells_clipped %r" % (w["objectName"], w["cells_clipped"])
+                          for w in side["widgets"] if w["cells_clipped"] not in (None, [])]
+                if side["not_captured"] != []:
+                    found.append("not_captured %r" % side["not_captured"])
+                if found:
+                    failures[stem] = found
+        for state in MENUS_72:
+            sides = _sides_81(sweep_81, (state,), tabs=("general",))
+            assert len(sides) == len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                found = _menu_failures(side, state) + _size_failures(side)
+                if (side["step"], side["dialog"], side["tab"], side["state"], side["scale"]) != (
+                        "8_1", "preferences", "general", state, scale):
+                    found.append("named %r" % [side["dialog"], side["tab"], side["state"]])
+                if found:
+                    failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        failures = {}
+        sides = _sides_81(sweep_81, ("fit",))
+        assert len(sides) == len(NEW_81) * len(SWEEP)
+        whole = [0, 0, FIT[0], FIT[1]]
+        for stem, (side, _png, _scale) in sides.items():
+            tab = side["tab"]
+            found = _fit_failures(side, in_page=PAGE_BUTTONS_81)
+            bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
+            if len(bars) != 1:
+                found.append("%d QTabBar entries" % len(bars))
+            for w in bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]:
+                if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
+                    found.append("%s: %r not in view" % (w["objectName"] or w["class"],
+                                                        w["geometry"]))
+            page = _entry_72(side, PAGES_81[tab])["geometry"]
+            if not _inside(page, whole):
+                found.append("%s: %r outside %r" % (PAGES_81[tab], page, FIT))
+            controls = [w for w in side["widgets"] if w["objectName"] in CONTROLS_81[tab]]
+            if len(controls) != len(CONTROLS_81[tab]):
+                found.append("%d of the %d controls listed"
+                             % (len(controls), len(CONTROLS_81[tab])))
+            found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"], page)
+                      for w in controls
+                      if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
+            found += _page_bar_failures(side, PAGES_81[tab], controls)
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    sides = _sides_81(sweep_81, PREFS_STATES, tabs=TABS_81, only=1.0)
+    assert len(sides) == len(TABS_81) * len(PREFS_STATES), sorted(sides)
+    failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                if (found := _focus_failures(side["widgets"])[0])}
+    assert failures == {}, failures
+    skips = _focus_skips({stem: side for stem, (side, _png, _scale) in sides.items()})
+    assert skips == {}, skips
+    numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
+                for stem, (side, _png, _scale) in sides.items()}
+    assert all(count >= 2 for count in numbered.values()), numbered
+
+
+@pytest.mark.timeout(700)
+@pytest.mark.parametrize("case", ["text_sweep", "dark"])
+def test_cs15_step_8_1_runs(case, tmp_path):
+    """CS-15 (RED-B), one run per case. [text_sweep] `--step 8_1 --text-scales 1.5,2.25
+    --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the six Preferences
+    tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each
+    Slideshow and Downloading sidecar the standing row Sweep, `application_font.point_size`
+    = 9 × the factor, `text_size.effective` = the factor and, on Slideshow, the column
+    rules of `_column_failures_81`; at text factor 2.25 and scale 1.0 each
+    `minimum_size_hint` lies within 640 × 312. [dark] `--color-scheme dark --scales 1.0` →
+    exit 0, the file set of one scale, and each of the 18 Preferences sidecars reads
+    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (standard row Dark
+    offscreen)."""
+    def run(out, *extra, timeout=TIMEOUT_S):
+        r = _cli("8_1", out, *extra, "--platform", "offscreen", timeout=timeout)
+        return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+    if case == "dark":
+        sides = _sides_81(run(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0",
+                              timeout=400), PREFS_STATES, scales=(1.0,), tabs=TABS_81)
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert len(schemes) == 18 and set(schemes.values()) == {("dark", "Unknown")}, schemes
+        return
+    r, files = run(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                   timeout=640)
+    failures, over, count = {}, {}, 0
+    for factor in (1.5, 2.25):
+        suffix = "_t%d" % round(factor * 100)
+        part = {n: p for n, p in files.items()
+                if suffix + "." in n or n.startswith("tray_icon_")}
+        sides = _sides_81((r, part), STATES, scales=(1.0, 3.0), suffix=suffix, fit=False)
+        count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
+        for stem, (side, png, scale) in sides.items():
+            found = _sweep_failures(side, _png_size(png))
+            found += _column_failures_81(side, side["tab"])
+            if side["application_font"]["point_size"] != 9 * factor:
+                found.append("application_font %r" % side["application_font"])
+            if side["text_size"]["effective"] != factor:
+                found.append("text_size %r" % side["text_size"])
+            hint = side["minimum_size_hint"]
+            if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
+                over[stem] = hint
+            if found:
+                failures[stem] = found
+    assert failures == {}, failures
+    assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
+    assert over == {}, over

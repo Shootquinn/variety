@@ -10,3 +10,4 @@ label1,"The check box `internet_enabled` carries the label's text (A7: GtkSwitch
 box28,"Appearance in four rows: the two Glade rows are 898 px wide against 778 px for a page (MEASURED S17b); every control stays under its heading in Glade order",no removed features,SWE S18,7.3b
 box32,"`quotes_width` in its own row below `quotes_hpos`: one slider a row keeps the page inside 640 px",no removed features,SWE S18,7.3b
 quotes_sources_grid,"source boxes two a row, upstream four: two keep a plugin name whole inside 640 px",no removed features,SWE S18,7.3b
+hosts_scrolled_window,"The GtkScrolledWindow around the hosts text view is not built: the QPlainTextEdit `clipboard_hosts` scrolls itself (review S4 F8-11)",no removed features,SWE S4,8.1b2
