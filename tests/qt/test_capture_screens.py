@@ -2962,3 +2962,339 @@ def test_cs16_step_8_2_runs(case, tmp_path):
     assert failures == {}, failures
     assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
     assert over == {}, over
+
+
+# ---- CS-17 (TP-8.3 `[8.3b]`; standard parts E, F) ----------------------------------------------
+
+POSITIONS_83 = ("bottom", "top", "left", "right")
+# (kind, position) of the thumbnail screens of one scale, each in `defaults` and `all_on`
+WINDOWS_83 = tuple(("history", p) for p in POSITIONS_83) + (("downloads", "bottom"),
+                                                           ("selector", "bottom"))
+FIT_BREADTHS_83 = (120, 300)
+MENUS_83 = ("main", "position", "size", "limit", "rating")
+TRAY_83 = ("main", "image", "rating")
+THUMB_FILES_83 = tuple("capture-thumb-%02d.png" % i for i in range(12))
+MISSING_83 = 5  # the fixture file that is not on disk: a row of size 0
+ACTIVE_83 = 1  # `all_on`: the mark on row 2
+THUMB_KEYS_83 = {"kind", "position", "breadth", "screen", "rows", "scroll", "geometry"}
+ROW_KEYS_83 = {"file", "geometry", "pixmap_size", "active", "in_viewport"}
+CHECKED_83 = {"position": ["Bottom"], "size": ["120"], "limit": ["200"]}
+
+
+def _names_83(scales, suffix="", fit=True, windows=True):
+    """The sorted file names of a `--step 8_3` run over `scales`: the set of `8_2`, and per
+    scale 12 thumbnail screens, eight `fit` screens, five menu screens and three tray
+    screens. A text run (`windows` False) holds no thumbnail and no `fit` screen."""
+    stems = []
+    for scale in scales:
+        tail = "%d%s" % (round(scale * 100), suffix)
+        if windows:
+            stems += ["thumbs_%s_%s_%s_%s" % (kind, position, state, tail)
+                      for kind, position in WINDOWS_83 for state in STATES]
+        if windows and fit:
+            stems += ["thumbs_history_%s_fit%d_%s" % (position, breadth, tail)
+                      for position in POSITIONS_83 for breadth in FIT_BREADTHS_83]
+        stems += ["thumbs_menu_%s_%s" % (state, tail) for state in MENUS_83]
+        stems += ["tray_%s_thumbs_history_%s" % (tab, tail) for tab in TRAY_83]
+    names =[s + ".png" for s in stems] + [s + ".widgets.json" for s in stems]
+    return sorted(_names_82(scales, suffix, fit and windows) + names)
+
+
+def _strip_failures(side, state):
+    """Standard part F, A1 and A4, and the strip fit rule on one thumbnail sidecar."""
+    out = []
+    missing = THUMB_KEYS_83 - set(side)
+    if missing:
+        return ["keys missing %r" % sorted(missing)]
+    position, screen, window = side["position"], side["screen"], side["geometry"]
+    rows = side["rows"]
+    horizontal = position in ("bottom", "top")
+    along, across = (0, 1) if horizontal else (1, 0)
+    if not _inside(window, screen):
+        out.append("window %r outside the screen %r" % (window, screen))
+    flush = {"bottom": window[1] + window[3] == screen[1] + screen[3],
+             "top": window[1] == screen[1], "left": window[0] == screen[0],
+             "right": window[0] + window[2] == screen[0] + screen[2]}
+    if not flush[position]:
+        out.append("window %r not flush with the %s edge of %r" % (window, position, screen))
+    before = window[along] - screen[along]
+    after = screen[along] + screen[along + 2] - window[along] - window[along + 2]
+    if abs(before - after) > 1:
+        out.append("window %r not centered along the edge of %r" % (window, screen))
+    if [os.path.basename(r["file"]) for r in rows] != list(THUMB_FILES_83):
+        out.append("rows %r" % [os.path.basename(r["file"]) for r in rows])
+        return out
+    if any(set(r) != ROW_KEYS_83 for r in rows):
+        out.append("row keys %r" % sorted(set(rows[0])))
+        return out
+    starts = [r["geometry"][along] for r in rows]
+    if starts != sorted(starts):
+        out.append("row order along the strip %r" % starts)
+    for i, r in enumerate(rows):
+        g = r["geometry"]
+        decoded = i != MISSING_83
+        if decoded is (g[along + 2] == 0) or decoded is (r["pixmap_size"][along] == 0):
+            out.append("row %d: geometry %r, pixmap_size %r" % (i, g, r["pixmap_size"]))
+        if decoded and (g[across] < 0 or g[across] + g[across + 2] > window[across + 2]):
+            out.append("row %d cut across the strip: %r in %r" % (i, g, window))
+        if decoded and abs(r["pixmap_size"][across] - g[across + 2] * side["scale"]) > 1:
+            out.append("row %d: pixmap_size %r for %r at scale %r" % (
+                i, r["pixmap_size"], g, side["scale"]))
+    scroll = side["scroll"]
+    if scroll["orientation"] != ("horizontal" if horizontal else "vertical"):
+        out.append("scroll %r" % scroll)
+    if any(r["in_viewport"] is False for r in rows) and not scroll["maximum"] > 0:
+        out.append("a row out of view and scroll.maximum %r" % scroll["maximum"])
+    bars = [w for w in side["widgets"] if w["class"] == "QScrollBar"]
+    if len(bars) != (1 if scroll["visible"] else 0):
+        out.append("%d scroll bars listed, scroll.visible %r" % (len(bars), scroll["visible"]))
+    active = [i for i, r in enumerate(rows) if r["active"]]
+    if active != ([ACTIVE_83] if state == "all_on" else []):
+        out.append("active rows %r in %s" % (active, state))
+    return out
+
+
+def _planted_83(position="bottom", state="defaults"):
+    """A thumbnail sidecar that passes `_strip_failures`: 12 rows of 100 on a 1920 x 1032
+    screen at breadth 120, the missing file's row of size 0."""
+    horizontal = position in ("bottom", "top")
+    total, screen = 1100, [0, 0, 1920, 1032]
+    window = {"bottom": [410, 912, total, 120], "top": [410, 0, total, 120],
+              "left": [0, 0, 223, 1032], "right": [1697, 0, 223, 1032]}[position]
+    rows, at = [], 0
+    for i, name in enumerate(THUMB_FILES_83):
+        size = 0 if i == MISSING_83 else 100
+        g = [at, 0, size, 120] if horizontal else [0, at, 223, size]
+        pixmap = [size, 120] if horizontal else [223, size]
+        rows.append({"file": "C:\\capture\\" + name, "geometry": g,
+                     "pixmap_size": pixmap if size else [0, 0],
+                     "active": state == "all_on" and i == ACTIVE_83,
+                     "in_viewport": at < window[2 if horizontal else 3]})
+        at += size
+    return {"kind": "history", "position": position, "breadth": 120, "screen": screen,
+            "geometry": window, "rows": rows, "scale": 1.0, "widgets": [],
+            "scroll": {"orientation": "horizontal" if horizontal else "vertical", "value": 0,
+                       "maximum": 0 if horizontal else 68, "visible": False}}
+
+
+@pytest.fixture(scope="module")
+def sweep_83(tmp_path_factory):
+    """One `--step 8_3 --scales <the seven>` run, shared by CS-17 [sweep], [fit], [menu]
+    and [tray_states]."""
+    out = tmp_path_factory.mktemp("step83_sweep")
+    r = _cli("8_3", out, "--scales", ",".join(str(s) for s in SWEEP), "--platform",
+             "offscreen", timeout=1200)
+    return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+
+def _sides_83(run, stems_of, scales=SWEEP, suffix="", fit=True, windows=True):
+    """{stem: (sidecar, png, scale)} for the stems `stems_of(tail)` gives per scale; the
+    run's exit code and file set are checked first."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    names = _names_83(scales, suffix, fit, windows)
+    assert sorted(files) == names, sorted(set(files) ^ set(names))[:12]
+    out = {}
+    for scale in scales:
+        for stem in stems_of("%d%s" % (round(scale * 100), suffix)):
+            out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _window_stems(tail):
+    return ["thumbs_%s_%s_%s_%s" % (kind, position, state, tail)
+            for kind, position in WINDOWS_83 for state in STATES]
+
+
+def _fit_stems(tail):
+    return ["thumbs_history_%s_fit%d_%s" % (position, breadth, tail)
+            for position in POSITIONS_83 for breadth in FIT_BREADTHS_83]
+
+
+def _menu_stems(tail):
+    return (["thumbs_menu_%s_%s" % (state, tail) for state in MENUS_83]
+            + ["tray_%s_thumbs_history_%s" % (tab, tail) for tab in TRAY_83])
+
+
+def _menu_rows(side):
+    return [(w["text"], w["enabled"], w["checked"]) for w in side["widgets"]
+            if w["kind"] != "separator"]
+
+
+@pytest.mark.timeout(1300)
+@pytest.mark.parametrize("case", ["sweep", "fit", "menu", "tray_states"])
+def test_cs17_step_8_3(case, sweep_83):
+    """CS-17 (RED-B), on one `--step 8_3` run over the seven sweep scales. The file set is
+    `_names_83`. [sweep] controls first: a planted sidecar passes `_strip_failures` at
+    each position in both states; one with two active rows, one whose window is 10 px off
+    its edge and one whose missing file has a pixmap give one line each. `STEPS` holds
+    `8_3`. Then the 12 thumbnail screens a scale: `step` `8_3`, `dialog` `thumbs`, the
+    kind, position and breadth 120 of the name; `size` equals `requested_size`;
+    `image_size` is the PNG's size and `size` × scale ± 1 px; no PNG of one color; the
+    rules of `_strip_failures` (12 rows in fixture order, the missing file's row of size
+    0, no row cut across the strip, the window flush with its edge of `screen`, centered
+    and inside it, the mark on row 2 in `all_on` alone, one scroll bar listed when
+    `scroll.visible`). [fit] the eight `fit` screens a scale on the 640 x 312 screen: the
+    rules of `_strip_failures`, `breadth` of the name, and the extent across the strip at
+    most the screen's. [menu] the five menu screens a scale: the sweep rules of a menu
+    sidecar (`image_size` = `size_hint` × scale ± 1 px); `main` lists the spec's
+    top-level labels for the captured file, the three option submenus their values with
+    one checked entry (Bottom, 120, 200), `rating` the five star rows, Unrated and
+    Rejected. [tray_states] `tests/qt/tray_expected_states.json` holds the state
+    `thumbs_history` (review S13 F8-44) with History visible and checked and Wallpaper
+    Selector and Recent Downloads visible and unchecked, and no state `thumbs_on`; the
+    `tray_main_thumbs_history` and `tray_image_thumbs_history` sidecars equal the
+    table's visible rows of that state (label, enabled, checked) in spec order at each
+    scale, and `tray_rating_thumbs_history` lists the rating rows."""
+    from tests.qt import _thumbs
+
+    if case == "sweep":
+        for position in POSITIONS_83:
+            for state in STATES:
+                assert _strip_failures(_planted_83(position, state), state) == [], (position,
+                                                                                    state)
+        side = _planted_83(state="all_on")
+        side["rows"][3]["active"] = True
+        assert _strip_failures(side, "all_on") == ["active rows [1, 3] in all_on"]
+        side = _planted_83()
+        side["geometry"][1] -= 10
+        assert _strip_failures(side, "defaults") == [
+            "window [410, 902, 1100, 120] not flush with the bottom edge of [0, 0, 1920, 1032]"]
+        side = _planted_83()
+        side["rows"][MISSING_83]["pixmap_size"] = [100, 120]
+        assert len(_strip_failures(side, "defaults")) == 1
+        capture = _module()
+        assert "8_3" in capture.STEPS, capture.STEPS
+        failures = {}
+        sides = _sides_83(sweep_83, _window_stems)
+        assert len(sides) == 12 * len(SWEEP)
+        for stem, (side, png, scale) in sides.items():
+            parts = stem.split("_")
+            kind, position, state = parts[1], parts[2], "_".join(parts[3:-1])
+            found = _size_failures(side)
+            named = [side["step"], side["dialog"], side["scale"], side.get("kind"),
+                     side.get("position"), side.get("breadth")]
+            if named != ["8_3", "thumbs", scale, kind, position, 120]:
+                found.append("named %r" % named)
+            size = _png_size(png)
+            if tuple(side["image_size"]) != size or any(
+                    abs(px - logical * scale) > 1 for px, logical in zip(size, side["size"])):
+                found.append("image_size %r, PNG %r, size %r" % (side["image_size"], size,
+                                                                 side["size"]))
+            if _uniform(png):
+                found.append("one color")
+            found += _strip_failures(side, state)
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        failures = {}
+        sides = _sides_83(sweep_83, _fit_stems)
+        assert len(sides) == 8 * len(SWEEP)
+        for stem, (side, _png, _scale) in sides.items():
+            position, breadth = stem.split("_")[2], int(stem.split("_")[3][3:])
+            found = _strip_failures(side, "defaults")
+            across = 3 if position in ("bottom", "top") else 2
+            if (side.get("position"), side.get("breadth")) != (position, breadth):
+                found.append("named %r" % [side.get("position"), side.get("breadth")])
+            if "screen" in side and (side["screen"][2:] != list(FIT)
+                                     or side["geometry"][across] > side["screen"][across]):
+                found.append("screen %r, window %r" % (side["screen"], side["geometry"]))
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    sides = _sides_83(sweep_83, _menu_stems)
+    assert len(sides) == (len(MENUS_83) + len(TRAY_83)) * len(SWEEP)
+    if case == "menu":
+        spec = _thumbs.spec()
+        for stem, (side, png, scale) in sides.items():
+            if not stem.startswith("thumbs_menu_"):
+                continue
+            _menu_sweep(stem, side, png, scale)
+            state, texts = stem.split("_")[2], [row[0] for row in _menu_rows(side)]
+            values = side["state_values"]
+            if state == "main":
+                want = [label for path, label, kind in _thumbs.expected(
+                    spec, values["file"], origin=values.get("origin"))
+                    if path == () and kind != "separator"]
+                # the captured file's operation is `both`, the one that shows the copy and
+                # the move entry; the tray's rule then drops the move mnemonic
+                # (`variety/qt/tray.py`, as TC-01 [entries])
+                assert values["favorites"] == "both", (stem, values)
+                want = ["Move to Favorites" if label == "Move to &Favorites" else label
+                        for label in want]
+                assert texts == want, (stem, texts)
+            elif state == "rating":
+                assert texts == _thumbs.STARS + ["Unrated", "Rejected"], (stem, texts)
+            else:
+                want = [e["label"] for e in spec["entries"]
+                        if e["id"] and e["id"].startswith(state + "_")]
+                assert texts == want, (stem, texts)
+                assert [row[0] for row in _menu_rows(side) if row[2]] == CHECKED_83[state], stem
+        return
+    spec = _load(HERE / "indicator_menu_spec.json")
+    table = _load(HERE / "tray_expected_states.json")
+    # review S13 F8-44: one window exists, so one kind is checked (`ThumbsManager.py:479-480`)
+    assert "thumbs_history" in table["states"], sorted(table["states"])
+    assert "thumbs_on" not in table["states"]
+    rows = {r["id"]: r for r in table["states"]["thumbs_history"]["rows"]}
+    kinds = {i: (rows[i]["visible"], rows[i]["checked"])
+             for i in ("history", "selector", "downloads")}
+    assert kinds == {"history": (True, True), "selector": (True, False),
+                     "downloads": (True, False)}, kinds
+    menus = {"main": [], "image": ["&Image"]}
+    for stem, (side, png, scale) in sides.items():
+        if not stem.startswith("tray_"):
+            continue
+        _menu_sweep(stem, side, png, scale)
+        tab, got = stem.split("_")[1], _menu_rows(side)
+        if tab == "rating":
+            assert [row[0] for row in got] == _thumbs.STARS + ["Unrated", "Rejected"], stem
+            continue
+        ids = [e["id"] for e in spec["entries"] if e["path"] == menus[tab] and e["id"]]
+        want = [(rows[i]["label"], rows[i]["enabled"], rows[i]["checked"])
+                for i in ids if rows[i]["visible"]]
+        assert got == want, (stem, got, want)
+
+
+@pytest.mark.timeout(1000)
+@pytest.mark.parametrize("case", ["text_sweep", "dark"])
+def test_cs17_step_8_3_runs(case, tmp_path):
+    """CS-17 (RED-B), one run per case. [text_sweep] `--step 8_3 --text-scales 1.5,2.25
+    --scales 1.0,3.0` → exit 0; the text set of `8_2` and, named with `_t150` and `_t225`,
+    the five menu screens and the three tray screens of `thumbs_history`, with no thumbnail
+    screen (the strip holds no text); each of them passes the menu sweep rules with
+    `application_font.point_size` = 9 × the factor. [dark] `--color-scheme dark --scales
+    1.0` → exit 0, the file set of one scale, and each of the 28 thumbnail, `fit`, menu
+    and tray sidecars of `8_3` reads `color_scheme_requested` `dark` and `color_scheme`
+    `Unknown`."""
+    def run(out, *extra, timeout=TIMEOUT_S):
+        r = _cli("8_3", out, *extra, "--platform", "offscreen", timeout=timeout)
+        return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+    if case == "dark":
+        sides = _sides_83(run(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0",
+                              timeout=700),
+                          lambda tail: _window_stems(tail) + _fit_stems(tail) + _menu_stems(tail),
+                          scales=(1.0,))
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert len(schemes) == 28 and set(schemes.values()) == {("dark", "Unknown")}, schemes
+        return
+    r, files = run(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                   timeout=900)
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    for factor in (1.5, 2.25):
+        suffix = "_t%d" % round(factor * 100)
+        part = {n: p for n, p in files.items()
+                if suffix + "." in n or n.startswith("tray_icon_")}
+        sides = _sides_83((r, part), _menu_stems, scales=(1.0, 3.0), suffix=suffix,
+                          fit=False, windows=False)
+        assert len(sides) == 16, sorted(sides)
+        for stem, (side, png, scale) in sides.items():
+            _menu_sweep(stem, side, png, scale)
+            assert side["application_font"]["point_size"] == 9 * factor, (
+                stem, side["application_font"])
+            assert side["text_size"]["effective"] == factor, (stem, side["text_size"])

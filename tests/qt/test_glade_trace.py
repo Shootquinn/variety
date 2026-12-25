@@ -859,3 +859,43 @@ def test_gt02_preferences_customize(case, tmp_path, watchdog):  # noqa: F811
     (the apply and the form pass); the second `clicked` handler of
     `edit_favorites_operations`, `delayed_apply`, is CZ-01 [favops_edit]."""
     _gt02_page_82(TABS_82["customize"], case, tmp_path)
+
+
+# ---- GT-03 (TP-8.3 `[8.3b]`; NR-4; standard part F) --------------------------------------------
+
+@pytest.mark.parametrize("case", ["forward", "reverse"])
+def test_gt03_thumbs_menu(case, tmp_path, monkeypatch):
+    """GT-03 (RED-B): the thumbnail context menu against `tests/qt/thumbs_menu_spec.json`
+    (the window has no Glade file; the spec is its manifest, standard part F), built
+    unshown for a History file whose metadata holds `sourceURL` and `sourceName` and whose
+    favorites operation is `move`. [forward] every spec entry (path, label, kind) is in
+    the built menu, and every spec id is the `objectName()` of one entry. [reverse] the
+    built menu holds no entry outside the spec, no entry name outside the spec's ids, and
+    as many entries as the spec."""
+    from tests.qt import _builder, _thumbs
+    from variety.Util import Util
+
+    r = _builder.build(tmp_path / "profile")
+    try:
+        files = _thumbs.images(tmp_path / "walls", 3)
+        _thumbs.equip(r.engine, r.profile, used=files)
+        r.engine.favs[files[1]] = "move"
+        monkeypatch.setattr(Util, "read_metadata", staticmethod(lambda file: {
+            "sourceURL": "https://example.org/a", "sourceName": "Fixture Source"}))
+        r.shell.thumbs_toggle("history")
+        assert _thumbs.pump(r.scheduler, lambda: _thumbs.window(r.shell) is not None)
+        menu = _thumbs.window(r.shell).context_menu(files[1])
+        spec = _thumbs.spec()
+        want = _thumbs.expected(spec, files[1], origin="Fixture Source")
+        got = _thumbs.walk(menu)
+        ids = [e["id"] for e in spec["entries"] if e["id"] is not None]
+        names = [a.objectName() for a in _thumbs.actions(menu) if a.objectName()]
+        if case == "forward":
+            assert [row for row in want if row not in got] == []
+            assert [name for name in ids if names.count(name) != 1] == []
+        else:
+            assert [row for row in got if row not in want] == []
+            assert [name for name in names if name not in ids] == []
+            assert len(got) == len(want) == len(spec["entries"])
+    finally:
+        r.close()

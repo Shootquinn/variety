@@ -25,6 +25,10 @@ Variety icon. It holds a `QListView` on a `ThumbsModel`, painted by `ThumbsDeleg
 - `add(file)`: one row at the front with its decode job. `remove(file)`.
 - A left click on a row pins the window and calls `on_click(row, file)`; `close()` calls
   `on_close()`. `Shell` sets both.
+- `context_menu(file)` (`[8.3b2]`): the unshown `QMenu` that `menu_builder(file)` gives
+  (`Shell` sets it to `variety.qt.thumbs.menu.build_menu`); a right click on a row pins
+  the window, pauses the hover scroll until the menu closes and opens the menu at
+  `core.thumbs.menu_origin` of the pointer (upstream `ThumbsManager.py:323-331`).
 - Hover scroll (upstream `:76-105`, `:381-434`): the viewport has mouse tracking (Qt drops a
   move with no button otherwise). `Enter` arms one scheduler handle that runs every
   `HOVER_MS`; each run calls `core.thumbs.hover_step` with the pointer's coordinate along
@@ -38,7 +42,7 @@ Variety icon. It holds a `QListView` on a `ThumbsModel`, painted by `ThumbsDeleg
 
 import functools
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QAbstractItemView, QFrame, QListView, QWidget
 
@@ -85,6 +89,8 @@ class ThumbsWindow(QWidget):
         self.all_files = []
         self.on_click = None
         self.on_close = None
+        self.menu_builder = None
+        self._menu = None
         self.horizontal = core_thumbs.is_horizontal(self.position)
         self.across = core_thumbs.strip_breadth(work_area(), self.position, self.breadth)
         self.model = ThumbsModel(kind, self.horizontal, self)
@@ -183,6 +189,27 @@ class ThumbsWindow(QWidget):
             self.on_close()
         event.accept()
 
+    # ---- context menu -------------------------------------------------------------------------
+
+    def context_menu(self, file):
+        """The unshown context menu of `file`, built now; the menu built before it is
+        deleted."""
+        if self._menu is not None:
+            self._menu.deleteLater()
+        self._menu = self.menu_builder(file)
+        return self._menu
+
+    def _popup(self, index, at):
+        """A right click on a row (upstream `on_click`, `ThumbsManager.py:308-331`): the
+        window is pinned, the hover scroll pauses until the menu closes, and the menu opens
+        at `core.thumbs.menu_origin` of the pointer."""
+        self.pinned = True
+        self.pause_scrolling()
+        menu = self.context_menu(index.data(ThumbsModel.FileRole))
+        menu.aboutToHide.connect(self.resume_scrolling)
+        x, y = core_thumbs.menu_origin(at.x(), at.y(), menu.sizeHint().height())
+        menu.popup(QPoint(x, y))
+
     # ---- hover scroll -------------------------------------------------------------------------
 
     def pause_scrolling(self):
@@ -205,6 +232,11 @@ class ThumbsWindow(QWidget):
                 self._paused = False
         elif kind == QEvent.Type.Leave:
             self._leave()
+        elif kind == QEvent.Type.ContextMenu and self.menu_builder is not None:
+            index = self.view.indexAt(event.pos())
+            if index.isValid():
+                self._popup(index, event.globalPos())
+                return True
         return False
 
     def _leave(self):

@@ -74,9 +74,67 @@ ICON_FILES = {"Light": ICON_LIGHT, "Dark": "variety-indicator-dark.svg",
               "3": "variety-indicator-num3.svg", "4": "variety-indicator-num4.svg"}
 
 
-def _plain(text):
+def plain(text):
     """Text shown as written: `&` is no mnemonic."""
     return text.replace("&", "&&")
+
+
+_plain = plain
+
+
+def favorites_labels(copy, move, favs_op):
+    """Text and visibility of a Copy and a Move to Favorites entry for the operation
+    `favs_op` (upstream `update_favorites_menuitems`, `VarietyWindow.py:703-722` at
+    `07dab4c`). The tray menu and the thumbnail context menu use it."""
+    if favs_op is None:
+        copy.setVisible(False)
+        move.setVisible(False)
+    elif favs_op == "favorite":
+        copy.setText(_("Already in Favorites"))
+        copy.setVisible(True)
+        move.setVisible(False)
+    else:
+        copy.setText(_("Copy to _Favorites").replace("_", "&"))
+        move.setText(_("Move to _Favorites").replace("_", "&") if favs_op == "move"
+                     else _("Move to Favorites"))
+        copy.setVisible(favs_op in ("copy", "both"))
+        move.setVisible(favs_op in ("move", "both"))
+
+
+def fill_rating_menu(menu, file, facade):
+    """The EXIF rating entries of `file` in `menu` (upstream
+    `ThumbsManager.create_rating_menu`, `ThumbsManager.py:232-275`); `clear()` deletes the
+    entries the menu held. The one builder: the tray's rating menu and the thumbnail
+    context menu's rating submenu come from it. An entry's `objectName()` is `rating_<n>`,
+    `rating_unrated` or `rating_rejected`."""
+    try:
+        actual = Util.get_rating(file)
+    except Exception:
+        actual = None
+    menu.clear()
+    rows = [("★" * n, "rating_%d" % n, n, actual == n) for n in range(5, 0, -1)]
+    rows += [None, (_("Unrated"), "rating_unrated", None, actual is None or actual == 0),
+             (_("Rejected"), "rating_rejected", -1, actual is not None and actual < 0)]
+    for row in rows:
+        if row is None:
+            menu.addSeparator()
+            continue
+        label, name, rating, active = row
+        item = menu.addAction(label)
+        item.setObjectName(name)
+        item.setCheckable(True)
+        item.setChecked(active)
+        item.setEnabled(not active)
+        item.triggered.connect(functools.partial(set_rating, facade, file, rating))
+
+
+def set_rating(facade, file, rating, checked=False):
+    try:
+        Util.set_rating(file, rating)
+        facade.on_rating_changed(file)
+    except Exception:
+        logger.exception("Could not set EXIF rating")
+        facade.show_notification(_("Could not set EXIF rating"))
 
 
 class Tray:
@@ -274,20 +332,8 @@ class Tray:
         self._set_icon(state.icon)
 
     def _favorites_labels(self, favs_op):
-        copy, move = self.actions["copy_to_favorites"], self.actions["move_to_favorites"]
-        if favs_op is None:
-            copy.setVisible(False)
-            move.setVisible(False)
-        elif favs_op == "favorite":
-            copy.setText(_("Already in Favorites"))
-            copy.setVisible(True)
-            move.setVisible(False)
-        else:
-            copy.setText(_("Copy to _Favorites").replace("_", "&"))
-            move.setText(_("Move to _Favorites").replace("_", "&") if favs_op == "move"
-                         else _("Move to Favorites"))
-            copy.setVisible(favs_op in ("copy", "both"))
-            move.setVisible(favs_op in ("move", "both"))
+        favorites_labels(self.actions["copy_to_favorites"], self.actions["move_to_favorites"],
+                         favs_op)
 
     def _reenabled(self):
         self._reenable = None
@@ -301,35 +347,7 @@ class Tray:
         a["move_to_favorites"].setEnabled(state.favs_op in ("move", "both") and not hold)
 
     def _fill_rating_menu(self, file):
-        """Upstream `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`); `clear()`
-        deletes the entries of the previous file."""
-        try:
-            actual = Util.get_rating(file)
-        except Exception:
-            actual = None
-        menu = self.rating_menu
-        menu.clear()
-        rows = [("★" * n, n, actual == n) for n in range(5, 0, -1)]
-        rows += [None, (_("Unrated"), None, actual is None or actual == 0),
-                 (_("Rejected"), -1, actual is not None and actual < 0)]
-        for row in rows:
-            if row is None:
-                menu.addSeparator()
-                continue
-            label, rating, active = row
-            item = menu.addAction(label)
-            item.setCheckable(True)
-            item.setChecked(active)
-            item.setEnabled(not active)
-            item.triggered.connect(functools.partial(self._set_rating, file, rating))
-
-    def _set_rating(self, file, rating, checked=False):
-        try:
-            Util.set_rating(file, rating)
-            self.facade.on_rating_changed(file)
-        except Exception:
-            logger.exception("Could not set EXIF rating")
-            self.facade.show_notification(_("Could not set EXIF rating"))
+        fill_rating_menu(self.rating_menu, file, self.facade)
 
     def _set_icon(self, icon):
         """Upstream `update_indicator_icon` and `Indicator.set_icon` (`indicator.py:369-407`).

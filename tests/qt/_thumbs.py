@@ -160,3 +160,83 @@ def pointer(win, kind, fraction=0.5):
     else:
         event = QEvent(QEvent.Type.Leave)
     QApplication.sendEvent(viewport, event)
+
+
+# ---- 8.3b: the context menu spec ---------------------------------------------------------------
+
+SPEC = Path(__file__).resolve().parent / "thumbs_menu_spec.json"
+STARS = ["★" * n for n in range(5, 0, -1)]
+
+
+def spec():
+    return json.loads(SPEC.read_text(encoding="utf-8"))
+
+
+def origin_label(source_name):
+    """Upstream `ThumbsManager.py:151-157`."""
+    label = "Fetched: Show Origin" if "Fetched" in source_name else "View at %s" % source_name
+    return label[:50] + "..." if len(label) > 50 else label
+
+
+def expected(menu_spec, file, origin=None):
+    """`(path, label, kind)` per spec entry in order for `file`. `origin` is the metadata's
+    `sourceName`; with None the `when: metadata` entry is left out. The `basename` entry
+    carries the file's base name as written."""
+    out = []
+    for e in menu_spec["entries"]:
+        if e.get("when") == "metadata" and origin is None:
+            continue
+        label = e["label"]
+        if e.get("dynamic") == "basename":
+            label = os.path.basename(file)
+        elif e.get("dynamic") == "origin":
+            label = origin_label(origin)
+        out.append((tuple(e["path"]), label, e["kind"]))
+    return out
+
+
+def walk(menu, path=()):
+    """`(path, label, kind)` per `QAction` of `menu` in order; a submenu is followed by its
+    entries. A doubled `&` in a text reads as one (Qt's escape for a plain `&`)."""
+    out = []
+    for a in menu.actions():
+        text = a.text().replace("&&", "\0")
+        if a.isSeparator():
+            out.append((path, "", "separator"))
+        elif a.menu() is not None:
+            out.append((path, text.replace("\0", "&"), "submenu"))
+            out.extend(walk(a.menu(), path + (text.replace("&", "").replace("\0", "&"),)))
+        else:
+            out.append((path, text.replace("\0", "&"),
+                        "check" if a.isCheckable() else "action"))
+    return out
+
+
+def compare(want, got):
+    if want == got:
+        return []
+    diffs = ["missing: %r %r (%s)" % row for row in want if row not in got]
+    diffs += ["extra: %r %r (%s)" % row for row in got if row not in want]
+    return diffs or ["order differs"]
+
+
+def actions(menu):
+    """Every `QAction` of `menu` and its submenus in display order."""
+    out = []
+    for a in menu.actions():
+        out.append(a)
+        if a.menu() is not None:
+            out.extend(actions(a.menu()))
+    return out
+
+
+def action(menu, name):
+    """The one `QAction` of `menu` or a submenu whose `objectName()` is the spec id `name`."""
+    found = [a for a in actions(menu) if a.objectName() == name]
+    assert len(found) == 1, (name, [a.objectName() for a in actions(menu)])
+    return found[0]
+
+
+def checked(menu, name):
+    """The texts of the checked entries of the submenu with the spec id `name`."""
+    return [a.text() for a in action(menu, name).menu().actions() if a.isChecked()]

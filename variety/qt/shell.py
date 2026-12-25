@@ -76,7 +76,9 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   `thumbs_preview(rows, first=None)` shows the images of those sources table rows as kind
   None, unpinned, after a forced hide (upstream `PreferencesVarietyDialog.py:841-887`).
   `show_preferences(file=)` focuses the source of that file, and the preview shows the
-  file first (upstream `focus_in_preferences(widget, file)`).
+  file first (upstream `focus_in_preferences(widget, file)`). From `[8.3b2]`: the
+  window's context menu is `variety.qt.thumbs.menu.build_menu(window, shell, file)`;
+  `thumbs_set_option(field, value)` writes one `ui.conf` value and repaints.
 - `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
   (SD-1): a load is stopped before its window is deleted.
 
@@ -134,6 +136,7 @@ from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.dialogs import about, privacy, welcome
 from variety.qt.preferences.dialog import PreferencesDialog
+from variety.qt.thumbs import menu as thumbs_menu
 from variety.qt.thumbs.window import ThumbsWindow
 from variety.qt.tray import Tray
 from variety.Util import _
@@ -379,6 +382,15 @@ class Shell:
             new.pinned = pinned
             new.start(window.all_files)
 
+    def thumbs_set_option(self, field, value):
+        """A pick in the context menu: one `ui.conf` value (`position`, `breadth` or
+        `limit`) is written and the window repainted (upstream `set_position`, `set_size`,
+        `set_limit`, `ThumbsManager.py:284-303`)."""
+        options = core_thumbs.load_options(self.facade.config_folder)
+        setattr(options, field, value)
+        core_thumbs.save_options(self.facade.config_folder, options)
+        self.thumbs_repaint()
+
     def thumbs_hide(self, force=True):
         """Hide the thumbnail window; with `force` False a pinned window stays (upstream
         `ThumbsManager.hide`, `:442-462`)."""
@@ -408,6 +420,7 @@ class Shell:
         window = self._windows["thumbs"] = ThumbsWindow(self.scheduler, kind, options, folders)
         window.on_click = functools.partial(self._thumbs_clicked, window)
         window.on_close = functools.partial(self._thumbs_closed, window)
+        window.menu_builder = functools.partial(thumbs_menu.build_menu, window, self)
         file, position = self._thumbs_mark
         window.model.mark(file=file, position=position)
         return window

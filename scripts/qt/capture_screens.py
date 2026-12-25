@@ -1,7 +1,7 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3,8_1,8_2} --out DIR
+Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3,8_1,8_2,8_3} --out DIR
        [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
@@ -84,6 +84,33 @@ folder that cannot be written), so each visibility dependent that can show is in
 `defaults` or the `all_on` sidecar. The `defaults` and `fit` rigs report `lock_screen`
 False and leave `copyto_enabled` unchecked. `icon_chooser_browse` carries a null
 `manifest_id`.
+
+`--step 8_3` (TP-8.3 CS-17; standard part F): the set of `8_2` and the thumbnail window, its
+context menu and the tray in the state `thumbs_history`, on a second rig (the rig of step
+`6_4`: no slideshow capability, as the tray table states). The window is the `Shell`'s, shown
+through `thumbs_toggle` with `ThumbsWindow.show` replaced by a function that does nothing,
+so it is grabbed unshown. Fixture: the 12 files `THUMB_FILES` in two folders of the temp
+profile; file `THUMB_MISSING` is absent from the History folder and an empty file in the
+listed folder (a listing names files on disk only), so its row has size 0 in every kind.
+- `thumbs_<kind>_<position>_<state>`: History at the four positions, Recent Downloads and
+  Wallpaper Selector at the bottom, breadth 120, states `defaults` (no mark) and `all_on`
+  (the mark on row `THUMB_ACTIVE`). Recent Downloads lists the listed folder newest first
+  (the files' times fall with their number); the Selector rig's `Shell._selector_sources`
+  gives that folder in name order.
+- `thumbs_history_<position>_fit<breadth>`: the `fit` child (the 640 x 312 screen
+  offscreen), breadths `THUMB_FIT`.
+- `thumbs_menu_main`, `_position`, `_size`, `_limit`, `_rating`: the context menu of file
+  `THUMB_ACTIVE` and its four submenus, with `Util.read_metadata` replaced by a function
+  that gives `THUMB_ORIGIN` and the favorites operation `both`; `state_values` holds
+  `file`, `origin`, `favorites`.
+- `tray_main_thumbs_history`, `tray_image_thumbs_history`, `tray_rating_thumbs_history`:
+  the tray menu, its Image submenu and the rating menu with the History window showing,
+  from the table's state `thumbs_history`.
+A child at a text factor other than 1.0 writes the eight menu and tray screens and no
+thumbnail screen. A thumbnail sidecar adds `kind`, `position`, `breadth`, `screen` (the
+available geometry `[x, y, width, height]`), `geometry` (the window in screen coordinates),
+`rows` (per row `file`, `geometry` relative to the window, `pixmap_size` in device pixels,
+`active`, `in_viewport`) and `scroll` (`orientation`, `value`, `maximum`, `visible`).
 
 Sidecar keys from `[7.2b4] fix` (review S16). Top-level: `size` (the top-level's logical
 size at the grab) and `requested_size` (the size the capture asked for: FIX-99); on a
@@ -192,9 +219,9 @@ OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` ×
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
-STEPS = ("fixture", "6_4", "7_1", "7_2", "7_3", "8_1", "8_2")
+STEPS = ("fixture", "6_4", "7_1", "7_2", "7_3", "8_1", "8_2", "8_3")
 # the steps with a `fit` child and the native font
-DIALOG_STEPS = ("7_1", "7_2", "7_3", "8_1", "8_2")
+DIALOG_STEPS = ("7_1", "7_2", "7_3", "8_1", "8_2", "8_3")
 FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
 # page id: `tab`
 PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper", "quotes_box": "quotes",
@@ -209,6 +236,7 @@ STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
                      "slideshow_box", "fetch_box")}
 STEP_TABS["8_2"] = STEP_TABS["8_1"] + ("filtering_box", "customize_box",
                                        "tips_and_tricks_box", "changelog_box", "donate_box")
+STEP_TABS["8_3"] = STEP_TABS["8_2"]
 ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
 ALL_ON_ICON = 7  # `bindings.ICON_FILE`: `all_on` shows `icon_chooser` and its button
 ALL_ON_COPYTO = (True, False, True)  # `customize.copyto_state` in `all_on` (TP-8.2 CS-16)
@@ -241,6 +269,22 @@ PALETTE = {"window": "Window", "window_text": "WindowText", "base": "Base", "tex
            "highlighted_text": "HighlightedText"}
 FAVORITE_OPERATIONS = "Downloaded:Copy\nFetched:Move\nOthers:Copy"
 TRAY_TABS = (("main", None), ("image", "image_menu"), ("quote", "quotes_menu"))
+# step 8_3 (TP-8.3 CS-17)
+THUMB_FILES = tuple("capture-thumb-%02d.png" % i for i in range(12))
+THUMB_MISSING = 5  # this file does not decode: a row of size 0
+THUMB_ACTIVE = 1  # `all_on`: the mark on this row; the file of the context menu
+THUMB_SHAPES = ((96, 64), (64, 64), (48, 64))  # the fixture images' sizes, in turn
+THUMB_EPOCH = 1_700_000_000  # file i is 60 s older than file i - 1
+THUMB_BREADTH = 120
+THUMB_LIMIT = 200
+THUMB_POSITIONS = ("bottom", "top", "left", "right")
+THUMB_SCREENS = tuple(("history", p) for p in THUMB_POSITIONS) + (("downloads", "bottom"),
+                                                                 ("selector", "bottom"))
+THUMB_FIT = (120, 300)  # the breadths of the `fit` screens
+THUMB_ORIGIN = {"sourceURL": "https://example.org/capture", "sourceName": "Fixture Source"}
+THUMB_MENUS = ("position", "size", "limit", "rating")  # the submenus, by entry id
+THUMB_TRAY = "thumbs_history"  # the table's state with the History window showing
+THUMB_WAIT_S = 30.0
 
 
 def child_argv(platform, scale, rest):
@@ -928,17 +972,198 @@ def _capture_preferences(app, out, args, rig, profile):
     return failures + _capture_dialogs(app, out, args, rig, profile)
 
 
+# ---- step 8_3: the thumbnail window, its context menu, the tray state `thumbs_history` --------
+
+def _thumb_fixture(profile):
+    """{`history`, `listed`: (folder, the 12 paths)} under `profile`. A file is a one-color
+    PNG of a size of `THUMB_SHAPES`; file `THUMB_MISSING` is absent from the History folder
+    and empty in the listed folder. File i is 60 s older than file i - 1."""
+    from PySide6.QtGui import QColor, QImage
+
+    out = {}
+    for name in ("history", "listed"):
+        folder = os.path.join(profile, "thumbs_" + name)
+        os.makedirs(folder, exist_ok=True)
+        files = [os.path.join(folder, base) for base in THUMB_FILES]
+        for i, path in enumerate(files):
+            if i != THUMB_MISSING:
+                width, height = THUMB_SHAPES[i % len(THUMB_SHAPES)]
+                image = QImage(width, height, QImage.Format.Format_RGB32)
+                image.fill(QColor.fromHsv(30 * i, 150, 210))
+                image.save(path, "PNG")
+            elif name == "listed":
+                open(path, "wb").close()
+            if os.path.exists(path):
+                os.utime(path, (THUMB_EPOCH - 60 * i, THUMB_EPOCH - 60 * i))
+        out[name] = (folder, files)
+    return out
+
+
+def _thumbs_shown(app, rig, kind, mark=(None, None)):
+    """The thumbnail window of `kind`, built through `Shell.thumbs_toggle` with the mark
+    `mark` = (file, position), its 12 rows delivered and laid out; None when it does not
+    come."""
+    from tests.qt import _thumbs
+
+    shell = rig.shell
+    shell.thumbs_hide(force=True)
+    shell.thumbs_mark_active(*mark)
+    shell.thumbs_toggle(kind)
+
+    def ready():
+        win = _thumbs.window(shell)
+        return (win is not None and win.kind == kind
+                and win.model.rowCount() == len(THUMB_FILES))
+
+    if not _thumbs.pump(rig.scheduler, ready, timeout=THUMB_WAIT_S):
+        return None
+    win = _thumbs.window(shell)
+    _thumbs.wait_loaded(rig.scheduler, win)
+    _settle(app, win)
+    return win
+
+
+def _thumbs_extra(win):
+    """The thumbnail sidecar keys of standard part F."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+
+    area = QGuiApplication.primaryScreen().availableGeometry()
+    view, model, viewport = win.view, win.model, win.view.viewport()
+    bar = view.horizontalScrollBar() if win.horizontal else view.verticalScrollBar()
+    length = viewport.width() if win.horizontal else viewport.height()
+    rows = []
+    for row in range(model.rowCount()):
+        index = model.index(row, 0)
+        rect = view.visualRect(index)
+        origin = viewport.mapTo(win, rect.topLeft())
+        pixmap = index.data(Qt.ItemDataRole.DecorationRole)
+        start = rect.x() if win.horizontal else rect.y()
+        extent = rect.width() if win.horizontal else rect.height()
+        rows.append({"file": index.data(model.FileRole),
+                     "geometry": [origin.x(), origin.y(), rect.width(), rect.height()],
+                     "pixmap_size": [pixmap.width(), pixmap.height()],
+                     "active": bool(index.data(model.ActiveRole)),
+                     # a row of size 0 is in view when its place is
+                     "in_viewport": start + extent > 0 and start < length
+                     if extent else 0 <= start <= length})
+    return {"kind": win.kind, "position": win.position, "breadth": win.breadth,
+            "screen": [area.x(), area.y(), area.width(), area.height()],
+            "geometry": [win.x(), win.y(), win.width(), win.height()], "rows": rows,
+            "scroll": {"orientation": "horizontal" if win.horizontal else "vertical",
+                       "value": bar.value(), "maximum": bar.maximum(),
+                       "visible": bar.isVisibleTo(win)}}
+
+
+def _thumbs_menus(app, out, args, rig, profile, history):
+    """The five context menu screens and the three tray screens of `THUMB_TRAY`."""
+    from PIL import Image
+
+    from tests.qt import _thumbs
+    from variety.core.ui_port import TrayState
+
+    _thumbs.write_ui_conf(profile, THUMB_POSITIONS[0], THUMB_BREADTH, THUMB_LIMIT)
+    win = _thumbs_shown(app, rig, "history")
+    if win is None:
+        return ["thumbs menu: no History window"]
+    file = history[THUMB_ACTIVE]
+    rig.engine.favs[file] = "both"  # the operation that shows the copy and the move entry
+    values = {"file": file, "origin": THUMB_ORIGIN["sourceName"], "favorites": "both"}
+    menu = win.context_menu(file)
+    failures = [_write(app, out, args, "thumbs", "menu", "main", menu, values)]
+    subs = {a.objectName(): a.menu() for a in menu.actions() if a.menu() is not None}
+    for name in THUMB_MENUS:
+        failures.append(_write(app, out, args, "thumbs", "menu", name, subs[name], values))
+    table = json.loads(TABLE.read_text(encoding="utf-8"))
+    state = table["states"][THUMB_TRAY]
+    tray_file = os.path.join(profile, table["file_basename"])
+    Image.new("RGB", (64, 48), (70, 110, 160)).save(tray_file, "JPEG")
+    tray_values = dict(state["state_values"], file=tray_file)
+    rig.port.refresh_tray(TrayState(**tray_values))
+    tray = rig.shell.tray
+    shown = dict(tray_values, thumbs_showing=state["thumbs_showing"])
+    for tab, tray_menu in (("main", tray.menu), ("image", tray.image_menu),
+                           ("rating", tray.rating_menu)):
+        failures.append(_write(app, out, args, "tray", tab, THUMB_TRAY, tray_menu, shown))
+    return failures
+
+
+def _capture_thumbs(app, out, args, rig, profile):
+    from tests.qt import _thumbs
+    from variety.qt.thumbs.window import ThumbsWindow
+    from variety.Util import Util
+
+    fixture = _thumb_fixture(profile)
+    (_folder, history), (listed_folder, listed) = fixture["history"], fixture["listed"]
+    _thumbs.equip(rig.engine, profile, used=history, downloads=listed_folder)
+    rig.shell._selector_sources = lambda: ([], [listed_folder], "name")
+    files = {"history": history, "downloads": listed, "selector": listed}
+    if args.fit:
+        screens = [("history", position, "fit%d" % breadth, breadth)
+                   for position in THUMB_POSITIONS for breadth in THUMB_FIT]
+    elif args.text_size["effective"] != 1.0:
+        screens = []  # the strip holds no text
+    else:
+        screens = [(kind, position, state, THUMB_BREADTH)
+                   for kind, position in THUMB_SCREENS for state in STATES]
+    failures = []
+    show, read_metadata = ThumbsWindow.show, Util.__dict__["read_metadata"]
+    ThumbsWindow.show = lambda self: None  # the window is grabbed unshown
+    Util.read_metadata = staticmethod(lambda file: dict(THUMB_ORIGIN))
+    try:
+        for kind, position, state, breadth in screens:
+            _thumbs.write_ui_conf(profile, position, breadth, THUMB_LIMIT)
+            mark = ((files[kind][THUMB_ACTIVE], THUMB_ACTIVE) if state == "all_on"
+                    else (None, None))
+            win = _thumbs_shown(app, rig, kind, mark)
+            if win is None:
+                failures.append("thumbs_%s_%s_%s: no window with %d rows"
+                                % (kind, position, state, len(THUMB_FILES)))
+                continue
+            failures.append(_write(app, out, args, "thumbs", "%s_%s" % (kind, position), state,
+                                   win, {"active_row": mark[1]}, extra=_thumbs_extra(win)))
+        if not args.fit:
+            failures += _thumbs_menus(app, out, args, rig, profile, history)
+    finally:
+        rig.shell.thumbs_hide(force=True)
+        ThumbsWindow.show = show
+        Util.read_metadata = read_metadata
+    return failures
+
+
+def _capture_83(app, out, args, rig, profile):
+    from PySide6.QtGui import QFont
+
+    failures = _capture_preferences(app, out, args, rig, profile)
+    if args.fit and args.text_size["effective"] != 1.0:
+        return failures
+    # the thumbnail part runs on the rig of the tray capture (step `6_4`: no slideshow
+    # capability, the fixture of the tray table), started from the base font
+    scaled = QFont(app.font())
+    app.setFont(args.base_font)
+    with tempfile.TemporaryDirectory(prefix="variety-capture-") as second:
+        fresh = _text_rig(args, second, prefs=False)
+        try:
+            failures += _capture_thumbs(app, out, args, fresh, second)
+        finally:
+            fresh.close()
+            app.setFont(scaled)
+    app.processEvents()
+    return failures
+
+
 CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs,
             "7_2": _capture_preferences, "7_3": _capture_preferences,
-            "8_1": _capture_preferences, "8_2": _capture_preferences}
+            "8_1": _capture_preferences, "8_2": _capture_preferences, "8_3": _capture_83}
 
 
-def _text_rig(args, profile, lock_screen=False):
+def _text_rig(args, profile, lock_screen=False, prefs=True):
     """The builder's rig at the child's text factor. Sets `args.text_size` (the sidecar key),
     `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`). Step
     of `STEP_TABS` (`7_2`, `7_3`): the rig of `build_prefs` with the slideshow capability and
     its dialog, built after the text size is applied; step `7_3` adds the quote sources of
-    `_prefs.QuoteJumble`."""
+    `_prefs.QuoteJumble`. `prefs=False` gives the rig of a step with no Preferences dialog
+    (the tray fixture of `6_4`: no slideshow capability) on any step."""
     import types
 
     from tests.qt import _builder
@@ -946,7 +1171,8 @@ def _text_rig(args, profile, lock_screen=False):
 
     follow = args.own_text_size is None
     percent = OWN_TEXT_MIN if follow else args.own_text_size
-    if args.step in STEP_TABS:
+    prefs = prefs and args.step in STEP_TABS
+    if prefs:
         from tests.qt import _prefs
         from variety.Options import Options
 
@@ -979,7 +1205,7 @@ def _text_rig(args, profile, lock_screen=False):
                                                    text_size_percent=percent)
     rig.shell.apply_text_size()
     rig.app.processEvents()  # the font change reaches the menus before the first grab
-    if args.step in STEP_TABS:
+    if prefs:
         rig.prefs = rig.shell.preferences()
     effective = rig.shell.text_factor()
     args.text_size = {"system": args.text_scale, "follow": follow, "percent": percent,
