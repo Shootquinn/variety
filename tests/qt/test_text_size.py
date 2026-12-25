@@ -262,7 +262,8 @@ def _clipped(widget):
 
 @pytest.mark.parametrize("case", ["relayout", "menu"])
 def test_ts04_open_windows(case, tmp_path, base, watchdog):  # noqa: F811
-    """TS-04, factor 1.0 → 2.25 by `apply_text_size()` and one event pass. [relayout] a
+    """TS-04, factor 1.0 → 2.25 by `apply_text_size()`, then a wait of 2 s at most for the
+    facts below, each asserted after the wait (review S18 FIX-119). [relayout] a
     dialog shown offscreen: a child label's font is base × 2.25, the dialog's `sizeHint()`
     has grown on both axes, its size is at least `minimumSizeHint()` and no child's text is
     clipped (probe 7j: an open window follows inside its layout; the Shell resizes none).
@@ -283,7 +284,22 @@ def test_ts04_open_windows(case, tmp_path, base, watchdog):  # noqa: F811
         hint = top.sizeHint()
         r.platform.set_text_scale(2.25)
         r.shell.apply_text_size()
-        spin(timeout=0.05)
+
+        def settled():
+            now = top.sizeHint()
+            if not (now.width() > hint.width() and now.height() > hint.height()):
+                return False
+            if dialog is None:
+                return True
+            least = dialog.minimumSizeHint()
+            named = [w for w in dialog.findChildren(QWidget) if w.objectName()]
+            return (dialog.width() >= least.width() and dialog.height() >= least.height()
+                    and not any(_clipped(w) for w in named)
+                    and all(dialog.rect().contains(w.geometry()) for w in named))
+
+        # review S18 FIX-119: the layout follows the font change over posted events; wait
+        # for it, 2 s at most (a fixed 50 ms fails with 60,200 widgets alive, S19b)
+        spin(settled, timeout=2.0)
         grown = top.sizeHint()
         assert grown.width() > hint.width() and grown.height() > hint.height(), (hint, grown)
         if case == "menu":
