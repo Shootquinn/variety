@@ -335,6 +335,59 @@ def test_pb01_value_text_kinds(case, make, monkeypatch):
         top.deleteLater()
 
 
+def test_pb01_value_float(make, monkeypatch):
+    """PB-01 [value_float] (RED-B; TP-8.1, `[8.1b]`; `variety/qt/preferences/bindings.py:
+    380-381`, `:408-410`; upstream `variety/PreferencesVarietyDialog.py:1127`;
+    `.ui:94-99`). Kind `value` on a `QDoubleSpinBox` (0.5 to 1000, step 0.5, one decimal),
+    `scale` 1, bound to `slideshow_seconds`: `load()` of a file with 6.5 shows 6.5;
+    `save()` with no change writes the `float` 6.5 (the file's text `6.5`); the box at 8.0
+    posts the apply after `FAST_MS` and the file holds the `float` 8.0. A `QSpinBox` row
+    beside it still writes an `int`."""
+    from PySide6.QtWidgets import QDialog, QDoubleSpinBox, QSpinBox, QVBoxLayout
+
+    from variety.qt.preferences import bindings
+
+    rig = make("slideshow_seconds = 6.5\nquotes_hpos = 15\n")
+    clock = rig.scheduler
+    top = QDialog()
+    layout = QVBoxLayout(top)
+    seconds, spin = QDoubleSpinBox(top), QSpinBox(top)
+    seconds.setRange(0.5, 1000)
+    seconds.setSingleStep(0.5)
+    seconds.setDecimals(1)
+    spin.setRange(0, 100)
+    widgets = {"seconds": seconds, "spin": spin}
+    for widget in widgets.values():
+        layout.addWidget(widget)
+    rows = [bindings.Row("slideshow_seconds", ("seconds",), "fixture", "value"),
+            bindings.Row("quotes_hpos", ("spin",), "fixture", "value")]
+    binder = bindings.Binder(rig.shell, widgets.__getitem__, table=rows, sensitivity=[])
+    binder.connect()
+    writes = _prefs.count_writes(monkeypatch)
+    try:
+        binder.load()
+        assert (seconds.value(), spin.value()) == (6.5, 15)
+        clock.advance(bindings.LOADING_MS)
+        binder.save()
+        now = _prefs.file_options()
+        assert now.slideshow_seconds == 6.5 and type(now.slideshow_seconds) is float
+        assert type(binder.options.slideshow_seconds) is float
+        assert _prefs.raw_option(rig.conf, "slideshow_seconds") == ["6.5"]
+        assert now.quotes_hpos == 15 and type(binder.options.quotes_hpos) is int
+        seconds.setValue(8.0)
+        clock.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 1
+        clock.advance(1)
+        assert len(writes) == 2
+        now = _prefs.file_options()
+        assert now.slideshow_seconds == 8.0 and type(binder.options.slideshow_seconds) is float
+        assert _prefs.raw_option(rig.conf, "slideshow_seconds") == ["8.0"]
+    finally:
+        binder.close()
+        top.close()
+        top.deleteLater()
+
+
 @pytest.mark.parametrize("case", ["delayed", "coalesce", "slow", "loading", "close",
                                   "window_close", "fresh", "error"])
 def test_pa01_apply_timing(case, make, monkeypatch):

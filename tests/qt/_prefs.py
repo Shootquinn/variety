@@ -127,7 +127,7 @@ TOP = "preferences_variety_dialog"
 # TP-7.2a Behavior, Dialog: the titles in upstream order (`PreferencesVarietyDialog.ui:169`)
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
-STEP_8 = ("slideshow_box", "fetch_box", "filtering_box", "customize_box",
+STEP_8 = ("fetch_box", "filtering_box", "customize_box",  # `slideshow_box` left at `[8.1b1]`
           "tips_and_tricks_box", "changelog_box", "donate_box")
 IN_PLACE = {"filters": "effects_box"}
 # review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
@@ -566,9 +566,17 @@ def _drive_text(dialog, row, start):
 
 
 def _drive_value(dialog, row, start):
+    from PySide6.QtWidgets import QDoubleSpinBox
+
     widget, scale = dialog.find(row.ids[0]), getattr(row, "scale", 1)
+    if isinstance(widget, QDoubleSpinBox):  # TP-8.1 PB-01 [value_float]: a `float` option
+        assert widget.value() == float(start), (row.attr, widget.value(), start)
+        widget.setValue(float(start) + 1.5)
+        return float(start) + 1.5
     assert widget.value() == round(start * scale), (row.attr, widget.value(), start)
-    new = 25 if widget.value() != 25 else 30
+    # the first of these inside the widget's range that is not its value (`slideshow_pan`
+    # ends at 20)
+    new = [n for n in (25, 30, 15) if n <= widget.maximum() and n != widget.value()][0]
     widget.setValue(new)
     return new if scale == 1 else new / scale
 
@@ -588,3 +596,65 @@ def _drive_part(dialog, row, start):
 # part and calls its `on_change`.
 DRIVERS = {"check": _drive_check, "combo": _drive_combo, "time": _drive_time,
            "text": _drive_text, "value": _drive_value, "part": _drive_part}
+
+
+# ---- 8.1: the Slideshow and Downloading pages (TP-8.1, `[8.1b]`) --------------------------------
+# Interface (DECLARED, red stage S3; `tests/qt/test_prefs_slideshow.py`,
+# `tests/qt/test_prefs_downloading.py`):
+# - `variety/qt/preferences/slideshow.py`: `screens()` → `[(name, width, height)]` over
+#   `QGuiApplication.screens()` in device pixels, read by the page at each load;
+#   `build(dialog, page)`. The 12 rows of the page carry `needs="slideshow"`.
+# - `variety/qt/preferences/downloading.py`: `build(dialog, page)`.
+# - Each of `slideshow_custom_chooser` and `fetched_folder_chooser` is a `FolderButton`
+#   under a `FolderChooser`, the part of that id in `dialog.parts`.
+
+# the screens a test gives the Slideshow page
+SCREENS = (("A", 1920, 1080), ("B", 1280, 1024))
+MONITOR_ITEMS = ["All", "1 - A, 1920x1080", "2 - B, 1280x1024"]
+SLIDESHOW_SLIDERS = {"slideshow_fade": (100, 5, 40, "1.00"), "slideshow_zoom": (100, 5, 20, "1.00"),
+                     "slideshow_pan": (20, 1, 5, "0.20")}  # maximum, single step, default, widest
+
+
+def screens_fixture(monkeypatch):
+    """`slideshow.screens` gives `SCREENS`. Call it before the rig is built."""
+    slideshow = importlib.import_module("variety.qt.preferences.slideshow")
+    monkeypatch.setattr(slideshow, "screens", lambda: list(SCREENS))
+    return slideshow
+
+
+def focus_out(widget):
+    """The widget receives `QEvent.Type.FocusOut`, as when the user leaves it."""
+    from PySide6.QtCore import QEvent, Qt
+    from PySide6.QtGui import QFocusEvent
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.sendEvent(widget, QFocusEvent(QEvent.Type.FocusOut,
+                                               Qt.FocusReason.TabFocusReason))
+
+
+def same_folder(a, b):
+    import os
+
+    return (os.path.normcase(os.path.normpath(os.path.expanduser(str(a))))
+            == os.path.normcase(os.path.normpath(os.path.expanduser(str(b)))))
+
+
+def folder_answers(monkeypatch):
+    """`_blocking.get_existing_directory` gives the next text of the returned list;
+    `asked` of the list's owner is not kept: a test reads the option."""
+    from variety.qt import _blocking
+
+    answers = []
+    monkeypatch.setattr(_blocking, "get_existing_directory",
+                        lambda parent, title, folder: answers.pop(0))
+    return answers
+
+
+def refuse_access(monkeypatch, folder):
+    """`os.access` gives False for `folder` in every mode and the real answer elsewhere."""
+    import os
+
+    real = os.access
+    monkeypatch.setattr(os, "access", lambda path, mode, **kwargs: False if (
+        os.path.normcase(str(path)) == os.path.normcase(str(folder))) else real(
+            path, mode, **kwargs))

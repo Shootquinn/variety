@@ -381,3 +381,81 @@ def test_ax01_preferences_quotes(tmp_path, watchdog):  # noqa: F811
     FIX-117: the accessible name of each of the two swatch buttons, on the widget and in
     the row met, equals `<label>: <r>, <g>, <b>` of the loaded option (`SWATCHES`)."""
     _ax01_tab("quotes", tmp_path)
+
+
+# ---- AX-01, Slideshow and Downloading tabs (TP-8.1, `[8.1b]`; [Q-24] C8) ------------------------
+# Roles outside `ROLES`, MEASURED offscreen at S3 (`cr_scratch/step8_logs/S3/p_roles.out.json`;
+# TP-8.1 UNVERIFIED (4)): a `QDoubleSpinBox` reports `SpinBox`, a `QPlainTextEdit`
+# `EditableText`.
+
+SLIDESHOW_ROLES = {
+    "slideshow_favorites_enabled": "CheckBox", "slideshow_sources_enabled": "CheckBox",
+    "slideshow_downloads_enabled": "CheckBox", "slideshow_custom_enabled": "CheckBox",
+    "slideshow_custom_chooser": "Button", "slideshow_sort_order": "ComboBox",
+    "slideshow_monitor": "ComboBox", "slideshow_mode": "ComboBox",
+    "slideshow_seconds": "SpinBox", "slideshow_fade": "Slider", "slideshow_zoom": "Slider",
+    "slideshow_pan": "Slider", "btn_slideshow_reset": "Button", "btn_slideshow_start": "Button"}
+DOWNLOADING_ROLES = {"fetched_folder_chooser": "Button", "clipboard_enabled": "CheckBox",
+                     "clipboard_use_whitelist": "CheckBox", "clipboard_hosts": "EditableText"}
+# control id → the id of the widget whose text its name holds; `.ui:2171` `label34`, `:2184`;
+# `:2246` `label75`, `:2259`; `:2282` `label77`, `:2295`; `:2371` `label79`, `:2384`; `:2714`
+# `label15`, `:2726`; the custom folder button follows its check box (`:2111`, `:2129`)
+NAMED_BY_81 = {"slideshow_sort_order": "label34", "slideshow_monitor": "label75",
+               "slideshow_mode": "label77", "slideshow_seconds": "label79",
+               "fetched_folder_chooser": "label15",
+               "slideshow_custom_chooser": "slideshow_custom_enabled"}
+BUDDIES_81 = ("slideshow_sort_order", "slideshow_monitor", "slideshow_mode",
+              "slideshow_seconds", "fetched_folder_chooser")
+TABS_81 = {"slideshow": ("slideshow_box", "Slideshow", SLIDESHOW_ROLES),
+           "downloading": ("fetch_box", "Downloading", DOWNLOADING_ROLES)}
+
+
+def _ax01_tab_81(tab, tmp_path):
+    from PySide6.QtWidgets import QLabel
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    page, title, roles = TABS_81[tab]
+    rig = _prefs.rig(tmp_path / "profile", conf="clipboard_enabled = True\n",
+                     scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert page in bindings.DONE_TABS, bindings.DONE_TABS
+        top.select_page(page)
+        ids = {row["id"] for row in _prefs.entries(bindings.DONE_TABS)}
+        seen = []
+        failures = ax_failures(top, ids, seen)
+        for row in seen:
+            print("AX-01 preferences %s: %s role %s name %r" % ((tab,) + row))
+        assert failures == [], failures
+        met = {label.split(" (")[0]: (role, name) for label, role, name in seen}
+        assert {name: met.get(name, (None, ""))[0] for name in roles} == roles
+        assert all(met[name][1].strip() for name in roles), met
+        assert ("PageTabList", title) in [(r, n.replace("&", "")) for r, n in met.values()]
+        for control, source in NAMED_BY_81.items():
+            if control not in roles:
+                continue
+            named_by = _dialogs.child(top, source)
+            text = named_by.text().replace("&", "").strip().rstrip(":").strip()
+            if source == "slideshow_custom_enabled":
+                text = text.split(" (")[0]  # "Custom folder"
+            assert text and text in met[control][1], (control, text, met[control])
+            if control in BUDDIES_81:
+                assert isinstance(named_by, QLabel) and named_by.buddy() is _dialogs.child(
+                    top, control), (control, named_by.buddy())
+    finally:
+        rig.close()
+
+
+def test_ax01_preferences_slideshow(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Slideshow (RED-B; `[8.1b]`), on the built, unshown Preferences dialog of a rig
+    with the slideshow capability, the Slideshow page current: no line from `ax_failures`
+    over the ids of `_prefs.entries(DONE_TABS)`; the row met each id of `SLIDESHOW_ROLES`
+    with that role and a name (`slideshow_seconds` as `SpinBox`); the three combo boxes and
+    `slideshow_seconds` are the buddies of `label34`, `label75`, `label77` and `label79`
+    and their names hold those texts; the name of `slideshow_custom_chooser` holds "Custom
+    folder"; the tab bar is a `PageTabList` named "Slideshow"."""
+    _ax01_tab_81("slideshow", tmp_path)

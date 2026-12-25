@@ -2075,7 +2075,9 @@ def test_cs12_step_7_3(case, sweep_73):
         assert _column_failures({"widgets": fonts["widgets"][:1]}, "clock") == [
             "font button x: {'clock_font': 111}"]
         capture = _module()
-        assert capture.STEP_TABS == {"7_2": STEP_TABS_72, "7_3": STEP_TABS_73}
+        # the two steps of Step 7; a later step adds its key (S3, TP-8.1 CS-15)
+        assert {step: capture.STEP_TABS[step] for step in ("7_2", "7_3")} == {
+            "7_2": STEP_TABS_72, "7_3": STEP_TABS_73}
         failures = {}
         for state in STATES:
             sides = _sides_73(sweep_73, (state,), tabs=TABS_73)

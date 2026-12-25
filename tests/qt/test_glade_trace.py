@@ -508,10 +508,12 @@ def _gt02_tab(tab, case, tmp_path):
         elif case == "reverse":
             labels = _prefs.value_labels(rows)
             if tab == "quotes":
-                # standard A7: a `GtkScale` is a `QSlider` with a value label
-                assert labels == {name + "_value" for name in SCALES}, labels
-                assert {name: found.get(name) for name in labels} == dict.fromkeys(
-                    labels, "QLabel")
+                # standard A7: a `GtkScale` is a `QSlider` with a value label. The page's
+                # own entries are read (S3, TP-8.1: Slideshow holds three more scales)
+                mine = _prefs.value_labels(own)
+                assert mine == {name + "_value" for name in SCALES}, mine
+                assert {name: found.get(name) for name in mine} == dict.fromkeys(
+                    mine, "QLabel")
                 assert set(boxes) <= set(found), sorted(set(boxes) - set(found))
             assert [name for name in extra if name not in labels] == [], extra
         else:
@@ -559,3 +561,145 @@ def test_gt02_preferences_quotes(case, tmp_path, watchdog):  # noqa: F811
     criterion; `quotes_change_enabled`, with two handlers on `toggled`, has two; each quote source
     check box has a `toggled` receiver."""
     _gt02_tab("quotes", case, tmp_path)
+
+
+# ---- GT-02, Slideshow and Downloading tabs (TP-8.1, `[8.1b]`; NR-4) -----------------------------
+# The handlers the entries of each page list on a widget, sorted. The three `GtkScale` entries
+# and `slideshow_sources_enabled` list none: the scales' `value-changed` handlers sit on
+# their `GtkAdjustment` (`.ui:84-104`), and the check box has none upstream (SLS-1).
+
+SLIDESHOW_HANDLERS = [
+    ("btn_slideshow_reset", "clicked"), ("btn_slideshow_start", "clicked"),
+    ("slideshow_custom_enabled", "toggled"), ("slideshow_downloads_enabled", "toggled"),
+    ("slideshow_favorites_enabled", "toggled"), ("slideshow_mode", "changed"),
+    ("slideshow_monitor", "changed"), ("slideshow_seconds", "value-changed"),
+    ("slideshow_sort_order", "changed")]
+DOWNLOADING_HANDLERS = [
+    ("clipboard_enabled", "toggled"), ("clipboard_enabled", "toggled"),
+    ("clipboard_hosts", "focus-out-event"), ("clipboard_use_whitelist", "toggled"),
+    ("clipboard_use_whitelist", "toggled")]
+SCALES_81 = ("slideshow_fade", "slideshow_zoom", "slideshow_pan")
+# `glade_trace.SIGNALS` gives `valueChanged(int)` for `value-changed` and
+# `editingFinished()` for `focus-out-event`; a `QDoubleSpinBox` emits `valueChanged(double)`
+# and a `QPlainTextEdit` has no `editingFinished`. The two handlers are read here by their
+# own rule: (id, signal) -> the Qt signal with a receiver, or None for an event the page
+# takes (`clipboard_hosts`: DN-01 [hosts_focus_out] posts the apply on `FocusOut`).
+OWN_RULE_81 = {("slideshow_seconds", "value-changed"): "valueChanged(double)",
+               ("clipboard_hosts", "focus-out-event"): None}
+TABS_81 = {
+    "slideshow": ("slideshow_box", SLIDESHOW_HANDLERS, {
+        "slideshow_favorites_enabled": "QCheckBox", "slideshow_sources_enabled": "QCheckBox",
+        "slideshow_downloads_enabled": "QCheckBox", "slideshow_custom_enabled": "QCheckBox",
+        "slideshow_custom_chooser": "QPushButton", "error_fetched1": "QLabel",
+        "slideshow_sort_order": "QComboBox", "slideshow_monitor": "QComboBox",
+        "slideshow_mode": "QComboBox", "slideshow_seconds": "QDoubleSpinBox",
+        "slideshow_fade": "QSlider", "slideshow_zoom": "QSlider", "slideshow_pan": "QSlider",
+        "btn_slideshow_reset": "QPushButton", "btn_slideshow_start": "QPushButton",
+        "label80": "QLabel"}),
+    "downloading": ("fetch_box", DOWNLOADING_HANDLERS, {
+        "fetched_folder_chooser": "QPushButton", "error_fetched": "QLabel",
+        "clipboard_enabled": "QCheckBox", "clipboard_use_whitelist": "QCheckBox",
+        "clipboard_hosts": "QPlainTextEdit", "label12": "QLabel", "label15": "QLabel",
+        "label16": "QLabel", "label17": "QLabel", "label18": "QLabel"}),
+}
+# the texts of the two labels that describe a drop on the launcher icon (Open DD-8)
+DROP_LABELS = {"label16": "Drag and drop", "label17": "Variety's icon in the launcher"}
+
+
+def _gt02_tab_81(tab, case, tmp_path):
+    from PySide6.QtCore import SIGNAL
+    from PySide6.QtWidgets import QLabel, QWidget
+
+    from tests._harness import glade_trace
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    page, handlers, classes = TABS_81[tab]
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        top = rig.prefs
+        assert page in bindings.DONE_TABS, bindings.DONE_TABS
+        jumble = _prefs.quote_fixture(rig)
+        rows = _prefs.entries(bindings.DONE_TABS)
+        names = _prefs.repeated_names(_prefs.file_options(), jumble)
+        want = glade_trace.expected(rows, names)
+        walked = walk_with_actions(top)
+        found = {w["objectName"]: w["class"] for w in walked if w["objectName"]}
+        missing, extra, wrong = glade_trace.trace(rows, walked, _dialogs.waivers(), names)
+        own = [row for row in rows if (row.get("tab") or {}).get("id") == page]
+        assert len(own) == {"slideshow": 46 + 1, "downloading": 16 + 1}[tab], len(own)
+        if case == "forward":
+            assert set(classes) <= set(want), sorted(set(classes) - set(want))
+            assert (missing, wrong) == ([], []), (missing, wrong)
+            assert {name: found.get(name) for name in classes} == classes
+            texts = {row["id"]: row["label"] for row in own
+                     if row["class"] == "GtkLabel" and not row.get("tab_label")}
+            shown = {name: _dialogs.child(top, name, QLabel).text() for name in texts}
+            unlike = {name: (shown[name], text) for name, text in texts.items()
+                      if (text or "").strip() and (text or "").strip()[:20] not in
+                      shown[name].replace("&&", "&")}
+            assert unlike == {}, unlike
+            if tab == "slideshow":
+                assert shown["error_fetched1"] == ""
+            else:
+                assert all(shown[name].startswith(text) for name, text in DROP_LABELS.items())
+        elif case == "reverse":
+            mine = _prefs.value_labels(own)
+            assert mine == {name + "_value" for name in SCALES_81 if tab == "slideshow"}
+            assert {name: found.get(name) for name in mine} == dict.fromkeys(mine, "QLabel")
+            assert [name for name in extra if name not in _prefs.value_labels(rows)] == [], extra
+            inside = [w.objectName() for w in top.pages[page].findChildren(QWidget)
+                      if w.objectName() and not w.objectName().startswith("qt_")
+                      and w.objectName() not in want and w.objectName() not in mine]
+            assert inside == [], inside
+        else:
+            listed = sorted((row["id"], h["signal"]) for row in own
+                            if glade_trace.needs_widget(row["class"])
+                            for h in row.get("handlers") or ())
+            assert listed == handlers, listed
+            by_signal, plain = [], []
+            for row in own:
+                if not glade_trace.needs_widget(row["class"]):
+                    continue
+                kept = [h for h in row.get("handlers") or ()
+                        if (row["id"], h["signal"]) not in OWN_RULE_81]
+                by_signal += [(row["id"], OWN_RULE_81[(row["id"], h["signal"])])
+                              for h in row.get("handlers") or ()
+                              if (row["id"], h["signal"]) in OWN_RULE_81]
+                plain.append(dict(row, handlers=kept))
+            assert _unconnected(top, plain) == []
+            loose = ["%s: %s" % (name, signal) for name, signal in by_signal
+                     if signal and _dialogs.child(top, name).receivers(SIGNAL(signal)) < 1]
+            if tab == "slideshow":
+                # the adjustments' `value-changed` handlers and the SLS-1 check box
+                loose += [name for name in SCALES_81
+                          if _dialogs.child(top, name).receivers(SIGNAL("valueChanged(int)")) < 1]
+                if _dialogs.child(top, "slideshow_sources_enabled").receivers(
+                        SIGNAL("toggled(bool)")) < 1:
+                    loose.append("slideshow_sources_enabled")
+            else:
+                # two handlers on `toggled`: the apply and the sensitivity pass
+                if _dialogs.child(top, "clipboard_enabled").receivers(
+                        SIGNAL("toggled(bool)")) < 2:
+                    loose.append("clipboard_enabled: second receiver")
+            assert loose == [], loose
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_slideshow(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Slideshow (RED-B; `[8.1b]`), on the built, unshown Preferences dialog of a
+    rig with the slideshow capability; `slideshow_box` is in `DONE_TABS`; the page has 46
+    manifest entries and one hand row. [forward] 0 missing, 0 wrong class; the 16 ids of
+    `TABS_81` have its classes (`slideshow_seconds` a `QDoubleSpinBox`, the three scales
+    `QSlider`); each label of the page shows its manifest text and `error_fetched1` shows
+    none. [reverse] 0 extra: the three value labels `<id>_value` are `QLabel` with no entry
+    of their own (standard A7), and the page holds no other named widget without an entry.
+    [handlers] the handlers listed on the page's widgets are `SLIDESHOW_HANDLERS`; each
+    has a receiver by the TP-7.1d criterion, `slideshow_seconds` on `valueChanged(double)`;
+    each of the three sliders has a `valueChanged(int)` receiver and
+    `slideshow_sources_enabled` a `toggled` receiver (SLS-1)."""
+    _gt02_tab_81("slideshow", case, tmp_path)

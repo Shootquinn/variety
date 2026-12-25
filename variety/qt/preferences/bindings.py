@@ -74,6 +74,17 @@ with `scale` 1 and `value() / scale` otherwise; `text`, where `ids[0]` is a `QLi
 has no controller and the predicate False: `evaluate()` disables the objects of the part's
 `dependents()` (review S16 FIX-106).
 
+Slideshow page (TP-8.1, `[8.1b1]`; `slideshow_box` joins `DONE_TABS`; upstream `:236-287`,
+`:1091-1130`): 12 rows, each with `needs="slideshow"`. Four `check`;
+`slideshow_custom_folder` (`part`, a `FolderChooser` that writes a folder only while it can
+be read, `:1099-1100`); `slideshow_sort_order` and `slideshow_mode` (`combo` with `first`:
+a value that is no item shows the first item, `:244-255`, `:273-282`); `MONITOR_ROW`
+(`custom`: the load fills the combo from `slideshow.monitor_items()` and selects the stored
+index, the first entry for anything else; the save writes `"All"` or the index as an
+`int`); four `value` rows: `slideshow_seconds` on a `QDoubleSpinBox` (a `value` row on a
+widget whose `value()` is a `float` loads and writes a `float`, `:1127`) and the three
+sliders with `scale` 100.
+
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None)`: `find(id)` gives the
 widget (or the part) of an id; `shell` gives the facade, the scheduler and `alert`; `caps` is
 the `Capabilities` the dialog read (`[8.1a]`, CAP-1).
@@ -122,10 +133,11 @@ LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
-DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box")
+DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box")
 GENERAL = "general_tab_box"
 QUOTES = "quotes_box"
 CLOCK = "clock_box"
+SLIDESHOW = "slideshow_box"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -142,6 +154,7 @@ class Row:
     after: Optional[Callable[..., Any]] = None
     scale: int = 1
     needs: Optional[str] = None  # a `Capabilities` field; the row is in force while it is true
+    first: bool = False  # a `combo` row: a value that is no item shows the first item
 
     def __post_init__(self):
         if self.apply is None:
@@ -190,6 +203,31 @@ def _percent_after(binder, options):
     binder.shell.apply_text_size()
 
 
+def _monitor_load(binder, options):
+    """Upstream `:257-271`: `All`, one entry per screen, then the stored index; a value that
+    is no index of the list shows `All`."""
+    from variety.qt.preferences import slideshow  # the page module imports this one
+
+    combo = binder.find("slideshow_monitor")
+    combo.blockSignals(True)
+    combo.clear()
+    for text in slideshow.monitor_items():
+        combo.addItem(text)
+    try:
+        index = int(options.slideshow_monitor)
+    except (TypeError, ValueError):
+        index = 0
+    combo.setCurrentIndex(index if 0 <= index < combo.count() else 0)
+    combo.blockSignals(False)
+
+
+def _monitor_save(binder, options):  # upstream `:1113-1116`
+    index = binder.find("slideshow_monitor").currentIndex()
+    options.slideshow_monitor = "All" if index <= 0 else index
+
+
+MONITOR_ROW = Row("slideshow_monitor", ("slideshow_monitor",), SLIDESHOW, "custom",
+                  load=_monitor_load, save=_monitor_save, needs="slideshow")
 AUTOSTART_ROW = Row(None, ("autostart",), GENERAL, "custom", source="platform",
                     load=_autostart_load, after=_autostart_after)
 TEXT_SIZE_ROW = Row("text_size_percent", ("text_size_percent",), GENERAL, "custom",
@@ -228,6 +266,29 @@ TABLE = [
     Row("quotes_disabled_sources", ("quote_source_<name>",), QUOTES, "part"),
     Row("quotes_tags", ("quotes_tags",), QUOTES, "text"),
     Row("quotes_authors", ("quotes_authors",), QUOTES, "text"),
+    # the Slideshow page, built only with `caps.slideshow` (upstream `:236-287`, `:1091-1130`)
+    Row("slideshow_sources_enabled", ("slideshow_sources_enabled",), SLIDESHOW, "check",
+        needs="slideshow"),
+    Row("slideshow_favorites_enabled", ("slideshow_favorites_enabled",), SLIDESHOW, "check",
+        needs="slideshow"),
+    Row("slideshow_downloads_enabled", ("slideshow_downloads_enabled",), SLIDESHOW, "check",
+        needs="slideshow"),
+    Row("slideshow_custom_enabled", ("slideshow_custom_enabled",), SLIDESHOW, "check",
+        needs="slideshow"),
+    Row("slideshow_custom_folder", ("slideshow_custom_chooser",), SLIDESHOW, "part",
+        needs="slideshow"),
+    Row("slideshow_sort_order", ("slideshow_sort_order",), SLIDESHOW, "combo",
+        needs="slideshow", first=True),
+    MONITOR_ROW,
+    Row("slideshow_mode", ("slideshow_mode",), SLIDESHOW, "combo", needs="slideshow",
+        first=True),
+    Row("slideshow_seconds", ("slideshow_seconds",), SLIDESHOW, "value", needs="slideshow"),
+    Row("slideshow_fade", ("slideshow_fade",), SLIDESHOW, "value", scale=100,
+        needs="slideshow"),
+    Row("slideshow_zoom", ("slideshow_zoom",), SLIDESHOW, "value", scale=100,
+        needs="slideshow"),
+    Row("slideshow_pan", ("slideshow_pan",), SLIDESHOW, "value", scale=100,
+        needs="slideshow"),
 ]
 
 
@@ -400,11 +461,14 @@ class Binder:
             self.find(row.ids[0]).setChecked(bool(value))
         elif row.kind == "combo":
             combo = self.find(row.ids[0])
-            combo.setCurrentIndex(combo.findData(value))
+            index = combo.findData(value)
+            combo.setCurrentIndex(0 if index < 0 and row.first else index)
         elif row.kind == "part":
             self.find(row.ids[0]).load(value)
         elif row.kind == "value":
-            self.find(row.ids[0]).setValue(round(value * row.scale))
+            widget, shown = self.find(row.ids[0]), value * row.scale
+            # a `QDoubleSpinBox` (it has `decimals`) holds a `float`
+            widget.setValue(float(shown) if hasattr(widget, "decimals") else round(shown))
         elif row.kind == "text":
             self.find(row.ids[0]).setText(str(value))
         elif row.kind == "time":
@@ -433,7 +497,8 @@ class Binder:
             setattr(options, row.attr, part.save(getattr(options, row.attr)))
         elif row.kind == "value":
             held = self.find(row.ids[0]).value()
-            setattr(options, row.attr, int(held) if row.scale == 1 else held / row.scale)
+            whole = row.scale == 1 and not isinstance(held, float)
+            setattr(options, row.attr, int(held) if whole else held / row.scale)
         elif row.kind == "text":
             setattr(options, row.attr, self.find(row.ids[0]).text())
         elif row.kind == "time":

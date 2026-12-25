@@ -324,3 +324,125 @@ def test_pfr01_round_trip_quotes(attr, tmp_path, monkeypatch, watchdog):  # noqa
     `time` and `text` rows are `slow`, the others `fast`. Per option: the criterion of
     PFR-01 Clock; a `value` option is an `int` in the file."""
     _round_trip_73("quotes_box", QUOTES_KINDS, attr, tmp_path, monkeypatch)
+
+
+# ---- PFR-01, Slideshow and Downloading (TP-8.1, `[8.1b]`; W2-SE2 N-9) ---------------------------
+# The hand lists of the two tabs (upstream `variety/PreferencesVarietyDialog.py:147-150`,
+# `:236-287` load, `:981-988`, `:1091-1130` apply). `check`, `combo` and `value` rows go
+# through `_prefs.DRIVERS`; the two folder parts, the monitor combo and the hosts edit have
+# the drivers below. Interface: `tests/qt/_prefs.py` (8.1), `tests/qt/test_prefs_slideshow.py`,
+# `tests/qt/test_prefs_downloading.py`.
+
+SLIDESHOW_KINDS = {
+    "slideshow_sources_enabled": "check", "slideshow_favorites_enabled": "check",
+    "slideshow_downloads_enabled": "check", "slideshow_custom_enabled": "check",
+    "slideshow_custom_folder": "part", "slideshow_sort_order": "combo",
+    "slideshow_monitor": "custom", "slideshow_mode": "combo", "slideshow_seconds": "value",
+    "slideshow_fade": "value", "slideshow_zoom": "value", "slideshow_pan": "value"}
+DOWNLOADING_KINDS = {"fetched_folder": "part", "clipboard_enabled": "check",
+                     "clipboard_use_whitelist": "check", "clipboard_hosts": "custom"}
+SCALES_81 = {"slideshow_seconds": 1, "slideshow_fade": 100, "slideshow_zoom": 100,
+             "slideshow_pan": 100}
+# the defaults of a new profile (`variety/Options.py:697-700`, `:760-771`); a folder is
+# compared with the path the default names
+DEFAULTS_81 = {
+    "slideshow_sources_enabled": True, "slideshow_favorites_enabled": True,
+    "slideshow_downloads_enabled": False, "slideshow_custom_enabled": False,
+    "slideshow_sort_order": "Random", "slideshow_monitor": "All",
+    "slideshow_mode": "Fullscreen", "slideshow_seconds": 6, "slideshow_fade": 0.4,
+    "slideshow_zoom": 0.2, "slideshow_pan": 0.05, "clipboard_enabled": False,
+    "clipboard_use_whitelist": True,
+    "clipboard_hosts": ["wallhaven.cc", "ns223506.ovh.net", "wallpapers.net", "imgur.com",
+                        "deviantart.com", "interfacelift.com", "vladstudio.com"]}
+FOLDERS_81 = {"slideshow_custom_folder": "slideshow_custom_chooser",
+              "fetched_folder": "fetched_folder_chooser"}
+
+
+def _round_trip_81(tab, kinds, attr, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QPlainTextEdit
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    assert tab in bindings.DONE_TABS, bindings.DONE_TABS
+    if tab == "slideshow_box":
+        _prefs.screens_fixture(monkeypatch)
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler(), slideshow=True)
+    try:
+        dialog, clock = rig.prefs, rig.scheduler
+        rows = {a: row for a, row in _prefs.bound(bindings.TABLE).items() if row.tab == tab}
+        assert {a: row.kind for a, row in rows.items()} == kinds, rows
+        assert {row.apply for row in rows.values()} == {"fast"}
+        assert {row.source for row in rows.values()} == {"options"}
+        assert {row.needs for row in rows.values()} == {
+            "slideshow" if tab == "slideshow_box" else None}
+        assert {a: row.scale for a, row in rows.items() if row.kind == "value"} == {
+            a: scale for a, scale in SCALES_81.items() if a in rows}
+        row = rows[attr]
+        start = getattr(_prefs.file_options(), attr)
+        clock.advance(bindings.LOADING_MS)
+        writes = _prefs.count_writes(monkeypatch)
+        if attr in FOLDERS_81:
+            assert row.ids == (FOLDERS_81[attr],), row.ids
+            chooser = dialog.find(row.ids[0])
+            assert chooser is dialog.parts[row.ids[0]]
+            assert _prefs.same_folder(chooser.get_folder(), start), (chooser.get_folder(), start)
+            want = tmp_path / "picked folder"
+            want.mkdir()
+            chooser.set_folder(str(want))
+            chooser.on_change()
+        elif attr == "slideshow_monitor":
+            combo = _dialogs.child(dialog, "slideshow_monitor", QComboBox)
+            assert (start, combo.currentIndex()) == (DEFAULTS_81[attr], 0)
+            assert [combo.itemText(i) for i in range(combo.count())] == _prefs.MONITOR_ITEMS
+            combo.setCurrentIndex(2)
+            want = "2"  # the `int` 2 as `Options.read` gives it back (`variety/Options.py:510`)
+        elif attr == "clipboard_hosts":
+            edit = _dialogs.child(dialog, "clipboard_hosts", QPlainTextEdit)
+            assert start == DEFAULTS_81[attr], start
+            assert edit.toPlainText() == "\n".join(start), edit.toPlainText()
+            edit.setPlainText("a.com, c.net\nd.org")
+            clock.advance(5000)
+            assert len(writes) == 0  # the text alone posts no apply (`.ui:2890`)
+            _prefs.focus_out(edit)
+            want = ["a.com", "c.net", "d.org"]
+        else:
+            assert _prefs.plain(start) == DEFAULTS_81[attr], (attr, start)
+            want = _prefs.DRIVERS[row.kind](dialog, row, start)
+            assert want != start, (attr, want)
+        clock.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 0
+        clock.advance(1)
+        assert (len(writes), _prefs.calls(rig, "reload_config")) == (1, 1)
+        if attr == "slideshow_custom_folder":
+            # `Options.read` tests `os.path.isdir` on the collapsed text (`Options.py:489`)
+            got = _prefs.raw_option(rig.conf, attr)
+            assert len(got) == 1 and _prefs.same_folder(got[0], want), (got, want)
+            return
+        got = getattr(_prefs.file_options(), attr)
+        if attr in FOLDERS_81:
+            assert _prefs.same_folder(got, want), (got, want)
+            return
+        assert got == want, (attr, got, want)
+        if attr == "slideshow_monitor":
+            held = dialog.binder.options.slideshow_monitor
+            assert held == 2 and type(held) is int, held
+        if row.kind == "value":
+            assert type(got) is float and type(getattr(dialog.binder.options, attr)) is float
+    finally:
+        rig.close()
+
+
+@pytest.mark.parametrize("attr", sorted(SLIDESHOW_KINDS))
+def test_pfr01_round_trip_slideshow(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Slideshow (RED-B; `[8.1b]`), on a rig with the slideshow capability and the
+    two screens of `_prefs.SCREENS`. `slideshow_box` is in `DONE_TABS` and the `TABLE` rows
+    of the tab are the 12 of `SLIDESHOW_KINDS`: four `check`, one `part` (the folder
+    chooser), two `combo`, one `custom` (the monitor), four `value` (`slideshow_seconds`
+    with `scale` 1, the three sliders with 100); each `fast`, source `options`,
+    `needs="slideshow"`. Per option: the default of a new profile shows, the driver sets
+    another value, 0 `write` one millisecond before 100 ms, one `write` and one
+    `reload_config` at it, and a fresh `Options` read holds the value; a `value` option is
+    a `float`; `slideshow_monitor` at index 2 is the `int` 2 on the options written;
+    `slideshow_custom_folder` is read from the file's text."""
+    _round_trip_81("slideshow_box", SLIDESHOW_KINDS, attr, tmp_path, monkeypatch)

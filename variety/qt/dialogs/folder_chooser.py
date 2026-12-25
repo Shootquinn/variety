@@ -13,7 +13,9 @@ FIX-66): `load(value)` sets the folder with `~` expanded, `save(current)` return
 (`current` while none is set). `error` (review S16 FIX-90) is an optional label of the
 dialog: after a pick it reads "No write permissions" while `os.access(folder, os.W_OK)` is
 False and is empty otherwise (upstream `variety/PreferencesVarietyDialog.py:1207-1212`);
-`clear_error()` empties it (upstream `close`, `:927`).
+`clear_error()` empties it (upstream `close`, `:927`). `access` (`[8.1b1]`) is an optional
+`os.access` mode: `save(current)` returns `current` while the folder fails
+`os.access(folder, access)` (upstream `:1099-1100`, the slideshow folder with `os.R_OK`).
 
 `FolderButton(parent=None)` (review S16 FIX-88) is the push button of a chooser on a page
 that scrolls. `set_path(text)` gives it the path to show: the button shows it whole while it
@@ -95,10 +97,11 @@ class FolderButton(QPushButton):
 
 
 class FolderChooser:
-    def __init__(self, button, on_change=None, error=None):
+    def __init__(self, button, on_change=None, error=None, access=None):
         self.button = button
         self.on_change = on_change
         self.error = error
+        self.access = access
         self.folder = None
         button.setIcon(button.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon))
         button.setAccessibleName(_("Choose a folder"))
@@ -121,7 +124,11 @@ class FolderChooser:
         self.set_folder(os.path.expanduser(value))
 
     def save(self, current):
-        return current if self.folder is None else self.folder
+        if self.folder is None:
+            return current
+        if self.access is not None and not os.access(self.folder, self.access):
+            return current
+        return self.folder
 
     def set_sensitive(self, sensitive):
         self.button.setEnabled(sensitive)
