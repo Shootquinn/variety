@@ -17,7 +17,11 @@ check boxes, `:1067-1086` apply, `:1170-1176` the interval's sensitivity).
 - `label43`: `quotes_hpos`, `quotes_width` and `quotes_vpos`, each between its two end
   labels, one a row. Declared difference: Glade puts `quotes_width` (`box32`, `.ui:1399`) in
   the row of `quotes_hpos`; three rows keep the page inside 640 px with no horizontal
-  scroll bar (standard row Fit);
+  scroll bar (standard row Fit). The four slider rows and the heading `label43` between
+  them are rows of one `Page.grid()` with the columns title, low label, track, value, high
+  label: the tracks share both ends and the values a column, at any text size (review S18
+  FIX-121). The three differences have waiver rows (`box28`, `box32`,
+  `quotes_sources_grid` in `tests/qt/glade_waivers.csv`);
 - `label42`: `label48`, `quotes_sources_grid`, `label49` (the link "More plugins"),
   `label38`, then `quotes_tags` and `quotes_authors` with their labels and examples.
 A GtkScale is a `QSlider` (0 to 100, single step 1, page step 10, `.ui:64-83`) with a
@@ -32,7 +36,11 @@ as the button's icon; `save(current)` returns a tuple of three `int` (`current` 
 was loaded; upstream `:1068-1071`). A click asks `_blocking.get_color(<QColor of the held
 color>, <the button's window>, title)`; a valid `QColor` is held, shown and followed by one
 `on_change()`; None or an invalid `QColor` changes nothing. The button's accessible name is
-`<name>: <r>, <g>, <b>`.
+`<name>: <r>, <g>, <b>`. The swatch is `SWATCH_CHARS` average characters wide and one line
+high, with a frame of one logical pixel in the color of the button palette's role
+`ButtonText`, so a color equal to the button face shows its extent; the control is an
+event filter of its button and draws the swatch again on `FontChange`, `PaletteChange` and
+`StyleChange` (review S18 FIX-120).
 
 `QuoteSources(parent, dialog)` is the part of the `quotes_disabled_sources` row, in
 `dialog.parts` as `quotes_sources_grid` and as `quote_source_<name>` (the id of the option
@@ -49,8 +57,8 @@ checked state and tooltip are as loaded. Declared difference: upstream lays the 
 four a row (`:331`); two a row keep six plugin names inside 640 px.
 """
 
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLineEdit
 from PySide6.QtWidgets import QPushButton, QSlider, QWidget
 
@@ -59,10 +67,14 @@ from variety.qt import _blocking
 from variety.qt.preferences import bindings
 from variety.qt.preferences.clock import font_row
 from variety.qt.preferences.general import UNITS
+from variety.qt.preferences.page import Cell
 from variety.Util import _
 
 SOURCE_COLUMNS = 2
 SWATCH_CHARS = 6  # the swatch's width in average character widths; its height is one line
+# the changes of the button after which the swatch is drawn again (review S18 FIX-120)
+REDRAW_ON = (QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.StyleChange)
+TITLE, LOW, TRACK, VALUE, HIGH = range(5)  # the columns of a slider row (review S18 FIX-121)
 TOOLS = {"FortuneSource": "fortune"}
 INTERVAL_TIP = "Minimum interval is 10 seconds"
 COLOR_TITLE = "Pick a Color"  # the title of the GTK color chooser dialog
@@ -88,14 +100,16 @@ def _name(text):
     return text.strip().rstrip(":").strip()
 
 
-class ColorControl:
+class ColorControl(QObject):
     def __init__(self, button, on_change=None, name="", title=""):
+        super().__init__(button)
         self.button = button
         self.on_change = on_change
         self.name = name
         self.title = title
         self.value = None
         button.clicked.connect(self._clicked)
+        button.installEventFilter(self)
 
     def load(self, value):
         self.value = tuple(int(c) for c in tuple(value)[:3])
@@ -104,15 +118,29 @@ class ColorControl:
     def save(self, current):
         return current if self.value is None else self.value
 
+    def eventFilter(self, watched, event):
+        if (watched is self.button and event.type() in REDRAW_ON
+                and self.value is not None):
+            self._show()
+        return False
+
     def _show(self):
-        metrics = self.button.fontMetrics()
+        button = self.button
+        metrics = button.fontMetrics()
         size = QSize(SWATCH_CHARS * metrics.averageCharWidth(), metrics.height())
-        swatch = QPixmap(size)
-        swatch.fill(QColor(*self.value))
-        self.button.setIcon(QIcon(swatch))
-        self.button.setIconSize(size)
+        ratio = button.devicePixelRatioF()
+        swatch = QPixmap(size * ratio)
+        edge = max(1, round(ratio))  # one logical pixel of frame, in device pixels
+        swatch.fill(button.palette().color(QPalette.ColorRole.ButtonText))
+        painter = QPainter(swatch)
+        painter.fillRect(swatch.rect().adjusted(edge, edge, -edge, -edge),
+                         QColor(*self.value))
+        painter.end()
+        swatch.setDevicePixelRatio(ratio)
+        button.setIcon(QIcon(swatch))
+        button.setIconSize(size)
         if self.name:
-            self.button.setAccessibleName("%s: %d, %d, %d" % ((self.name,) + self.value))
+            button.setAccessibleName("%s: %d, %d, %d" % ((self.name,) + self.value))
 
     def _clicked(self, _checked=False):
         if self.value is None:
@@ -176,19 +204,9 @@ class QuoteSources(QWidget):
             self.on_change()
 
 
-class _Cell:
-    """One cell of a `QGridLayout` as the `layout` of `Page.add` and `Page.label`."""
-
-    def __init__(self, grid, row, column):
-        self.place = (grid, row, column)
-
-    def addWidget(self, widget):
-        grid, row, column = self.place
-        grid.addWidget(widget, row, column)
-
-
 def build(dialog, page):
     body = page.body
+    indent = page.indent()
 
     def row(column):
         layout = QHBoxLayout()
@@ -205,20 +223,19 @@ def build(dialog, page):
         dialog.parts[name] = ColorControl(button, name=_name(_(text)), title=_(COLOR_TITLE))
         return button
 
-    def slider(layout, name):
+    def slider(grid, at, name):
         title_id, title, low_id, low, high_id, high = SLIDERS[name]
-        label = page.label(_(title), title_id, layout)
-        page.label(_(low), low_id, layout)
-        widget = page.add(QSlider(Qt.Orientation.Horizontal, body), name, layout)
+        label = page.label(_(title), title_id, Cell(grid, at, TITLE, indent=indent))
+        page.label(_(low), low_id, Cell(grid, at, LOW))
+        widget = page.add(QSlider(Qt.Orientation.Horizontal, body), name, Cell(grid, at, TRACK))
         widget.setRange(0, 100)
         widget.setSingleStep(1)
         widget.setPageStep(10)
-        layout.setStretchFactor(widget, 1)
         label.setBuddy(widget)
-        value = page.label(str(widget.value()), name + "_value", layout)
+        value = page.label(str(widget.value()), name + "_value", Cell(grid, at, VALUE))
         value.setMinimumWidth(value.fontMetrics().horizontalAdvance(str(widget.maximum())))
         widget.valueChanged.connect(lambda held, value=value: value.setText(str(held)))
-        page.label(_(high), high_id, layout)
+        page.label(_(high), high_id, Cell(grid, at, HIGH))
         return widget
 
     page.heading(_("Quotes"), "label37")
@@ -242,19 +259,20 @@ def build(dialog, page):
     looks = page.indented()
     text_row = row(looks)
     color(text_row, "quotes_text_color", "label54", "Text color: ")
-    font_row(dialog, page, None, "quotes_font", "label50", "Text font: ", "Serif 30",
-             row=text_row)
+    font_row(dialog, page, text_row, text_row, "quotes_font", "label50", "Text font: ",
+             "Serif 30")
     text_row.addStretch(1)
     check("Draw a text shadow", "quotes_text_shadow", looks)
     backdrop = row(looks)
     color(backdrop, "quotes_bg_color", "label51", "Backdrop color: ")
     backdrop.addStretch(1)
-    slider(row(looks), "quotes_bg_opacity")
-
-    page.heading(_("Placement"), "label43")
-    place = page.indented()
-    for name in ("quotes_hpos", "quotes_width", "quotes_vpos"):
-        last = slider(row(place), name)
+    # review S18 FIX-121: the four slider rows are rows of one grid, the heading between
+    scales = page.grid()
+    scales.setColumnStretch(TRACK, 1)
+    slider(scales, 0, "quotes_bg_opacity")
+    page.heading(_("Placement"), "label43", Cell(scales, 1, TITLE, span=HIGH + 1))
+    for at, name in enumerate(("quotes_hpos", "quotes_width", "quotes_vpos"), 2):
+        last = slider(scales, at, name)
 
     page.heading(_("Sources and filtering"), "label42")
     sources = page.indented()
@@ -267,10 +285,10 @@ def build(dialog, page):
     form = QGridLayout()
     sources.addLayout(form)
     for i, (name, label_id, text, example_id, example) in enumerate(FILTERS):
-        label = page.label(_(text), label_id, _Cell(form, i, 0))
-        entry = page.add(QLineEdit(body), name, _Cell(form, i, 1))
+        label = page.label(_(text), label_id, Cell(form, i, 0))
+        entry = page.add(QLineEdit(body), name, Cell(form, i, 1))
         label.setBuddy(entry)
-        page.label(_(example), example_id, _Cell(form, i, 2))
+        page.label(_(example), example_id, Cell(form, i, 2))
     dialog.quotes_tab = (last, more)
     page.end()
 

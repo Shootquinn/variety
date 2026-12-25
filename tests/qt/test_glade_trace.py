@@ -444,6 +444,9 @@ QUOTES_HANDLERS = [
     ("quotes_text_color", "color-set"), ("quotes_text_shadow", "toggled"),
     ("quotes_vpos", "value-changed"), ("quotes_width", "value-changed")]
 SCALES = ("quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos")
+# the Glade containers the Quotes page lays out another way, each with a waiver row of
+# `tests/qt/glade_waivers.csv` (review S18 section 3 row 9, FIX-118)
+LAYOUT_WAIVERS_73 = ("box28", "box32", "quotes_sources_grid")
 TABS_73 = {
     "clock": ("clock_box", CLOCK_HANDLERS,
               {"clock_enabled": "QCheckBox", "clock_font": "QPushButton",
@@ -462,6 +465,8 @@ TABS_73 = {
 
 
 def _gt02_tab(tab, case, tmp_path):
+    import csv
+
     from PySide6.QtCore import SIGNAL
     from PySide6.QtWidgets import QCheckBox
 
@@ -493,6 +498,13 @@ def _gt02_tab(tab, case, tmp_path):
                 assert len(boxes) == 3 and set(boxes) <= set(want), (boxes, sorted(want))
                 assert {name: found.get(name) for name in boxes} == dict.fromkeys(
                     boxes, "QCheckBox")
+                # review S18 FIX-118: the three declared layout differences of the page
+                assert set(LAYOUT_WAIVERS_73) <= {row["id"] for row in own}
+                with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
+                    held = {row["Glade id"]: (row["NR-4 clause"], row["approver"],
+                                              row["sub-task"]) for row in csv.DictReader(f)}
+                assert {name: held.get(name) for name in LAYOUT_WAIVERS_73} == dict.fromkeys(
+                    LAYOUT_WAIVERS_73, ("no removed features", "SWE S18", "7.3b"))
         elif case == "reverse":
             labels = _prefs.value_labels(rows)
             if tab == "quotes":
@@ -538,10 +550,12 @@ def test_gt02_preferences_quotes(case, tmp_path, watchdog):  # noqa: F811
     `QuoteJumble` of `_prefs.quote_fixture`; `quotes_box` is in `DONE_TABS`. The repeated
     row `quote_source_<name>` stands for one check box per plugin of the jumble (three).
     [forward] 0 missing, 0 wrong class; the 14 controls have the classes of `TABS_73` and
-    the three quote source check boxes are `QCheckBox`. [reverse] 0 extra: the four value
-    labels `<id>_value` of the `GtkScale` entries are `QLabel` and have no entry of their
-    own (standard A7: GtkScale → QSlider + value label). [handlers] the handlers listed by
-    the Quotes entries are `QUOTES_HANDLERS`; each has a receiver by the TP-7.1d criterion;
-    `quotes_change_enabled`, with two handlers on `toggled`, has two; each quote source
+    the three quote source check boxes are `QCheckBox`; each id of `LAYOUT_WAIVERS_73` is
+    an entry of the page and has a waiver row with the clause "no removed features", the
+    approver SWE S18 and the sub-task 7.3b (review S18 FIX-118). [reverse] 0 extra: the
+    four value labels `<id>_value` of the `GtkScale` entries are `QLabel` and have no entry
+    of their own (standard A7: GtkScale → QSlider + value label). [handlers] the handlers
+    listed by the Quotes entries are `QUOTES_HANDLERS`; each has a receiver by the TP-7.1d
+    criterion; `quotes_change_enabled`, with two handlers on `toggled`, has two; each quote source
     check box has a `toggled` receiver."""
     _gt02_tab("quotes", case, tmp_path)

@@ -1883,6 +1883,29 @@ SWATCHES_73 = ("quotes_text_color", "quotes_bg_color")
 QUOTE_SOURCES_73 = ("quote_source_Fixture A", "quote_source_Fixture B",
                     "quote_source_UNIX fortune program")
 STEP_TABS_73 = STEP_TABS_72 + ("quotes_box", "clock_box")
+# review S18 FIX-121: the rows that share their columns
+SLIDERS_73 = ("quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos")
+FONT_BUTTONS_73 = ("clock_font", "clock_date_font")
+
+
+def _column_failures(side, tab):
+    """Review S18 FIX-121, from the `geometry` of one Quotes or Clock sidecar: the four
+    sliders of `SLIDERS_73` share x and right edge and their `<id>_value` labels share x;
+    the two font buttons of `FONT_BUTTONS_73` share x. One line per group that does not."""
+    listed = {w["objectName"]: w["geometry"] for w in side["widgets"]}
+    out = []
+
+    def shared(names, what, key):
+        got = {name: key(listed[name]) for name in names if name in listed}
+        if len(got) != len(names) or len(set(got.values())) != 1:
+            out.append("%s: %r" % (what, got))
+
+    if tab == "quotes":
+        shared(SLIDERS_73, "slider x and right edge", lambda g: (g[0], g[0] + g[2]))
+        shared(VALUE_LABELS_73, "value label x", lambda g: g[0])
+    else:
+        shared(FONT_BUTTONS_73, "font button x", lambda g: g[0])
+    return out
 
 
 def _names_73(scales, suffix="", fit=True):
@@ -1991,7 +2014,11 @@ def test_cs12_step_7_3(case, sweep_73):
     `SWATCHES_73` are `QPushButton` entries at least 8 px wide and high, in view (control:
     a planted swatch 0 px wide gives one line); the three `quote_source_<name>` boxes of
     `QUOTE_SOURCES_73` carry their name as `manifest_id` (review S18 FIX-118; control: a
-    planted null gives one line). [fit] `preferences_quotes_fit`
+    planted null gives one line); review S18 FIX-121, by `_column_failures`: on each Quotes
+    sidecar the four sliders share x and right edge and the four value labels share x, on
+    each Clock sidecar the two font buttons share x (controls: a planted slider 1 px
+    shorter, a value label 1 px to the right, a font button 6 px to the left and a missing
+    font button give one line each). [fit] `preferences_quotes_fit`
     and `preferences_clock_fit` at each scale: the standing row Fit with the five buttons
     of `PAGE_BUTTONS_73` as page controls; `save`, `status_message` and the `QTabBar` in
     view inside 640 x 312; every page control in view lies inside the page; each
@@ -2026,6 +2053,27 @@ def test_cs12_step_7_3(case, sweep_73):
         assert swatch["widgets"][5]["objectName"] == "quotes_text_color"
         assert _tab_failures_73(swatch, "quotes", "defaults") == [
             "quotes_text_color: class 'QPushButton', geometry [0, 0, 0, 20]"]
+        # review S18 FIX-121: controls of the column rules
+        columns = {"widgets": [{"objectName": name, "geometry": [200, 20 * i, 300, 18]}
+                               for i, name in enumerate(SLIDERS_73)]
+                   + [{"objectName": name, "geometry": [506, 20 * i, 21, 18]}
+                      for i, name in enumerate(VALUE_LABELS_73)]}
+        assert _column_failures(columns, "quotes") == []
+        columns["widgets"][1]["geometry"] = [200, 20, 299, 18]
+        columns["widgets"][6]["geometry"] = [507, 40, 21, 18]
+        assert _column_failures(columns, "quotes") == [
+            "slider x and right edge: {'quotes_bg_opacity': (200, 500), 'quotes_hpos': "
+            "(200, 499), 'quotes_width': (200, 500), 'quotes_vpos': (200, 500)}",
+            "value label x: {'quotes_bg_opacity_value': 506, 'quotes_hpos_value': 506, "
+            "'quotes_width_value': 507, 'quotes_vpos_value': 506}"]
+        fonts = {"widgets": [{"objectName": "clock_font", "geometry": [111, 96, 130, 24]},
+                             {"objectName": "clock_date_font", "geometry": [111, 126, 128, 24]}]}
+        assert _column_failures(fonts, "clock") == []
+        fonts["widgets"][1]["geometry"][0] = 105
+        assert _column_failures(fonts, "clock") == [
+            "font button x: {'clock_font': 111, 'clock_date_font': 105}"]
+        assert _column_failures({"widgets": fonts["widgets"][:1]}, "clock") == [
+            "font button x: {'clock_font': 111}"]
         capture = _module()
         assert capture.STEP_TABS == {"7_2": STEP_TABS_72, "7_3": STEP_TABS_73}
         failures = {}
@@ -2042,6 +2090,7 @@ def test_cs12_step_7_3(case, sweep_73):
                     found.append("one color")
                 if side["tab"] in NEW_73:
                     found += _tab_failures_73(side, side["tab"], state)
+                    found += _column_failures(side, side["tab"])  # review S18 FIX-121
                 elif side["tab"] == "general":  # `cells_clipped` of `sources` with them
                     found += _general_failures(side, state)
                 # review S16 FIX-107: the size asked for, the indent under each heading,
@@ -2119,7 +2168,8 @@ def test_cs12_step_7_3_runs(case, tmp_path):
     --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the four Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each Quotes
     and Clock sidecar the standing row Sweep, `application_font.point_size` = 9 × the
-    factor and `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 each
+    factor, `text_size.effective` = the factor and the column rules of `_column_failures`
+    (review S18 FIX-121); at text factor 2.25 and scale 1.0 each
     `minimum_size_hint` lies within 640 × 312. [dark] `--color-scheme dark --scales 1.0` →
     exit 0, the file set of one scale, and each of the 12 Preferences sidecars reads
     `color_scheme_requested` `dark` and `color_scheme` `Unknown` (standard row Dark
@@ -2146,6 +2196,7 @@ def test_cs12_step_7_3_runs(case, tmp_path):
         count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
         for stem, (side, png, scale) in sides.items():
             found = _sweep_failures(side, _png_size(png))
+            found += _column_failures(side, side["tab"])  # review S18 FIX-121
             if side["application_font"]["point_size"] != 9 * factor:
                 found.append("application_font %r" % side["application_font"])
             if side["text_size"]["effective"] != factor:

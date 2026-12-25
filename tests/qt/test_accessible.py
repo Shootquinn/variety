@@ -306,6 +306,8 @@ NAMED_BY = {"clock_font": "label47", "clock_date_font": "label29", "quotes_font"
             "quotes_text_color": "label54", "quotes_bg_color": "label51",
             "quotes_bg_opacity": "label53", "quotes_hpos": "label57", "quotes_width": "label44",
             "quotes_vpos": "label61"}
+# the two color swatch buttons and the default of their option (`variety/Options.py`)
+SWATCHES = {"quotes_text_color": (255, 255, 255), "quotes_bg_color": (80, 80, 80)}
 TABS_73 = {"clock": ("clock_box", "Clock", CLOCK_ROLES),
            "quotes": ("quotes_box", "Quotes", QUOTES_ROLES)}
 
@@ -347,6 +349,12 @@ def _ax01_tab(tab, tmp_path):
             assert text and text in met[control][1], (control, text, met[control])
             if roles[control] == "Slider":
                 assert label.buddy() is _dialogs.child(top, control), (control, label.buddy())
+            if control in SWATCHES:  # review S18 FIX-117
+                loaded = tuple(int(c) for c in getattr(_prefs.file_options(), control))[:3]
+                assert loaded == SWATCHES[control], (control, loaded)
+                want = "%s: %d, %d, %d" % ((text,) + loaded)
+                held = _dialogs.child(top, control).accessibleName()
+                assert (held, met[control][1]) == (want, want), (control, held, met[control])
     finally:
         rig.close()
 
@@ -369,5 +377,7 @@ def test_ax01_preferences_quotes(tmp_path, watchdog):  # noqa: F811
     and each quote source check box as `CheckBox` with a name; the names of the font
     control and of the two color buttons hold the text of their labels (`label50`,
     `label54`, `label51`); each of the four sliders is the buddy of its label (`label53`,
-    `label57`, `label44`, `label61`) and its name holds that label's text."""
+    `label57`, `label44`, `label61`) and its name holds that label's text. Review S18
+    FIX-117: the accessible name of each of the two swatch buttons, on the widget and in
+    the row met, equals `<label>: <r>, <g>, <b>` of the loaded option (`SWATCHES`)."""
     _ax01_tab("quotes", tmp_path)

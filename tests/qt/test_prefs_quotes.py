@@ -107,13 +107,18 @@ def test_qt01_quotes_tab(case, make, monkeypatch):
     `_blocking.get_color` replaced by one that returns (10, 200, 30): asked once with the
     white `QColor` of the default, the dialog and a title; 0 `write` at 99 ms, one at 100;
     the option is a sequence of three `int` 10, 200, 30 and the file's text `10 200 30`.
+    Review S18 FIX-120, FIX-117: the four corner pixels of the icon's pixmap have the color
+    of the button palette's role `ButtonText` and its center pixel the option's color,
+    before and after the pick; the accessible name is `Text color: <r>, <g>, <b>` of the
+    held color; a palette with another `ButtonText` set on the button gives corners of that
+    color, and a font of twice the size a wider icon with the same colors.
     [color_cancel] the getter returns None, then an invalid `QColor`: asked twice, 0
     `write` after 5,000 ms, `quotes_bg_color` unchanged. [sliders] each of the four sliders
     is horizontal, 0 to 100, single step 1, page step 10, shows the option's default, and
     the label `<id>_value` holds that number; `setValue(25)` → the label holds 25 and
     after 100 ms the option is 25."""
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QColor
+    from PySide6.QtGui import QColor, QPalette
     from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QSlider
 
     from variety.plugins.builtin.quotes.FortuneSource import FortuneSource
@@ -209,8 +214,34 @@ def test_qt01_quotes_tab(case, make, monkeypatch):
     if case == "color_text":
         button = _dialogs.child(dialog, "quotes_text_color", QPushButton)
         assert dialog.find("quotes_text_color") is dialog.parts["quotes_text_color"]
+
+        def swatch():
+            """The icon's pixmap: (the colors of its four corner pixels, its center color)."""
+            image = button.icon().pixmap(button.iconSize()).toImage()
+            right, low = image.width() - 1, image.height() - 1
+            assert right >= 2 and low >= 2, (image.width(), image.height())
+            corners = {image.pixelColor(x, y).name() for x in (0, right) for y in (0, low)}
+            return corners, image.pixelColor(right // 2, low // 2).name()
+
+        # review S18 FIX-120: a 1 px frame in the button palette's `ButtonText`; FIX-117
+        frame = button.palette().color(QPalette.ColorRole.ButtonText).name()
+        assert frame != "#ffffff", frame
+        assert swatch() == ({frame}, "#ffffff"), (swatch(), frame)
+        assert button.accessibleName() == "Text color: 255, 255, 255", button.accessibleName()
         answers.append(QColor(10, 200, 30))
         button.click()
+        assert swatch() == ({frame}, "#0ac81e"), (swatch(), frame)
+        assert button.accessibleName() == "Text color: 10, 200, 30", button.accessibleName()
+        other = button.palette()
+        other.setColor(QPalette.ColorRole.ButtonText, QColor(200, 0, 100))
+        button.setPalette(other)  # sends `PaletteChange` to the button
+        assert swatch() == ({"#c80064"}, "#0ac81e"), swatch()
+        wide = button.iconSize().width()
+        larger = button.font()
+        larger.setPointSizeF(2 * larger.pointSizeF())
+        button.setFont(larger)  # sends `FontChange`
+        assert button.iconSize().width() > wide, (wide, button.iconSize())
+        assert swatch() == ({"#c80064"}, "#0ac81e"), swatch()
         assert len(asked) == 1 and asked[0][0] == QColor(255, 255, 255), asked
         assert asked[0][1] is dialog and asked[0][2].strip(), asked
         clock.advance(bindings.FAST_MS - 1)

@@ -10,16 +10,22 @@
 - `label52`, the heading "Appearance"; under it `label47` with `clock_font` and `label29`
   with `clock_date_font` (GtkFontButton → a `QPushButton` under a
   `font_control.FontControl`, the part of that id in `dialog.parts`; standard A7), each
-  label the buddy of its button, then the help label `label11` with its two links.
+  label the buddy of its button, then the help label `label11` with its two links. The
+  two font rows are rows of one grid: the labels share a column, so both buttons start at
+  one x and keep their own width (review S18 FIX-121).
 The three rows are in `bindings.TABLE`. The font defaults are those of a new profile
 (`variety/Options.py:735-736`).
 """
 
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QGridLayout, QPushButton
 
 from variety.profile import get_profile_path
 from variety.qt.preferences.font_control import FontControl
+from variety.qt.preferences.page import Cell
 from variety.Util import _
+
+LABEL, BUTTON = 0, 1  # the columns of the font rows; the column after them takes the rest
 
 ENABLED = "Show a nice big digital clock on the desktop, displaying the current time and date"
 # `.ui:1832`, with `{PROFILE_PATH}` for the folder upstream names
@@ -34,19 +40,14 @@ FONTS = (("clock_font", "label47", "Clock font: ", "Serif 70"),
          ("clock_date_font", "label29", "Date font: ", "Serif 30"))
 
 
-def font_row(dialog, page, layout, name, label_id, text, default, row=None):
-    """One font control of a page: the label, then the button, in a new row of `layout`,
-    or in `row` (the Quotes page, `[7.3b]`) with no stretch after them. The `FontControl`
-    is entered in `dialog.parts` under `name`; returns the button."""
-    own = row is None
-    if own:
-        row = QHBoxLayout()
-        layout.addLayout(row)
-    label = page.label(_(text), label_id, row)
-    button = page.add(QPushButton(page.body), name, row)
+def font_row(dialog, page, label_at, button_at, name, label_id, text, default):
+    """One font control of a page: the label added to the layout `label_at`, then the
+    button to `button_at` (a row layout for both on the Quotes page, `[7.3b]`; two cells of
+    one grid here). The `FontControl` is entered in `dialog.parts` under `name`; returns
+    the button."""
+    label = page.label(_(text), label_id, label_at)
+    button = page.add(QPushButton(page.body), name, button_at)
     label.setBuddy(button)
-    if own:
-        row.addStretch(1)
     dialog.parts[name] = FontControl(button, default, name=_(text).strip().rstrip(":").strip())
     return button
 
@@ -58,7 +59,12 @@ def build(dialog, page):
     dialog.clock_enabled.setToolTip(_(ENABLED_TIP).replace("{PROFILE_PATH}", get_profile_path()))
     page.heading(_("Appearance"), "label52")
     fonts = page.indented()
-    for name, label_id, text, default in FONTS:
-        font_row(dialog, page, fonts, name, label_id, text, default)
+    grid = QGridLayout()
+    fonts.addLayout(grid)
+    left = Qt.AlignmentFlag.AlignLeft
+    for at, (name, label_id, text, default) in enumerate(FONTS):
+        font_row(dialog, page, Cell(grid, at, LABEL), Cell(grid, at, BUTTON, alignment=left),
+                 name, label_id, text, default)
+    grid.setColumnStretch(BUTTON + 1, 1)
     page.label(_(HELP), "label11", fonts, wrap=True)
     page.end()
