@@ -3,6 +3,7 @@ REM Variety set_lock_screen hook (example). To use it, copy this file to set_loc
 REM in the same folder and edit it. Variety on Windows does not set the lock screen itself;
 REM when this hook exists and the lock screen option is on, Variety runs it after each
 REM wallpaper change, with a 10 second limit.
+REM The lock screen option is the line "change_lock_screen = True" in variety.conf.
 REM
 REM Values (read them from the environment: quotes and carets arrive intact only there):
 REM   %VARIETY_WALLPAPER%     path of the image

@@ -119,7 +119,10 @@ folder the option keeps its value. `SENSITIVITY` holds the three rows of upstrea
 `:1246-1255`; `VISIBILITY` the seven dependents of `:1238-1271` and the row of
 `change_lock_screen_box`, which has no controller and reads `caps.lock_screen` (LK-1; C9).
 A copy-to row reads the chooser part through `state()`: `is_default()` and, only while
-`copyto_enabled` is checked and a folder is held, `read()` (`customize.copyto_state`).
+`copyto_enabled` is checked and a folder is held, `read()`, the triple the chooser holds.
+Rule (review S17r-9; W2-SE1 F-5): a predicate of `SENSITIVITY` or `VISIBILITY` reads held
+values and calls nothing that touches a file, a process or the platform; a part reads such
+a value where it changes (`CopyToChooser.set_folder`, `refresh`) and holds it.
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None, visibility=VISIBILITY)`:
 `find(id)` gives the widget (or the part) of an id; `shell` gives the facade, the scheduler

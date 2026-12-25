@@ -912,6 +912,7 @@ def _prefs_state(app, out, args, rig, state, ids):
             from variety.qt.preferences import customize
 
             customize.copyto_state = lambda folder: ALL_ON_COPYTO
+            top.find("folder_chooser_copyto").refresh()  # the chooser holds the triple it read
             top.findChild(QComboBox, "icon").setCurrentIndex(ALL_ON_ICON)
         for boxes, views in parts.values():
             for box in boxes:

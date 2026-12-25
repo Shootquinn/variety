@@ -47,7 +47,9 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   `shell.scheduler.call_later(PREVIEW_MS, ...)`; the handle calls
   `shell.thumbs_preview(<selected rows>, focused_image)`. `focus(source, image)` sets
   `focused_image`, the file the next preview shows first. `cancel_preview()` cancels the
-  handle (Preferences close, `PreferencesDialog.shutdown`).
+  handle (Preferences close, `PreferencesDialog.shutdown`). `listing(rows)` gives
+  `(images, folders, order)` for table rows (review S17r-12): the `Shell` calls it with
+  the enabled rows for the Wallpaper Selector and with the selected rows for the preview.
 
 Declared difference: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
 Declared difference: a preview still pending when Preferences closes is canceled (upstream
@@ -63,6 +65,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QStyle, QStyledIt
                                QTableView)
 
 from variety import Texts
+from variety.core import thumbs as core_thumbs
 from variety.Options import Options
 from variety.qt import _blocking
 from variety.qt.dialogs.add_configurable import AddConfigurableDialog
@@ -227,6 +230,21 @@ class Sources:
         """The row as `Options.sources` holds it (upstream `model_row_to_source`, `:835`)."""
         enabled, kind, location = self.model.rows[row]
         return [enabled, kind, Texts.SOURCES[kind][0] if kind in Texts.SOURCES else location]
+
+    def listing(self, rows):
+        """`(images, folders, order)` for the rows `rows`: the locations of the image rows,
+        the folder of each other row that has one, and the order of the folder images
+        (upstream `:841-870`; `VarietyWindow.py:812-822`)."""
+        images, folders = [], []
+        for row in rows:
+            source = self.source(row)
+            if source[1] == Options.SourceType.IMAGE:
+                images.append(source[2])
+            else:
+                folder = self.dialog.shell.facade.get_folder_of_source(source)
+                if folder:
+                    folders.append(folder)
+        return images, folders, core_thumbs.source_order(self.model.rows[row][1] for row in rows)
 
     def state(self):
         selected = self.selected()

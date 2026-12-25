@@ -513,6 +513,8 @@ def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: 
         for state in _prefs.COPYTO_STATES:
             box.setChecked(False)
             held["state"] = state
+            # `[8.3] fix 2` (review S17r-9): the chooser reads the state at `set_folder`
+            chooser.set_folder(chooser.get_folder())
             box.setChecked(True)
             got[state] = _prefs.shown(dialog, dependent)
             want[state] = _prefs.copyto_visible(True, state)[dependent]
@@ -521,6 +523,7 @@ def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: 
             _prefs.same_folder(folder, chooser.get_folder()) for folder in held["asked"])
         for state in (_prefs.COPYTO_OK, (False, False, True)):
             held["state"] = state
+            chooser.set_folder(chooser.get_folder())
             chooser.on_change()
             assert _prefs.shown(dialog, dependent) is _prefs.copyto_visible(
                 True, state)[dependent], state

@@ -157,6 +157,28 @@ def test_tp01_port_members(case, build, tmp_path):
         _hidden(rig)
         assert _showing(rig) == _only(None)
         assert _tray_checks(rig) == _only(None)
+        # `[8.3] fix 2` (review S17r-12; W2-SE1 F-8): the walk over the table's rows is a
+        # member of `Sources`; `shell.py` holds no `_sources_of` and no `Options` name
+        import ast
+        from pathlib import Path
+
+        import variety.qt.shell as shell_mod
+        from variety.qt.preferences.sources import Sources
+
+        tree = ast.parse(Path(shell_mod.__file__).read_text(encoding="utf-8"))
+        names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+        names |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+        names |= {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        names |= {a.asname or a.name for n in ast.walk(tree)
+                  if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+        assert not names & {"_sources_of", "Options", "SourceType"}, names & {
+            "_sources_of", "Options", "SourceType"}
+        assert "listing" in names
+        part = rig.shell.preferences().sources
+        images, folders, order = Sources.listing(part, part.state().enabled)
+        assert images == [single] and str(tmp_path / "dark") not in folders, (images, folders)
+        assert os.path.samefile(folders[0], tmp_path / "shown") and order == "shuffle"
+        assert (images, folders, order) == rig.shell._selector_sources()
         return
 
     if case == "toggle_downloads":
@@ -237,6 +259,19 @@ def test_tp01_port_members(case, build, tmp_path):
         port.thumbs_add("downloads", new)
         _thumbs.settle(rig.scheduler)
         assert second.model.files() == [new] + newest_first
+        # `[8.3] fix 2` (review S17r-13; D-11): a Downloads window over an empty folder is
+        # unshown; the first downloaded file shows it. Known-bad `add_no_show`.
+        port.thumbs_toggle("downloads")
+        _hidden(rig)
+        for name in os.listdir(engine.real_download_folder):
+            os.remove(os.path.join(engine.real_download_folder, name))
+        port.thumbs_toggle("downloads")
+        empty = _shown(rig, "downloads", 0)
+        _thumbs.settle(rig.scheduler)
+        assert empty.isVisible() is False and empty.model.files() == []
+        port.thumbs_add("downloads", new)
+        assert _thumbs.window(rig.shell) is empty and empty.model.files() == [new]
+        assert empty.isVisible() is True
     elif case == "remove":
         port.thumbs_remove(files[2])
 

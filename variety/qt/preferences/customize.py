@@ -40,12 +40,18 @@ the port's chooser can hold a folder that is gone.
 `CopyToChooser(button, default)` is a `FolderChooser` that is also a controller and a
 dependent of the form: `state()` gives the chooser, `dependents()` its button,
 `is_default()` whether the folder is `default()` (the engine's default folder) and `read()`
-`copyto_state(folder)`. The page sets its `on_change`: the form is evaluated again and the
-apply posted (upstream `on_copyto_changed`, `:1250-1272`).
+the held triple. The chooser calls `copyto_state(folder)` at two places (review S17r-9;
+W2-SE1 F-5): in `set_folder` (the load, a chosen folder, `copyto_use_default`) and in
+`refresh()`, which the fix handler calls once after its command. A form evaluation reads the
+held triple and touches no file. The page sets its `on_change`: the form is evaluated again
+and the apply posted (upstream `on_copyto_changed`, `:1250-1272`).
 
 `copyto_fix_permissions` (upstream `:1278-1296`): `Util.superuser_exec("chmod", mode,
-folder)` with `a+`, `r` when the folder cannot be read and `w` when it cannot be written; a
-failure gives one notification (its text names `sudo chmod`: Open FP-1); then `on_change`.
+folder)` with `a+`, `r` when the held triple says the folder cannot be read and `w` when it
+cannot be written; then `refresh()` and `on_change`. `PlatformUnsupported` (the `win32`
+branch of `superuser_exec`; review S17r-10; W2-SE1 F-7) gives one WARNING without a
+traceback and a notification that names the folder's Properties window. Another failure
+gives one notification whose text names `sudo chmod` (upstream `:1290-1294`).
 """
 
 import logging
@@ -59,6 +65,7 @@ from variety.qt import _blocking
 from variety.qt.dialogs.edit_favorite_operations import EditFavoriteOperationsDialog
 from variety.qt.dialogs.folder_chooser import FolderButton, FolderChooser
 from variety.qt.preferences import bindings
+from variety.platform import PlatformUnsupported
 from variety.Util import Util, _
 
 logger = logging.getLogger("variety")
@@ -83,6 +90,8 @@ NO_WRITE = "You don't have write permissions for this folder."
 NO_READ = "Permissions do not allow world readable access to this folder."
 ADJUST = ("Variety can adjust the permissions, but you will have to provide superuser "
           "privileges.")
+UNSUPPORTED = ("Variety cannot change folder permissions on this system. Choose another "
+               "folder, or change its permissions in its Properties window.")
 PRIVACY = ("<b>Privacy warning:</b> To show your wallpaper in a display manager, it may need "
            "read permissions to the image. With this option on, Variety will copy the "
            "wallpapers to a public folder and change their permissions to make them readable "
@@ -128,6 +137,14 @@ class CopyToChooser(FolderChooser):
         super().__init__(button)
         self.default = default
         self.on_state = None
+        self.held = None  # the triple of `copyto_state(folder)`, read by `refresh()`
+
+    def set_folder(self, folder):
+        super().set_folder(folder)
+        self.refresh()
+
+    def refresh(self):
+        self.held = copyto_state(self.folder)
 
     def state(self):
         return self
@@ -140,7 +157,7 @@ class CopyToChooser(FolderChooser):
         return bool(self.folder and default) and self.folder == os.path.normpath(default)
 
     def read(self):
-        return copyto_state(self.folder)
+        return self.held
 
 
 def build(dialog, page):
@@ -255,16 +272,20 @@ def build(dialog, page):
 
     def on_fix(_checked=False):
         folder = chooser.get_folder()
-        _encrypted, can_write, can_read = copyto_state(folder)
+        _encrypted, can_write, can_read = chooser.read()
         mode = "a+" + ("" if can_read else "r") + ("" if can_write else "w")
         try:
             Util.superuser_exec("chmod", mode, folder)
+        except PlatformUnsupported as e:
+            logger.warning("Could not adjust copyto folder permissions: %s", e)
+            facade.show_notification(_("Could not adjust permissions"), _(UNSUPPORTED))
         except Exception:
             logger.exception("Could not adjust copyto folder permissions")
             facade.show_notification(
                 _("Could not adjust permissions"),
                 _('You may try manually running this command:\nsudo chmod %s "%s"')
                 % (mode, folder))
+        chooser.refresh()
         chooser.on_change()
 
     chooser.on_change = on_copyto_changed

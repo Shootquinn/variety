@@ -5,7 +5,7 @@
 scroll=False)`; the title is "Variety Preferences", with " (Profile: <name>)" on a profile
 that is not the default one (upstream `:87-90`). `Shell.preferences()` constructs it, and no
 other code does (QB-02; review S14 FIX-65).
-- `caps`: `shell.platform.capabilities()`, read once at the build (FIX-68).
+- `caps`: `shell.caps`, the value `Shell.__init__` read once (FIX-68; review S17r-8).
 - `notebook`: a `QTabWidget` with the pages of `PAGES` in upstream order; the Slideshow page
   is built only with `caps.slideshow` (upstream `:84-85`). Each page is a `page.Page` (a
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
@@ -100,7 +100,7 @@ class PreferencesDialog(BaseDialog):
         super().__init__("preferences_variety_dialog", _("Variety Preferences") + suffix, parent,
                          scroll=False)
         self.shell = shell
-        self.caps = shell.platform.capabilities()
+        self.caps = shell.caps
         self.notebook = self.add(QTabWidget(self.body), "notebook")
         # review S16 FIX-95: the two scroll buttons of the tab bar cover the tab under them
         for button in self.notebook.tabBar().findChildren(QToolButton):

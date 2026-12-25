@@ -150,6 +150,8 @@ class ThumbsWindow(QWidget):
         self.all_files.insert(0, file)
         self.model.add(file, True)
         self._load([file])
+        if self.model.rowCount():  # review S17r-13: a window over no file is unshown
+            self.show()
 
     def remove(self, file):
         self.all_files = [f for f in self.all_files if f != file]

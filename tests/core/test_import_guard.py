@@ -114,8 +114,8 @@ PLATFORM_ROOTS = ("ctypes", "winreg", "winrt", "msvcrt", "_winapi")
 AG05_SELECTOR = "variety/platform/__init__.py"
 AG05_EXCLUSIONS = {
     ("variety/Util.py", "superuser_exec"):
-        "only caller is the frozen GTK Preferences dialog (PreferencesVarietyDialog.py:1287-1295);"
-        " removed with it at 8.4",
+        "one caller, variety/qt/preferences/customize.py on_fix; raises PlatformUnsupported on"
+        " win32; the function stays in Util",
 }
 
 

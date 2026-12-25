@@ -82,6 +82,10 @@ scheduler handle that a part posted is pending (S8 FIX-1).
 - `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
   (SD-1): a load is stopped before its window is deleted.
 
+Capabilities (review S17r-8; W2-SE1 F-4; QB-06). `caps` is `platform.capabilities()`, read
+once in `__init__` before the tray is built. `Shell.__init__` is the one caller of
+`capabilities()` under `variety/qt/**`; a part reads `shell.caps`.
+
 Pool owner (TP-8.3 `[8.3] fix`; review S17r; W2-SE1 F-1). `pool` is the one `QThreadPool` of
 `variety/qt/**` (QB-02), built here as a child of the application with
 `setMaxThreadCount(THUMBS_THREADS)` and passed by constructor to each `ThumbsWindow` and its
@@ -149,7 +153,6 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QSystemTrayIcon
 
 from variety.core import thumbs as core_thumbs
-from variety.Options import Options
 from variety.qt import _blocking
 from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.dialogs import about, privacy, welcome
@@ -198,6 +201,7 @@ class Shell:
         self._retire = None
         self.pool = QThreadPool(app)
         self.pool.setMaxThreadCount(THUMBS_THREADS)
+        self.caps = platform.capabilities()
         self.tray_icon = QSystemTrayIcon()
         self.watcher = ClipboardWatcher(facade, app.clipboard(), scheduler)
         self.tray = Tray(facade, platform, scheduler, self.tray_icon, self)
@@ -437,7 +441,7 @@ class Shell:
         if not rows:
             return
         self.thumbs_hide(force=True)
-        images, folders, order = self._sources_of(rows)
+        images, folders, order = self.preferences().sources.listing(rows)
         self._thumbs_show(None, folders).list(
             functools.partial(core_thumbs.list_sources, images, folders, order, first))
 
@@ -491,21 +495,7 @@ class Shell:
         order of the folder images (upstream `VarietyWindow.py:812-822`;
         `PreferencesVarietyDialog.py:841-870`)."""
         part = self.preferences().sources
-        return self._sources_of([row for row, source in enumerate(part.model.rows) if source[0]])
-
-    def _sources_of(self, rows):
-        """`(images, folders, order)` for the rows `rows` of the sources table."""
-        part = self.preferences().sources
-        images, folders = [], []
-        for row in rows:
-            source = part.source(row)
-            if source[1] == Options.SourceType.IMAGE:
-                images.append(source[2])
-            else:
-                folder = self.facade.get_folder_of_source(source)
-                if folder:
-                    folders.append(folder)
-        return images, folders, core_thumbs.source_order(part.model.rows[row][1] for row in rows)
+        return part.listing(part.state().enabled)
 
     def options_changed(self):
         preferences = self.preferences(create=False)

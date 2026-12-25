@@ -10,7 +10,7 @@ itself (`Tray.shell`); the tray holds no port. It sets `Tray.menu` as the icon's
 maps each `tests/qt/indicator_menu_spec.json` `id` (the upstream `Indicator` attribute) to its
 `QAction`; a submenu id maps to the `QAction` of the submenu. Labels are the upstream `_()`
 strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist when
-`platform.capabilities().slideshow` (upstream `indicator.py:283`).
+`shell.caps.slideshow` (upstream `indicator.py:283`; review S17r-8).
 
 Actions call `EngineFacade` members on `facade`, `manual=True` where upstream passed a widget.
 UI-side handlers: Copy to Clipboard → `clipboard.copy_quote`; History, Wallpaper Selector,
@@ -244,7 +244,7 @@ class Tray:
             lambda checked: self._thumbs("selector"), check=True)
         add(m, "downloads", _("Recent _Downloads").replace("_", "&"),
             lambda checked: self._thumbs("downloads"), check=True)
-        if self.platform.capabilities().slideshow:
+        if self.shell.caps.slideshow:
             m.addSeparator()
             add(m, "slideshow", _("Start Slideshow"), lambda: e.on_start_slideshow())
         m.addSeparator()

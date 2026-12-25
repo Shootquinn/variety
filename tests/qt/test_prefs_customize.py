@@ -309,7 +309,9 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
         rig.copyto["state"] = _prefs.COPYTO_OK
 
     monkeypatch.setattr(Util, "superuser_exec", staticmethod(superuser_exec))
+    # `[8.3] fix 2` (review S17r-9): the chooser holds the triple it read at `set_folder`
     rig.copyto["state"] = (False, False, True)
+    chooser.set_folder(chooser.get_folder())
     chooser.on_change()
     assert _prefs.shown(dialog, "copyto_permissions_box") is True
     assert _prefs.shown(dialog, "copyto_fix_permissions") is True
@@ -317,11 +319,13 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
     fix.click()
     assert len(ran) == 1 and ran[0][:2] == ("chmod", "a+w"), ran
     assert _prefs.same_folder(ran[0][2], other)
-    assert len(rig.copyto["asked"]) > asked
+    # one read after the command; known-bad `fix_no_reread`: the box stays
+    assert len(rig.copyto["asked"]) == asked + 1
     assert _prefs.shown(dialog, "copyto_permissions_box") is False
     assert _prefs.calls(rig, "show_notification") == 0
     refusing.append(True)
     rig.copyto["state"] = (False, False, True)
+    chooser.set_folder(chooser.get_folder())
     chooser.on_change()
     fix.click()
     assert len(ran) == 2
@@ -330,6 +334,104 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
     assert notes[0][1][0] == "Could not adjust permissions"
     assert str(other) in notes[0][1][1], notes[0][1]  # the wording is open (FP-1)
     assert _prefs.shown(dialog, "copyto_permissions_box") is True
+
+
+@pytest.mark.parametrize("case", ["copyto_reads", "fix_unsupported"])
+def test_cz01_copyto_held(case, make, tmp_path, monkeypatch, caplog):
+    """CZ-01 (RED-B at `c2b7c71`; `[8.3] fix 2`; review S17r-9, S17r-10; W2-SE1 F-5, F-7).
+    [copyto_reads] `customize.copyto_state` is the counter of `_prefs.copyto_fixture`. One
+    call at the load. With the state behind the counter changed: 0 calls during three
+    `Binder.evaluate()`, a toggle of `copyto_enabled` off and on and a selection in the
+    sources table, and the five form rows show the triple read at the load. One call at a
+    chosen folder (`set_folder`), one at `copyto_use_default`, one after the fix command;
+    after each the rows show the triple of that read, and the fix mode is built from the
+    held triple. Known-bad `read_in_predicate`. [fix_unsupported] `Util.superuser_exec`
+    raising `PlatformUnsupported` (the `win32` branch, `variety/Util.py:739-740`): one
+    record at WARNING with no `exc_info`, one notification titled `Could not adjust
+    permissions` whose text holds no `sudo` and no `chmod`, the box still shown; a
+    `RuntimeError` keeps the upstream text with `sudo chmod`. Known-bad
+    `unsupported_as_error`."""
+    import logging
+
+    from PySide6.QtWidgets import QCheckBox, QPushButton
+
+    from variety.Util import Util
+
+    other = tmp_path / "copy here"
+    other.mkdir()
+    rig = make("copyto_enabled = True\ncopyto_folder = %s\n" % other)
+    dialog, held = rig.prefs, rig.copyto
+    chooser = dialog.find("folder_chooser_copyto")
+    box = _dialogs.child(dialog, "copyto_enabled", QCheckBox)
+    fix = _dialogs.child(dialog, "copyto_fix_permissions", QPushButton)
+    use_default = _dialogs.child(dialog, "copyto_use_default", QPushButton)
+    ran, raising = [], []
+
+    def superuser_exec(*args):
+        ran.append(args)
+        if raising:
+            raise raising[-1]
+        held["state"] = _prefs.COPYTO_OK
+
+    monkeypatch.setattr(Util, "superuser_exec", staticmethod(superuser_exec))
+
+    def rows():
+        return {name: _prefs.shown(dialog, name) for name in _prefs.COPYTO_DEPENDENTS}
+
+    if case == "copyto_reads":
+        assert box.isChecked() is True and len(held["asked"]) == 1, held["asked"]
+        assert rows() == _prefs.copyto_visible(True, _prefs.COPYTO_OK)
+        held["state"] = (True, False, False)
+        for _pass in range(3):
+            dialog.binder.evaluate()
+        box.setChecked(False)
+        box.setChecked(True)
+        assert dialog.sources.model.rows, "the sources table is empty"
+        dialog.sources.select(0)
+        dialog.sources.cancel_preview()
+        assert len(held["asked"]) == 1, held["asked"]
+        assert rows() == _prefs.copyto_visible(True, _prefs.COPYTO_OK)
+        second = tmp_path / "second"
+        second.mkdir()
+        chooser.set_folder(str(second))
+        assert len(held["asked"]) == 2 and _prefs.same_folder(held["asked"][-1], second)
+        chooser.on_change()
+        assert len(held["asked"]) == 2
+        assert rows() == _prefs.copyto_visible(True, (True, False, False))
+        held["state"] = (False, False, True)
+        use_default.click()
+        assert len(held["asked"]) == 3
+        assert _prefs.same_folder(held["asked"][-1], rig.copyto_default)
+        assert rows() == _prefs.copyto_visible(True, (False, False, True))
+        held["state"] = (True, True, True)  # not read before the command: the mode is `a+w`
+        fix.click()
+        assert len(ran) == 1 and ran[0][:2] == ("chmod", "a+w"), ran
+        assert len(held["asked"]) == 4
+        assert rows() == _prefs.copyto_visible(True, _prefs.COPYTO_OK)
+        return
+    from variety.platform import PlatformUnsupported
+
+    held["state"] = (False, False, True)
+    chooser.set_folder(chooser.get_folder())
+    chooser.on_change()
+    assert _prefs.shown(dialog, "copyto_permissions_box") is True
+    raising.append(PlatformUnsupported("superuser_exec: no pkexec on Windows"))
+    with caplog.at_level(logging.DEBUG, logger="variety"):
+        caplog.clear()
+        fix.click()
+    records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert [(r.levelno, bool(r.exc_info)) for r in records] == [(logging.WARNING, False)], [
+        (r.levelname, r.getMessage(), r.exc_info) for r in records]
+    notes = [call for call in rig.engine.calls if call[0] == "show_notification"]
+    assert len(ran) == 1 and len(notes) == 1, (ran, notes)
+    title, text = notes[0][1][0], notes[0][1][1]
+    assert title == "Could not adjust permissions"
+    assert "sudo" not in text and "chmod" not in text, text
+    assert _prefs.shown(dialog, "copyto_permissions_box") is True
+    raising.append(RuntimeError("no elevation"))
+    fix.click()
+    notes = [call for call in rig.engine.calls if call[0] == "show_notification"]
+    assert len(notes) == 2 and "sudo chmod" in notes[1][1][1], notes
 
 
 def test_cz01_copyto_state(tmp_path, monkeypatch, watchdog):  # noqa: F811

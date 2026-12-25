@@ -669,10 +669,11 @@ def test_qw10_write_quote_one_caller(tmp_path):
 # ---- QB-06 (TP-8.1, `[8.1a]`; CAP-1; W2-SE2 F-4) ------------------------------------------------
 # `capability_readers(root)`: `(file, enclosing function)` of every call `capabilities(...)`
 # (a bare name or the last attribute of a chain) in `<root>/**/*.py`, sorted, one entry per
-# call; `file` is `variety/qt/preferences/<path under root>`.
+# call; `file` is `variety/qt/<path under root>`. From `[8.3] fix 2` (review S17r-8; W2-SE1
+# F-4): the root is `variety/qt` and the one reader is `Shell.__init__`, which holds the
+# value as `Shell.caps`.
 
-PREFERENCES = QT / "preferences"
-CAPABILITY_READERS = [("variety/qt/preferences/dialog.py", "PreferencesDialog.__init__")]
+CAPABILITY_READERS = [("variety/qt/shell.py", "Shell.__init__")]
 
 
 def capability_readers(root):
@@ -689,21 +690,23 @@ def capability_readers(root):
 
     for path in sorted(root.rglob("*.py")):
         visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)),
-              "variety/qt/preferences/" + path.relative_to(root).as_posix(), [])
+              "variety/qt/" + path.relative_to(root).as_posix(), [])
     return sorted(found)
 
 
 def test_qb06_one_capability_read(tmp_path):
-    """QB-06 (invariant with control; run at S3). Control first, a copy of
-    `variety/qt/preferences/` with a scratch page module that calls
-    `dialog.shell.platform.capabilities()`: the list holds the scratch site and differs
-    from the pin; a `caps` attribute read and the name `capabilities` in a string are no
-    call. Then `variety/qt/preferences/**`: the call sites equal `CAPABILITY_READERS`, the
-    one read at `PreferencesDialog.__init__` (`dialog.py:90`)."""
-    root = tmp_path / "preferences"
-    shutil.copytree(PREFERENCES, root, ignore=shutil.ignore_patterns("__pycache__"))
+    """QB-06 (invariant with control at `[8.1a]`; red at `[8.3] fix`, review S17r-8).
+    Control first, a copy of `variety/qt/` with a scratch page module under `preferences/`
+    that calls `dialog.shell.platform.capabilities()` and a function added to the copy of
+    `tray.py` that calls `self.platform.capabilities()`: the list holds both sites and
+    differs from the pin; a `caps` attribute read and the name `capabilities` in a string
+    are no call. Then `variety/qt/**`: the call sites equal `CAPABILITY_READERS`, the one
+    read at `Shell.__init__`; `Tray._build` and `PreferencesDialog.__init__` read
+    `shell.caps`."""
+    root = tmp_path / "qt"
+    shutil.copytree(QT, root, ignore=shutil.ignore_patterns("__pycache__"))
     assert capability_readers(root) == CAPABILITY_READERS
-    (root / "scratch.py").write_text(
+    (root / "preferences" / "scratch.py").write_text(
         "TEXT = 'capabilities()'\n"
         "\n"
         "\n"
@@ -711,7 +714,12 @@ def test_qb06_one_capability_read(tmp_path):
         "    held = dialog.caps.slideshow\n"
         "    return dialog.shell.platform.capabilities().slideshow and held\n",
         encoding="utf-8")
+    tray = root / "tray.py"
+    tray.write_text(tray.read_text(encoding="utf-8")
+                    + "\n\ndef planted(self):\n"
+                      "    return self.platform.capabilities().slideshow\n", encoding="utf-8")
     planted = capability_readers(root)
-    assert planted == CAPABILITY_READERS + [("variety/qt/preferences/scratch.py", "build")]
+    assert planted == sorted(CAPABILITY_READERS + [
+        ("variety/qt/preferences/scratch.py", "build"), ("variety/qt/tray.py", "planted")])
     assert planted != CAPABILITY_READERS
-    assert capability_readers(PREFERENCES) == CAPABILITY_READERS
+    assert capability_readers(QT) == CAPABILITY_READERS
