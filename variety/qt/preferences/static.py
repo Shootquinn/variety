@@ -9,17 +9,19 @@ upstream `variety/PreferencesVarietyDialog.py:335-348`). No page binds an option
   `QPlainTextEdit` with the text of `CHANGES`; a file that cannot be read leaves it empty
   and logs one warning (upstream `:344-348`); the links grid. `CHANGES` is read through
   this module at each build.
-- `build_donate(dialog, page)`: the heading `label30`, the text `label31`, the link
-  `linkbutton4`, then `donate_bitcoin_label` with `donate_bitcoin_address`, a read-only
-  `QLineEdit` that holds the `.ui` text.
+- `build_donate(dialog, page)`: the heading `label30`; indented under it the text
+  `label31`, the link `linkbutton4`, then `donate_bitcoin_label` with
+  `donate_bitcoin_address`, a read-only `QLineEdit` that holds the `.ui` text.
 A text view scrolls itself and Tab leaves it (`tabChangesFocus`); the GtkScrolledWindow
 around it is not built (waiver rows `tips_scrolled_window`, `changes_scrolled_window`). A
 links grid holds three bold labels, each above its link (`Page.link`, standard A8): the
-website and the issue page in the first column, the donation link in the second.
+website and the issue page in the first column, the donation link in the second; the two
+columns have one width.
 """
 
 import logging
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QPlainTextEdit
 
 from variety import Texts
@@ -64,19 +66,23 @@ def _view(page, name, title, text):
 
 def _links(page, rows):
     """The links grid: a row pair per entry of column 0; an entry of column 1 stands beside
-    the last pair (`.ui:3966-4050`)."""
+    the last pair (`.ui:3966-4050`). The two columns are equal (`column-homogeneous`,
+    `.ui:3953`, `:4149`) and each cell starts at its column's left edge (`halign` start);
+    review S13 F8-34."""
     grid = QGridLayout()
     page.rows.addLayout(grid)
+    left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
     at = 0
     for label_id, text, link_id, uri, shown, column in rows:
         top = at if column == 0 else at - 2
-        label = bold(page.label(_(text), label_id, Cell(grid, top, column)))
+        label = bold(page.label(_(text), label_id, Cell(grid, top, column, alignment=left)))
         link = page.link(uri, link_id, None if shown is None else _(shown),
-                         Cell(grid, top + 1, column))
+                         Cell(grid, top + 1, column, alignment=left))
         label.setBuddy(link)
         if column == 0:
             at += 2
-    grid.setColumnStretch(2, 1)
+    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(1, 1)
 
 
 def build_tips(dialog, page):
@@ -103,10 +109,11 @@ def build_changelog(dialog, page):
 
 def build_donate(dialog, page):
     page.heading(_("Donate to Variety"), "label30")
-    page.label(_(THANKS), "label31", wrap=True)
-    page.link(PAYPAL, "linkbutton4", _(PAYPAL_TEXT))
+    group = page.indented()  # the rows start right of the heading (review S13 F8-35)
+    page.label(_(THANKS), "label31", group, wrap=True)
+    page.link(PAYPAL, "linkbutton4", _(PAYPAL_TEXT), group)
     row = QHBoxLayout()
-    page.rows.addLayout(row)
+    group.addLayout(row)
     label = page.label(_("To donate in Bitcoin, please send to this wallet:"),
                        "donate_bitcoin_label", row)
     address = page.add(QLineEdit(BITCOIN, page.body), "donate_bitcoin_address", row)

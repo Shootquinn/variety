@@ -97,6 +97,16 @@ strategy `NoSubpixelAntialias` (`no_subpixel`). Per widget: `orientation` (`hori
 `[row, column]` cells the delegate paints cut, read from the paint by `_cells_clipped`,
 else null; FIX-98, review S18 FIX-109). Per menu entry: `tooltip`.
 
+Sidecar keys from `[8.2] fix` (review S13). On a top-level that holds one `QTabBar`:
+`current_tab_rect`, the rectangle of the current tab, and `tab_scroll_buttons`, the
+rectangles of the bar's scroll buttons that are not hidden, both in the top-level's
+coordinates (F8-36). A tab bar that is not visible keeps its scroll offset when its current
+tab changes, and its show event brings the current tab into view (Qt 6.12.1
+`qtabbar.cpp:1450-1453`, `:1683-1691`; measurement N8-M3), so `_tab_into_view` sends that
+event to the unshown bar before each Preferences grab. On every Preferences sidecar,
+menus included: `capabilities`, the `lock_screen` and `slideshow` values of the rig's
+platform (F8-38).
+
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
 `child_argv`: under `offscreen` through `tests/_harness/child.py` (armed; it sets
@@ -478,10 +488,41 @@ def _one_color(image):
                for x in range(0, image.width(), 3) for y in range(0, image.height(), 3))
 
 
+def _tab_into_view(app, top):
+    """Send each tab bar of the unshown `top` the show event that scrolls its current tab
+    into view (review S13 F8-36; `QTabBar::showEvent`, Qt 6.12.1 `qtabbar.cpp:1683-1691`).
+    Called after `_sized`, so the bar has the width of the grab."""
+    from PySide6.QtGui import QShowEvent
+    from PySide6.QtWidgets import QApplication, QTabBar
+
+    for bar in top.findChildren(QTabBar):
+        QApplication.sendEvent(bar, QShowEvent())
+    app.processEvents()
+
+
+def tab_view(top):
+    """`(current_tab_rect, tab_scroll_buttons)` of the one `QTabBar` of `top` as `[x, y,
+    width, height]` in the coordinates of `top`, or None when `top` holds no tab bar or
+    more than one."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtWidgets import QTabBar, QToolButton
+
+    bars = top.findChildren(QTabBar)
+    if len(bars) != 1:
+        return None
+    origin = bars[0].mapTo(top, QPoint(0, 0))
+    rects = [bars[0].tabRect(bars[0].currentIndex())] + [
+        button.geometry() for button in bars[0].findChildren(QToolButton)
+        if not button.isHidden()]
+    rects = [[r.x() + origin.x(), r.y() + origin.y(), r.width(), r.height()] for r in rects]
+    return rects[0], rects[1:]
+
+
 def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_captured=None,
-           resize_log=None):
+           resize_log=None, extra=None):
     """Grab `top`, write the image and its sidecar; returns the failure text or None.
-    `resize_log`: the log of `_sized` for a dialog."""
+    `resize_log`: the log of `_sized` for a dialog. `extra`: top-level sidecar keys of the
+    caller (`capabilities` on a Preferences screen)."""
     import PySide6
     from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QMenu
@@ -526,6 +567,10 @@ def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_ca
     side["minimum_size_hint"] = [minimum.width(), minimum.height()]
     if not_captured is not None:
         side["not_captured"] = not_captured
+    side.update(extra or {})
+    view = None if isinstance(top, QMenu) else tab_view(top)
+    if view is not None:
+        side["current_tab_rect"], side["tab_scroll_buttons"] = view
     failure = None
     if abs(pixmap.devicePixelRatio() - args.scale) > 0.01:
         failure = "%s: device pixel ratio %r is not the scale %s" % (
@@ -772,7 +817,7 @@ def _select_row(view, row=None):
         | QItemSelectionModel.SelectionFlag.Rows)
 
 
-def _menu_screens(app, out, args, top):
+def _menu_screens(app, out, args, top, extra=None):
     """The four menu screens of the General page (review S16 FIX-102): `QMenu.grab()` of
     `add_menu` with `internet_enabled` checked and unchecked and of `remove_menu` with the
     row of the type of `RIG_SOURCE` and with the row of the type of `RIG_FOLDER` selected
@@ -783,7 +828,7 @@ def _menu_screens(app, out, args, top):
     def write(state, name, values):
         app.processEvents()
         return _write(app, out, args, "preferences", "general", state,
-                      top.findChild(QMenu, name), values)
+                      top.findChild(QMenu, name), values, extra=extra)
 
     failures, box, view = [], top.findChild(QCheckBox, "internet_enabled"), top.sources.view
     was = box.isChecked()
@@ -833,15 +878,19 @@ def _prefs_state(app, out, args, rig, state, ids):
     if state == "fit":
         rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
         top.update_status()
+    caps = rig.platform.capabilities()
+    extra = {"capabilities": {"lock_screen": bool(caps.lock_screen),
+                              "slideshow": bool(caps.slideshow)}}
     for page_id, (boxes, views) in parts.items():
         top.select_page(page_id)
         hint = top.sizeHint()
         log = _sized(app, top, FIT if state == "fit" else (hint.width(), hint.height()))
+        _tab_into_view(app, top)
         failures.append(_write(app, out, args, "preferences", PREFS_TABS[page_id], state, top,
                                _page_values(top, boxes, views), ids=ids, not_captured=[],
-                               resize_log=log))
+                               resize_log=log, extra=extra))
         if state == "defaults" and page_id == "general_tab_box":
-            failures += _menu_screens(app, out, args, top)
+            failures += _menu_screens(app, out, args, top, extra)
     return failures
 
 

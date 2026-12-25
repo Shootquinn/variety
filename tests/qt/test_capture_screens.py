@@ -2595,7 +2595,46 @@ PAGE_BUTTONS_82 = ("desired_color", "edit_favorites_operations", "copyto_folder_
 HEADINGS_82 = dict(HEADINGS_81,
                    filtering=("filtering_box", ("label8", "label13", "label36", "label32",
                                                 "label68")),
-                   customize=("customize_box", ("label66", "label69", "label10")))
+                   customize=("customize_box", ("label66", "label69", "label10")),
+                   donate=("donate_box", ("label30",)))  # review S13 F8-35 (`.ui:4297`)
+CAPABILITY_KEYS_82 = {"lock_screen", "slideshow"}
+
+
+def _caps_failures(side):
+    """Review S13 F8-38 on one Preferences sidecar: `capabilities` holds the two booleans of
+    the rig's platform, and `change_lock_screen_box` is listed exactly when `lock_screen`
+    is true and the sidecar is a Customize one."""
+    caps = side.get("capabilities")
+    if not (isinstance(caps, dict) and set(caps) == CAPABILITY_KEYS_82
+            and all(isinstance(value, bool) for value in caps.values())):
+        return ["capabilities %r" % (caps,)]
+    listed = any(w["objectName"] == LOCK_BOX_82 for w in side["widgets"])
+    if listed is not (caps["lock_screen"] and side["tab"] == "customize"):
+        return ["%s listed %r, capabilities lock_screen %r" % (LOCK_BOX_82, listed,
+                                                              caps["lock_screen"])]
+    return []
+
+
+def _tab_view_failures(side):
+    """Review S13 F8-36 on one Preferences sidecar: `current_tab_rect` lies inside the part
+    of the `QTabBar` entry that the rectangles of `tab_scroll_buttons` leave free. A
+    button in the left half of the bar moves the start of that span, one in the right half
+    its end (Qt `qtabbar.cpp:594-650`, `normalizedScrollRect`)."""
+    bars = [w["geometry"] for w in side["widgets"] if w["class"] == "QTabBar"]
+    rect, buttons = side.get("current_tab_rect"), side.get("tab_scroll_buttons")
+    if len(bars) != 1 or rect is None or buttons is None:
+        return ["current_tab_rect %r, tab_scroll_buttons %r, %d QTabBar entries"
+                % (rect, buttons, len(bars))]
+    bar = bars[0]
+    start, end = bar[0], bar[0] + bar[2]
+    for button in buttons:
+        if button[0] + button[2] / 2 < bar[0] + bar[2] / 2:
+            start = max(start, button[0] + button[2])
+        else:
+            end = min(end, button[0])
+    if rect[0] < start or rect[0] + rect[2] > end:
+        return ["current tab %r outside the span %r" % (rect, [start, end])]
+    return []
 
 
 def _names_82(scales, suffix="", fit=True):
@@ -2703,11 +2742,16 @@ def test_cs16_step_8_2(case, sweep_82):
     checked in `all_on` alone. On every page `size` equals `requested_size`, no item view
     has a clipped cell, `not_captured` is empty and the column rules of
     `_column_failures_81` hold; on the pages of `HEADINGS_82` each control starts right
-    of the heading above it. The four menu screens of `MENUS_72` are in the file set with
-    `step` `8_2`. [fit] `preferences_<tab>_fit` of the five new tabs at each scale: the
-    standing row Fit with the buttons of `PAGE_BUTTONS_82` as page controls; `save`,
-    `status_message` and the `QTabBar` in view inside 640 x 312; every page control in
-    view lies inside the page; the scroll bar rules of `_page_bar_failures`. [focus] the
+    of the heading above it (Donate under `label30`, review S13 F8-35); each sidecar
+    holds `capabilities` with the booleans `lock_screen` and `slideshow`, and
+    `change_lock_screen_box` is listed exactly when `lock_screen` is true on a Customize
+    sidecar (`_caps_failures`, F8-38, after its planted sidecars). The four menu screens
+    of `MENUS_72` are in the file set with `step` `8_2`. [fit] `preferences_<tab>_fit` of
+    the five new tabs at each scale: the standing row Fit with the buttons of
+    `PAGE_BUTTONS_82` as page controls; `save`, `status_message` and the `QTabBar` in view
+    inside 640 x 312; every page control in view lies inside the page; the scroll bar
+    rules of `_page_bar_failures`; `current_tab_rect` lies between the rectangles of
+    `tab_scroll_buttons` (`_tab_view_failures`, F8-36, after its planted sidecars). [focus] the
     sidecars of the 11 tabs and three states at 1.0: `focus_index` order equals reading
     order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
     widgets."""
@@ -2746,6 +2790,25 @@ def test_cs16_step_8_2(case, sweep_82):
         named["icon_chooser_browse"]["manifest_id"] = "icon_chooser_browse"
         assert _tab_failures_82(side, "customize", "all_on") == [
             "icon_chooser_browse: manifest_id 'icon_chooser_browse'"]
+        # review S13 F8-38: the planted sidecars of the `capabilities` rule
+        for tab, state, lock in (("customize", "all_on", True), ("customize", "defaults", False),
+                                 ("filtering", "all_on", True)):
+            side = dict(planted(tab, state), tab=tab,
+                        capabilities={"lock_screen": lock, "slideshow": True})
+            if tab == "filtering":
+                assert LOCK_BOX_82 not in [w["objectName"] for w in side["widgets"]]
+            assert _caps_failures(side) == [], (tab, state)
+        side = dict(planted("customize"), tab="customize")
+        assert _caps_failures(side) == ["capabilities None"]
+        side["capabilities"] = {"lock_screen": True, "slideshow": True}
+        assert _caps_failures(side) == [
+            "change_lock_screen_box listed False, capabilities lock_screen True"]
+        side = dict(planted("customize", "all_on"), tab="customize",
+                    capabilities={"lock_screen": False, "slideshow": True})
+        assert _caps_failures(side) == [
+            "change_lock_screen_box listed True, capabilities lock_screen False"]
+        side["capabilities"] = {"lock_screen": 1, "slideshow": True}
+        assert _caps_failures(side) == ["capabilities {'lock_screen': 1, 'slideshow': True}"]
         capture = _module()
         assert "8_2" in capture.STEPS and "8_2" in capture.DIALOG_STEPS
         assert capture.STEP_TABS["8_2"] == STEP_TABS_82, capture.STEP_TABS
@@ -2773,6 +2836,7 @@ def test_cs16_step_8_2(case, sweep_82):
                 found += _column_failures_81(side, tab) + _size_failures(side)
                 if tab in HEADINGS_82:
                     found += _indent_failures(side, tab, HEADINGS_82)
+                found += _caps_failures(side)
                 found += ["%s: cells_clipped %r" % (w["objectName"], w["cells_clipped"])
                           for w in side["widgets"] if w["cells_clipped"] not in (None, [])]
                 if side["not_captured"] != []:
@@ -2792,13 +2856,30 @@ def test_cs16_step_8_2(case, sweep_82):
         assert failures == {}, failures
         return
     if case == "fit":
+        # review S13 F8-36: the planted sidecars of the current-tab rule. The bar is at
+        # x 9, 622 wide; its two scroll buttons are at its right end, or one at each end
+        def tabbed(rect, buttons=([600, 12, 16, 24], [616, 12, 15, 24])):
+            return {"widgets": [{"class": "QTabBar", "geometry": [9, 9, 622, 30]}],
+                    "current_tab_rect": rect, "tab_scroll_buttons": buttons}
+
+        assert _tab_view_failures(tabbed([504, 9, 96, 30])) == []
+        assert _tab_view_failures(tabbed([9, 9, 108, 30], [])) == []
+        assert _tab_view_failures(tabbed([1185, 9, 96, 30])) == [
+            "current tab [1185, 9, 96, 30] outside the span [9, 600]"]
+        assert _tab_view_failures(tabbed([520, 9, 96, 30])) == [
+            "current tab [520, 9, 96, 30] outside the span [9, 600]"]
+        assert _tab_view_failures(tabbed([9, 9, 30, 30], [[9, 12, 16, 24], [615, 12, 16, 24]])
+                                  ) == ["current tab [9, 9, 30, 30] outside the span [25, 615]"]
+        side = tabbed([504, 9, 96, 30])
+        del side["current_tab_rect"]
+        assert len(_tab_view_failures(side)) == 1
         failures = {}
         sides = _sides_82(sweep_82, ("fit",))
         assert len(sides) == len(NEW_82) * len(SWEEP)
         whole = [0, 0, FIT[0], FIT[1]]
         for stem, (side, _png, _scale) in sides.items():
             tab = side["tab"]
-            found = _fit_failures(side, in_page=PAGE_BUTTONS_82)
+            found = _fit_failures(side, in_page=PAGE_BUTTONS_82) + _tab_view_failures(side)
             bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
             if len(bars) != 1:
                 found.append("%d QTabBar entries" % len(bars))

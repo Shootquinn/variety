@@ -406,3 +406,77 @@ def test_it01_italic_labels(page, make):
     lines = [line for line in UI_FILE.read_text(encoding="utf-8").splitlines()
              if line.strip() == '<attribute name="style" value="italic"/>']
     assert len(lines) == sum(len(names) for names in ITALIC.values()) == 4, len(lines)
+
+
+# ---- TV-01 (TP-8.2, `[8.2] fix`; review S13 F8-36; designer review 8.2 A1) -----------------------
+
+FIT = (640, 312)
+
+
+def tab_span(bar):
+    """`(start, end)`: the x range of the tab bar `bar` that its scroll buttons leave free.
+    A scroll button counts when it is not hidden; one in the left half moves the start,
+    one in the right half the end."""
+    from PySide6.QtWidgets import QToolButton
+
+    start, end = 0, bar.width()
+    for button in bar.findChildren(QToolButton):
+        if button.isHidden():
+            continue
+        rect = button.geometry()
+        if rect.center().x() < bar.width() / 2:
+            start = max(start, rect.x() + rect.width())
+        else:
+            end = min(end, rect.x())
+    return start, end
+
+
+def tab_in_view(bar):
+    """True when the current tab's rectangle lies inside `tab_span(bar)`."""
+    start, end = tab_span(bar)
+    rect = bar.tabRect(bar.currentIndex())
+    return start <= rect.x() and rect.x() + rect.width() <= end
+
+
+@pytest.mark.parametrize("case", ["shown"])
+def test_tv01_current_tab_in_view(case, make):
+    """TV-01 [shown] (invariant expected, run at `311b52b` before any line changes; red
+    there makes the cause a product defect). Preferences at 640 x 312 under the offscreen
+    platform. Control first: on the unshown dialog with the last tab current the current
+    tab's rectangle lies outside the span between the scroll buttons (Qt
+    `qtabbar.cpp:1450-1453`: `setCurrentIndex` on a tab bar that is not visible skips
+    `makeVisible`). Then the dialog is shown, and for each of the 11 tabs made current the
+    rectangle lies inside the span (`QTabBar::showEvent`, `:1683-1691`)."""
+    from PySide6.QtGui import QGuiApplication
+
+    assert QGuiApplication.platformName() == "offscreen"
+    rig = make(slideshow=True)
+    dialog = rig.prefs
+    notebook, pages = _pages(dialog)
+    bar = notebook.tabBar()
+    assert len(pages) == 11
+    dialog.resize(*FIT)
+    dialog.grab()
+    rig.app.processEvents()
+    assert (dialog.width(), dialog.height()) == FIT
+    notebook.setCurrentIndex(len(pages) - 1)
+    dialog.grab()
+    rig.app.processEvents()
+    start, end = tab_span(bar)
+    rect = bar.tabRect(bar.currentIndex())
+    print("TV-01 unshown: bar width %d, span %r, last tab x %d w %d"
+          % (bar.width(), (start, end), rect.x(), rect.width()))
+    assert 0 <= start < end < bar.width(), (start, end, bar.width())
+    assert dialog.isVisible() is False and tab_in_view(bar) is False, (start, end, rect)
+    dialog.show()
+    assert spin(lambda: bar.isVisible() and tab_in_view(bar), timeout=5), (
+        tab_span(bar), bar.tabRect(bar.currentIndex()))
+    seen = {}
+    for index in range(len(pages)):
+        notebook.setCurrentIndex(index)
+        spin(lambda: tab_in_view(bar), timeout=5)
+        rect = bar.tabRect(index)
+        seen[index] = (tab_in_view(bar), tab_span(bar), (rect.x(), rect.width()))
+    print("TV-01 shown: %r" % seen)
+    assert (dialog.width(), dialog.height()) == FIT
+    assert [index for index, row in seen.items() if not row[0]] == [], seen

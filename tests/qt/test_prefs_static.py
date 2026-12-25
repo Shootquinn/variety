@@ -90,7 +90,30 @@ def _visible_text(label):
     return html.unescape(re.sub(r"<[^>]+>", "", label.text())).strip()
 
 
-@pytest.mark.parametrize("case", ["tips", "changes", "links", "donate"])
+def _settle(rig):
+    """Lay the unshown dialog of `rig` out: two dropped grabs, an event pass after each."""
+    for _pass in range(2):
+        rig.prefs.grab()
+        rig.app.processEvents()
+
+
+def _colors(widget):
+    """`Counter` of the (r, g, b) pixels of `widget.grab()`."""
+    from collections import Counter
+
+    image = widget.grab().toImage()
+    return Counter(image.pixelColor(x, y).getRgb()[:3]
+                   for x in range(image.width()) for y in range(image.height()))
+
+
+def _text_color(count):
+    """The color of `count` farthest from its most frequent one: the text color."""
+    back = count.most_common(1)[0][0]
+    return max(count, key=lambda c: sum(abs(a - b) for a, b in zip(c, back)))
+
+
+@pytest.mark.parametrize("case", ["tips", "changes", "links", "donate", "link_disabled",
+                                  "links_grid"])
 def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
     """ST-01 (RED-B). [tips] `textview1` is read-only and its text equals the tips of
     `Texts.TIPS` joined by blank lines with `{PROFILE_PATH}` replaced by
@@ -102,7 +125,14 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
     holds its `.ui` URI as the one `href`; `linkActivated` of each gives one
     `Platform.open_url` with that URI; a label with a `.ui` text shows it and has the URI
     as tooltip; a label without one shows the URI. [donate] `donate_bitcoin_address` is a
-    read-only `QLineEdit` that holds the `.ui` address."""
+    read-only `QLineEdit` that holds the `.ui` address. [link_disabled] (review S13 F8-33,
+    RED-B at `311b52b`) the grab of the enabled `linkbutton4` holds its link color; disabled,
+    the grab holds no pixel of that color and its text color is the palette's disabled
+    `WindowText`; enabled again, the grab holds the pixels of the first. [links_grid]
+    (review S13 F8-34, RED-B at `311b52b`; `.ui:3953`, `:4149` `column-homogeneous`, two
+    columns) on Tips and Changelog `label3` and `label35` start at the grid's mid-width ±
+    the spacing, the third link starts at its label's x, the first two links at the
+    grid's x, and the first and the third link have one x each over the two pages."""
     from PySide6.QtWidgets import QLabel, QLineEdit, QWidget
 
     import variety.profile as profile_module
@@ -137,6 +167,63 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
         assert _dialogs.child(bare.prefs, "textview2").toPlainText() == ""
         assert len(warned) == 1 and "changes.txt" in warned[0].getMessage(), [
             r.getMessage() for r in warned]
+        return
+    if case == "link_disabled":
+        from PySide6.QtGui import QPalette
+
+        rig = make("donate_box")
+        label = _dialogs.child(rig.prefs, "linkbutton4", QLabel)
+        _settle(rig)
+        before = _colors(label)
+        link = _text_color(before)
+        assert label.isEnabled() is True and len(before) > 1, before.most_common(3)
+        label.setEnabled(False)
+        _settle(rig)
+        off = _colors(label)
+        gray = label.palette().color(QPalette.ColorGroup.Disabled,
+                                     QPalette.ColorRole.WindowText).getRgb()[:3]
+        print("ST-01 link_disabled: link %r, disabled text %r, disabled WindowText %r, "
+              "link pixels %d then %d" % (link, _text_color(off), gray, before[link],
+                                          off[link]))
+        assert gray != link
+        assert (off[link], _text_color(off)) == (0, gray), (off[link], _text_color(off), gray)
+        label.setEnabled(True)
+        _settle(rig)
+        assert _colors(label) == before
+        return
+    if case == "links_grid":
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QGridLayout
+
+        rig = make()
+        # two columns of one width need a grid twice as wide as its widest link: the
+        # offscreen font gives `linkbutton1` 552 px of a 762 px grid at the hint width
+        hint = rig.prefs.sizeHint()
+        rig.prefs.resize(hint.width() + 600, hint.height())
+        first, third, seen = [], [], {}
+        for page, column_label, links in (
+                ("tips_and_tricks_box", "label3", ("linkbutton3", "linkbutton1", "linkbutton5")),
+                ("changelog_box", "label35", ("linkbutton6", "linkbutton7", "linkbutton9"))):
+            rig.prefs.select_page(page)
+            _settle(rig)
+            body = rig.prefs.pages[page].body
+            grids = body.findChildren(QGridLayout)
+            assert len(grids) == 1, (page, grids)
+            area = grids[0].geometry()
+
+            def x(name):
+                return _dialogs.child(rig.prefs, name, QLabel).mapTo(body, QPoint(0, 0)).x()
+
+            middle = area.x() + area.width() / 2
+            seen[page] = (area.x(), area.width(), x(column_label), [x(n) for n in links])
+            assert abs(x(column_label) - middle) <= max(grids[0].horizontalSpacing(), 0) + 1, (
+                page, seen[page], grids[0].horizontalSpacing())
+            assert x(links[2]) == x(column_label) and x(links[0]) == x(links[1]) == area.x(), (
+                page, seen[page])
+            first.append(x(links[0]))
+            third.append(x(links[2]))
+        print("ST-01 links_grid: %r" % seen)
+        assert len(set(first)) == 1 and len(set(third)) == 1, (first, third)
         return
     if case == "donate":
         rig = make("donate_box")

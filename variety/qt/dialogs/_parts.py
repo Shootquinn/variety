@@ -28,7 +28,9 @@
   links; Enter opens the marked link through `linkActivated`; Tab and Shift+Tab leave. A
   plain `QLabel` takes the focus first and a link only at the next Tab, and on Shift+Tab
   finds a link at position 0 again (probe 7q, MEASURED S11b). `setText` drops the mark: Qt
-  marks no link of a new text (review S14 FIX-76, MEASURED S15).
+  marks no link of a new text (review S14 FIX-76, MEASURED S15). Disabled, it draws its
+  links in the palette's disabled text color and enabled again in the link color; `text()`
+  is the text as set in both states (review S13 F8-33).
 - `has_link(text)`: True for a text that holds a link; the one copy of that test.
 - `rich(text)`: Pango markup as Qt rich text: `<span ...>` tags out, a newline as `<br>`.
   `heading(text)`: that text bold and one step larger, relative to the widget's font (no
@@ -37,8 +39,8 @@
 
 import re
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import QEvent, QSize, Qt, Signal
+from PySide6.QtGui import QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QLabel, QScrollArea, QStyle
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -77,15 +79,37 @@ class LinkLabel(QLabel):
     def __init__(self, text, parent, wrap=True):
         super().__init__(text, parent)
         self._marked = -1  # the index of the link that holds the focus mark
+        self._source = text  # the text as set; Qt holds `_drawn()`
         self.setWordWrap(wrap)
         self.setOpenExternalLinks(False)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
                                      | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
+    def _drawn(self):
+        """The text Qt draws: the text as set, and on a disabled label each link with the
+        palette's disabled text color as its style (review S13 F8-33). Qt fixes a link's
+        color when it reads the text, so a palette entry does not gray a link."""
+        if self.isEnabled():
+            return self._source
+        gray = self.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText)
+        return self._source.replace(_LINK, '<a style="color: %s;" ' % gray.name())
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if (event.type() in (QEvent.Type.EnabledChange, QEvent.Type.PaletteChange)
+                and getattr(self, "_source", None) is not None
+                and super().text() != self._drawn()):
+            self._marked = -1
+            super().setText(self._drawn())
+
+    def text(self):
+        return self._source
+
     def setText(self, text):
         self._marked = -1
-        super().setText(text)
+        self._source = text
+        super().setText(self._drawn())
 
     def _links(self):
         return self.text().count(_LINK)

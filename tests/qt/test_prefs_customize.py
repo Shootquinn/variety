@@ -92,9 +92,13 @@ def _lines(operations):
 
 
 @pytest.mark.parametrize("case", ["icon", "icon_file", "favops", "favops_edit", "copyto",
-                                  "copyto_default", "fix_permissions"])
+                                  "copyto_default", "fix_permissions", "icon_row"])
 def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
-    """CZ-01 (RED-B). [icon] the nine entries; each of the eight named values of
+    """CZ-01 (RED-B). [icon_row] (review S13 F8-32, RED-B at `311b52b`) on the unshown dialog,
+    200 px wider than its hint: `icon` has one x and one width with the entry "Light"
+    (`icon_chooser` hidden), with "Custom image..." (shown) and with "Light" again; that
+    width is the combo's hint width and `label71` has its hint width. [icon] the nine
+    entries; each of the eight named values of
     `_prefs.ICONS` stored shows its index, and each index chosen writes its value. [icon_file]
     a stored readable image path shows index 7 and `icon_chooser` holds the path; at index
     7 the Browse button asks `_blocking.get_open_file` once (title `Select an icon`) and
@@ -131,6 +135,29 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
     writes = _prefs.count_writes(monkeypatch)
     applied = _applier(rig, writes)
 
+    if case == "icon_row":
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QLabel
+
+        combo = _dialogs.child(dialog, "icon", QComboBox)
+        line = _dialogs.child(dialog, "icon_chooser", QLineEdit)
+        label = _dialogs.child(dialog, "label71", QLabel)
+        hint = dialog.sizeHint()
+        dialog.resize(hint.width() + 200, hint.height())
+        seen = {}
+        for index in (0, 7, 0):
+            combo.setCurrentIndex(index)
+            for _pass in range(2):  # an unshown dialog lays out at a grab
+                dialog.grab()
+                rig.app.processEvents()
+            assert line.isVisibleTo(dialog) is (index == 7), index
+            seen.setdefault(index, []).append(
+                (combo.mapTo(dialog, QPoint(0, 0)).x(), combo.width(), label.width()))
+        print("CZ-01 icon_row: %r, combo hint %d, label hint %d"
+              % (seen, combo.sizeHint().width(), label.sizeHint().width()))
+        assert len({row for rows in seen.values() for row in rows}) == 1, seen
+        assert seen[0][0][1:] == (combo.sizeHint().width(), label.sizeHint().width()), seen
+        return
     if case == "icon":
         combo = _dialogs.child(dialog, "icon", QComboBox)
         assert combo.count() == 9 and combo.currentIndex() == 0

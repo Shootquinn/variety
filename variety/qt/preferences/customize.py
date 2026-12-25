@@ -175,7 +175,10 @@ def build(dialog, page):
     line = page.add(QLineEdit(body), "icon_chooser", icon_row)
     line.setAccessibleName(_(ICON_TITLE))
     browse = button("Browse…", "icon_chooser_browse", icon_row)
+    # the spare width goes to the line while it shows and to the trailing stretch while it
+    # is hidden, so `icon` keeps one x and one width in every state (review S13 F8-32)
     icon_row.setStretchFactor(line, 1)
+    icon_row.addStretch(0)
     dialog.parts["icon_chooser"] = IconFile(line, browse)
     icon.currentIndexChanged.connect(binder_changed(bindings.ICON_ROW))
     line.textChanged.connect(binder_changed(bindings.ICON_ROW))
