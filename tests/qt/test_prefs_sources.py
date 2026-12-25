@@ -216,11 +216,14 @@ class _Refresher:
 def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     """SRC-01 (RED-B). [load] the seven supported rows of the fixture file in order with
     their flags, types and Location texts, the three header texts, no selection and the
-    four buttons disabled; shown at 640 x 312 the table keeps its header and three rows
-    (review S16 FIX-94) and no cell is painted cut (`_cells_clipped` of the capture script,
-    with its two controls under the application style and `windows11`; review S18 FIX-109);
-    an apply with nothing changed writes the seven rows and then the
-    entry of the unsupported type; Zero: a file with an empty `[sources]` section and
+    four buttons disabled; the header does not highlight its sections (review S18 FIX-114)
+    and each cell's size hint is the base delegate's, wider by
+    2 x (`PM_FocusFrameHMargin` + 1) (FIX-113, branch S of M-5); shown at 640 x 312 the
+    table keeps its header and three rows (review S16 FIX-94) and no cell is painted cut
+    (`_cells_clipped` of the capture script, with its two controls under the application
+    style and `windows11`; review S18 FIX-109); an apply with nothing changed writes the
+    seven rows and then the entry of the unsupported type; Zero: a file with an empty
+    `[sources]` section and
     `Options.parse_autosources` replaced (it appends `favorites` and `fetched` to any
     file) → 0 rows, the four buttons disabled. [toggle] the check cell of `folder_b` set on
     → one write at 100 ms, the flag in the file, no notification; then with a refresher
@@ -332,6 +335,25 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         assert _prefs.selected_rows(view) == []
         assert _enabled(dialog) == {name: False for name in BUTTONS}
         assert _button(dialog, "add_button").isEnabled() is True
+        # review S18 FIX-114: no header label turns bold with a selection
+        assert view.horizontalHeader().highlightSections() is False
+        # review S18 FIX-113 (M-5, branch S): `windows11` paints a cell's text in 6 px less
+        # than the base hint at PM_FocusFrameHMargin 2; the view's delegate adds two margins
+        from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
+
+        base, option = QStyledItemDelegate(view), QStyleOptionViewItem()
+        view.initViewItemOption(option)
+        margin = view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, option,
+                                          view) + 1
+        assert margin > 0
+        for row in range(model.rowCount()):
+            for column in range(3):
+                index = model.index(row, column)
+                got = view.itemDelegateForIndex(index).sizeHint(option, index)
+                want = base.sizeHint(option, index)
+                assert (got.width(), got.height()) == (want.width() + 2 * margin,
+                                                       want.height()), (row, column)
+        base.deleteLater()
         # review S16 FIX-94: the table is never lower than its header and three rows
         floor = (view.horizontalHeader().sizeHint().height()
                  + 3 * view.verticalHeader().defaultSectionSize() + 2 * view.frameWidth())

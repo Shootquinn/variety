@@ -12,7 +12,15 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   the user's click on a check cell: it sets the flag and calls `on_toggle(row)`.
 - `SourcesTable(parent)`: the `QTableView` `sources` over a `SourcesModel`; whole rows are
   selected, several at a time; Tab leaves the view. Its least height is the header, three
-  rows of the default section size and the frame (review S16 FIX-94).
+  rows of the default section size and the frame (review S16 FIX-94). The header does not
+  highlight the sections of a selection (review S18 FIX-114).
+- `SourcesDelegate(view)`: the view's delegate. Its size hint is the base hint widened by
+  `HINT_MARGINS` × (`PM_FocusFrameHMargin` + 1) (review S18 FIX-113, branch S). The header
+  sizes a column from that hint, and the `windows11` style paints a cell's text in less
+  than the base hint: measurement M-5 (`S19_m5_before.txt`, native plugin, scales 1.0,
+  1.5, 2.0, 3.0 and text 2.25) read "favorites" cut in a column of 52 px at hint 51 px,
+  shortfall 6 px on each of the five points at `PM_FocusFrameHMargin` 2, so
+  `HINT_MARGINS` is 2.
 - `Sources(dialog, view)`: the part of the `sources` row of `bindings.TABLE` (review S14
   FIX-79) and the controller `sources` of `bindings.SENSITIVITY` (FIX-81).
   `load(sources)` shows the entries whose type is in
@@ -42,7 +50,8 @@ import logging
 import os
 
 from PySide6.QtCore import QAbstractTableModel, QItemSelectionModel, QModelIndex, QSize, Qt
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
+from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QStyle, QStyledItemDelegate,
+                               QTableView)
 
 from variety import Texts
 from variety.Options import Options
@@ -58,6 +67,7 @@ REFRESHER = ("Using this source requires wallpaper changing enabled at intervals
              "or less. Settings were adjusted automatically.")
 IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.bmp *.tiff *.svg)"
 State = collections.namedtuple("State", "selected enabled types")
+HINT_MARGINS = 2
 
 
 def shown(kind, location):
@@ -140,11 +150,22 @@ class SourcesModel(QAbstractTableModel):
         self.endRemoveRows()
 
 
+class SourcesDelegate(QStyledItemDelegate):
+    def sizeHint(self, option, index):
+        # review S18 FIX-113: the base hint and HINT_MARGINS text margins of the view's style
+        hint = super().sizeHint(option, index)
+        view = self.parent()
+        margin = view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, option,
+                                          view) + 1
+        return QSize(hint.width() + HINT_MARGINS * margin, hint.height())
+
+
 class SourcesTable(QTableView):
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("sources")
         self.setModel(SourcesModel(self))
+        self.setItemDelegate(SourcesDelegate(self))
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -153,6 +174,7 @@ class SourcesTable(QTableView):
         header = self.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
+        header.setHighlightSections(False)
 
     def minimumSizeHint(self):
         # review S16 FIX-94: never lower than the header and three rows
