@@ -61,6 +61,19 @@ Clock page (TP-7.3, `[7.3a]`; `clock_box` joins `DONE_TABS`): `clock_enabled` (`
 `clock_font` and `clock_date_font` (`part`, a `font_control.FontControl`; upstream
 `:212-214`, `:1063-1065`).
 
+Quotes page (TP-7.3, `[7.3b]`; `quotes_box` joins `DONE_TABS`; upstream `:216-234`,
+`:1067-1086`). Two kinds (review S14 FIX-87): `value`, where `ids[0]` is a `QSlider` or a
+`QSpinBox`: the load sets `round(option * scale)` and the save writes `value()` as an `int`
+with `scale` 1 and `value() / scale` otherwise; `text`, where `ids[0]` is a `QLineEdit`,
+`slow` unless the row passes `apply`. Rows: three `check`; `quotes_change_interval` (`time`,
+`slow`, minimum 10 s); the four sliders (`value`); `quotes_tags` and `quotes_authors`
+(`text`); four `part` rows: the two colors (`quotes.ColorControl`), `quotes_font` (a
+`FontControl`) and `quotes_disabled_sources` (`quotes.QuoteSources`, found by the id
+`quote_source_<name>` of the option list). `SENSITIVITY` holds the two interval rows on
+`quotes_change_enabled` (upstream `:1170-1176`) and the row of `quotes_sources_grid`, which
+has no controller and the predicate False: `evaluate()` disables the objects of the part's
+`dependents()` (review S16 FIX-106).
+
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget (or
 the part) of an id; `shell` gives the facade, the scheduler and `alert`.
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
@@ -100,10 +113,11 @@ FAST_MS = 100  # upstream `delayed_apply`, 0.1 s
 SLOW_MS = 1000  # upstream `delayed_apply_slow`, 1 s
 LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
-KINDS = ("check", "combo", "time", "part", "custom")
+KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
 ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
-DONE_TABS = ("general_tab_box", "effects_box", "clock_box")
+DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box")
 GENERAL = "general_tab_box"
+QUOTES = "quotes_box"
 CLOCK = "clock_box"
 
 
@@ -113,12 +127,17 @@ class Row:
     ids: Tuple[str, ...]
     tab: str
     kind: str
-    apply: str = "fast"
+    apply: Optional[str] = None  # None: `slow` for a `text` row, `fast` for the others
     source: str = "options"
     load: Optional[Callable[..., Any]] = None
     save: Optional[Callable[..., Any]] = None
     minimum: int = 5
     after: Optional[Callable[..., Any]] = None
+    scale: int = 1
+
+    def __post_init__(self):
+        if self.apply is None:
+            object.__setattr__(self, "apply", "slow" if self.kind == "text" else "fast")
 
 
 def _autostart_load(binder, options):
@@ -185,6 +204,22 @@ TABLE = [
     Row("clock_enabled", ("clock_enabled",), CLOCK, "check"),
     Row("clock_font", ("clock_font",), CLOCK, "part"),
     Row("clock_date_font", ("clock_date_font",), CLOCK, "part"),
+    Row("quotes_enabled", ("quotes_enabled",), QUOTES, "check"),
+    Row("quotes_change_enabled", ("quotes_change_enabled",), QUOTES, "check"),
+    Row("quotes_change_interval",
+        ("quotes_change_interval_text", "quotes_change_interval_time_unit"), QUOTES, "time",
+        apply="slow", minimum=10),  # upstream `get_quotes_change_interval`, `:586-592`
+    Row("quotes_text_color", ("quotes_text_color",), QUOTES, "part"),
+    Row("quotes_font", ("quotes_font",), QUOTES, "part"),
+    Row("quotes_text_shadow", ("quotes_text_shadow",), QUOTES, "check"),
+    Row("quotes_bg_color", ("quotes_bg_color",), QUOTES, "part"),
+    Row("quotes_bg_opacity", ("quotes_bg_opacity",), QUOTES, "value"),
+    Row("quotes_hpos", ("quotes_hpos",), QUOTES, "value"),
+    Row("quotes_width", ("quotes_width",), QUOTES, "value"),
+    Row("quotes_vpos", ("quotes_vpos",), QUOTES, "value"),
+    Row("quotes_disabled_sources", ("quote_source_<name>",), QUOTES, "part"),
+    Row("quotes_tags", ("quotes_tags",), QUOTES, "text"),
+    Row("quotes_authors", ("quotes_authors",), QUOTES, "text"),
 ]
 
 
@@ -222,6 +257,14 @@ SENSITIVITY = [
     ("edit_source", ("internet_enabled", "sources"), _edit),
     ("open_folder", ("sources",), lambda v: len(v["sources"].selected) == 1),
     ("remove_sources", ("sources",), _remove),
+    # upstream `on_quotes_change_enabled_toggled`, `:1170-1176`
+    ("quotes_change_interval_text", ("quotes_change_enabled",),
+     lambda v: v["quotes_change_enabled"]),
+    ("quotes_change_interval_time_unit", ("quotes_change_enabled",),
+     lambda v: v["quotes_change_enabled"]),
+    # no controller: the dependents are the check boxes of the quote sources whose tool the
+    # platform lacks (`quotes.QuoteSources.dependents()`; N-2; review S16 FIX-106)
+    ("quotes_sources_grid", (), lambda v: False),
 ]
 
 
@@ -251,6 +294,10 @@ class Binder:
             elif row.kind == "time":
                 self.find(row.ids[0]).textChanged.connect(slot)
                 self.find(row.ids[1]).currentIndexChanged.connect(slot)
+            elif row.kind == "value":
+                self.find(row.ids[0]).valueChanged.connect(slot)
+            elif row.kind == "text":
+                self.find(row.ids[0]).textChanged.connect(slot)
         names = []
         for _dependent, controllers, _predicate in self.sensitivity:
             names += [name for name in controllers if name not in names]
@@ -330,6 +377,10 @@ class Binder:
             combo.setCurrentIndex(combo.findData(value))
         elif row.kind == "part":
             self.find(row.ids[0]).load(value)
+        elif row.kind == "value":
+            self.find(row.ids[0]).setValue(round(value * row.scale))
+        elif row.kind == "text":
+            self.find(row.ids[0]).setText(str(value))
         elif row.kind == "time":
             text, unit = self.find(row.ids[0]), self.find(row.ids[1])
             seconds = max(int(value), TIME_SHOWN_MIN)
@@ -354,6 +405,11 @@ class Binder:
         elif row.kind == "part":
             part = self.find(row.ids[0])
             setattr(options, row.attr, part.save(getattr(options, row.attr)))
+        elif row.kind == "value":
+            held = self.find(row.ids[0]).value()
+            setattr(options, row.attr, int(held) if row.scale == 1 else held / row.scale)
+        elif row.kind == "text":
+            setattr(options, row.attr, self.find(row.ids[0]).text())
         elif row.kind == "time":
             seconds = self._seconds(row)
             if seconds is None:

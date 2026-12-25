@@ -1,7 +1,7 @@
 r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
 DR-15; Manager Step 6 open §4 item 15, P-5).
 
-Usage: capture_screens.py --step {fixture,6_4,7_1,7_2} --out DIR [--scales A,B,...] [--scale S]
+Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3} --out DIR [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
 
@@ -58,6 +58,12 @@ holds `internet_enabled`, or `sources_selected` and `selected_type`. The childre
 font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
 `_prefs.entries(STEP_TABS[step])` and for the filter check boxes (the four text size ids
 carry null).
+
+`--step 7_3` (TP-7.3 CS-12): the set of `7_2` and the Quotes and Clock pages (`tab`
+`quotes`, `clock`) in the three states; `STEP_TABS["7_3"]` names the four pages. The rig's
+engine holds the quote sources of `_prefs.QuoteJumble` (two fixture sources and
+`FortuneSource`); the platform has no `fortune` tool, so the Fortune box is disabled. The
+four value labels `<id>_value` carry a null `manifest_id`.
 
 Sidecar keys from `[7.2b4] fix` (review S16). Top-level: `size` (the top-level's logical
 size at the grab) and `requested_size` (the size the capture asked for: FIX-99); on a
@@ -156,12 +162,15 @@ OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` ×
 MAX_SCREENS = 8  # `QT_SCREEN_SCALE_FACTORS` entries; screens beyond the list keep their factor
 SCREEN_FACTOR = 2  # any value but 1: Qt ignores a per-screen factor of 1
 STATES = ("defaults", "all_on")
-STEPS = ("fixture", "6_4", "7_1", "7_2")
-DIALOG_STEPS = ("7_1", "7_2")  # the steps with a `fit` child and the native font
+STEPS = ("fixture", "6_4", "7_1", "7_2", "7_3")
+DIALOG_STEPS = ("7_1", "7_2", "7_3")  # the steps with a `fit` child and the native font
 FIT_STATUS = "A new version of Variety is available."  # the status message of a 7_2 fit
-PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper"}  # page id: `tab`
+# page id: `tab`
+PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper", "quotes_box": "quotes",
+              "clock_box": "clock"}
 # the pages a step captures (review S16 FIX-96): a later step names its own
-STEP_TABS = {"7_2": ("general_tab_box", "effects_box")}
+STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
+             "7_3": ("general_tab_box", "effects_box", "quotes_box", "clock_box")}
 ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
 RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type (FIX-102)
 SPREAD = 40  # M-4: a pixel is counted when its channels differ by more than this
@@ -787,14 +796,15 @@ def _capture_preferences(app, out, args, rig, profile):
 
 
 CAPTURES = {"fixture": _capture_fixture, "6_4": _capture_tray, "7_1": _capture_dialogs,
-            "7_2": _capture_preferences}
+            "7_2": _capture_preferences, "7_3": _capture_preferences}
 
 
 def _text_rig(args, profile):
     """The builder's rig at the child's text factor. Sets `args.text_size` (the sidecar key),
     `args.suffix` (the file-name suffix) and `args.host_text` (`text_scale_factor`). Step
-    `7_2`: the rig of `build_prefs` with the slideshow capability and its dialog, built
-    after the text size is applied."""
+    of `STEP_TABS` (`7_2`, `7_3`): the rig of `build_prefs` with the slideshow capability and
+    its dialog, built after the text size is applied; step `7_3` adds the quote sources of
+    `_prefs.QuoteJumble`."""
     import types
 
     from tests.qt import _builder
@@ -802,7 +812,7 @@ def _text_rig(args, profile):
 
     follow = args.own_text_size is None
     percent = OWN_TEXT_MIN if follow else args.own_text_size
-    if args.step == "7_2":
+    if args.step in STEP_TABS:
         from tests.qt import _prefs
         from variety.Options import Options
 
@@ -822,6 +832,8 @@ def _text_rig(args, profile):
         rig.platform.set_text_scale(args.text_scale)
         rig.engine.options.text_size_system = follow
         rig.engine.options.text_size_percent = shown
+        if "quotes_box" in STEP_TABS[args.step]:
+            rig.engine.jumble = _prefs.QuoteJumble()
     else:
         platform = FakePlatform(profile)
         platform.set_capabilities(lock_screen=False, slideshow=False)
@@ -831,7 +843,7 @@ def _text_rig(args, profile):
                                                    text_size_percent=percent)
     rig.shell.apply_text_size()
     rig.app.processEvents()  # the font change reaches the menus before the first grab
-    if args.step == "7_2":
+    if args.step in STEP_TABS:
         rig.prefs = rig.shell.preferences()
     effective = rig.shell.text_factor()
     args.text_size = {"system": args.text_scale, "follow": follow, "percent": percent,

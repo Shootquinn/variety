@@ -114,7 +114,8 @@ def test_pb01_binding_kinds(case, make, tmp_path):
     `facade.running` False; `_prefs.bound` lists the row by `attr`."""
     from variety.qt.preferences import bindings
 
-    assert set(bindings.KINDS) == {"check", "combo", "time", "part", "custom"}, bindings.KINDS
+    # 7.3 adds `value` and `text` (review S14 FIX-87; `test_pb01_value_text_kinds`)
+    assert {"check", "combo", "time", "part", "custom"} <= set(bindings.KINDS), bindings.KINDS
     if case == "check":
         rig = make("wallpaper_auto_rotate = False\n")
         fx = Fixture(rig)
@@ -249,6 +250,89 @@ def test_pb01_binding_kinds(case, make, tmp_path):
                                                "wallpaper_auto_rotate",
                                                "wallpaper_display_mode"]
     fx.close()
+
+
+@pytest.mark.parametrize("case", ["value", "text"])
+def test_pb01_value_text_kinds(case, make, monkeypatch):
+    """PB-01 [value], [text] (RED-B; TP-7.3, `[7.3b]`; review S14 FIX-87; W2-SE2 F-6;
+    upstream `variety/PreferencesVarietyDialog.py:964-1131`: 8 `get_value` and 4 `get_text`
+    reads). `KINDS` holds the seven kinds. `Row` takes `scale=1`. [value] `ids[0]` is a
+    `QSlider` or a `QSpinBox`: `load()` sets `setValue(round(option * scale))`, `save()`
+    writes `value()` as an `int` with `scale` 1 and `value() / scale` otherwise (a 0-1
+    option on a 0-100 slider with `scale=100`); a user change posts the apply after
+    `FAST_MS`. [text] `ids[0]` is a `QLineEdit`: `load()` sets the text, `save()` writes
+    `text()`; `Row(attr, ids, tab, "text").apply` is `slow` with no `apply` passed and
+    `fast` when passed, and a row of another kind stays `fast`; a user change gives 0
+    `write` at 999 ms and one at 1,000."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog, QLineEdit, QSlider, QSpinBox, QVBoxLayout
+
+    from variety.qt.preferences import bindings
+
+    Row = bindings.Row
+    assert set(bindings.KINDS) == {"check", "combo", "time", "part", "custom", "value",
+                                   "text"}, bindings.KINDS
+    rig = make("quotes_width = 40\nquotes_hpos = 15\nslideshow_fade = 0.3\n"
+               "quotes_tags = funny\nquotes_authors = Voltaire\n")
+    clock = rig.scheduler
+    top = QDialog()
+    layout = QVBoxLayout(top)
+    slider = QSlider(Qt.Orientation.Horizontal, top)
+    fade = QSlider(Qt.Orientation.Horizontal, top)
+    spin, line, other = QSpinBox(top), QLineEdit(top), QLineEdit(top)
+    for widget in (slider, fade, spin):
+        widget.setRange(0, 100)
+    widgets = {"slider": slider, "fade": fade, "spin": spin, "line": line, "other": other}
+    for widget in widgets.values():
+        layout.addWidget(widget)
+    rows = [Row("quotes_width", ("slider",), "fixture", "value"),
+            Row("quotes_hpos", ("spin",), "fixture", "value"),
+            Row("slideshow_fade", ("fade",), "fixture", "value", scale=100),
+            Row("quotes_tags", ("line",), "fixture", "text"),
+            Row("quotes_authors", ("other",), "fixture", "text", apply="fast")]
+    assert [row.apply for row in rows] == ["fast", "fast", "fast", "slow", "fast"], rows
+    assert Row("wallpaper_auto_rotate", ("check",), "fixture", "check").apply == "fast"
+    binder = bindings.Binder(rig.shell, widgets.__getitem__, table=rows, sensitivity=[])
+    binder.connect()
+    writes = _prefs.count_writes(monkeypatch)
+    try:
+        binder.load()
+        assert (slider.value(), spin.value(), fade.value()) == (40, 15, 30)
+        assert (line.text(), other.text()) == ("funny", "Voltaire")
+        clock.advance(bindings.LOADING_MS)
+        assert len(writes) == 0
+        if case == "value":
+            slider.setValue(65)
+            clock.advance(bindings.FAST_MS - 1)
+            assert len(writes) == 0
+            clock.advance(1)
+            assert len(writes) == 1
+            spin.setValue(7)
+            fade.setValue(75)
+            binder.cancel()
+            binder.save()
+            now = _prefs.file_options()
+            assert (now.quotes_width, now.quotes_hpos, now.slideshow_fade) == (65, 7, 0.75)
+            assert type(now.quotes_width) is int and type(now.quotes_hpos) is int
+            assert _prefs.raw_option(rig.conf, "quotes_width") == ["65"]
+            assert (now.quotes_tags, now.quotes_authors) == ("funny", "Voltaire")
+        else:
+            line.setText("wise, short")
+            clock.advance(bindings.SLOW_MS - 1)
+            assert len(writes) == 0
+            clock.advance(1)
+            assert len(writes) == 1
+            assert _prefs.file_options().quotes_tags == "wise, short"
+            other.setText("")
+            clock.advance(bindings.FAST_MS)
+            assert len(writes) == 2
+            now = _prefs.file_options()
+            assert (now.quotes_tags, now.quotes_authors) == ("wise, short", "")
+            assert (now.quotes_width, now.slideshow_fade) == (40, 0.3)
+    finally:
+        binder.close()
+        top.close()
+        top.deleteLater()
 
 
 @pytest.mark.parametrize("case", ["delayed", "coalesce", "slow", "loading", "close",

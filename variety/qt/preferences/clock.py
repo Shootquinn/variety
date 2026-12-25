@@ -34,15 +34,19 @@ FONTS = (("clock_font", "label47", "Clock font: ", "Serif 70"),
          ("clock_date_font", "label29", "Date font: ", "Serif 30"))
 
 
-def font_row(dialog, page, layout, name, label_id, text, default):
-    """One font control of a page: the label, then the button, in a row of `layout`. The
-    `FontControl` is entered in `dialog.parts` under `name`; returns the button."""
-    row = QHBoxLayout()
-    layout.addLayout(row)
+def font_row(dialog, page, layout, name, label_id, text, default, row=None):
+    """One font control of a page: the label, then the button, in a new row of `layout`,
+    or in `row` (the Quotes page, `[7.3b]`) with no stretch after them. The `FontControl`
+    is entered in `dialog.parts` under `name`; returns the button."""
+    own = row is None
+    if own:
+        row = QHBoxLayout()
+        layout.addLayout(row)
     label = page.label(_(text), label_id, row)
     button = page.add(QPushButton(page.body), name, row)
     label.setBuddy(button)
-    row.addStretch(1)
+    if own:
+        row.addStretch(1)
     dialog.parts[name] = FontControl(button, default, name=_(text).strip().rstrip(":").strip())
     return button
 

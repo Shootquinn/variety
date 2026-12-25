@@ -246,3 +246,39 @@ def test_pfs01_general_sources(line, tmp_path, monkeypatch, watchdog):  # noqa: 
 # ---- PFS-01, Quotes (TP-7.3, `[7.3b]`; GM-05) --------------------------------------------------
 
 QUOTES_LINES = {1171: "quotes_change_interval_text", 1174: "quotes_change_interval_time_unit"}
+
+
+@pytest.mark.parametrize("line", sorted(QUOTES_LINES))
+def test_pfs01_quotes(line, tmp_path, watchdog):  # noqa: F811
+    """PFS-01 Quotes (RED-B; upstream `variety/PreferencesVarietyDialog.py:1170-1176`). The
+    manifest entry of that upstream line (`quotes_change_interval_text` at `:1171`,
+    `quotes_change_interval_time_unit` at `:1174`, controller `quotes_change_enabled`) has
+    one row in `SENSITIVITY`, and each of its cases, driven on the built dialog, gives the
+    dependent's `isEnabled()`. A new profile (`quotes_change_enabled` False) shows the
+    dependent disabled at the load; a file with True shows it enabled."""
+    import json
+
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.preferences import bindings
+
+    manifest = json.loads(_prefs.MANIFEST.read_text(encoding="utf-8"))
+    entries = [s for s in manifest["sensitivity"] if s["line"] == line]
+    assert len(entries) == 1 and list(entries[0]["controllers"]) == ["quotes_change_enabled"]
+    entry = entries[0]
+    assert entry["id"] == QUOTES_LINES[line]
+    assert entry in _prefs.sens_entries(("quotes_box",))
+    rows = [row for row in bindings.SENSITIVITY if row[0] == entry["id"]]
+    assert [tuple(row[1]) for row in rows] == [("quotes_change_enabled",)], rows
+    rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
+    try:
+        find = _prefs.finder(rig.prefs)
+        assert find("quotes_change_enabled").isChecked() is False
+        assert find(entry["id"]).isEnabled() is False
+        rig.conf.write_text("quotes_change_enabled = True\n", encoding="utf-8")
+        rig.prefs.reload()
+        assert find("quotes_change_enabled").isChecked() is True
+        assert find(entry["id"]).isEnabled() is True
+        rig.scheduler.advance(bindings.LOADING_MS)
+        assert _prefs.sens_failures([entry], find) == []
+    finally:
+        rig.close()

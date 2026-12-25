@@ -1289,11 +1289,12 @@ HEADINGS_72 = {"general": ("general_tab_box", ("label4", "label_images", "label6
                "wallpaper": ("effects_box", ("label58", "label14"))}
 
 
-def _indent_failures(side, tab):
+def _indent_failures(side, tab, pages=None):
     """Every control of the page of `tab` starts right of the heading above it (review S16
     FIX-91). A control is an entry inside the page's rectangle with a `manifest_id` or a
-    text size id; the page and its headings are no controls."""
-    page_id, headings = HEADINGS_72[tab]
+    text size id; the page and its headings are no controls. `pages`: the table of the
+    step, `HEADINGS_72` by default."""
+    page_id, headings = (HEADINGS_72 if pages is None else pages)[tab]
     page = _entry_72(side, page_id)["geometry"]
     heads = sorted((_entry_72(side, name)["geometry"] for name in headings),
                    key=lambda g: g[1])
@@ -1687,6 +1688,297 @@ def test_cs11_step_7_2_runs(case, tmp_path):
                 shown = _entry_72(side, "text_size_value")["text"]
                 if shown != "%d %%" % round(factor * 100):
                     found.append("text_size_value %r" % shown)
+            hint = side["minimum_size_hint"]
+            if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
+                over[stem] = hint
+            if found:
+                failures[stem] = found
+    assert failures == {}, failures
+    assert len(files) == count + len(ICONS_71) * len(ICON_SIZES_71), len(files)
+    assert over == {}, over
+
+
+# ---- CS-12: capture step `7_3` (TP-7.3, `[7.3b]`; standard part E; TP-7.1e) ---------------------
+
+TABS_73 = TABS_72 + ("quotes", "clock")
+NEW_73 = ("quotes", "clock")
+CHECKS_73 = {"quotes": ("quotes_enabled", "quotes_change_enabled", "quotes_text_shadow"),
+             "clock": ("clock_enabled",)}
+CONTROLS_73 = {
+    "quotes": CHECKS_73["quotes"] + (
+        "quotes_change_interval_text", "quotes_change_interval_time_unit",
+        "quotes_text_color", "quotes_font", "quotes_bg_color", "quotes_bg_opacity",
+        "quotes_hpos", "quotes_width", "quotes_vpos", "quotes_authors", "quotes_tags"),
+    "clock": CHECKS_73["clock"] + ("clock_font", "clock_date_font"),
+}
+# the `QPushButton` controls of the two pages: page controls for the standing row Fit
+PAGE_BUTTONS_73 = ("quotes_text_color", "quotes_font", "quotes_bg_color", "clock_font",
+                   "clock_date_font")
+VALUE_LABELS_73 = tuple(name + "_value" for name in (
+    "quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos"))
+
+
+# tab -> (page id, the headings of the page): `.ui:979`, `:1098`, `:1315`, `:1549` (children
+# of `quotes_box`, their boxes at `margin-left` 15) and `:1811`, `:1852`
+HEADINGS_73 = dict(HEADINGS_72,
+                   quotes=("quotes_box", ("label37", "label41", "label43", "label42")),
+                   clock=("clock_box", ("label28", "label52")))
+SWATCHES_73 = ("quotes_text_color", "quotes_bg_color")
+STEP_TABS_73 = STEP_TABS_72 + ("quotes_box", "clock_box")
+
+
+def _names_73(scales, suffix="", fit=True):
+    """The sorted file names of a `--step 7_3` run over `scales`: those of `7_2` (the four
+    menu screens of `MENUS_72` with them; review S16 FIX-107) and the screens of the Quotes
+    and Clock pages."""
+    states = PREFS_STATES if fit else STATES
+    stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+             for tab in TABS_73 for state in states for scale in scales]
+    stems += ["preferences_general_%s_%d%s" % (state, round(scale * 100), suffix)
+              for state in MENUS_72 for scale in scales]
+    stems += ["%s_main_%s_%d%s" % (dialog, state, round(scale * 100), suffix)
+              for dialog, state in _screens_71(fit) for scale in scales]
+    return _names_71(stems)
+
+
+def _sides_73(run, states, scales=SWEEP, suffix="", fit=True, tabs=NEW_73, only=None):
+    """`_sides_prefs` for a `7_3` run: the file set is checked against `_names_73`."""
+    r, files = run
+    assert r.returncode == 0, (r.returncode, r.stdout[-2000:], r.stderr[-2000:])
+    names = _names_73(scales, suffix, fit)
+    assert sorted(files) == names, sorted(set(files) ^ set(names))[:12]
+    out = {}
+    for tab in tabs:
+        for state in states:
+            for scale in scales:
+                if only not in (None, scale):
+                    continue
+                stem = "preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
+                out[stem] = (_load(files[stem + ".widgets.json"]), files[stem + ".png"], scale)
+    return out
+
+
+def _tab_failures_73(side, tab, state):
+    """The page rules of CS-12 [sweep] on one `defaults` or `all_on` sidecar of `tab`."""
+    out = []
+    listed = {w["objectName"]: w for w in side["widgets"]}
+    for name in CONTROLS_73[tab]:
+        if name not in listed:
+            out.append("%s: not listed" % name)
+        elif listed[name]["manifest_id"] != name:
+            out.append("%s: manifest_id %r" % (name, listed[name]["manifest_id"]))
+    if tab == "quotes":
+        out += ["%s: %s" % (name, "not listed" if name not in listed else "manifest_id %r"
+                            % listed[name]["manifest_id"])
+                for name in VALUE_LABELS_73
+                if name not in listed or listed[name]["manifest_id"] is not None]
+        # review S16 FIX-107: each color swatch is a named push button with a rectangle
+        out += ["%s: class %r, geometry %r" % (name, listed[name]["class"],
+                                               listed[name]["geometry"])
+                for name in SWATCHES_73
+                if name in listed and (listed[name]["class"] != "QPushButton"
+                                       or min(listed[name]["geometry"][2:]) < 8)]
+    out += ["%s: in_viewport False" % (w["objectName"] or w["class"])
+            for w in side["widgets"] if w["in_viewport"] is False]
+    if out:
+        return out
+    checks = {name: listed[name]["checked"] for name in CHECKS_73[tab]}
+    values = side["state_values"]
+    if {name: values.get(name) for name in CHECKS_73[tab]} != checks:
+        out.append("state_values %r, the check boxes %r" % (values, checks))
+    want = state == "all_on"
+    if checks != dict.fromkeys(CHECKS_73[tab], want):
+        out.append("%s: %r" % (state, checks))
+    if tab == "quotes":
+        for name in ("quotes_change_interval_text", "quotes_change_interval_time_unit"):
+            if listed[name]["enabled"] is not want:
+                out.append("%s: %s enabled %r" % (state, name, listed[name]["enabled"]))
+    return out
+
+
+@pytest.fixture(scope="module")
+def sweep_73(tmp_path_factory):
+    """One `--step 7_3 --scales <the seven>` run, shared by CS-12 [sweep], [fit], [focus]."""
+    out = tmp_path_factory.mktemp("step73_sweep")
+    r = _cli("7_3", out, "--scales", ",".join(str(s) for s in SWEEP), "--platform",
+             "offscreen", timeout=420)
+    return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+
+@pytest.mark.timeout(520)
+@pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
+def test_cs12_step_7_3(case, sweep_73):
+    """CS-12 (RED-B), on one `--step 7_3` run over the seven sweep scales. The file set is
+    `_names_73`: the files of `7_2` and, per scale, `preferences_quotes_*` and
+    `preferences_clock_*` in the three states. [sweep] the `defaults` and `all_on` screens
+    of both pages at each scale: the standing row Sweep, no PNG of one color, `step` `7_3`,
+    `dialog` `preferences`, `tab` `quotes` or `clock`, the top-level keys of 7.1; each
+    control of `CONTROLS_73` is listed with its `manifest_id`, the four value labels with
+    null; no widget entry has `in_viewport` False; `defaults`: each check box of
+    `CHECKS_73` unchecked (and the Quotes interval pair disabled); `all_on`: each checked
+    (and the pair enabled); `state_values` holds the same. Control: a planted Clock
+    `defaults` sidecar with `clock_enabled` checked gives one line. The General and
+    Wallpaper screens of the run pass the standing row Sweep. Review S16 FIX-107: the file
+    set holds the four menu screens of `MENUS_72` per scale, each with the entries of
+    CS-11 and `step` `7_3`; `STEP_TABS["7_3"]` is the four pages; on each of the four tabs
+    `size` equals `requested_size`, each control starts right of the heading above it
+    (`HEADINGS_73`), no item view has a clipped cell (the General rules of CS-11 hold on
+    the General sidecars) and `not_captured` is empty; the two color swatches of
+    `SWATCHES_73` are `QPushButton` entries at least 8 px wide and high, in view (control:
+    a planted swatch 0 px wide gives one line). [fit] `preferences_quotes_fit`
+    and `preferences_clock_fit` at each scale: the standing row Fit with the five buttons
+    of `PAGE_BUTTONS_73` as page controls; `save`, `status_message` and the `QTabBar` in
+    view inside 640 x 312; every page control in view lies inside the page; each
+    `QScrollBar` entry names its orientation, none is horizontal, and a page with a control
+    out of view shows its vertical bar (FIX-107, the FIX-97 rules). [focus] the
+    sidecars of the four tabs and three states at 1.0: `focus_index` order equals reading
+    order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
+    widgets."""
+    if case == "sweep":
+        def entry(name, checked):
+            return {"objectName": name, "class": "QWidget", "manifest_id": name,
+                    "in_viewport": True, "checked": checked, "enabled": True}
+
+        planted = {"widgets": [entry(name, False) for name in CONTROLS_73["clock"]],
+                   "state_values": {"clock_enabled": False}}
+        assert _tab_failures_73(planted, "clock", "defaults") == []
+        planted["widgets"][0]["checked"] = planted["state_values"]["clock_enabled"] = True
+        assert _tab_failures_73(planted, "clock", "defaults") == [
+            "defaults: {'clock_enabled': True}"]
+        swatch = {"widgets": [dict(entry(name, False), enabled=False, geometry=[0, 0, 40, 20],
+                                   **{"class": "QPushButton"})
+                              for name in CONTROLS_73["quotes"]]
+                  + [dict(entry(name, None), manifest_id=None) for name in VALUE_LABELS_73],
+                  "state_values": dict.fromkeys(CHECKS_73["quotes"], False)}
+        assert _tab_failures_73(swatch, "quotes", "defaults") == []
+        swatch["widgets"][5]["geometry"] = [0, 0, 0, 20]
+        assert swatch["widgets"][5]["objectName"] == "quotes_text_color"
+        assert _tab_failures_73(swatch, "quotes", "defaults") == [
+            "quotes_text_color: class 'QPushButton', geometry [0, 0, 0, 20]"]
+        capture = _module()
+        assert capture.STEP_TABS == {"7_2": STEP_TABS_72, "7_3": STEP_TABS_73}
+        failures = {}
+        for state in STATES:
+            sides = _sides_73(sweep_73, (state,), tabs=TABS_73)
+            assert len(sides) == len(TABS_73) * len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                assert TOP_KEYS_71 <= set(side), (stem, sorted(TOP_KEYS_71 - set(side)))
+                assert (side["step"], side["dialog"], side["state"], side["scale"]) == (
+                    "7_3", "preferences", state, scale), stem
+                assert side["tab"] in TABS_73 and "_%s_" % side["tab"] in stem, stem
+                found = _sweep_failures(side, _png_size(png))
+                if _uniform(png):
+                    found.append("one color")
+                if side["tab"] in NEW_73:
+                    found += _tab_failures_73(side, side["tab"], state)
+                elif side["tab"] == "general":  # `cells_clipped` of `sources` with them
+                    found += _general_failures(side, state)
+                # review S16 FIX-107: the size asked for, the indent under each heading,
+                # no clipped cell of an item view, each menu a screen
+                found += _size_failures(side) + _indent_failures(side, side["tab"], HEADINGS_73)
+                found += ["%s: cells_clipped %r" % (w["objectName"], w["cells_clipped"])
+                          for w in side["widgets"] if w["cells_clipped"] not in (None, [])]
+                if side["not_captured"] != []:
+                    found.append("not_captured %r" % side["not_captured"])
+                if found:
+                    failures[stem] = found
+        for state in MENUS_72:
+            sides = _sides_73(sweep_73, (state,), tabs=("general",))
+            assert len(sides) == len(SWEEP)
+            for stem, (side, png, scale) in sides.items():
+                found = _menu_failures(side, state) + _size_failures(side)
+                if tuple(side["image_size"]) != tuple(_png_size(png)) or _uniform(png):
+                    found.append("image_size %r or one color" % side["image_size"])
+                if (side["step"], side["dialog"], side["tab"], side["state"], side["scale"]) != (
+                        "7_3", "preferences", "general", state, scale):
+                    found.append("named %r" % [side["dialog"], side["tab"], side["state"]])
+                if found:
+                    failures[stem] = found
+        assert failures == {}, failures
+        return
+    if case == "fit":
+        failures = {}
+        sides = _sides_73(sweep_73, ("fit",))
+        assert len(sides) == len(NEW_73) * len(SWEEP)
+        whole = [0, 0, FIT[0], FIT[1]]
+        for stem, (side, _png, _scale) in sides.items():
+            tab = side["tab"]
+            found = _fit_failures(side, in_page=PAGE_BUTTONS_73)
+            bars = [w for w in side["widgets"] if w["class"] == "QTabBar"]
+            if len(bars) != 1:
+                found.append("%d QTabBar entries" % len(bars))
+            for w in bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]:
+                if w["in_viewport"] is not True or not _inside(w["geometry"], whole):
+                    found.append("%s: %r not in view" % (w["objectName"] or w["class"],
+                                                        w["geometry"]))
+            page = _entry_72(side, tab + "_box")["geometry"]
+            if not _inside(page, whole):
+                found.append("%s_box: %r outside %r" % (tab, page, FIT))
+            controls = [w for w in side["widgets"] if w["objectName"] in CONTROLS_73[tab]]
+            if len(controls) != len(CONTROLS_73[tab]):
+                found.append("%d of the %d controls listed"
+                             % (len(controls), len(CONTROLS_73[tab])))
+            found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"], page)
+                      for w in controls
+                      if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
+            # review S16 FIX-107 (FIX-97): each scroll bar names its orientation, none is
+            # horizontal, and a page with a control out of view shows its vertical bar
+            below = [w["objectName"] for w in controls if w["in_viewport"] is False]
+            found += _scroll_failures(side, tab + "_box", needs_bar=bool(below))
+            if found:
+                failures[stem] = found
+        assert failures == {}, failures
+        return
+    sides = _sides_73(sweep_73, PREFS_STATES, tabs=TABS_73, only=1.0)
+    assert len(sides) == len(TABS_73) * len(PREFS_STATES), sorted(sides)
+    failures = {stem: found for stem, (side, _png, _scale) in sides.items()
+                if (found := _focus_failures(side["widgets"])[0])}
+    assert failures == {}, failures
+    skips = _focus_skips({stem: side for stem, (side, _png, _scale) in sides.items()})
+    assert skips == {}, skips
+    numbered = {stem: sum(w["focus_index"] is not None for w in side["widgets"])
+                for stem, (side, _png, _scale) in sides.items()}
+    assert all(count >= 2 for count in numbered.values()), numbered
+
+
+@pytest.mark.timeout(520)
+@pytest.mark.parametrize("case", ["text_sweep", "dark"])
+def test_cs12_step_7_3_runs(case, tmp_path):
+    """CS-12 (RED-B), one run per case. [text_sweep] `--step 7_3 --text-scales 1.5,2.25
+    --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the four Preferences
+    tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each Quotes
+    and Clock sidecar the standing row Sweep, `application_font.point_size` = 9 × the
+    factor and `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 each
+    `minimum_size_hint` lies within 640 × 312. [dark] `--color-scheme dark --scales 1.0` →
+    exit 0, the file set of one scale, and each of the 12 Preferences sidecars reads
+    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (standard row Dark
+    offscreen)."""
+    def run(out, *extra, timeout=TIMEOUT_S):
+        r = _cli("7_3", out, *extra, "--platform", "offscreen", timeout=timeout)
+        return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
+
+    if case == "dark":
+        sides = _sides_73(run(tmp_path / "dark", "--color-scheme", "dark", "--scales", "1.0",
+                              timeout=300), PREFS_STATES, scales=(1.0,), tabs=TABS_73)
+        schemes = {stem: (side["color_scheme_requested"], side["color_scheme"])
+                   for stem, (side, _png, _scale) in sides.items()}
+        assert len(schemes) == 12 and set(schemes.values()) == {("dark", "Unknown")}, schemes
+        return
+    r, files = run(tmp_path / "text", "--text-scales", "1.5,2.25", "--scales", "1.0,3.0",
+                   timeout=480)
+    failures, over, count = {}, {}, 0
+    for factor in (1.5, 2.25):
+        suffix = "_t%d" % round(factor * 100)
+        part = {n: p for n, p in files.items()
+                if suffix + "." in n or n.startswith("tray_icon_")}
+        sides = _sides_73((r, part), STATES, scales=(1.0, 3.0), suffix=suffix, fit=False)
+        count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
+        for stem, (side, png, scale) in sides.items():
+            found = _sweep_failures(side, _png_size(png))
+            if side["application_font"]["point_size"] != 9 * factor:
+                found.append("application_font %r" % side["application_font"])
+            if side["text_size"]["effective"] != factor:
+                found.append("text_size %r" % side["text_size"])
             hint = side["minimum_size_hint"]
             if (factor, scale) == (2.25, 1.0) and (hint[0] > FIT[0] or hint[1] > FIT[1]):
                 over[stem] = hint

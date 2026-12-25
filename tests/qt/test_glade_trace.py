@@ -530,3 +530,18 @@ def test_gt02_preferences_clock(case, tmp_path, watchdog):  # noqa: F811
     Clock entries are `CLOCK_HANDLERS`, and each has a receiver by the TP-7.1d criterion
     (`font-set` → `clicked(bool)` of the button)."""
     _gt02_tab("clock", case, tmp_path)
+
+
+@pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
+def test_gt02_preferences_quotes(case, tmp_path, watchdog):  # noqa: F811
+    """GT-02 Quotes (RED-B; `[7.3b]`), on the built, unshown Preferences dialog with the
+    `QuoteJumble` of `_prefs.quote_fixture`; `quotes_box` is in `DONE_TABS`. The repeated
+    row `quote_source_<name>` stands for one check box per plugin of the jumble (three).
+    [forward] 0 missing, 0 wrong class; the 14 controls have the classes of `TABS_73` and
+    the three quote source check boxes are `QCheckBox`. [reverse] 0 extra: the four value
+    labels `<id>_value` of the `GtkScale` entries are `QLabel` and have no entry of their
+    own (standard A7: GtkScale → QSlider + value label). [handlers] the handlers listed by
+    the Quotes entries are `QUOTES_HANDLERS`; each has a receiver by the TP-7.1d criterion;
+    `quotes_change_enabled`, with two handlers on `toggled`, has two; each quote source
+    check box has a `toggled` receiver."""
+    _gt02_tab("quotes", case, tmp_path)

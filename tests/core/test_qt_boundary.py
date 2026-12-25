@@ -539,6 +539,7 @@ GET_PLATFORM_CALLERS = [
     ("variety/Util.py", "Util.get_primary_display_size"),
     ("variety/Util.py", "Util.get_xdg_pictures_folder"),
     ("variety/Util.py", "Util.subprocess_kwargs"),
+    ("variety/Util.py", "Util.tool_path"),  # `[7.3b]`, TP-7.3 FT-01: the Fortune plugin's tool
     ("variety/VarietyWindow.py", "VarietyWindow.__init__"),  # frozen GTK, leaves at 8.4
     ("variety/host.py", "_run_primary"),
     ("variety/host.py", "run"),
@@ -572,7 +573,9 @@ def test_gp03_get_platform_callers(tmp_path):
     first, a fixture tree: a call in a function, one in a method, one at module level and
     one through an attribute chain are named; a call under `platform/` and a name that is
     not called are not. Then `variety/**` outside `variety/platform/`: the callers equal
-    the eight sites of TP-7.2a by file and enclosing function."""
+    the eight sites of TP-7.2a and, from `[7.3b]`, `Util.tool_path` (TP-7.3 FT-01: a plugin
+    reaches the platform through `Util`, as `Util.subprocess_kwargs` does), by file and
+    enclosing function."""
     root = tmp_path / "variety"
     (root / "platform").mkdir(parents=True)
     (root / "platform" / "inner.py").write_text("p = get_platform()\n", encoding="utf-8")

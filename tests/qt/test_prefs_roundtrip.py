@@ -313,3 +313,14 @@ def test_pfr01_round_trip_clock(attr, tmp_path, monkeypatch, watchdog):  # noqa:
     value, 0 `write` one millisecond before the row's delay, one `write` and one
     `reload_config` at it, and a fresh `Options` read holds the value."""
     _round_trip_73("clock_box", CLOCK_KINDS, attr, tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("attr", sorted(QUOTES_KINDS))
+def test_pfr01_round_trip_quotes(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
+    """PFR-01 Quotes (RED-B; `[7.3b]`). `quotes_box` is in `DONE_TABS` and the `TABLE` rows
+    of the tab are the 14 of `QUOTES_KINDS`: four `check`, one `time` (minimum 10 s), four
+    `value`, two `text`, and four `part` rows (the two color buttons, the font control and
+    the quote source grid, loaded from the `QuoteJumble` of `_prefs.quote_fixture`). The
+    `time` and `text` rows are `slow`, the others `fast`. Per option: the criterion of
+    PFR-01 Clock; a `value` option is an `int` in the file."""
+    _round_trip_73("quotes_box", QUOTES_KINDS, attr, tmp_path, monkeypatch)

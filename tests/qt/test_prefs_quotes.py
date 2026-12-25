@@ -86,6 +86,155 @@ def _disabled_sources():
     return sorted(name for name in _prefs.file_options().quotes_disabled_sources if name)
 
 
+@pytest.mark.parametrize("case", ["sources", "sources_write", "sources_refresh", "fortune_off",
+                                  "color_text", "color_cancel", "sliders"])
+def test_qt01_quotes_tab(case, make, monkeypatch):
+    """QT-01 (RED-B). [sources] a file with `Fixture B` disabled, the `fortune` capability
+    True: `get_plugins` was asked with `IQuoteSource`; one check box per plugin, named
+    `quote_source_<name>`, text the name, tooltip the description, `Fixture B` alone
+    unchecked, each enabled. [sources_write] `quote_source_Fixture A` unchecked → after 100
+    ms the file's list is `Fixture A`; checked again → the list is empty; one `write` each.
+    [sources_refresh] 20 `reload()` → the same number of quote source check boxes in
+    `QApplication.allWidgets()` once the deferred deletes have run. [fortune_off] the
+    capability False (the rig's default, `WindowsPlatform` with no `fortune` tool) and
+    `UNIX fortune program` in the file's list: that box is disabled and unchecked with its
+    tooltip, the two fixture boxes are enabled; `SENSITIVITY` holds one row for
+    `quotes_sources_grid` with no controller and a predicate that gives False, the part's
+    `dependents()` is that box, and `Binder.evaluate()` disables it again after a
+    `setEnabled(True)` (review S16 FIX-106); an apply of `Fixture A` writes both names;
+    with the name outside the file's list the box is disabled and checked, and an apply
+    leaves the name out. [color_text] a click on `quotes_text_color` with
+    `_blocking.get_color` replaced by one that returns (10, 200, 30): asked once with the
+    white `QColor` of the default, the dialog and a title; 0 `write` at 99 ms, one at 100;
+    the option is a sequence of three `int` 10, 200, 30 and the file's text `10 200 30`.
+    [color_cancel] the getter returns None, then an invalid `QColor`: asked twice, 0
+    `write` after 5,000 ms, `quotes_bg_color` unchanged. [sliders] each of the four sliders
+    is horizontal, 0 to 100, single step 1, page step 10, shows the option's default, and
+    the label `<id>_value` holds that number; `setValue(25)` → the label holds 25 and
+    after 100 ms the option is 25."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QSlider
+
+    from variety.plugins.builtin.quotes.FortuneSource import FortuneSource
+    from variety.plugins.IQuoteSource import IQuoteSource
+    from variety.qt import _blocking
+    from variety.qt.preferences import bindings
+
+    fortune_text = FortuneSource.get_info()["description"]
+    if case == "sources":
+        rig = make("quotes_disabled_sources = Fixture B\n", fortune=True)
+        dialog = rig.prefs
+        assert rig.jumble.asked and all(c is IQuoteSource for c in rig.jumble.asked)
+        assert dialog.find("quotes_sources_grid") is dialog.parts["quotes_sources_grid"]
+        got = {w.objectName(): (w.text().replace("&", ""), w.toolTip(), w.isChecked(),
+                                w.isEnabled()) for w in _source_boxes(dialog)}
+        assert got == {
+            "quote_source_Fixture A": ("Fixture A", "Quotes from A", True, True),
+            "quote_source_Fixture B": ("Fixture B", "Quotes from B", False, True),
+            "quote_source_" + _prefs.FORTUNE: (_prefs.FORTUNE, fortune_text, True, True)}, got
+        assert dialog.find("quotes_sources_grid").dependents() == []
+        return
+    if case in ("sources_write", "fortune_off"):
+        stored = case == "fortune_off"
+        rig = make("quotes_disabled_sources = %s\n" % _prefs.FORTUNE if stored else "")
+        dialog, clock = rig.prefs, rig.scheduler
+        assert dialog.caps.fortune is False
+        writes = _prefs.count_writes(monkeypatch)
+        box = _dialogs.child(dialog, "quote_source_Fixture A", QCheckBox)
+        other = _dialogs.child(dialog, "quote_source_Fixture B", QCheckBox)
+        fortune = _dialogs.child(dialog, "quote_source_" + _prefs.FORTUNE, QCheckBox)
+        assert (fortune.isEnabled(), fortune.isChecked(), fortune.toolTip()) == (
+            False, not stored, fortune_text)
+        # review S16 FIX-106: `Binder.evaluate()` disables the box through one
+        # `SENSITIVITY` row with no controller; the grid part names the box
+        grid = dialog.find("quotes_sources_grid")
+        rows = [row for row in bindings.SENSITIVITY if row[0] == "quotes_sources_grid"]
+        assert [(tuple(row[1]), row[2]({})) for row in rows] == [((), False)], rows
+        assert grid.dependents() == [fortune], grid.dependents()
+        fortune.setEnabled(True)
+        dialog.binder.evaluate()
+        assert fortune.isEnabled() is False
+        assert (box.isEnabled(), box.isChecked(), other.isEnabled(), other.isChecked()) == (
+            True, True, True, True)
+        kept = [_prefs.FORTUNE] if stored else []
+        box.setChecked(False)
+        clock.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 0
+        clock.advance(1)
+        assert (len(writes), _disabled_sources()) == (1, sorted(["Fixture A"] + kept))
+        box.setChecked(True)
+        clock.advance(bindings.FAST_MS)
+        assert (len(writes), _disabled_sources()) == (2, kept)
+        assert (fortune.isEnabled(), fortune.isChecked()) == (False, not stored)
+        return
+    if case == "sources_refresh":
+        rig = make()
+        dialog = rig.prefs
+        _dialogs.census()
+        before = len(_source_boxes(dialog))
+        assert before == 3, before
+        for _ in range(20):
+            dialog.reload()
+        _dialogs.census()
+        assert len(_source_boxes(dialog)) == before, len(_source_boxes(dialog))
+        return
+    rig = make()
+    dialog, clock = rig.prefs, rig.scheduler
+    writes = _prefs.count_writes(monkeypatch)
+    if case == "sliders":
+        for name, default in SLIDERS.items():
+            slider = _dialogs.child(dialog, name, QSlider)
+            label = _dialogs.child(dialog, name + "_value", QLabel)
+            assert (slider.orientation(), slider.minimum(), slider.maximum(),
+                    slider.singleStep(), slider.pageStep(), slider.value()) == (
+                        Qt.Orientation.Horizontal, 0, 100, 1, 10, default), name
+            assert str(default) in label.text(), (name, label.text())
+            slider.setValue(25)
+            assert "25" in label.text() and str(default) not in label.text(), label.text()
+        clock.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 0
+        clock.advance(1)
+        now = _prefs.file_options()
+        assert (len(writes), {name: getattr(now, name) for name in SLIDERS}) == (
+            1, dict.fromkeys(SLIDERS, 25))
+        return
+    answers, asked = [], []
+
+    def get_color(initial, parent, title):
+        asked.append((initial, parent, title))
+        return answers.pop(0)
+
+    monkeypatch.setattr(_blocking, "get_color", get_color)
+    if case == "color_text":
+        button = _dialogs.child(dialog, "quotes_text_color", QPushButton)
+        assert dialog.find("quotes_text_color") is dialog.parts["quotes_text_color"]
+        answers.append(QColor(10, 200, 30))
+        button.click()
+        assert len(asked) == 1 and asked[0][0] == QColor(255, 255, 255), asked
+        assert asked[0][1] is dialog and asked[0][2].strip(), asked
+        clock.advance(bindings.FAST_MS - 1)
+        assert len(writes) == 0
+        clock.advance(1)
+        assert (len(writes), _prefs.calls(rig, "reload_config")) == (1, 1)
+        color = _prefs.file_options().quotes_text_color
+        assert list(color) == [10, 200, 30] and all(type(c) is int for c in color), color
+        assert _prefs.raw_option(rig.conf, "quotes_text_color") == ["10 200 30"]
+        saved = dialog.find("quotes_text_color").save(None)
+        assert saved == (10, 200, 30) and all(type(c) is int for c in saved), saved
+        return
+    button = _dialogs.child(dialog, "quotes_bg_color", QPushButton)
+    answers += [None, QColor()]
+    assert answers[1].isValid() is False
+    button.click()
+    button.click()
+    clock.advance(5000)
+    assert (len(asked), len(writes)) == (2, 0), (asked, writes)
+    assert [a[0] for a in asked] == [QColor(80, 80, 80)] * 2, asked
+    assert list(_prefs.file_options().quotes_bg_color) == [80, 80, 80]
+    assert dialog.find("quotes_bg_color").save(None) == (80, 80, 80)
+
+
 def _plain(text):
     """The plain text of a label text or a manifest label (Pango or Qt rich text)."""
     from PySide6.QtGui import QTextDocumentFragment
@@ -136,3 +285,39 @@ def test_ck01_clock_tab(case, make):
     assert len(targets) == 2, targets
     text = _dialogs.child(dialog, "label11", QLabel).text()
     assert all(target in text for target in targets), text
+
+
+def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
+    """OC-01 [quotes] (RED-B; S6r; W2-SE1 F-2; `variety/VarietyWindow.py:238-245`;
+    `variety/core/commands.py:598-620`). Preferences open, the engine's
+    `options.quotes_enabled` and `options.quotes_change_enabled` flipped,
+    `ui_port.options_changed()` → both boxes show the engine's values and no apply is
+    posted (0 `write` after 1,000 ms, the file unchanged); a later apply of another control
+    writes the engine's values."""
+    from PySide6.QtWidgets import QCheckBox
+
+    from variety.qt.preferences import bindings
+
+    rig = make("quotes_enabled = True\nquotes_change_enabled = False\n")
+    dialog = rig.prefs
+    dialog.show()
+    enabled = _dialogs.child(dialog, "quotes_enabled", QCheckBox)
+    change = _dialogs.child(dialog, "quotes_change_enabled", QCheckBox)
+    other = _dialogs.child(dialog, "quotes_text_shadow", QCheckBox)
+    writes = _prefs.count_writes(monkeypatch)
+    engine = rig.engine.options
+    assert (enabled.isChecked(), change.isChecked()) == (True, False)
+    assert (engine.quotes_enabled, engine.quotes_change_enabled) == (True, False)
+    engine.quotes_enabled, engine.quotes_change_enabled = False, True
+    rig.port.options_changed()
+    assert (enabled.isChecked(), change.isChecked()) == (False, True)
+    rig.scheduler.advance(1000)
+    assert len(writes) == 0
+    now = _prefs.file_options()
+    assert (now.quotes_enabled, now.quotes_change_enabled) == (True, False)
+    other.setChecked(not other.isChecked())
+    rig.scheduler.advance(bindings.FAST_MS)
+    assert len(writes) == 1
+    now = _prefs.file_options()
+    assert (now.quotes_enabled, now.quotes_change_enabled, now.quotes_text_shadow) == (
+        False, True, other.isChecked())

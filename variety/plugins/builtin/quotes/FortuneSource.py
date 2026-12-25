@@ -46,7 +46,12 @@ class FortuneSource(IQuoteSource):
         return False
 
     def get_random(self):
-        fortune = subprocess.check_output(["fortune"], **Util.subprocess_kwargs()).decode().strip()
+        # port (TP-7.3 FT-01; N-2): the path `Platform.tool_path("fortune")` gives; no tool,
+        # no quote
+        tool = Util.tool_path("fortune")
+        if tool is None:
+            return []
+        fortune = subprocess.check_output([tool], **Util.subprocess_kwargs()).decode().strip()
         fortune = ANSI_ESCAPE_RE.sub("", fortune)
         q = fortune.split("--")
         quote = q[0].strip()

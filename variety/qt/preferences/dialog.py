@@ -14,12 +14,13 @@ other code does (QB-02; review S14 FIX-65).
   favorites error label (FIX-90). The tab bar is the notebook's one Tab stop; a page is
   a Tab stop only while it scrolls. A page module fills its page (FIX-69):
   `wallpaper.build(dialog, page)`, `general.build(dialog, page)` for General
-  (`[7.2b1]`..`[7.2b3]`) and `clock.build(dialog, page)` (`[7.3a]`). Every other page is
-  empty.
-- `options_changed()`: `change_enabled` shows `facade.options.change_enabled`; no apply is
-  posted (OC-01).
+  (`[7.2b1]`..`[7.2b3]`), `clock.build(dialog, page)` (`[7.3a]`) and
+  `quotes.build(dialog, page)` (`[7.3b]`). Every other page is empty.
+- `options_changed()`: the boxes of `ENGINE_SIDE` (`change_enabled`, `quotes_enabled`,
+  `quotes_change_enabled`) show the values of `facade.options`; no apply is posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
-  `favorites_folder_chooser`, `clock_font`, `clock_date_font`). `find(id)` gives the part of
+  `favorites_folder_chooser`, `clock_font`, `clock_date_font`, `quotes_text_color`,
+  `quotes_font`, `quotes_bg_color`, `quotes_sources_grid`). `find(id)` gives the part of
   an id, else the widget named by it, else the menu entry named by it, else `KeyError`
   (FIX-66).
 - `add_sources(type, locations) -> int` and `focus_source(source)` (`[7.2b2]`): the `sources`
@@ -58,7 +59,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QTabWidget, QToolButton, QWidget
 
 from variety.profile import get_profile_short_name, is_default_profile
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, has_link, rich
-from variety.qt.preferences import bindings, clock, general, wallpaper
+from variety.qt.preferences import bindings, clock, general, quotes, wallpaper
 from variety.qt.preferences.page import Page
 from variety.Util import _
 from variety_lib import varietyconfig
@@ -73,7 +74,10 @@ PAGES = (("general_tab_box", "General"), ("effects_box", "Wallpaper"), ("quotes_
          ("donate_box", "Donate"))
 SMART_URL = "%SMART_PROFILE_URL%"
 BUILDERS = {"general_tab_box": general.build, "effects_box": wallpaper.build,
-            "clock_box": clock.build}
+            "quotes_box": quotes.build, "clock_box": clock.build}
+# the options the engine changes while the dialog is open (upstream `VarietyWindow.py:238-245`,
+# `:306-313`)
+ENGINE_SIDE = ("change_enabled", "quotes_enabled", "quotes_change_enabled")
 
 
 class PreferencesDialog(BaseDialog):
@@ -110,23 +114,26 @@ class PreferencesDialog(BaseDialog):
         self.binder = bindings.Binder(shell, self.find)
         self.binder.connect()
         self.mode.currentIndexChanged.connect(self.on_wallpaper_display_mode_changed)
-        self.filters.on_fill = self._retab
+        self.filters.on_fill = self.quote_sources.on_fill = self._retab
         self.reload()
 
     # ---- pages --------------------------------------------------------------------------------
 
     def _retab(self):
-        for chain in (general.tab_chain(self),
+        for chain in (general.tab_chain(self), quotes.tab_chain(self),
                       [self.rotate, self.mode] + list(self.filters.boxes.values())):
             for first, second in zip(chain, chain[1:]):
                 QWidget.setTabOrder(first, second)
 
     def options_changed(self):
-        """`Shell.options_changed` (upstream `VarietyWindow.py:1695` → `:306-313`): the
-        engine changed `change_enabled`; the box shows it and no apply is posted."""
+        """`Shell.options_changed` (upstream `VarietyWindow.py:1695` → `:306-313`, and
+        `:238-245` for the two quotes boxes): the engine changed an option of
+        `ENGINE_SIDE`; each box shows the engine's value and no apply is posted."""
         options = self.shell.facade.options
         if options is not None:
-            self.binder.show("change_enabled", options.change_enabled)
+            for attr in ENGINE_SIDE:
+                if hasattr(options, attr):
+                    self.binder.show(attr, getattr(options, attr))
 
     def find(self, name):
         """The part of the id `name`, else the widget named `name`, else the menu entry

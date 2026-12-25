@@ -115,6 +115,33 @@ def test_cl01_cli_help():
 
 # ---------------------------------------------------------------- NP-02 (TP-7.2a)
 
+TEXTS = "variety/Texts.py"
+
+
+def test_np03_texts_tip():
+    """NP-03 (TP-7.3, `[7.3b]`; `variety/Texts.py:82`; RED-B): no tip of `Texts.TIPS` holds
+    `~/.config`; the tip on `favorite_quotes.txt` names
+    `{PROFILE_PATH}pluginconfig/quotes/`, the placeholder the sentence before it uses
+    (upstream `variety/PreferencesVarietyDialog.py:335-342` substitutes it);
+    `no_posix_paths.EXCLUSIONS` holds no key for `variety/Texts.py`; the checker over the
+    tree exits 0 with no hit."""
+    from variety import Texts
+
+    assert [tip for tip in Texts.TIPS if "~/.config" in tip] == []
+    tips = [tip for tip in Texts.TIPS if "favorite_quotes.txt" in tip]
+    assert len(tips) == 1, tips
+    assert "{PROFILE_PATH}pluginconfig/quotes/" in tips[0], tips[0]
+    assert tips[0].count("{PROFILE_PATH}") == 2, tips[0]
+    sys.path.insert(0, str(CLONE / "scripts" / "checks"))
+    try:
+        import no_posix_paths
+    finally:
+        sys.path.pop(0)
+    assert [k for k in no_posix_paths.EXCLUSIONS if k[0] == TEXTS] == []
+    r = _run()
+    assert _hits(r) == [] and r.returncode == 0, (r.stdout, r.stderr)
+
+
 LEGACY = "variety/plugins/builtin/display_modes/LegacyDisplayModesPlugin.py"
 
 

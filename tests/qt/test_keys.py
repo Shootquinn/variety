@@ -389,3 +389,98 @@ def test_kb01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F81
     finally:
         rig.prefs.close()
         rig.close()
+
+
+# ---- KB-01, Quotes and Clock tabs (TP-7.3, `[7.3b]`; probe 7l) ----------------------------------
+
+# reading order, read from the `.ui` (review S16 FIX-108): the children of each `GtkBox` by
+# `position`. `quotes_box` `:971`: the options box `:995` (1) with `quotes_enabled` `:1001`
+# (0) and `box30` `:1018` (1, the interval controls); `box26` `:1115` (3) with `box28`
+# `:1121` (text color, font, shadow) and `box29` `:1212` (backdrop color, opacity); `box31`
+# `:1332` (5) with `box33` `:1338` (`quotes_hpos` `:1369` at 2, then `box32` `:1399` at 4
+# with `quotes_width`) and `box34` `:1474` (`quotes_vpos`); `box23` `:1566` (8) with
+# `quotes_sources_grid` `:1602` (2, `:1640`) and `grid1` `:1680` (5, `:1776`). In `grid1`
+# `quotes_tags` has
+# `top-attach` 0 (`:1708`) and `quotes_authors` `top-attach` 1 (`:1695`), both
+# `left-attach` 1: tags first. The source boxes fill the grid by rows (upstream `:331`)
+QUOTES_ORDER = ["quotes_enabled", "quotes_change_enabled", "quotes_change_interval_text",
+                "quotes_change_interval_time_unit", "quotes_text_color", "quotes_font",
+                "quotes_text_shadow", "quotes_bg_color", "quotes_bg_opacity", "quotes_hpos",
+                "quotes_width", "quotes_vpos", "quote_source_Fixture A",
+                "quote_source_Fixture B", "quote_source_UNIX fortune program", "quotes_tags",
+                "quotes_authors"]
+CLOCK_ORDER = ["clock_enabled", "clock_font", "clock_date_font"]
+QUOTES_SLIDERS = {"quotes_bg_opacity": 55, "quotes_hpos": 100, "quotes_width": 70,
+                  "quotes_vpos": 40}
+
+
+def test_kb01_preferences_quotes_clock(tmp_path, watchdog):  # noqa: F811
+    """KB-01 Quotes and Clock (RED-B). The Preferences dialog shown offscreen with the
+    `QuoteJumble` of `_prefs.quote_fixture`, the `fortune` capability and
+    `quotes_change_enabled` True, so every control of the two pages is enabled. With the
+    Quotes page current, the focus chain from the tab bar holds the ids of `QUOTES_ORDER`
+    in that order, each once, and ends at `save`; `tab_failures` gives no line. On each of
+    the four sliders, focused: Left, Left, Right → the default less 1, less 2, less 1.
+    Space on the focused `quote_source_Fixture A` unchecks it and a second Space checks
+    it. With the Clock page current the chain holds `CLOCK_ORDER` in that order, each once,
+    and no id of `QUOTES_ORDER`; `tab_failures` gives no line."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QCheckBox, QSlider, QTabWidget
+
+    from tests.qt import _prefs
+    from variety.core.scheduler import ManualScheduler
+
+    rig = _prefs.rig(tmp_path / "profile", conf="quotes_change_enabled = True\n",
+                     scheduler=ManualScheduler(), slideshow=True, fortune=True)
+    try:
+        from variety.qt.preferences import bindings
+
+        dialog = rig.prefs
+        assert {"quotes_box", "clock_box"} <= set(bindings.DONE_TABS), bindings.DONE_TABS
+        _prefs.quote_fixture(rig)
+        bar = _dialogs.child(dialog, "notebook", QTabWidget).tabBar()
+        dialog.select_page("quotes_box")
+        _show(dialog)
+        assert dialog.isActiveWindow(), "the offscreen dialog is not the active window"
+        bar.setFocus()
+        spin(timeout=0.02)
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        assert start is bar and names[-1] == "save", names
+        assert [n for n in names if n in QUOTES_ORDER] == QUOTES_ORDER, names
+        assert "notebook" not in names and "quotes_box" not in names, names
+        assert tab_failures(dialog) == []
+        for name, default in QUOTES_SLIDERS.items():
+            slider = _dialogs.child(dialog, name, QSlider)
+            slider.setFocus()
+            spin(timeout=0.02)
+            assert dialog.focusWidget() is slider, name
+            values = [slider.value()]
+            for key in (Qt.Key.Key_Left, Qt.Key.Key_Left, Qt.Key.Key_Right):
+                QTest.keyClick(dialog.focusWidget(), key)
+                spin(timeout=0.02)
+                values.append(slider.value())
+            assert values == [default, default - 1, default - 2, default - 1], (name, values)
+        box = _dialogs.child(dialog, "quote_source_Fixture A", QCheckBox)
+        box.setFocus()
+        spin(timeout=0.02)
+        states = [box.isChecked()]
+        for _ in range(2):
+            QTest.keyClick(dialog.focusWidget(), Qt.Key.Key_Space)
+            spin(timeout=0.02)
+            states.append(box.isChecked())
+        assert states == [True, False, True], states
+
+        dialog.select_page("clock_box")
+        bar.setFocus()
+        spin(timeout=0.02)
+        chain, start = focus_chain(dialog)
+        names = [w.objectName() for w in chain]
+        assert start is bar and names[-1] == "save", names
+        assert [n for n in names if n in CLOCK_ORDER] == CLOCK_ORDER, names
+        assert [n for n in names if n in QUOTES_ORDER] == [], names
+        assert tab_failures(dialog) == []
+    finally:
+        rig.prefs.close()
+        rig.close()

@@ -359,3 +359,15 @@ def test_ax01_preferences_clock(tmp_path, watchdog):  # noqa: F811
     `label47` ("Clock font") and the name of `clock_date_font` that of `label29` ("Date
     font"); the tab bar is a `PageTabList` named "Clock"."""
     _ax01_tab("clock", tmp_path)
+
+
+def test_ax01_preferences_quotes(tmp_path, watchdog):  # noqa: F811
+    """AX-01 Quotes (RED-B; `[7.3b]`; [Q-24] C8), on the built, unshown Preferences dialog
+    with the `QuoteJumble` of `_prefs.quote_fixture` and the Quotes page current: no line
+    from `ax_failures` over the ids of `_prefs.entries(DONE_TABS)` and the three quote
+    source check boxes; the row met each id of `QUOTES_ROLES` with that role and a name,
+    and each quote source check box as `CheckBox` with a name; the names of the font
+    control and of the two color buttons hold the text of their labels (`label50`,
+    `label54`, `label51`); each of the four sliders is the buddy of its label (`label53`,
+    `label57`, `label44`, `label61`) and its name holds that label's text."""
+    _ax01_tab("quotes", tmp_path)

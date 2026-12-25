@@ -40,10 +40,6 @@ EXCLUSIONS = {
     ('variety/profile.py',
      '~/.config/autostart'):
         'Linux .desktop autostart path; Windows autostart is the Run key (5.2a)',
-    # variety/Texts.py:82
-    ('variety/Texts.py',
-     "When you choose to save quotes to Favorites, these are by default saved to {PROFILE_PATH}favorite_quotes.txt. This file is compatible with Variety's local files quote source. If you want to use it - copy it to ~/.config/variety/pluginconfig/quotes/ and enable the Local Files quote source. This file is also compatible with the Unix fortune utility."):
-        'user-facing text naming the upstream default location',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/'):
