@@ -18,8 +18,11 @@ Job references (review S19 F8-49). A job holds its loader, its generation, an in
 and plain data: a path and two values, or the lister. It holds no receiver. The loader keeps
 `token -> [receiver, deliveries left]` in `_receivers`, written and read on the GUI thread
 alone (`load`, `list`, `_deliver`, `stop`). A job outlives its window when `stop()` ran
-during its decode, and the pool thread that drops the job then releases no reference to a
-`QObject`.
+during its decode. Through its loader the job then reaches two `QObject`s: the
+`QThreadPool` (`Shell.pool`, a child of the application) and the scheduler's `_Waker`
+(`variety/qt/scheduler.py`; the `QtScheduler` that `app.main` builds holds it). Each has
+another holder while `Shell` and `app.main` run, so the pool thread that drops the job ends
+neither (TL-01 [late_job]). The process end after a passed deadline: SD-01 [exit].
 
 Statements a pool thread runs (rule 25):
 - `DecodeJob.run`: the generation test; `loader.decode(path, breadth, horizontal)` inside

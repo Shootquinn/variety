@@ -40,8 +40,9 @@ folders=None, parent=None)`.
   `Leave` cancels the handle. `pause_scrolling()` stops the steps until
   `resume_scrolling()` and the next move (an open context menu).
 - `shutdown()`: stops the loader and cancels the hover handle. `Shell` calls it before it
-  hides and deletes the window, so no delivery reaches a deleted model and no handle of the
-  window stays posted. It waits for no job (`Loader.stop`).
+  hides and deletes the window, so no delivery reaches a deleted model. A job still running
+  then posts one `Loader._deliver` later, and that call returns at its stopped test
+  (`variety/qt/thumbs/loader.py`). It waits for no job (`Loader.stop`).
 """
 
 import functools

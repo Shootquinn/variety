@@ -109,9 +109,16 @@ def make():
 
 
 def _reached(job):
-    """Every object a job's attributes reach through `functools.partial` members and
-    `__self__` (review S19 F8-49)."""
+    """Every object a job reaches (review S19 F8-49; S23r F8-76, W2-SE2 F-2). From
+    `vars(job)` the walk follows `functools.partial` members; `__self__`; the items of a
+    `dict` (values), `list`, `tuple`, `set`, `frozenset` and `collections.deque`; the cell
+    contents of a function's `__closure__`; and `vars(value)` of any object that has a
+    `__dict__` and is no `QObject`, module or class. A `QObject` is recorded and its
+    attributes are not entered. Identity list."""
+    import collections
     import functools
+
+    from PySide6.QtCore import QObject
 
     seen, todo = [], list(vars(job).values())
     while todo:
@@ -119,11 +126,24 @@ def _reached(job):
         if any(value is s for s in seen):
             continue
         seen.append(value)
+        if isinstance(value, QObject):
+            continue
         if isinstance(value, functools.partial):
             todo += [value.func] + list(value.args) + list(value.keywords.values())
         owner = getattr(value, "__self__", None)
         if owner is not None:
             todo.append(owner)
+        if isinstance(value, dict):
+            todo += list(value.values())
+        elif isinstance(value, (list, tuple, set, frozenset, collections.deque)):
+            todo += list(value)
+        for cell in getattr(value, "__closure__", None) or ():
+            try:
+                todo.append(cell.cell_contents)
+            except ValueError:  # an empty cell
+                pass
+        if hasattr(value, "__dict__") and not isinstance(value, (types.ModuleType, type)):
+            todo += list(vars(value).values())
     return seen
 
 
@@ -182,8 +202,11 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     cancelled; after the node's `pool.waitForDone(10000)` and a drain fewer than 40
     deliveries, none after `stop()` returned, no pending handle of the loader. Known-bad
     `stop_no_cancel`. [late_job] (review S17r F-1 (b) to (d); S19 F8-49) a recorder on
-    `pool.start` keeps the jobs of one `load` and one `list`: no attribute of a job
-    reaches a `QObject` through `functools.partial` members and `__self__`; with the
+    `pool.start` keeps the jobs of two `load` calls and one `list`; `_reached` walks every
+    object a job reaches (review S23r F8-76): before `stop()` the `QObject`s reached
+    include the two receiver objects (`Owner`, the model); after `stop()` returned, with
+    every job object alive, they are the `QThreadPool` and the scheduler's `_Waker` and no
+    other (known-bad `receiver_kept`); with the
     decode held on an event that a `threading.Timer` sets after 1.0 s, `stop()` returns
     in under 0.5 s with `pool.activeThreadCount()` 1; after the release,
     `pool.waitForDone(10000)` and a drain: 0 receiver calls and 0 records at WARNING or
@@ -347,18 +370,25 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
             loader.load(files, 120, True, 1.0, functools.partial(model.deliver, generation))
             loader.list(lister, owner.start)
             assert len(jobs) == 3, jobs
-            reached = [(type(job).__name__, type(found).__name__)
-                       for job in jobs for found in _reached(job) if isinstance(found, QObject)]
+
+            def reached():  # the type names of the `QObject`s the three jobs reach
+                return {type(found).__name__ for job in jobs for found in _reached(job)
+                        if isinstance(found, QObject)}
+
+            before = reached()  # the walk's own control: the receivers are in the table
             assert started.wait(10.0)
             threading.Timer(1.0, release.set).start()
             begin = time.monotonic()
             loader.stop()
             took = time.monotonic() - begin
             active = parts.pool.activeThreadCount()
+            after = reached()  # one job runs, two are queued: every job object is alive
             assert release.wait(10.0) and parts.pool.waitForDone(10000)
             _thumbs.settle(scheduler)
             _thumbs.settle(scheduler)
-        assert (reached, took < 0.5, active) == ([], True, 1), (reached, took, active)
+        assert {"Owner", type(model).__name__} <= before, before
+        assert after == {"QThreadPool", "_Waker"}, after  # known-bad `receiver_kept`
+        assert (took < 0.5, active) == (True, 1), (took, active)
         assert calls == [], calls
         assert _pixmaps(model)[0].isNull()
         assert [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING] == []

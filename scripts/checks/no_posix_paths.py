@@ -43,11 +43,11 @@ EXCLUSIONS = {
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/'):
-        'is_home_encrypted ecryptfs probe (Linux); callers: GTK PreferencesVarietyDialog only after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/.ecryptfs/'):
-        'is_home_encrypted ecryptfs probe (Linux); callers: GTK PreferencesVarietyDialog only after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
     # variety/data/config/variety.conf:213
     ('variety/data/config/variety.conf',
      '# quotes_unix_cmd = /bin/python3 ~/scripts/life_calendar.py'):

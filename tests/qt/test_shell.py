@@ -650,7 +650,39 @@ def _sd01_deadline(tmp_path, caplog, monkeypatch):
         scheduler.stop(1)
 
 
-@pytest.mark.parametrize("case", ["shutdown", "no_handles", "deadline"])
+SD01_EXIT_STDERR = ("Fatal Python error", "QThread: Destroyed",
+                    "Timers cannot be stopped from another thread", "Traceback")
+
+
+def _sd01_exit(tmp_path):
+    """SD-01 [exit] (review S23r F8-77; W2-SE2 F-1, F-2 (c)): one child run of
+    `tests/qt/fixtures/sd01_exit.py` through `tests/_harness/child.py` (offscreen)."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    clone = Path(__file__).resolve().parents[2]
+    record = tmp_path / "record.txt"
+    begin = time.monotonic()
+    r = subprocess.run([sys.executable, str(clone / "tests" / "_harness" / "child.py"),
+                        str(clone / "tests" / "qt" / "fixtures" / "sd01_exit.py"),
+                        str(tmp_path / "profile"), str(record)],
+                       capture_output=True, text=True, timeout=60, cwd=str(clone))
+    wall = time.monotonic() - begin
+    text = record.read_text(encoding="utf-8") if record.exists() else ""
+    told = (r.returncode, wall, text, r.stderr[-3000:])
+    assert r.returncode == 3, told
+    stamps = dict(line.split(" ", 1) for line in text.splitlines())
+    assert sorted(stamps) == ["close", "decode_end", "exit", "list_end"], told
+    assert float(stamps["close"]) < 2.0, told
+    # the process waited for both jobs after `sys.exit`: the red check `hard` writes neither
+    assert float(stamps["decode_end"]) > float(stamps["exit"]), told
+    assert float(stamps["list_end"]) > float(stamps["exit"]), told
+    assert [line for line in SD01_EXIT_STDERR if line in r.stderr] == [], told
+    assert wall < 30.0, told
+
+
+@pytest.mark.parametrize("case", ["shutdown", "no_handles", "deadline", "exit"])
 def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
     """SD-01 (RED-B). [shutdown] `BaseDialog.shutdown()` exists and returns None;
     `PreferencesDialog.shutdown()` calls `binder.close()` once; `Shell.close()` calls
@@ -668,7 +700,14 @@ def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
     arguments hold the active thread count 1; the Shell's references dropped and
     `gc.collect()` return in under 0.5 s with the job still running on a pool the
     application holds; the node then joins that pool and deletes it. Known-bads
-    `close_unbounded`, `pool_unparented`, `tray_after_wait`."""
+    `close_unbounded`, `pool_unparented`, `tray_after_wait`.
+    [exit] (`[8.4] fix 2`; review S23r F8-77; invariant) a child process with
+    `THUMBS_STOP_MS` 200 and one `DecodeJob` and one `ListJob` both held for 2.0 s: the
+    deadline passes, the child stops its scheduler and calls `sys.exit(3)`. The exit code is
+    3; `Shell.close()` took under 2 s; each job wrote its end stamp after the stamp written
+    before `sys.exit` (the process end waits for both jobs); stderr holds none of
+    `SD01_EXIT_STDERR`; the child's wall time is under 30 s. Red check: the fixture with
+    `hard` (`os._exit(3)`) writes no end stamp. Known-bad `post_unguarded`."""
     import ast
     import inspect
     import textwrap
@@ -677,6 +716,9 @@ def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
 
     if case == "deadline":
         _sd01_deadline(tmp_path, caplog, monkeypatch)
+        return
+    if case == "exit":
+        _sd01_exit(tmp_path)
         return
     shell_mod = _shell_mod()
     if case == "shutdown":
