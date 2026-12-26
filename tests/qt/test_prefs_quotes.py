@@ -365,7 +365,8 @@ def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
 #   `position / scale` with two decimals otherwise.
 # - The value label's minimum width is the widest `horizontalAdvance` over the texts the
 #   slider's range can show, set at the build and at each `FontChange` of the label.
-# - `quotes.REDRAW_ON` holds `QEvent.Type.DevicePixelRatioChange`.
+# - `quotes.REDRAW_ON` holds `QEvent.Type.DevicePixelRatioChange` and, from `[8.4] fix 3`
+#   (review S27 F8-80; SW-02 in `tests/qt/test_prefs_filtering.py`), `EnabledChange`.
 
 
 def slider_calls(path):
@@ -475,7 +476,8 @@ def test_sw01_swatch_ratio_redraw(make):
     """SW-01 [color_ratio] (RED-B; `variety/qt/preferences/quotes.py:76`, `:121-125`;
     TP-8.1 UNVERIFIED (1): the event type). `QEvent.Type.DevicePixelRatioChange` sent to
     `quotes_text_color`: the button's icon is drawn again, so its `cacheKey()` changes; an
-    event of a type outside `REDRAW_ON` (`EnabledChange`) leaves it."""
+    event of a type outside `REDRAW_ON` (`ToolTipChange`; review S27 F8-80: `EnabledChange`
+    is inside, SW-02) leaves it."""
     from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QApplication, QPushButton
 
@@ -484,8 +486,8 @@ def test_sw01_swatch_ratio_redraw(make):
     rig = make()
     button = _dialogs.child(rig.prefs, "quotes_text_color", QPushButton)
     key = button.icon().cacheKey()
-    assert QEvent.Type.EnabledChange not in quotes.REDRAW_ON
-    QApplication.sendEvent(button, QEvent(QEvent.Type.EnabledChange))
+    assert QEvent.Type.ToolTipChange not in quotes.REDRAW_ON
+    QApplication.sendEvent(button, QEvent(QEvent.Type.ToolTipChange))
     assert button.icon().cacheKey() == key
     QApplication.sendEvent(button, QEvent(QEvent.Type.DevicePixelRatioChange))
     assert button.icon().cacheKey() != key, quotes.REDRAW_ON

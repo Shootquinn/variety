@@ -42,9 +42,11 @@ a valid `QColor` is held, shown and followed by one `on_change()`; None or an in
 the control's id acts on it. The button's accessible name is
 `<name>: <r>, <g>, <b>`. The swatch is `SWATCH_CHARS` average characters wide and one line
 high, with a frame of one logical pixel in the color of the button palette's role
-`ButtonText`, so a color equal to the button face shows its extent; the control is an
-event filter of its button and draws the swatch again on `FontChange`, `PaletteChange` and
-`StyleChange` (review S18 FIX-120).
+`ButtonText` in the color group of the button's state (the color of a button label when
+enabled, the disabled text color when disabled), so a color equal to the button face shows
+its extent; the control is an event filter of its button and draws the swatch again on
+`FontChange`, `PaletteChange`, `StyleChange` (review S18 FIX-120), `DevicePixelRatioChange`
+and `EnabledChange` (review S27 F8-80).
 
 `QuoteSources(parent, dialog)` is the part of the `quotes_disabled_sources` row, in
 `dialog.parts` as `quotes_sources_grid` and as `quote_source_<name>` (the id of the option
@@ -79,8 +81,11 @@ SWATCH_CHARS = 6  # the swatch's width in average character widths; its height i
 # the changes of the button after which the swatch is drawn again (review S18 FIX-120)
 # `DevicePixelRatioChange` (`[8.1a]`): Qt sends it to every child widget of a window whose
 # ratio changed (`qwidgetwindow.cpp:772-796` at v6.12.1)
+# `EnabledChange` (`[8.4] fix 3`, review S27 F8-80): the frame is `ButtonText` in the color
+# group of the button's state, and Qt sends the event after it sets `WA_Disabled`
+# (`qwidget.cpp:3397`, `:3432-3433` at v6.12.1)
 REDRAW_ON = (QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
-             QEvent.Type.DevicePixelRatioChange)
+             QEvent.Type.DevicePixelRatioChange, QEvent.Type.EnabledChange)
 TOOLS = {"FortuneSource": "fortune"}
 INTERVAL_TIP = "Minimum interval is 10 seconds"
 COLOR_TITLE = "Pick a Color"  # the title of the GTK color chooser dialog

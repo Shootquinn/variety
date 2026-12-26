@@ -14,7 +14,9 @@ Interface this suite fixes (DECLARED, red stage S7), on top of `tests/qt/_prefs.
 - `min_size`: the load selects the first entry not below the stored value, the last when
   every entry is below; the save writes `int` of the entry's text.
 - `desired_color`: a stored None shows (160, 160, 160), and every apply writes the three
-  components the control holds.
+  components the control holds. SW-02 (review S27 F8-80): the swatch frame is the button
+  palette's `ButtonText` in the group of the button's enabled state, drawn again at each
+  `EnabledChange`.
 - `name_regex` is a `text` row with `apply="fast"`.
 """
 
@@ -185,3 +187,48 @@ def test_fl01_filtering_tab(case, make, monkeypatch):
     assert "x" in text and text != ".*", text
     applied(1)
     assert _prefs.file_options().name_regex == text
+
+
+def test_sw02_swatch_enabled_redraw(make):
+    """SW-02 (RED-B; review S27 F8-80, D4 row C1; `variety/qt/preferences/quotes.py`
+    `REDRAW_ON`, `ColorControl.eventFilter`, `_show`). A dialog loaded with
+    `desired_color_enabled` off. `ring(button)` is pixel (0, 0) of the button icon's pixmap
+    in mode `Normal`. (1) `ButtonText` of the button's palette differs between the groups
+    `Active` and `Disabled`. (2) `PaletteChange` sent to the disabled `desired_color`: the
+    ring is the disabled color and the center pixel (160, 160, 160). (3) the box checked: the
+    button is enabled and the ring is the active color. (4) unchecked: the disabled color.
+    (5) the ring of `quotes_bg_color` is the active color."""
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QIcon, QPalette
+    from PySide6.QtWidgets import QApplication, QCheckBox, QPushButton
+
+    rig = make()
+    dialog = rig.prefs
+    button = _dialogs.child(dialog, "desired_color", QPushButton)
+    box = _dialogs.child(dialog, "desired_color_enabled", QCheckBox)
+    assert (box.isChecked(), button.isEnabled()) == (False, False)
+
+    def image(widget):
+        return widget.icon().pixmap(widget.iconSize(), QIcon.Mode.Normal).toImage()
+
+    def ring(widget):
+        return image(widget).pixelColor(0, 0).getRgb()[:3]
+
+    def role(group):
+        return button.palette().color(group, QPalette.ColorRole.ButtonText).getRgb()[:3]
+
+    active, off = role(QPalette.ColorGroup.Active), role(QPalette.ColorGroup.Disabled)
+    assert active != off, (active, off)  # (1)
+    QApplication.sendEvent(button, QEvent(QEvent.Type.PaletteChange))
+    shown = image(button)
+    center = shown.pixelColor(shown.width() // 2, shown.height() // 2).getRgb()[:3]
+    assert (ring(button), center) == (off, GRAY), (ring(button), center, active, off)  # (2)
+    box.setChecked(True)
+    assert button.isEnabled() is True
+    assert ring(button) == active, (ring(button), active, off)  # (3)
+    box.setChecked(False)
+    assert button.isEnabled() is False
+    assert ring(button) == off, (ring(button), active, off)  # (4)
+    other = _dialogs.child(dialog, "quotes_bg_color", QPushButton)
+    assert other.isEnabled() is True
+    assert ring(other) == active, (ring(other), active, off)  # (5)

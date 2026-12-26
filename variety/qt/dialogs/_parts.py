@@ -102,11 +102,12 @@ class LinkLabel(QLabel):
     def _apply(self):
         """Give Qt the form of this moment. Enabled, or with no link: the text as set.
         Disabled with a link: the visible text as plain text, in an underlined font when
-        the whole text is one link, so the style draws it as it draws any disabled `QLabel`
-        (review S19 F8-57). Qt fixes a link's color when it reads rich text and draws rich
-        text in the palette's disabled `WindowText`, which is the window text color on the
-        native Light palette (measurement N8-M5: `#000000` against `#999999` for a disabled
-        plain label)."""
+        the whole text is one link, so the label holds no link color (review S19 F8-57). Qt
+        fixes a link's color when it reads rich text and draws rich text in the palette's
+        disabled `WindowText`, which is the window text color on the native Light palette
+        (measurement N8-M5: `#000000`). The plain form draws `#787878` on the native Light
+        Customize page, where a disabled plain `QLabel` draws `#9b9b9b` (S25 set; review S27,
+        plan Open LK-4)."""
         plain = not self.isEnabled() and has_link(self._source)
         text = _visible(self._source) if plain else self._source
         under = plain and _ONE_LINK.match(self._source.strip()) is not None
