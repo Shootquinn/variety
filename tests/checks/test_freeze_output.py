@@ -18,6 +18,22 @@ Interface fixed by this red stage (DECLARED, S3):
   PySide6` or `.../shiboken6`; no `ac10_grep.path_hit` over the file list.
 - `--list OUT` writes one line per `*.dll` and `*.pyd` under `_internal`:
   `<path relative to _internal, forward slashes>\t<size>\t<sha256 hex>`, sorted by path.
+
+Added S6r (`[9.1b1] fix 1`; review §S6r P-1, P-3, P-4). Seams, module functions replaced in
+these nodes: `pyz_modules(exe) -> set` (module names of the PYZ inside the exe) and
+`base_library_modules(dist) -> set` (modules of `_internal/base_library.zip`).
+- [pyz_app] every module of the source's `variety`, `jumble`, `variety_lib` (`.py` files outside
+  `__pycache__`, `__init__` → the package) is in the PYZ of `Variety.exe`, else
+  `missing module: <name>`.
+- [plugin_import] every absolute import (level 0; `Import` names, `ImportFrom` module) of every
+  `.py` under `_internal/variety/plugins/builtin` resolves to a PYZ name, a `base_library.zip`
+  module, a `.pyd` module under `_internal` or `sys.builtin_module_names`, else
+  `unresolved: <path relative to the builtin folder>: <module>`.
+- [pyz_roots] every top-level PYZ name is stdlib, an app root, a top-level name of a pin of
+  `<source>/requirements-windows.txt`, or prefixed `_pyi_` or `pyimod`, else
+  `unpinned root: <name> (<n> modules)`.
+- [pycache] any path under `_internal/variety/` with a `__pycache__` component or a `.pyc` suffix
+  → `extra: <path>`.
 """
 
 import hashlib
@@ -34,6 +50,14 @@ PLUGINS = ("platforms/qwindows.dll", "styles/qmodernwindowsstyle.dll", "imagefor
 PLUGIN_ROOT = "_internal/PySide6/plugins/"
 QT_FILES = {"PySide6": ("Qt6Core.dll", "Qt6Gui.dll", "pyside6.abi3.dll"),
             "shiboken6": ("shiboken6.abi3.dll",)}
+APP_FILES = ("variety/__init__.py", "variety/core/engine.py", "jumble/__init__.py",
+             "jumble/Jumble.py", "variety_lib/varietyconfig.py")
+# The fixture clone's modules (the walk of APP_FILES and the builtin plugin `.py` files).
+APP_MODULES = {"variety", "variety.core.engine", "jumble", "jumble.Jumble",
+               "variety_lib.varietyconfig", "variety.plugins.builtin",
+               "variety.plugins.builtin.downloaders.x",
+               "variety.plugins.builtin.quotes.LocalFilesSource"}
+PLANTED = "from httplib2 import iri2uri\n\n\ndef f():\n    import getpass as gt\n    return gt\n"
 
 
 def _load():
@@ -59,6 +83,9 @@ def _source(root):
                 "quotes/quotes.txt"):
         _write(root / "variety/plugins/builtin" / rel, rel.encode())
     _write(root / "variety/plugins/builtin/__pycache__/x.cpython-314.pyc", b"pyc")
+    for rel in APP_FILES:
+        _write(root / rel, b"")
+    _write(root / "requirements-windows.txt", b"# fixture\nhttplib2==0.32.1\n")
     for folder, names in QT_FILES.items():
         for name in names:
             _write(root / ".venv/Lib/site-packages" / folder / name, ("qt " + name).encode())
@@ -94,11 +121,23 @@ def _bundle(root, source, exes):
 
 
 @pytest.fixture
-def rig(tmp_path, capsys):
-    """(module, source, dist, run) with run(extra argv) -> (rc, out)."""
+def rig(tmp_path, capsys, monkeypatch):
+    """(module, source, dist, run) with run(extra argv) -> (rc, out). The PYZ seam returns
+    `fo.pyz_set` (default: the fixture clone's modules); `base_library_modules` returns
+    `{"encodings"}`."""
     fo = _load()
     source = _source(tmp_path / "src")
     dist = _bundle(tmp_path / "dist" / "Variety", source, fo.REQUIRED_EXES)
+    fo.pyz_set = set(APP_MODULES)
+    seen = []
+
+    def pyz_modules(exe):
+        seen.append(Path(exe))
+        return set(fo.pyz_set)
+
+    monkeypatch.setattr(fo, "pyz_modules", pyz_modules, raising=False)
+    monkeypatch.setattr(fo, "base_library_modules", lambda d: {"encodings"}, raising=False)
+    fo.pyz_seen = seen
 
     def run(*extra):
         rc = fo.main(["--dist", str(dist), "--source", str(source)] + list(extra))
@@ -114,6 +153,7 @@ def test_foc01_zero(rig):
     assert tuple(fo.QT_PLUGINS) == PLUGINS, fo.QT_PLUGINS
     rc, out = run()
     assert rc == 0, out
+    assert fo.pyz_seen and all(p.name == "Variety.exe" for p in fo.pyz_seen), fo.pyz_seen
 
 
 @pytest.mark.parametrize("plugin", PLUGINS)
@@ -179,3 +219,57 @@ def test_foc01_list(rig, tmp_path):
     want.sort()
     got = out_file.read_text(encoding="utf-8").splitlines()
     assert len(want) == 14 and got == want, (got, want)
+
+
+def _lines(out, prefix):
+    return [ln for ln in out.splitlines() if ln.startswith(prefix)]
+
+
+def test_foc01_pyz_app(rig):
+    """[pyz_app] (S6r) one clone module absent from the PYZ set → `missing module: <name>`,
+    exit 1."""
+    fo, _src, _dist, run = rig
+    fo.pyz_set.discard("variety.plugins.builtin.quotes.LocalFilesSource")
+    rc, out = run()
+    assert rc == 1, out
+    assert _lines(out, "missing module: ") == [
+        "missing module: variety.plugins.builtin.quotes.LocalFilesSource"], out
+
+
+def test_foc01_plugin_import(rig):
+    """[plugin_import] (S6r) a bundled plugin with `from httplib2 import iri2uri` and a
+    function-level `import getpass as gt`: both absent → two `unresolved:` lines, exit 1; both
+    in the PYZ set → 0 lines, exit 0."""
+    fo, _src, dist, run = rig
+    _write(dist / "_internal/variety/plugins/builtin/quotes/Planted.py", PLANTED.encode())
+    rc, out = run()
+    assert rc == 1, out
+    assert sorted(_lines(out, "unresolved: ")) == [
+        "unresolved: quotes/Planted.py: getpass",
+        "unresolved: quotes/Planted.py: httplib2"], out
+    fo.pyz_set |= {"httplib2", "httplib2.iri2uri", "getpass"}
+    rc, out = run()
+    assert rc == 0 and _lines(out, "unresolved: ") == [], out
+
+
+def test_foc01_pyz_roots(rig):
+    """[pyz_roots] (S6r) PYZ set holding `setuptools` and `setuptools._vendor.packaging` →
+    `unpinned root: setuptools (2 modules)`, exit 1; a pinned root (`httplib2`, fixture
+    requirements) and a stdlib root pass."""
+    fo, _src, _dist, run = rig
+    fo.pyz_set |= {"httplib2", "getpass", "_pyi_rth_utils", "setuptools",
+                   "setuptools._vendor.packaging"}
+    rc, out = run()
+    assert rc == 1, out
+    assert _lines(out, "unpinned root: ") == ["unpinned root: setuptools (2 modules)"], out
+
+
+def test_foc01_pycache(rig):
+    """[pycache] (S6r) planted `_internal/variety/plugins/builtin/__pycache__/x.cpython-314.pyc`
+    → `extra:` naming it, exit 1."""
+    _fo, _src, dist, run = rig
+    rel = "_internal/variety/plugins/builtin/__pycache__/x.cpython-314.pyc"
+    _write(dist / rel, b"pyc")
+    rc, out = run()
+    assert rc == 1, out
+    assert _lines(out, "extra: ") == ["extra: " + rel], out

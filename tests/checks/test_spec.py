@@ -1,20 +1,62 @@
 r"""SPC-01: the PyInstaller spec `packaging/windows/variety.spec` (TP-9.1b; D9-2, D9-3; U9-2).
 
 The spec text runs under `exec` with stub `Analysis`, `PYZ`, `EXE`, `COLLECT` and `SPECPATH` in
-its namespace and a stub `PyInstaller.utils.hooks.collect_submodules`; each stub records its
-arguments. Interface fixed by this red stage (DECLARED, S3): the spec imports nothing from
-PyInstaller except `collect_submodules` from `PyInstaller.utils.hooks`; it passes `datas`,
-`hiddenimports`, `excludes`, `optimize`, `name`, `console` and `upx` as keyword arguments;
-`datas` sources are absolute or relative to `SPECPATH`.
+its namespace; each stub records its arguments. Interface fixed by the S3 red stage (DECLARED):
+it passes `datas`, `hiddenimports`, `excludes`, `optimize`, `name`, `console` and `upx` as
+keyword arguments; `datas` sources are absolute or relative to `SPECPATH`.
+
+REBIND S6r (`[9.1b1] fix 1`; review §S6r P-1, P-3, P-4): a stub
+`PyInstaller.utils.hooks.collect_submodules` that raises sits in `sys.modules` (it returns `[]`
+when the package is not importable at spec time, `.venv/Lib/site-packages/PyInstaller/utils/
+hooks/__init__.py:616-622`). `hiddenimports` = the dotted names of every `.py` file outside
+`__pycache__` under the clone's `variety`, `jumble`, `variety_lib` (`__init__` → the package).
+`datas` = the `variety/data` and `variety/locale` folder pairs and one file tuple per file of
+`variety/plugins/builtin` with no `__pycache__` component and no `.pyc` suffix, destination the
+file's folder relative to the clone. `excludes` = `EXCLUDES`, seven names (REBIND S6r P-6,
+orchestrator ruling after STOP S6b: `backports` removed).
 """
 
+import os
 import sys
 import types
 from pathlib import Path
 
 CLONE = Path(__file__).resolve().parents[2]
 SPEC = CLONE / "packaging" / "windows" / "variety.spec"
-DATAS = ("variety/data", "variety/locale", "variety/plugins/builtin")
+FOLDERS = ("variety/data", "variety/locale")
+PLUGINS = "variety/plugins/builtin"
+APP_ROOTS = ("variety", "jumble", "variety_lib")
+EXCLUDES = ("gi", "cairo", "dbus", "setuptools", "pkg_resources", "_distutils_hack", "distutils")
+NAMED_HIDDEN = ("variety.plugins.builtin.quotes.GoodreadsSource",
+                "variety.plugins.builtin.quotes.CustomUnixCommand", "jumble.Jumble",
+                "variety_lib.varietyconfig")
+
+
+def _walk_modules():
+    """Dotted module names of the `.py` files under the app roots, outside `__pycache__`."""
+    out = set()
+    for root in APP_ROOTS:
+        for dirpath, dirnames, filenames in os.walk(CLONE / root):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            rel = Path(dirpath).relative_to(CLONE).parts
+            for name in filenames:
+                if name.endswith(".py"):
+                    stem = name[:-3]
+                    out.add(".".join(rel if stem == "__init__" else rel + (stem,)))
+    return out
+
+
+def _plugin_files():
+    """{(absolute source, destination folder)} of the plugin files the spec must ship."""
+    out = set()
+    for dirpath, dirnames, filenames in os.walk(CLONE / PLUGINS):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in filenames:
+            if name.endswith(".pyc"):
+                continue
+            src = (Path(dirpath) / name).resolve()
+            out.add((src, Path(dirpath).relative_to(CLONE).as_posix()))
+    return out
 
 
 class _Obj:
@@ -35,7 +77,7 @@ def _run_spec(monkeypatch):
         return make
 
     def collect_submodules(package, *a, **k):
-        return [package, package + ".stub_sub"]
+        raise AssertionError("spec called collect_submodules(%r) (review §S6r P-1)" % package)
 
     hooks = types.ModuleType("PyInstaller.utils.hooks")
     hooks.collect_submodules = collect_submodules
@@ -74,17 +116,24 @@ def test_spc01_collect(monkeypatch):
 
 
 def test_spc01_datas(monkeypatch):
-    """[datas] each Analysis carries the three folder pairs, source = destination path."""
+    """[datas] (REBIND S6r) each Analysis carries the `variety/data` and `variety/locale` folder
+    pairs; its plugin entries are file tuples whose set equals the files of
+    `variety/plugins/builtin` outside `__pycache__` and not `.pyc`, each destination the file's
+    folder; no other entry."""
     calls = _run_spec(monkeypatch)
     analyses = _of(calls, "Analysis")
     assert analyses, "no Analysis"
+    want_plugins = _plugin_files()
+    assert len(want_plugins) == 30, len(want_plugins)
     for a in analyses:
         pairs = set()
         for src, dest in a.kwargs.get("datas", []):
             src_path = Path(src) if Path(src).is_absolute() else SPEC.parent / src
             pairs.add((src_path.resolve(), dest.replace("\\", "/").strip("/")))
-        for rel in DATAS:
-            assert ((CLONE / rel).resolve(), rel) in pairs, (rel, sorted(pairs))
+        folders = {((CLONE / rel).resolve(), rel) for rel in FOLDERS}
+        assert folders <= pairs, (sorted(folders - pairs), sorted(pairs))
+        assert pairs - folders == want_plugins, (sorted(pairs - folders - want_plugins),
+                                                 sorted(want_plugins - (pairs - folders)))
 
 
 def test_spc01_flags(monkeypatch):
@@ -98,14 +147,20 @@ def test_spc01_flags(monkeypatch):
 
 
 def test_spc01_hidden(monkeypatch):
-    """[hidden] `hiddenimports` holds both `collect_submodules` results; `excludes` holds
-    `gi`, `cairo`, `dbus`."""
+    """[hidden] (REBIND S6r) the spec runs with a raising `collect_submodules`; `hiddenimports`
+    equals the walk of `variety`, `jumble`, `variety_lib` and holds the four named modules;
+    `excludes` equals the seven names of `EXCLUDES` (REBIND S6r P-6: `backports` is not
+    excluded; PyInstaller's `backports` pre-safe-import hook aliases the vendored setuptools copy
+    onto an excluded `backports` node and Analysis raises, `S6b\b1f_build.txt:490`)."""
     calls = _run_spec(monkeypatch)
-    for a in _of(calls, "Analysis"):
+    want = _walk_modules()
+    assert set(NAMED_HIDDEN) <= want, sorted(set(NAMED_HIDDEN) - want)
+    analyses = _of(calls, "Analysis")
+    assert analyses, "no Analysis"
+    for a in analyses:
         hidden = set(a.kwargs.get("hiddenimports", []))
-        for name in ("variety", "variety.stub_sub", "jumble", "jumble.stub_sub"):
-            assert name in hidden, (name, sorted(hidden))
-        assert {"gi", "cairo", "dbus"} <= set(a.kwargs.get("excludes", [])), a.kwargs
+        assert hidden == want, (sorted(want - hidden), sorted(hidden - want))
+        assert set(a.kwargs.get("excludes", [])) == set(EXCLUDES), a.kwargs.get("excludes")
 
 
 def test_spc01_two_exes(monkeypatch):

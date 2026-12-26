@@ -14,18 +14,40 @@ Required under DIR (the bundle `dist\Variety`):
   of that name in `<source>/.venv/Lib/site-packages/PySide6` or `.../shiboken6` (FC-27);
 - no file whose path `ac10_grep.path_hit` reports (AC-10).
 
-One line per failure: `missing: <path>`, `modified: <path>` or `hit: <path>` (relative to DIR,
-forward slashes); then `freeze_output: files <n>; failures <m>`. Exit 1 on any failure, else 0.
+Added S6r (review §S6r P-1, P-3, P-4); the PYZ is read with
+`PyInstaller.archive.readers.CArchiveReader(exe).open_embedded_archive(<PYZ entry>).toc`:
+- [pyz_app] every module of `<source>/variety`, `jumble`, `variety_lib` (`.py` files outside
+  `__pycache__`; `__init__` → the package) is in the PYZ of `Variety.exe`:
+  `missing module: <name>`;
+- [plugin_import] every absolute import (`ast`; level 0; `Import` names, `ImportFrom` module) of
+  every `.py` under `_internal/variety/plugins/builtin` is a PYZ name, a module of
+  `_internal/base_library.zip`, a `.pyd` module under `_internal` or a builtin module:
+  `unresolved: <path relative to the builtin folder>: <module>`;
+- [pyz_roots] every top-level PYZ name is stdlib (`sys.stdlib_module_names`), an app root, a
+  top-level name of a pin of `<source>/requirements-windows.txt`
+  (`importlib.metadata.packages_distributions()`), or prefixed `_pyi_` or `pyimod`:
+  `unpinned root: <name> (<n> modules)`;
+- [pycache] no path under `_internal/variety/` with a `__pycache__` component or a `.pyc`
+  suffix: `extra: <path>`.
+
+One line per failure: `missing: <path>`, `modified: <path>`, `hit: <path>`, `extra: <path>`,
+`missing module: <name>`, `unresolved: <rel>: <module>` or `unpinned root: <name> (<n> modules)`
+(paths relative to DIR, forward slashes); then `counts: ...` and
+`freeze_output: files <n>; failures <m>`. Exit 1 on any failure, else 0.
 `--list OUT` writes `<path under _internal>\t<size>\t<sha256>` for each `*.dll` and `*.pyd`
 under `_internal`, sorted by path.
 """
 
 import argparse
+import ast
 import fnmatch
 import hashlib
+import importlib.metadata
 import importlib.util
 import os
+import re
 import sys
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -38,6 +60,135 @@ PLUGIN_ROOT = "_internal/PySide6/plugins/"
 MAGICK = ("imagemagick/magick.exe", "imagemagick/LICENSE.txt", "imagemagick/NOTICE.txt")
 QT_PATTERNS = ("qt6*.dll", "pyside6*.dll", "shiboken6*.dll")
 VENV_QT = ("PySide6", "shiboken6")
+APP_ROOTS = ("variety", "jumble", "variety_lib")
+PIN_FILE = "requirements-windows.txt"
+RUNTIME_PREFIXES = ("_pyi_", "pyimod")
+BUILTIN_REL = "_internal/variety/plugins/builtin"
+
+
+def pyz_modules(exe):
+    """Module names of the PYZ archive embedded in the PyInstaller exe."""
+    from PyInstaller.archive.readers import CArchiveReader, PKG_ITEM_PYZ
+    pkg = CArchiveReader(str(exe))
+    names = set()
+    for name, entry in pkg.toc.items():
+        if entry[-1] == PKG_ITEM_PYZ:
+            names |= set(pkg.open_embedded_archive(name).toc.keys())
+    return names
+
+
+def base_library_modules(dist):
+    """Module names in `_internal/base_library.zip` (empty when absent)."""
+    path = Path(dist) / "_internal" / "base_library.zip"
+    if not path.is_file():
+        return set()
+    out = set()
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            if n.endswith(".pyc"):
+                parts = n[:-4].split("/")
+                if parts[-1] == "__init__":
+                    parts = parts[:-1]
+                if parts:
+                    out.add(".".join(parts))
+    return out
+
+
+def app_modules(source):
+    """Dotted names of the `.py` files under the source's app roots, outside `__pycache__`."""
+    source = Path(source)
+    out = set()
+    for root in APP_ROOTS:
+        for dirpath, dirnames, filenames in os.walk(source / root):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            rel = Path(dirpath).relative_to(source).parts
+            for name in filenames:
+                if name.endswith(".py"):
+                    stem = name[:-3]
+                    out.add(".".join(rel if stem == "__init__" else rel + (stem,)))
+    return out
+
+
+def _pyd_modules(all_files):
+    """Dotted names of the extension modules (`*.pyd`) under `_internal`."""
+    out = set()
+    for rel in all_files:
+        if rel.startswith("_internal/") and rel.lower().endswith(".pyd"):
+            parts = rel[len("_internal/"):].split("/")
+            parts[-1] = parts[-1].split(".", 1)[0]
+            out.add(".".join(parts))
+    return out
+
+
+def _imports(path):
+    """Absolute imported module names of one source file (level 0)."""
+    tree = ast.parse(Path(path).read_bytes(), filename=str(path))
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {alias.name for alias in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            out.add(node.module)
+    return out
+
+
+def _norm(dist_name):
+    return re.sub(r"[-_.]+", "-", dist_name).lower()
+
+
+def pinned_roots(source):
+    """Top-level import names of the distributions pinned in `<source>/requirements-windows.txt`;
+    None when the file is absent."""
+    path = Path(source) / PIN_FILE
+    if not path.is_file():
+        return None
+    pins = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if "==" in line:
+            pins.add(_norm(line.split("==", 1)[0].split(";", 1)[0].strip()))
+    roots = set()
+    for top, dists in importlib.metadata.packages_distributions().items():
+        if any(_norm(d) in pins for d in dists):
+            roots.add(top)
+    return roots
+
+
+def _check_pyz(dist, source, all_files, fails, counts):
+    """[pyz_app], [plugin_import], [pyz_roots]."""
+    pyz = pyz_modules(dist / "Variety.exe") if (dist / "Variety.exe").is_file() else set()
+    counts["pyz"] = len(pyz)
+    for name in sorted(app_modules(source) - pyz):
+        fails.append("missing module: " + name)
+    known = pyz | base_library_modules(dist) | _pyd_modules(all_files) | set(
+        sys.builtin_module_names)
+    n_imports = 0
+    for rel in all_files:
+        if not (rel.startswith(BUILTIN_REL + "/") and rel.endswith(".py")):
+            continue
+        short = rel[len(BUILTIN_REL) + 1:]
+        try:
+            names = _imports(dist / rel)
+        except SyntaxError as e:
+            fails.append("unresolved: %s: <SyntaxError %s>" % (short, e.msg))
+            continue
+        n_imports += len(names)
+        for name in sorted(names - known):
+            fails.append("unresolved: %s: %s" % (short, name))
+    counts["plugin_imports"] = n_imports
+    pinned = pinned_roots(source)
+    if pinned is None:
+        fails.append("missing: <source>/" + PIN_FILE)
+        pinned = set()
+    allowed = set(sys.stdlib_module_names) | set(APP_ROOTS) | pinned
+    roots = {}
+    for name in pyz:
+        top = name.split(".", 1)[0]
+        roots[top] = roots.get(top, 0) + 1
+    for top in sorted(roots):
+        if top in allowed or top.startswith(RUNTIME_PREFIXES):
+            continue
+        fails.append("unpinned root: %s (%d modules)" % (top, roots[top]))
 
 
 def _ac10():
@@ -132,6 +283,10 @@ def check(dist, source):
     counts["qt_dlls"] = qt
     path_hit = _ac10().path_hit
     fails += ["hit: " + rel for rel in all_files if path_hit(rel)]
+    fails += ["extra: " + rel for rel in all_files
+              if rel.startswith("_internal/variety/")
+              and ("__pycache__" in rel.split("/") or rel.endswith(".pyc"))]
+    _check_pyz(dist, source, all_files, fails, counts)
     counts["files"] = len(all_files)
     return fails, counts
 
