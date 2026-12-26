@@ -23,10 +23,10 @@
 - `write_ui_conf(profile, position, size, limit)`: the three thumbnail keys of `ui.conf`
   (review S13 F8-39: TP-01 [repaint] of `[8.3a3]` uses it).
 
-8.3b block (window, menu, capture): `SPEC`, `spec()`, `expected(spec, file, origin=None)`,
-`walk(menu)`, `compare(want, got)`, `actions(menu)`, `action(menu, id)`, `checked(menu, id)`,
-`origin_label(name)`, `STARS`, `pointer(win, kind, fraction)`, `KINDS`, `TITLES`. A menu
-entry's `objectName()` is its spec id.
+8.3b block (window, menu, capture): `SPEC`, `spec()`,
+`expected(spec, file, origin=None, operation=None)`, `walk(menu)`, `compare(want, got)`,
+`actions(menu)`, `action(menu, id)`, `checked(menu, id)`, `origin_label(name)`, `STARS`,
+`pointer(win, kind, fraction)`, `KINDS`, `TITLES`. A menu entry's `objectName()` is its spec id.
 """
 
 import json
@@ -178,10 +178,15 @@ def origin_label(source_name):
     return label[:50] + "..." if len(label) > 50 else label
 
 
-def expected(menu_spec, file, origin=None):
+def expected(menu_spec, file, origin=None, operation=None):
     """`(path, label, kind)` per spec entry in order for `file`. `origin` is the metadata's
     `sourceName`; with None the `when: metadata` entry is left out. The `basename` entry
-    carries the file's base name as written."""
+    carries the file's base name as written. `operation` is the file's favorites operation
+    (review S19 F8-62): the texts of the copy and the move entry follow the rule of
+    `variety.qt.tray.favorites_labels` (upstream `VarietyWindow.py:703-722`): `copy` and
+    `both` give the move entry without its mnemonic, `favorite` gives the copy entry as
+    `Already in Favorites`; `move` and None leave the spec labels. An entry the rule hides
+    stays in the list with the text the rule gave it: `walk` lists hidden entries."""
     out = []
     for e in menu_spec["entries"]:
         if e.get("when") == "metadata" and origin is None:
@@ -191,6 +196,10 @@ def expected(menu_spec, file, origin=None):
             label = os.path.basename(file)
         elif e.get("dynamic") == "origin":
             label = origin_label(origin)
+        elif e["id"] == "move_to_favorites" and operation in ("copy", "both"):
+            label = "Move to Favorites"
+        elif e["id"] == "copy_to_favorites" and operation == "favorite":
+            label = "Already in Favorites"
         out.append((tuple(e["path"]), label, e["kind"]))
     return out
 

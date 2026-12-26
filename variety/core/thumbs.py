@@ -48,16 +48,24 @@ def strip_breadth(area, position, breadth):
     return int(breadth * float(area[2]) / area[3])
 
 
-def strip_rect(area, position, breadth, total):
+def strip_rect(area, position, breadth, total, bar=0):
     """`(x, y, width, height)` of the strip: centered on its edge while `total` (the sum of
     the thumbnail sizes along the strip) is below the area's length, the full length
-    otherwise."""
+    otherwise. `bar` is the extent of the scroll bar along the strip: past the area's
+    length the strip is that much wider across, at most the area's extent on that axis,
+    and stays flush with its edge, so the rows keep the full breadth (review S19 F8-53;
+    upstream's scrolled window sizes its content to the breadth,
+    `variety/ThumbsWindow.py:62-71`)."""
     x, y, width, height = area
     across = strip_breadth(area, position, breadth)
     if is_horizontal(position):
+        if total > width:
+            across = min(across + int(bar), height)
         left = x + max(0, (width - total) // 2)
         top = y + height - across if position == "bottom" else y
         return left, top, min(total, width), across
+    if total > height:
+        across = min(across + int(bar), width)
     top = y + max(0, (height - total) // 2)
     left = x + width - across if position == "right" else x
     return left, top, across, min(total, height)

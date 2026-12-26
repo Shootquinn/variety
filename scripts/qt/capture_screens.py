@@ -106,8 +106,15 @@ listed folder (a listing names files on disk only), so its row has size 0 in eve
 - `tray_main_thumbs_history`, `tray_image_thumbs_history`, `tray_rating_thumbs_history`:
   the tray menu, its Image submenu and the rating menu with the History window showing,
   from the table's state `thumbs_history`.
-A child at a text factor other than 1.0 writes the eight menu and tray screens and no
-thumbnail screen. A thumbnail sidecar adds `kind`, `position`, `breadth`, `screen` (the
+- `tray_main_thumbs_selector`, `tray_main_thumbs_downloads` (review S19 F8-60): the tray
+  menu with the Wallpaper Selector and with the Recent Downloads window showing, from the
+  table's states of those names.
+A child at a text factor other than 1.0 writes the ten menu and tray screens and no
+thumbnail screen. Every child replaces `ThumbsWindow.show` for its whole run, `all_on`
+cancels the sources preview its row-0 selection arms, and a pending preview handle or a
+thumbnail window after a Preferences screen is a failure line (`_preview_failures`; review
+S19 F8-61). A thumbnail sidecar adds `kind`, `position`, `breadth`, `title` (the window
+title; review S19 F8-58), `screen` (the
 available geometry `[x, y, width, height]`), `geometry` (the window in screen coordinates),
 `rows` (per row `file`, `geometry` relative to the window, `pixmap_size` in device pixels,
 `active`, `in_viewport`) and `scroll` (`orientation`, `value`, `maximum`, `visible`).
@@ -284,6 +291,7 @@ THUMB_FIT = (120, 300)  # the breadths of the `fit` screens
 THUMB_ORIGIN = {"sourceURL": "https://example.org/capture", "sourceName": "Fixture Source"}
 THUMB_MENUS = ("position", "size", "limit", "rating")  # the submenus, by entry id
 THUMB_TRAY = "thumbs_history"  # the table's state with the History window showing
+THUMB_TRAY_MAIN = ("thumbs_selector", "thumbs_downloads")  # `tray_main` alone (review S19)
 THUMB_WAIT_S = 30.0
 
 
@@ -920,6 +928,12 @@ def _prefs_state(app, out, args, rig, state, ids):
             for view in views:
                 _check_cells(view, True)
                 _select_row(view, 0)
+        # the row-0 selection of the sources table arms the 300 ms thumbnail preview:
+        # canceled here, so no preview window is built during the grabs (review S19 F8-61;
+        # ER-8 section 3 "Named run" Found 1)
+        sources = getattr(top, "sources", None)
+        if sources is not None:
+            sources.cancel_preview()
     if state == "fit":
         rig.engine.server_options = {"status_message": {"*": FIT_STATUS}}
         top.update_status()
@@ -934,9 +948,22 @@ def _prefs_state(app, out, args, rig, state, ids):
         failures.append(_write(app, out, args, "preferences", PREFS_TABS[page_id], state, top,
                                _page_values(top, boxes, views), ids=ids, not_captured=[],
                                resize_log=log, extra=extra))
+        failures += _preview_failures(rig, "preferences_%s_%s" % (PREFS_TABS[page_id], state))
         if state == "defaults" and page_id == "general_tab_box":
             failures += _menu_screens(app, out, args, top, extra)
     return failures
+
+
+def _preview_failures(rig, where):
+    """The failure lines of a Preferences screen that left the sources preview live: a
+    pending preview handle, or a thumbnail window of the `Shell` (review S19 F8-61)."""
+    out = []
+    sources = getattr(rig.prefs, "sources", None)
+    if sources is not None and sources._preview is not None:
+        out.append("%s: a sources preview is pending" % where)
+    if rig.shell._windows.get("thumbs") is not None:
+        out.append("%s: a thumbnail window exists after a Preferences screen" % where)
+    return out
 
 
 def _capture_preferences(app, out, args, rig, profile):
@@ -1049,6 +1076,7 @@ def _thumbs_extra(win):
                      "in_viewport": start + extent > 0 and start < length
                      if extent else 0 <= start <= length})
     return {"kind": win.kind, "position": win.position, "breadth": win.breadth,
+            "title": win.windowTitle(),  # an unshown, frameless grab draws none (A3)
             "screen": [area.x(), area.y(), area.width(), area.height()],
             "geometry": [win.x(), win.y(), win.width(), win.height()], "rows": rows,
             "scroll": {"orientation": "horizontal" if win.horizontal else "vertical",
@@ -1076,22 +1104,28 @@ def _thumbs_menus(app, out, args, rig, profile, history):
     for name in THUMB_MENUS:
         failures.append(_write(app, out, args, "thumbs", "menu", name, subs[name], values))
     table = json.loads(TABLE.read_text(encoding="utf-8"))
-    state = table["states"][THUMB_TRAY]
     tray_file = os.path.join(profile, table["file_basename"])
     Image.new("RGB", (64, 48), (70, 110, 160)).save(tray_file, "JPEG")
-    tray_values = dict(state["state_values"], file=tray_file)
-    rig.port.refresh_tray(TrayState(**tray_values))
     tray = rig.shell.tray
-    shown = dict(tray_values, thumbs_showing=state["thumbs_showing"])
-    for tab, tray_menu in (("main", tray.menu), ("image", tray.image_menu),
-                           ("rating", tray.rating_menu)):
-        failures.append(_write(app, out, args, "tray", tab, THUMB_TRAY, tray_menu, shown))
+    # `thumbs_history` on the three menus; `thumbs_selector` and `thumbs_downloads` on the
+    # main menu, whose check marks alone change with the kind (review S19 F8-60)
+    for name in (THUMB_TRAY,) + THUMB_TRAY_MAIN:
+        state = table["states"][name]
+        kind = state["thumbs_showing"]
+        if kind != "history" and _thumbs_shown(app, rig, kind) is None:
+            failures.append("tray %s: no %s window" % (name, kind))
+            continue
+        tray_values = dict(state["state_values"], file=tray_file)
+        rig.port.refresh_tray(TrayState(**tray_values))
+        shown = dict(tray_values, thumbs_showing=kind)
+        menus = (("main", tray.menu), ("image", tray.image_menu), ("rating", tray.rating_menu))
+        for tab, tray_menu in menus if name == THUMB_TRAY else menus[:1]:
+            failures.append(_write(app, out, args, "tray", tab, name, tray_menu, shown))
     return failures
 
 
 def _capture_thumbs(app, out, args, rig, profile):
     from tests.qt import _thumbs
-    from variety.qt.thumbs.window import ThumbsWindow
     from variety.Util import Util
 
     fixture = _thumb_fixture(profile)
@@ -1108,8 +1142,9 @@ def _capture_thumbs(app, out, args, rig, profile):
         screens = [(kind, position, state, THUMB_BREADTH)
                    for kind, position in THUMB_SCREENS for state in STATES]
     failures = []
-    show, read_metadata = ThumbsWindow.show, Util.__dict__["read_metadata"]
-    ThumbsWindow.show = lambda self: None  # the window is grabbed unshown
+    # `ThumbsWindow.show` is replaced for the child's whole run (`main`): the window is
+    # grabbed unshown
+    read_metadata = Util.__dict__["read_metadata"]
     Util.read_metadata = staticmethod(lambda file: dict(THUMB_ORIGIN))
     try:
         for kind, position, state, breadth in screens:
@@ -1127,7 +1162,6 @@ def _capture_thumbs(app, out, args, rig, profile):
             failures += _thumbs_menus(app, out, args, rig, profile, history)
     finally:
         rig.shell.thumbs_hide(force=True)
-        ThumbsWindow.show = show
         Util.read_metadata = read_metadata
     return failures
 
@@ -1278,6 +1312,11 @@ def _run_scale(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     args.base_font = QFont(app.font())  # the font a rig's `Shell` scales
+    # no thumbnail window is shown by a capture child, whatever builds it (review S19
+    # F8-61: the sources preview of a Preferences screen showed one for an event loop turn)
+    from variety.qt.thumbs.window import ThumbsWindow
+
+    ThumbsWindow.show = lambda self: None
     with tempfile.TemporaryDirectory(prefix="variety-capture-") as profile:
         rig = _text_rig(args, profile)
         try:

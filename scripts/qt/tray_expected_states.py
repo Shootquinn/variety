@@ -6,7 +6,9 @@ The rules below are read from upstream: `variety/indicator.py` `create_menu` (I:
 Nothing here imports `variety.qt.tray`. States: `defaults`, `all_on` (the 6.4 capture) and
 `thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the History
 thumbnail window showing, so `history` is checked (V:839) and `selector` and `downloads` are
-not (V:849, V:845); the state carries `thumbs_showing`.
+not (V:849, V:845); the state carries `thumbs_showing`. `thumbs_selector` and
+`thumbs_downloads` (review S19 F8-60): the same with the Wallpaper Selector and the Recent
+Downloads window, each with its one entry checked.
 
 Usage: py scripts\\qt\\tray_expected_states.py <clone> [--check]
 `--check` writes nothing: exit 0 when the committed table equals the output (line endings
@@ -179,9 +181,13 @@ def dump():
     lines.append(' "states": {')
     # `thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the
     # History window showing; `thumbs_showing` is no `TrayState` field
+    # `thumbs_selector`, `thumbs_downloads` (review S19 F8-60; D3 tray A6): the same values
+    # with the other two windows, one at a time (`ThumbsManager.py:479-480`)
     states = [("defaults", defaults, [{"menu": "&Quote", "rule": "V:892-893"}], None),
               ("all_on", all_on, [], None),
-              ("thumbs_history", all_on, [], "history")]
+              ("thumbs_history", all_on, [], "history"),
+              ("thumbs_selector", all_on, [], "selector"),
+              ("thumbs_downloads", all_on, [], "downloads")]
     for n, (name, s, skipped, showing) in enumerate(states):
         lines.append("  %s: {" % json.dumps(name))
         lines.append('   "state_values": %s,' % json.dumps(s))

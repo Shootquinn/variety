@@ -127,8 +127,10 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
     as tooltip; a label without one shows the URI. [donate] `donate_bitcoin_address` is a
     read-only `QLineEdit` that holds the `.ui` address. [link_disabled] (review S13 F8-33,
     RED-B at `311b52b`) the grab of the enabled `linkbutton4` holds its link color; disabled,
-    the grab holds no pixel of that color and its text color is the palette's disabled
-    `WindowText`; enabled again, the grab holds the pixels of the first. [links_grid]
+    the grab holds no pixel of that color and its text color is within 8 a channel of a
+    disabled plain `QLabel` with the same text, font and size (review S19 F8-57; Qt holds
+    the visible text as plain text in an underlined font); enabled again, the grab holds
+    the pixels of the first. [links_grid]
     (review S13 F8-34, RED-B at `311b52b`; `.ui:3953`, `:4149` `column-homogeneous`, two
     columns) on Tips and Changelog `label3` and `label35` start at the grid's mid-width ±
     the spacing, the third link starts at its label's x, the first two links at the
@@ -169,26 +171,44 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
             r.getMessage() for r in warned]
         return
     if case == "link_disabled":
-        from PySide6.QtGui import QPalette
+        from PySide6.QtCore import Qt
 
         rig = make("donate_box")
         label = _dialogs.child(rig.prefs, "linkbutton4", QLabel)
         _settle(rig)
         before = _colors(label)
         link = _text_color(before)
+        source = label.text()
+        visible = html.unescape(re.sub(r"<[^>]+>", "", source))
         assert label.isEnabled() is True and len(before) > 1, before.most_common(3)
+        assert "<a " in source and visible and "<" not in visible
         label.setEnabled(False)
         _settle(rig)
         off = _colors(label)
-        gray = label.palette().color(QPalette.ColorGroup.Disabled,
-                                     QPalette.ColorRole.WindowText).getRgb()[:3]
-        print("ST-01 link_disabled: link %r, disabled text %r, disabled WindowText %r, "
+        # review S19 F8-57 (D3 Customize A6; Open LK-2; N8-M5): the reference is a disabled
+        # plain `QLabel` with the same text, font and size, drawn by the style. The palette's
+        # disabled `WindowText` is the window text color on the native Light palette.
+        plain = QLabel(visible, label.parentWidget())
+        plain.setFont(label.font())
+        plain.resize(label.size())
+        plain.setEnabled(False)
+        gray = _text_color(_colors(plain))
+        plain.deleteLater()
+        apart = max(abs(a - b) for a, b in zip(_text_color(off), gray))
+        print("ST-01 link_disabled: link %r, disabled text %r, disabled plain label %r, "
               "link pixels %d then %d" % (link, _text_color(off), gray, before[link],
                                           off[link]))
         assert gray != link
-        assert (off[link], _text_color(off)) == (0, gray), (off[link], _text_color(off), gray)
+        assert off[link] == 0 and apart <= 8, (off[link], _text_color(off), gray)
+        # the form: Qt holds the visible text as plain text in an underlined font, and the
+        # label still answers with the text as set
+        assert label.text() == source
+        assert QLabel.text(label) == visible and label.textFormat() == Qt.TextFormat.PlainText
+        assert label.font().underline() is True
         label.setEnabled(True)
         _settle(rig)
+        assert QLabel.text(label) == source and label.font().underline() is False
+        assert label.textFormat() != Qt.TextFormat.PlainText
         assert _colors(label) == before
         return
     if case == "links_grid":

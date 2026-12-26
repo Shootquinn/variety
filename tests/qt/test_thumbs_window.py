@@ -10,8 +10,9 @@ Interface this suite fixes (DECLARED, red stage S12), added to the one of
   every child. `ThumbsWindow.view` flows along the strip without wrapping; the scroll bar
   along the strip has the policy `ScrollBarAsNeeded`, the other `ScrollBarAlwaysOff`.
 - Its rectangle is `core.thumbs.strip_rect(<available geometry of the primary screen>,
-  position, breadth, model.total())` after each delivery. A pixmap is `breadth` × the
-  window's device pixel ratio across the strip.
+  position, breadth, model.total(), bar=<the scroll bar's extent>)` after each delivery
+  (review S19 F8-54: a strip longer than the screen is wider across by its scroll bar).
+  A pixmap is `ceil(breadth × the window's device pixel ratio)` across the strip.
 - A left click on a row calls `facade.move_to_history_position(row)` for kind `history`,
   else `facade.set_wallpaper(file)`. `close()` hides with force.
 - The delegate paints a band of the palette's `Highlight`, `max(2, round(breadth / 24))`
@@ -92,15 +93,25 @@ def _rect(win):
     return g.x(), g.y(), g.width(), g.height()
 
 
+def _bar(win):
+    """The extent across the strip of the scroll bar along it (its size hint)."""
+    horizontal = win.position in ("bottom", "top")
+    hint = (win.view.horizontalScrollBar() if horizontal
+            else win.view.verticalScrollBar()).sizeHint()
+    return hint.height() if horizontal else hint.width()
+
+
 def _placed(rig, win, position, size):
+    """Review S19 F8-54: a strip longer than the screen is wider across by its scroll bar
+    (`strip_rect(..., bar=)`); a shorter one takes nothing from `bar`."""
     from variety.core import thumbs
 
     def placed():
         return _rect(win) == tuple(thumbs.strip_rect(_area(), position, size,
-                                                     win.model.total()))
+                                                     win.model.total(), bar=_bar(win)))
 
     assert _thumbs.pump(rig.scheduler, placed), (
-        position, _rect(win), win.model.total(), _area())
+        position, _rect(win), win.model.total(), _area(), _bar(win))
 
 
 def _row_rect(win, row):
@@ -163,7 +174,7 @@ def _preview(rig, count, advance=300):
 
 @pytest.mark.parametrize("case", ["flags", "place", "breadth", "orientation", "click_history",
                                   "click_other", "close", "mark_paint", "hover", "preview",
-                                  "preview_order", "limit_apply"])
+                                  "preview_order", "limit_apply", "seam"])
 def test_tw01_window(case, build, tmp_path):
     """TW-01 (RED-B). [flags] the window of each kind is a top-level with
     `FramelessWindowHint` and `WindowDoesNotAcceptFocus`, its kind's title and a non-null
@@ -189,7 +200,12 @@ def test_tw01_window(case, build, tmp_path):
     selection change stays at Preferences close. [preview_order] one album-by-filename row: by
     name; one album-by-date row: by modification time; `show_preferences(file=)`: that
     file first.
-    [limit_apply] limit 10 on 40 files → the first 10."""
+    [limit_apply] limit 10 on 40 files → the first 10.
+    Review S19: [place] also on 40 files at each position: the scroll bar along the strip
+    is visible, the viewport's extent across equals `win.across`, each row lies inside it
+    and the rectangle equals `strip_rect(..., bar=<the bar's extent>)`. [seam] an image
+    856 × 571 at ratio 1.5 on a vertical model gives the size 380 (`floor`), and
+    `Loader.load` at breadth 571 and ratio 1.5 starts its job at 857 pixels (`ceil`)."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QListView
@@ -272,13 +288,89 @@ def test_tw01_window(case, build, tmp_path):
             if position == "bottom":
                 assert win.model.total() == 480
             rig.close()
+        # review S19 F8-54 (D3 thumbnail A1; Open SB-1): on a strip longer than the screen
+        # the scroll bar along the strip shows, the window is wider across the strip by the
+        # bar's extent and the rows keep the full breadth. Known-bad `bar_inside`: `_place`
+        # passes no `bar`.
+        from variety.core import thumbs
+
+        for position in ("bottom", "top", "left", "right"):
+            rig = build(count=40, ui=(position, 120, 200))
+            win = _show(rig)
+            horizontal = position in ("bottom", "top")
+            view, viewport = win.view, win.view.viewport()
+            bar = view.horizontalScrollBar() if horizontal else view.verticalScrollBar()
+
+            def state():
+                return (bar.isVisibleTo(win),
+                        viewport.height() if horizontal else viewport.width(),
+                        bar.height() if horizontal else bar.width(), _rect(win))
+
+            def fits():
+                shown, across, extent, rect = state()
+                return (shown and extent > 0 and across == win.across
+                        and rect == tuple(thumbs.strip_rect(_area(), position, 120,
+                                                            win.model.total(), bar=extent)))
+
+            assert _thumbs.pump(rig.scheduler, fits), (position, state(), win.across,
+                                                       win.model.total(), _area())
+            area = _area()
+            assert win.model.total() > (area[2] if horizontal else area[3]), position
+            for row in range(win.model.rowCount()):
+                r = view.visualRect(win.model.index(row, 0))
+                low, high = (r.y(), r.y() + r.height()) if horizontal else (
+                    r.x(), r.x() + r.width())
+                assert 0 <= low and high <= win.across, (position, row, low, high)
+            rig.close()
+        return
+    if case == "seam":
+        # review S19 F8-55 (D3 thumbnail A1 seam; Open SM-1): a row of 381 logical pixels at
+        # ratio 1.5 is 571.5 device pixels over a pixmap of 571. Known-bad `size_rounded`:
+        # the row extent rounded.
+        from PySide6.QtGui import QImage
+
+        from variety.qt.thumbs.loader import Loader
+        from variety.qt.thumbs.model import ThumbsModel
+
+        rig = build()
+        model = ThumbsModel(None, False)
+        model.set_files(["seam.png"])
+        image = QImage(856, 571, QImage.Format.Format_RGB32)
+        image.fill(0)
+        image.setDevicePixelRatio(1.5)
+        model.deliver(model.generation(), "seam.png", image)
+        size = model.data(model.index(0, 0), ThumbsModel.SizeRole)
+        assert size == 380 and size * 1.5 <= 571, size
+        across = ThumbsModel(None, True)  # a horizontal strip reads the width
+        across.set_files(["seam.png"])
+        across.deliver(across.generation(), "seam.png", image)
+        assert across.data(across.index(0, 0), ThumbsModel.SizeRole) == 570
+
+        class Pool:
+            jobs = []
+
+            def start(self, job):
+                self.jobs.append(job)
+
+        loader = Loader(rig.scheduler, Pool())
+        loader.load(["seam.png"], 571, False, 1.5, lambda file, image: None)
+        loader.load(["seam.png"], 120, True, 1.0, lambda file, image: None)
+        assert [job.breadth for job in Pool.jobs] == [857, 120]
+        loader.stop()
         return
     if case == "breadth":
         for size in (60, 300):
             rig = build(ui=("bottom", size, 200))
             win = _show(rig)
             _placed(rig, win, "bottom", size)
-            assert win.breadth == size and win.geometry().height() == size
+            # four rows of `size` px: 240 fit the 800 px screen, 1,200 scroll, and the
+            # window is then higher by the bar while the viewport keeps the breadth
+            scrolls = win.model.total() > _area()[2]
+            assert scrolls is (size == 300), (size, win.model.total())
+            assert win.breadth == size
+            assert win.geometry().height() == size + (_bar(win) if scrolls else 0)
+            assert _thumbs.pump(rig.scheduler,
+                                lambda: win.view.viewport().height() == size), size
             heights = {win.model.data(win.model.index(row, 0),
                                       Qt.ItemDataRole.DecorationRole).height()
                        for row in range(4)}
@@ -399,14 +491,16 @@ def test_tw01_window(case, build, tmp_path):
 
 def test_tu01_ui_conf_at_start(build):
     """TU-01 [startup_read] (RED-B): `ui.conf` with top, 180, 50 before the first show: the
-    window is at the top edge of the available geometry, 180 high, and holds the first 50
-    of 80 files."""
+    window is at the top edge of the available geometry, 180 high and its scroll bar's
+    extent more (review S19 F8-54: 50 files scroll), and holds the first 50 of 80 files."""
     rig = build(count=80, ui=("top", 180, 50))
     win = _show(rig, count=50)
     assert (win.position, win.breadth) == ("top", 180)
     assert win.model.files() == rig.files[:50]
     _placed(rig, win, "top", 180)
-    assert (win.geometry().y(), win.geometry().height()) == (_area()[1], 180)
+    assert _bar(win) > 0
+    assert (win.geometry().y(), win.geometry().height()) == (_area()[1], 180 + _bar(win))
+    assert _thumbs.pump(rig.scheduler, lambda: win.view.viewport().height() == 180)
 
 
 def test_ax01_thumbnail_window(build):

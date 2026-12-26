@@ -28,19 +28,21 @@
   links; Enter opens the marked link through `linkActivated`; Tab and Shift+Tab leave. A
   plain `QLabel` takes the focus first and a link only at the next Tab, and on Shift+Tab
   finds a link at position 0 again (probe 7q, MEASURED S11b). `setText` drops the mark: Qt
-  marks no link of a new text (review S14 FIX-76, MEASURED S15). Disabled, it draws its
-  links in the palette's disabled text color and enabled again in the link color; `text()`
-  is the text as set in both states (review S13 F8-33).
+  marks no link of a new text (review S14 FIX-76, MEASURED S15). Disabled, it holds its
+  visible text as plain text, underlined when the whole text is one link, so the style
+  draws it as any disabled label; enabled again it holds the rich link in the link color;
+  `text()` is the text as set in both states (review S13 F8-33, review S19 F8-57).
 - `has_link(text)`: True for a text that holds a link; the one copy of that test.
 - `rich(text)`: Pango markup as Qt rich text: `<span ...>` tags out, a newline as `<br>`.
   `heading(text)`: that text bold and one step larger, relative to the widget's font (no
   point size is set: QB-05).
 """
 
+import html
 import re
 
 from PySide6.QtCore import QEvent, QSize, Qt, Signal
-from PySide6.QtGui import QIcon, QPalette, QPixmap
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFrame, QLabel, QScrollArea, QStyle
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
@@ -48,10 +50,19 @@ from variety_lib import varietyconfig
 
 _SPAN = re.compile(r"</?span\b[^>]*>")
 _LINK = "<a "
+_ONE_LINK = re.compile(r"<a [^>]*>(?:(?!<a ).)*</a>\Z", re.DOTALL)  # a text that is one link
+_BREAK = re.compile(r"<br\s*/?>")
+_TAG = re.compile(r"<[^>]+>")
 
 
 def has_link(text):
     return _LINK in text
+
+
+def _visible(text):
+    """The text a rich text shows: `<br>` as a newline, the other tags out, the entities
+    read."""
+    return html.unescape(_TAG.sub("", _BREAK.sub("\n", text)))
 
 
 def rich(text):
@@ -79,29 +90,43 @@ class LinkLabel(QLabel):
     def __init__(self, text, parent, wrap=True):
         super().__init__(text, parent)
         self._marked = -1  # the index of the link that holds the focus mark
-        self._source = text  # the text as set; Qt holds `_drawn()`
+        self._source = text  # the text as set; Qt holds the form of `_apply()`
+        self._underlined = False  # this label underlined its font for the disabled form
         self.setWordWrap(wrap)
         self.setOpenExternalLinks(False)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse
                                      | Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._apply()
 
-    def _drawn(self):
-        """The text Qt draws: the text as set, and on a disabled label each link with the
-        palette's disabled text color as its style (review S13 F8-33). Qt fixes a link's
-        color when it reads the text, so a palette entry does not gray a link."""
-        if self.isEnabled():
-            return self._source
-        gray = self.palette().color(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText)
-        return self._source.replace(_LINK, '<a style="color: %s;" ' % gray.name())
+    def _apply(self):
+        """Give Qt the form of this moment. Enabled, or with no link: the text as set.
+        Disabled with a link: the visible text as plain text, in an underlined font when
+        the whole text is one link, so the style draws it as it draws any disabled `QLabel`
+        (review S19 F8-57). Qt fixes a link's color when it reads rich text and draws rich
+        text in the palette's disabled `WindowText`, which is the window text color on the
+        native Light palette (measurement N8-M5: `#000000` against `#999999` for a disabled
+        plain label)."""
+        plain = not self.isEnabled() and has_link(self._source)
+        text = _visible(self._source) if plain else self._source
+        under = plain and _ONE_LINK.match(self._source.strip()) is not None
+        if under != self._underlined:
+            self._underlined = under
+            font = self.font()
+            font.setUnderline(under)
+            self.setFont(font)
+        form = Qt.TextFormat.PlainText if plain else Qt.TextFormat.AutoText
+        if self.textFormat() != form:
+            self.setTextFormat(form)
+        if super().text() != text:
+            self._marked = -1
+            super().setText(text)
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if (event.type() in (QEvent.Type.EnabledChange, QEvent.Type.PaletteChange)
-                and getattr(self, "_source", None) is not None
-                and super().text() != self._drawn()):
-            self._marked = -1
-            super().setText(self._drawn())
+        if (event.type() == QEvent.Type.EnabledChange
+                and getattr(self, "_source", None) is not None):
+            self._apply()
 
     def text(self):
         return self._source
@@ -109,7 +134,7 @@ class LinkLabel(QLabel):
     def setText(self, text):
         self._marked = -1
         self._source = text
-        super().setText(self._drawn())
+        self._apply()
 
     def _links(self):
         return self.text().count(_LINK)

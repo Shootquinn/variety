@@ -46,6 +46,7 @@ later and posts; `_deliver` drops that post at its stopped-and-generation test. 
 import collections
 import functools
 import logging
+import math
 import threading
 
 from PySide6.QtCore import QRunnable, QSize
@@ -133,14 +134,15 @@ class Loader:
         return self._token
 
     def load(self, files, breadth, horizontal, ratio, deliver):
-        """One `DecodeJob` a file, decoded at `breadth * ratio` pixels across the strip;
-        `deliver(file, image)` runs on the GUI thread, `image` None for a file that did
-        not decode."""
+        """One `DecodeJob` a file, decoded at `ceil(breadth * ratio)` pixels across the
+        strip, so the pixmap covers every device pixel of the row's breadth (review S19
+        F8-55); `deliver(file, image)` runs on the GUI thread, `image` None for a file
+        that did not decode."""
         self._stopped = False
         files = list(files)
         if not files:
             return
-        pixels = max(1, int(round(breadth * ratio)))
+        pixels = max(1, math.ceil(breadth * ratio))
         token = self._register(functools.partial(_at_ratio, deliver, ratio), len(files))
         for path in files:
             self.pool.start(DecodeJob(self, self._generation, token, path, pixels, horizontal))

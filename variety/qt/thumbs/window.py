@@ -17,7 +17,9 @@ folders=None, parent=None)`.
   when needed and the other never (upstream `:62-71`). No widget of the window takes focus.
 - Place: the window's rectangle is `core.thumbs.strip_rect` of the primary screen's
   available geometry and the model's total, set at the start and after each change of the
-  total (upstream `:277-302`).
+  total (upstream `:277-302`). A strip longer than the screen is wider across by the
+  extent of its scroll bar (`strip_rect(..., bar=)`; review S19 F8-54), so the viewport's
+  extent across stays `across` and no row is cut by the bar.
 - `start(files)`: the rows are the first `limit` files; one decode job a row, at the
   strip's breadth × the device pixel ratio; the window shows when it has a row (upstream
   builds no window for an empty list, `ThumbsManager.py:361-362`). `all_files` keeps the
@@ -46,7 +48,7 @@ import functools
 
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
-from PySide6.QtWidgets import QAbstractItemView, QFrame, QListView, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QFrame, QListView, QStyle, QWidget
 
 from variety.core import thumbs as core_thumbs
 from variety.qt.thumbs.delegate import ThumbsDelegate, mark_thickness
@@ -168,9 +170,23 @@ class ThumbsWindow(QWidget):
 
     # ---- place --------------------------------------------------------------------------------
 
+    def _bar_extent(self):
+        """The extent across the strip that the scroll bar along it takes from the view; 0
+        under a style whose scroll bars lie over the content."""
+        bar = (self.view.horizontalScrollBar() if self.horizontal
+               else self.view.verticalScrollBar())
+        if bar.style().styleHint(QStyle.StyleHint.SH_ScrollBar_Transient, None, bar):
+            return 0
+        hint = bar.sizeHint()
+        return hint.height() if self.horizontal else hint.width()
+
     def _place(self, *_args):
+        """The window's rectangle for the rows of this moment. A strip longer than the
+        screen is wider across by its scroll bar, so the viewport keeps `across` (review
+        S19 F8-54)."""
         total = max(self.model.total(), self.model.rowCount() and 1)
-        rect = core_thumbs.strip_rect(work_area(), self.position, self.breadth, total)
+        rect = core_thumbs.strip_rect(work_area(), self.position, self.breadth, total,
+                                      bar=self._bar_extent())
         if rect != (self.x(), self.y(), self.width(), self.height()):
             self.setGeometry(*rect)
 

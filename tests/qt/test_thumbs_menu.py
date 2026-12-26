@@ -27,23 +27,26 @@ from tests.qt import _thumbs
 QT = Path(__file__).resolve().parents[2] / "variety" / "qt"
 LONG_NAME = "A source with a name of sixty characters, counted, 0123456789"
 CASES = ["entries", "position", "size", "limit", "open_file", "open_folder", "origin", "rating",
-         "favorites", "trash", "focus", "close", "escape_amp"]
+         "favorites", "trash", "focus", "close", "escape_amp", "popup"]
 
 
 @pytest.fixture
 def build(tmp_path):
-    """`build(count=5, ui=None, prefs=False, conf="")` → the builder's rig with History
-    files `rig.files`; each rig is closed at the end."""
+    """`build(count=5, ui=None, prefs=False, conf="", manual=False)` → the builder's rig
+    with History files `rig.files`; `manual` gives a `ManualScheduler`; each rig is closed
+    at the end."""
     rigs = []
 
-    def make(count=5, ui=None, prefs=False, conf=""):
+    def make(count=5, ui=None, prefs=False, conf="", manual=False):
         from tests.qt import _builder
+        from variety.core.scheduler import ManualScheduler
 
         profile = tmp_path / "profile"
         if ui is not None:
             _thumbs.write_ui_conf(profile, *ui)
-        rig = (_builder.build_prefs(profile, conf=conf) if prefs
-               else _builder.build(profile))
+        scheduler = ManualScheduler() if manual else None
+        rig = (_builder.build_prefs(profile, conf=conf, scheduler=scheduler) if prefs
+               else _builder.build(profile, scheduler=scheduler))
         rigs.append(rig)
         rig.files = _thumbs.images(tmp_path / "walls", count)
         _thumbs.equip(rig.engine, profile, used=rig.files)
@@ -112,12 +115,84 @@ def test_tc01_context_menu(case, build, tmp_path, monkeypatch):
     on disk, and no `trash` attribute call under `variety/qt/**`. [focus] disabled when
     `get_source` gives None; else a pick shows Preferences with the source's row
     selected. [close] a pick hides the window with force. [escape_amp] a base name
-    `a&b.png` shows as written (`&&` in the text); `a_b.png` is unchanged."""
+    `a&b.png` shows as written (`&&` in the text); `a_b.png` is unchanged.
+    [popup] (review S19 F8-56; invariant) `QMenu.popup` replaced by a recorder: a
+    `QContextMenuEvent` on a row of the unpinned preview of 40 files gives one `popup` at
+    `core.thumbs.menu_origin` of the event's global position and the menu's hint height,
+    pins the window, and 80 hover steps move nothing until the menu's `aboutToHide`; the
+    event at a point with no row gives no call. Known-bads `popup_no_pause`,
+    `popup_no_pin`."""
     from variety.Util import Util
 
     metadata = {}
     monkeypatch.setattr(Util, "read_metadata", staticmethod(lambda file: metadata.get(file)))
     monkeypatch.setattr(Util, "get_rating", staticmethod(lambda file: 3))
+
+    if case == "popup":
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QContextMenuEvent
+        from PySide6.QtWidgets import QApplication, QMenu
+
+        from variety.core import thumbs as core_thumbs
+        from variety.qt.thumbs import window as window_module
+
+        folder = tmp_path / "many"
+        _thumbs.images(folder, 40, prefix="m")
+        rig = build(prefs=True, manual=True, conf="[sources]\nsrc1 = True|folder|%s\n" % folder)
+        rows = [tuple(row) for row in rig.prefs.sources.model.rows]
+        rig.prefs.sources.view.clearSelection()
+        rig.prefs.sources.select(next(i for i, row in enumerate(rows) if row[2] == str(folder)))
+        rig.scheduler.advance(300)
+
+        def ready():
+            shown = _thumbs.window(rig.shell)
+            return shown is not None and shown.kind is None and shown.model.rowCount() == 40
+
+        assert _thumbs.pump(rig.scheduler, ready)
+        win = _thumbs.window(rig.shell)
+        _thumbs.wait_loaded(rig.scheduler, win)
+        bar, viewport = win.view.horizontalScrollBar(), win.view.viewport()
+        assert _thumbs.pump(rig.scheduler, lambda: bar.maximum() > 4000), bar.maximum()
+        bar.setValue(2000)
+        assert win.pinned is False
+        popups = []
+        monkeypatch.setattr(QMenu, "popup",
+                            lambda self, at, *rest: popups.append((self, at.x(), at.y())))
+
+        def context(local):
+            at = viewport.mapToGlobal(local)
+            QApplication.sendEvent(viewport, QContextMenuEvent(
+                QContextMenuEvent.Reason.Mouse, local, at))
+            return at
+
+        def steps():
+            for _ in range(80):
+                rig.scheduler.advance(window_module.HOVER_MS)
+            return bar.value()
+
+        outside = QPoint(viewport.width() // 2, -5)  # the rows fill the viewport
+        assert not win.view.indexAt(outside).isValid()
+        context(outside)
+        assert popups == [] and win.pinned is False
+        _thumbs.pointer(win, "enter", 0.9)
+        _thumbs.pointer(win, "move", 0.9)
+        moved = steps()
+        assert moved > 2000, moved
+        local = viewport.rect().center()
+        assert win.view.indexAt(local).isValid()
+        at = context(local)
+        assert len(popups) == 1, popups
+        menu, x, y = popups[0]
+        assert menu is win._menu and isinstance(menu, QMenu)
+        assert (x, y) == tuple(core_thumbs.menu_origin(at.x(), at.y(), menu.sizeHint().height()))
+        assert win.pinned is True
+        _thumbs.pointer(win, "move", 0.9)
+        assert steps() == moved  # the hover scroll is paused while the menu is open
+        menu.aboutToHide.emit()
+        _thumbs.pointer(win, "move", 0.9)
+        assert steps() > moved
+        _thumbs.pointer(win, "leave")
+        return
 
     if case == "focus":
         folder = tmp_path / "walls"
@@ -185,9 +260,25 @@ def test_tc01_context_menu(case, build, tmp_path, monkeypatch):
         engine.favs[file] = "both"
         menu = win.context_menu(file)
         assert menu.isVisible() is False
-        want = _thumbs.expected(_thumbs.spec(), file, origin="Fixture Source")
-        want = [row if row[1] != "Move to &Favorites" else (row[0], "Move to Favorites", row[2])
-                for row in want]  # `both`: the tray's rule drops the mnemonic (`tray.py:288`)
+        # `both`: the tray's rule drops the move mnemonic; `expected` holds the rule
+        # (review S19 F8-62)
+        want = _thumbs.expected(_thumbs.spec(), file, origin="Fixture Source",
+                                operation="both")
+        assert ((), "Move to Favorites", "action") in want
+        for operation, copy, move in ((None, "Copy to &Favorites", "Move to &Favorites"),
+                                      ("copy", "Copy to &Favorites", "Move to Favorites"),
+                                      ("move", "Copy to &Favorites", "Move to &Favorites"),
+                                      ("favorite", "Already in Favorites", "Move to &Favorites"),
+                                      ("both", "Copy to &Favorites", "Move to Favorites")):
+            labels = [row[1] for row in _thumbs.expected(_thumbs.spec(), file,
+                                                         operation=operation)]
+            assert copy in labels and move in labels, (operation, labels)
+            engine.favs[file] = operation
+            got = {a.objectName(): a.text() for a in _thumbs.actions(win.context_menu(file))}
+            assert (got["copy_to_favorites"], got["move_to_favorites"]) == (copy, move), (
+                operation, got)
+        engine.favs[file] = "both"
+        menu = win.context_menu(file)
         diffs = _thumbs.compare(want, _thumbs.walk(menu))
         assert diffs == [], diffs
         ids = [a.objectName() or None for a in _thumbs.actions(menu)]

@@ -6,9 +6,10 @@
 Interface this suite fixes (DECLARED, red stage S12): `variety.core.thumbs`, no toolkit import.
 - `POSITIONS` = `("bottom", "top", "left", "right")`; `SIZES` = 60 .. 300 in steps of 30;
   `UNLIMITED` = `"Unlimited"`; `LIMITS` = 10, 50, 100, 200, 500, 1000, 2000, `UNLIMITED`.
-- `strip_rect(area, position, breadth, total)` → `(x, y, width, height)`. `area` is the work
-  area `(x, y, width, height)`, `position` a name of `POSITIONS`, `breadth` the `thumbs_size`
-  value, `total` the sum of the thumbnail sizes along the strip. A vertical strip is
+- `strip_rect(area, position, breadth, total, bar=0)` → `(x, y, width, height)`. `area` is the
+  work area `(x, y, width, height)`, `bar` the extent of the scroll bar along the strip,
+  `position` a name of `POSITIONS`, `breadth` the `thumbs_size` value, `total` the sum
+  of the thumbnail sizes along the strip. A vertical strip is
   `int(breadth * area width / area height)` wide.
 - `hover_step(value, lower, upper, page, total, current, previous)` → `(value, speed)`; a call
   that moves nothing returns `(value, previous)`.
@@ -30,6 +31,7 @@ AREA_A = (0, 0, 1920, 1032)  # a primary display with a 48 px taskbar
 AREA_B = (1920, -52, 1920, 1080)  # a second display right of and above the first
 BREADTH = 120
 SHORT, LONG = 600, 5000
+BAR = 12  # a scroll bar's extent across the strip (review S19 F8-53)
 
 # position -> area -> (rectangle at total 600, rectangle at total 5000), written out from
 # `ThumbsWindow.py:277-302` (`_calc_position`, `update_size`) and `:53-60` (a vertical
@@ -81,6 +83,24 @@ def test_tg01_geometry_and_steps(case):
             assert tuple(thumbs.strip_rect(area, case, BREADTH, LONG)) == long, area
             length = area[2] if case in ("bottom", "top") else area[3]
             assert tuple(thumbs.strip_rect(area, case, BREADTH, length)) == long, area
+            # review S19 F8-53 (Open SB-1): `bar` is the extent of the scroll bar along the
+            # strip. Below the area's length it adds nothing; past it the strip is `bar`
+            # wider across and stays flush with its screen edge.
+            assert tuple(thumbs.strip_rect(area, case, BREADTH, SHORT, bar=BAR)) == short, area
+            assert tuple(thumbs.strip_rect(area, case, BREADTH, length, bar=BAR)) == long, area
+            x, y, width, height = long
+            grown = {"bottom": (x, y - BAR, width, height + BAR),
+                     "top": (x, y, width, height + BAR),
+                     "left": (x, y, width + BAR, height),
+                     "right": (x - BAR, y, width + BAR, height)}[case]
+            assert tuple(thumbs.strip_rect(area, case, BREADTH, LONG, bar=BAR)) == grown, area
+            # the extent across is at most the area's extent on that axis
+            limit = area[3] if case in ("bottom", "top") else area[2]
+            wide = thumbs.strip_rect(area, case, BREADTH, LONG, bar=10 * limit)
+            assert (wide[3] if case in ("bottom", "top") else wide[2]) == limit, (area, wide)
+            assert (wide[0], wide[1]) == (area[0], area[1]), (area, wide)
+        assert tuple(thumbs.strip_rect(AREA_A, "bottom", BREADTH, LONG, bar=BAR)) == (
+            0, 900, 1920, 132)
         with pytest.raises((KeyError, ValueError)):
             thumbs.strip_rect(AREA_A, "diagonal", BREADTH, SHORT)
         return

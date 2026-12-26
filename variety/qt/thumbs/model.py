@@ -2,8 +2,9 @@
 `variety/ThumbsWindow.py:181-269`, `:306-369`; `variety/ThumbsManager.py:334-341`).
 
 One row a file. A row holds its file, a `QPixmap` (null until the row's delivery) and its
-size: the thumbnail's extent along the strip in logical pixels, 0 before the delivery and for
-a file that did not decode (upstream `:194-201`).
+size: the thumbnail's extent along the strip in logical pixels, `floor(pixmap extent / device
+pixel ratio)`, 0 before the delivery and for a file that did not decode (upstream
+`:194-201`).
 
 `set_files` starts a generation. `deliver(generation, file, image)` runs on the GUI thread
 only: it raises `AssertionError` on any other thread, before it reads a row. A delivery of
@@ -14,6 +15,7 @@ Mark: kind `history` marks the row at the position, any other kind the row of th
 (upstream `ThumbsManager.py:334-341`). The mark is kept while no row matches.
 """
 
+import math
 import os
 import threading
 
@@ -96,7 +98,10 @@ class ThumbsModel(QAbstractListModel):
             return
         pixmap = QPixmap.fromImage(image)
         extent = pixmap.width() if self.horizontal else pixmap.height()
-        size = int(round(extent / pixmap.devicePixelRatio()))
+        # `floor`: the row's device extent is at most the pixmap's, so no device pixel of
+        # the row is left to the view's `Base` (review S19 F8-55: 571 px at 1.5 rounded to
+        # 381, a row of 571.5 device pixels)
+        size = int(math.floor(extent / pixmap.devicePixelRatio()))
         for number, row in enumerate(self._rows):
             if row.file == file:
                 row.pixmap, row.size = pixmap, size
