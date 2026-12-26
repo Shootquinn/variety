@@ -42,7 +42,9 @@ def value_name(profile, default):
 
 def value_data(profile, default):
     if getattr(sys, "frozen", False):
-        data = '"%s"' % sys.executable
+        # Both frozen launchers (Variety.exe, variety-cli.exe) share one folder; the Run value
+        # always names the windowed one (TP-9.1b AS-02, D9-3).
+        data = '"%s"' % os.path.join(os.path.dirname(sys.executable), "Variety.exe")
     else:
         pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
         data = '"%s" -m variety' % (pythonw if _isfile(pythonw) else sys.executable)

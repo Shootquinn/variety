@@ -154,12 +154,15 @@ def test_as01_value_name(case, rig):
 # ---------------------------------------------------------------- AS-02
 
 
-@pytest.mark.parametrize("case", ["source_pythonw", "source_no_pythonw", "frozen", "profile"])
+@pytest.mark.parametrize("case", ["source_pythonw", "source_no_pythonw", "frozen", "frozen_cli",
+                                  "profile"])
 def test_as02_data_string(case, rig):
-    """AS-02 (P-4): [source_pythonw] `"C:\\v\\Scripts\\pythonw.exe" -m variety`;
-    [source_no_pythonw] `"C:\\v\\Scripts\\python.exe" -m variety`; [frozen]
-    `"C:\\Program Files\\Variety\\variety.exe"`; [profile] non-default `C:\\p\\q\\` → suffix
-    ` --profile "C:\\p\\q"`; each starts with `"` and is REG_SZ."""
+    """AS-02 (P-4; REBIND TP-9.1b, D9-3): [source_pythonw] `"C:\\v\\Scripts\\pythonw.exe" -m
+    variety`; [source_no_pythonw] `"C:\\v\\Scripts\\python.exe" -m variety`; [frozen]
+    `C:\\Program Files\\Variety\\variety.exe` frozen → `"C:\\Program Files\\Variety\\Variety.exe"`;
+    [frozen_cli] `...\\variety-cli.exe` frozen → the same `Variety.exe` data; [profile]
+    non-default `C:\\p\\q\\` → suffix ` --profile "C:\\p\\q"`; each starts with `"` and is
+    REG_SZ."""
     p, fake, set_exe = rig
     profile = DEFAULT
     if case == "source_pythonw":
@@ -169,7 +172,10 @@ def test_as02_data_string(case, rig):
         want = '"C:\\v\\Scripts\\python.exe" -m variety'
     elif case == "frozen":
         set_exe("C:\\Program Files\\Variety\\variety.exe", frozen=True)
-        want = '"C:\\Program Files\\Variety\\variety.exe"'
+        want = '"C:\\Program Files\\Variety\\Variety.exe"'
+    elif case == "frozen_cli":
+        set_exe("C:\\Program Files\\Variety\\variety-cli.exe", frozen=True)
+        want = '"C:\\Program Files\\Variety\\Variety.exe"'
     else:
         profile = "C:\\p\\q\\"
         want = '"C:\\v\\Scripts\\pythonw.exe" -m variety --profile "C:\\p\\q"'
@@ -211,15 +217,17 @@ def test_as02_relative_profile(rig, monkeypatch, tmp_path):
 
 def test_as03_length_limit(rig):
     """AS-03 (FC-5): frozen data of 261 characters → `RunValueTooLong` naming 261, no
-    `SetValueEx`; 260 → written."""
+    `SetValueEx`; 260 → written. The length sits in the folder name: the frozen data names
+    `<dirname(sys.executable)>\\Variety.exe` (AS-02 REBIND, TP-9.1b)."""
     p, fake, set_exe = rig
     autostart = _autostart()
-    set_exe("C:\\" + "a" * 252 + ".exe", frozen=True)  # quoted: 3 + 252 + 4 + 2 = 261
+    # quoted: 2 + len("C:\\") 3 + 244 + len("\\Variety.exe") 12 = 261
+    set_exe("C:\\" + "a" * 244 + "\\variety-cli.exe", frozen=True)
     with pytest.raises(autostart.RunValueTooLong) as ei:
         p.set_autostart(True, DEFAULT)
     assert isinstance(ei.value, ValueError) and "261" in str(ei.value), ei.value
     assert fake.writes() == [], fake.calls
-    set_exe("C:\\" + "a" * 251 + ".exe", frozen=True)
+    set_exe("C:\\" + "a" * 243 + "\\variety-cli.exe", frozen=True)
     p.set_autostart(True, DEFAULT)
     assert len(_set(fake)[4]) == 260
 
