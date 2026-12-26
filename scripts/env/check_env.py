@@ -438,6 +438,7 @@ def main(argv=None):
     ap.add_argument("--no-site", action="store_true",
                     help="add -S to target runs (control: hides site-packages)")
     args = ap.parse_args(argv)
+    args.python = os.path.abspath(args.python)  # CG-1: checks start it from other folders
 
     if args.probe:
         return run_probe(args)

@@ -21,6 +21,8 @@ dependencies = [
     "pillow",
     "httplib2",
     "packaging",
+    'PySide6_Essentials; sys_platform == "win32"',
+    'pyexiv2; sys_platform == "win32"',
 ]
 
 [project.gui-scripts]

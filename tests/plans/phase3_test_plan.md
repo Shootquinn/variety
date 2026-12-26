@@ -234,6 +234,10 @@ S29: 269 (40 CORE, 229 qt): `[8.4] fix 4` adds 2 CORE, MD-13 (review §S29; gate
 
 From `[8.1] fix 2` each full QT run prints `qt widgets alive at session end: 0` (rule 22, bound fixed S8).
 
+**Closed at S29 (Phase 3 gate; values MEASURED by S29f at the gate of `[8.4] fix 4`, ER-8).** `FLOOR_P3` 1,053 (1,054 exits 1) = 1,018 + 1 + 17 + 20 + 2 − 5; `QT_P3` 592 (593 exits 1; widgets alive 0) = 365 + 2 + 52 + 5 + 89 + 4 + 68 + 7 + 1 + 1 − 2; CHAR 266; `char_deltas` 22; parity 49 / 5 / 13; LIVE 25. Cases 269 (40 CORE, 229 qt) over the S1 contract of 245. Seams UIPort 15, EngineFacade 51, Platform 21. Step 8 commits 25 over `0272278`. UNVERIFIED carried: TP-8.3 (5) and the swatch frame under a theme (AC-9 rows 4, 19); RP-2 and TR-2 (Step 9 open); LK-4 and TP-8.1 (4) not traced, no run. Declared difference HC-2 as Quinn rules it at the gate.
+
+**Carried to the phase 4 plan (Step 9 S1, 2026-12-26).** Open rows RP-2, AE-1, FM-1, U8-6 (the message id), C8-1 (the two `{PROFILE_PATH}` ids) and TR-2 are ruled in `tests/plans/phase4_test_plan.md` (TP-9.1a, TP-9.1b, TP-9.3b and its Open rows of the same ids). This text rides in `[9.1a]`.
+
 **Size and splits (Step 8).** Densities MEASURED at Step 7: table-driven rows (round trip, sensitivity, visibility, CORE tables) 14 lines a case; capture rows 38; CORE AST rows 30; every other Preferences or window row 33 (7.2a: 1,720 lines for 53 cases; 7.2b: 2,152 for 58), model and loader rows 28. Production estimate × 1.3. Each estimate below is the S1 number with no margin; Step 7 red stages ran 4 to 67 % over (review §S21 §5 item 9), so each part names the commit that follows its first split.
 
 | Part | Kind | Cases (CORE, qt) | Test lines | Production × 1.3 | Total | Split |

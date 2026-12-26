@@ -1,0 +1,24 @@
+# RMR-01 (TP-9.1a): packaging-file lines that name a module removed at a704c80 and stay
+# under NR-1. One line each: <path relative to the clone, forward slashes><TAB><line text,
+# stripped><TAB><DD-1 note id>. S4 rules each probe 9c line (ER-9 §P 9c).
+debian/changelog	* Fix crash in indicator code when image origin is not available (GH-287)	DD1-S9-RMR
+debian/changelog	* Fix UI of PreferencesVarietyDialog to prevent labels from maximizing	DD1-S9-RMR
+debian/changelog	* Minor refactor: added VarietyWindow.register_downloaded_file	DD1-S9-RMR
+debian/changelog	supports indicator scroll, no need for them there)	DD1-S9-RMR
+debian/changelog	* Merge changes to indicator.py from variety-smart	DD1-S9-RMR
+debian/changelog	AbstractAddByQueryDialog	DD1-S9-RMR
+debian/changelog	ThumbsWindow when showing bad file	DD1-S9-RMR
+debian/changelog	* Minor update to indicator icon	DD1-S9-RMR
+debian/changelog	* Use 22px png for the indicator, not svg - works better in XFCE and	DD1-S9-RMR
+debian/changelog	* Allow themeable indicator icon (looks for variety-indicator icon	DD1-S9-RMR
+debian/changelog	* FolderChooser: show only basename, not full path	DD1-S9-RMR
+debian/changelog	* Some more logging in VarietyWindow	DD1-S9-RMR
+debian/changelog	* Stripping VarietyWindow from Quickly's boilerplate; Separate	DD1-S9-RMR
+debian/changelog	WelcomeDialog	DD1-S9-RMR
+debian/changelog	* Commandline options to hide/show/toggle visibility of indicator icon	DD1-S9-RMR
+debian/changelog	* Make indicator icon stand out better with Radiance theme	DD1-S9-RMR
+debian/changelog	* Refactored ThumbsWindow; Added size and position options for	DD1-S9-RMR
+debian/changelog	* ThumbsWindow: support for other positions (not only bottom); no GUI	DD1-S9-RMR
+debian/changelog	* Simplify click handing code in ThumbsWindow	DD1-S9-RMR
+debian/changelog	* Bugfix: underscores in filename and folder path in indicator	DD1-S9-RMR
+debian/control	adds tray icon / indicator support to GNOME Shell, so that Variety's tray	DD1-S9-RMR
