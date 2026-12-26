@@ -46,6 +46,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._harness import upstream_text
 from tests.core import test_qt_boundary as boundary
 
 CLONE = Path(__file__).resolve().parents[2]
@@ -57,7 +58,10 @@ TRAY_SPEC = CLONE / "tests" / "qt" / "indicator_menu_spec.json"
 UI = CLONE / "variety" / "data" / "ui"
 QT = CLONE / "variety" / "qt"
 PREFS_UI = "PreferencesVarietyDialog.ui"
-PREFS = CLONE / "variety" / "PreferencesVarietyDialog.py"
+# The GTK sources are read through `upstream_text` (plan rule 24; TP-8.4, `[8.4a]`): the
+# files of `tests/checks/gtk_removal_list.txt` leave the tree at `[8.4b]`.
+PREFS = "variety/PreferencesVarietyDialog.py"
+REMOVAL_LIST = CLONE / "tests" / "checks" / "gtk_removal_list.txt"
 FILES = {"AboutVarietyDialog.ui": 3, "WelcomeDialog.ui": 10, "PrivacyNoticeDialog.ui": 10,
          "AddConfigurableDialog.ui": 14, "AddWallhavenDialog.ui": 17,
          "EditFavoriteOperationsDialog.ui": 13, PREFS_UI: 306}  # ids per file, MEASURED S1
@@ -101,9 +105,17 @@ def _span(source):
     return m.group(1).replace("\\", "/"), int(m.group(2)), int(m.group(3) or m.group(2))
 
 
+def _source_text(path):
+    """The text a hand row's `source` names: a file of the removal list from the tag
+    (`upstream_text`), any other file from the tree."""
+    if path in REMOVAL_LIST.read_text(encoding="utf-8").split():
+        return upstream_text.text(path)
+    return (CLONE / path).read_text(encoding="utf-8")
+
+
 def _call_lines(path, name):
-    """Lines of the `.<name>(` calls of a module, by AST."""
-    tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    """Lines of the `.<name>(` calls of an upstream module, by AST."""
+    tree = ast.parse(upstream_text.text(path))
     return sorted(n.lineno for n in ast.walk(tree) if isinstance(n, ast.Call)
                   and isinstance(n.func, ast.Attribute) and n.func.attr == name)
 
@@ -205,7 +217,7 @@ def gtk_sites():
     sites = []
     for module in DIALOG_MODULES:
         rel = "variety/" + module
-        tree = ast.parse((CLONE / rel).read_text(encoding="utf-8"))
+        tree = ast.parse(upstream_text.text(rel))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -252,7 +264,7 @@ def test_gm04_hand_rows(case):
         bad = []
         for r in rows:
             path, first, last = _span(r["source"])
-            lines = (CLONE / path).read_text(encoding="utf-8").splitlines()[first - 1:last]
+            lines = _source_text(path).splitlines()[first - 1:last]
             if r["kind"] not in ("single", "repeated") or not r["class"]:
                 bad.append((r["id"], "kind or class"))
             if r["kind"] == "repeated" and not ("<name>" in r["pattern"] and r["count_source"]):
@@ -300,7 +312,7 @@ def test_gm05_state_lists(case):
         assert [v["line"] for v in manifest["visibility"]] == VISIBLE
         assert all(v["id"] and v["expression"] for v in manifest["visibility"])
         return
-    source = PREFS.read_text(encoding="utf-8").splitlines()
+    source = upstream_text.text(PREFS).splitlines()
     hits = [n for n, line in enumerate(source, 1) if "set_sensitive(" in line]
     assert len(hits) == 24 and source[1223].lstrip().startswith("#"), hits
     assert _call_lines(PREFS, "set_sensitive") == SENSITIVE

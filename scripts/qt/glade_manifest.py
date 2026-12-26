@@ -47,10 +47,17 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 CLONE = Path(__file__).resolve().parents[2]
+if str(CLONE) not in sys.path:
+    sys.path.insert(0, str(CLONE))
+
+from tests._harness import upstream_text  # noqa: E402
+
 UI = CLONE / "variety" / "data" / "ui"
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
-PREFS = CLONE / "variety" / "PreferencesVarietyDialog.py"
+# The GTK sources (`PREFS`, `HANDLER_MODULES`) are read through `upstream_text` (plan rule 24;
+# TP-8.4, `[8.4a]`): `git show characterization-dr2:<path>`. They leave the tree at `[8.4b]`.
+PREFS = "variety/PreferencesVarietyDialog.py"
 PREFS_UI = "PreferencesVarietyDialog.ui"
 FILES = ["AboutVarietyDialog.ui", "WelcomeDialog.ui", "PrivacyNoticeDialog.ui",
          "AddConfigurableDialog.ui", "AddWallhavenDialog.ui", "EditFavoriteOperationsDialog.ui",
@@ -121,7 +128,7 @@ def _text(prop, translatable=False):
 def _handler_names(file):
     names = set()
     for module in HANDLER_MODULES[file]:
-        tree = ast.parse((CLONE / module).read_text(encoding="utf-8"))
+        tree = ast.parse(upstream_text.text(module))
         names |= {n.name for n in ast.walk(tree)
                   if isinstance(n, ast.FunctionDef) and n.name.startswith("on_")}
     return names
@@ -187,7 +194,7 @@ def entries():
 
 def _calls(name):
     """`(line, receiver, argument)` of the `.<name>(` calls of the Preferences module."""
-    tree = ast.parse(PREFS.read_text(encoding="utf-8"))
+    tree = ast.parse(upstream_text.text(PREFS))
     found = [(n.lineno, ast.unparse(n.func.value), ast.unparse(n.args[0]) if n.args else "")
              for n in ast.walk(tree) if isinstance(n, ast.Call)
              and isinstance(n.func, ast.Attribute) and n.func.attr == name]

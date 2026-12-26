@@ -74,3 +74,26 @@ def test_up01_worker(port):
     assert len(caught) == 1 and isinstance(caught[0], AssertionError), caught
     assert "thread" in str(caught[0]).lower(), str(caught[0])
     assert _Box.calls == [], _Box.calls
+
+
+# ---- TR-10 (TP-8.4 `[8.4a]`; gameplan 8.4 Check; red stage S18) --------------------------------
+
+def test_tr10_runtime_check_optimized():
+    """TR-10 [optimized]: a `child.py` child started with `-O` (`sys.flags.optimize` 1; an
+    `assert False` statement raises nothing there) builds a `QtUIPort` and a `ThumbsModel`.
+    `notify` from a second thread raises `AssertionError`, and `ThumbsModel.deliver` from a
+    second thread raises it: the thread rule of `variety/qt/ui_port.py:33-38` and
+    `variety/qt/thumbs/model.py:93-94` is an `if` test, which `-O` keeps."""
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    clone = Path(__file__).resolve().parents[2]
+    r = subprocess.run([sys.executable, "-O", str(clone / "tests" / "_harness" / "child.py"),
+                        str(clone / "tests" / "qt" / "fixtures" / "tr10_optimized.py")],
+                       capture_output=True, text=True, timeout=120, cwd=str(clone))
+    assert r.returncode == 0, r.stderr[-3000:]
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert out == {"optimize": 1, "assert_removed": True, "notify": "AssertionError",
+                   "deliver": "AssertionError"}, (out, r.stderr[-2000:])

@@ -28,11 +28,12 @@ from pathlib import Path
 
 import pytest
 
+from tests._harness import upstream_text
 from tests.qt._util import spin
 
 CLONE = Path(__file__).resolve().parents[2]
 SPEC = Path(__file__).resolve().parent / "indicator_menu_spec.json"
-INDICATOR = CLONE / "variety" / "indicator.py"
+INDICATOR = "variety/indicator.py"   # read at the tag through `upstream_text` (`[8.4a]`, TP-8.4)
 MEDIA = CLONE / "variety" / "data" / "media"
 TARGET_PATH = {"menu": (), "image_menu": ("&Image",), "quotes_menu": ("&Quote",)}
 
@@ -108,7 +109,7 @@ def test_tm01_menu_equals_spec(case, rig):
 def _create_menu_items():
     """From the AST of `indicator.py` `create_menu`: (target, label, kind, line, when) per
     append in source order; `label` with GTK `_` mapped to Qt `&`."""
-    tree = ast.parse(INDICATOR.read_text(encoding="utf-8"))
+    tree = ast.parse(upstream_text.text(INDICATOR))
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == "create_menu")
     made, submenus, out = {}, set(), []
@@ -175,7 +176,7 @@ def test_tm02_spec_fidelity():
     from variety.core.ui_port import TrayState
 
     spec = _spec()
-    assert len(INDICATOR.read_text(encoding="utf-8").splitlines()) == spec["source_lines"]
+    assert len(upstream_text.text(INDICATOR).splitlines()) == spec["source_lines"]
     ast_items = _create_menu_items()
     for target, path in TARGET_PATH.items():
         want = [(e["label"], e["kind"], e["source"], e.get("when"))

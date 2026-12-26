@@ -3,22 +3,27 @@
 
 `tests/qt/thumbs_menu_spec.json` is written from upstream by hand (red stage S12). This node
 reads `variety/ThumbsManager.py` as text and by AST; nothing here imports it or a Qt module.
-From `[8.4a]` the text comes through `tests/_harness/upstream_text.py` (harness rule 24).
+The text comes through `tests/_harness/upstream_text.py` (harness rule 24, `[8.4a]`): the
+file at the tag `characterization-dr2`.
 """
 
 import ast
 import json
 from pathlib import Path
 
+import pytest
+
+from tests._harness import upstream_text
+
 CLONE = Path(__file__).resolve().parents[2]
 SPEC = CLONE / "tests" / "qt" / "thumbs_menu_spec.json"
-UPSTREAM = CLONE / "variety" / "ThumbsManager.py"
+UPSTREAM = "variety/ThumbsManager.py"
 NOT_LABELS = {"Could not set EXIF rating"}  # the notification text of `:240`
 LOOP_LINE = {"SIZES": "str(size)", "LIMITS": "str(limit)", "STARS": '"\\u2605" * rating'}
 
 
 def _upstream_text():
-    return UPSTREAM.read_text(encoding="utf-8")
+    return upstream_text.text(UPSTREAM)
 
 
 def _class(tree):
@@ -50,7 +55,7 @@ def _upstream_labels(tree):
     labels |= {text for text, _line in _gettext_strings(_assigned(cls, "POSITION_NAMES"))}
     names = {"range": range, "UNLIMITED": ast.literal_eval(_assigned(cls, "UNLIMITED"))}
     for name in ("SIZES", "LIMITS"):
-        code = compile(ast.Expression(_assigned(cls, name)), str(UPSTREAM), "eval")
+        code = compile(ast.Expression(_assigned(cls, name)), UPSTREAM, "eval")
         labels |= {str(value) for value in eval(code, {"__builtins__": {}}, names)}  # noqa: S307
     labels |= {"★" * rating for rating in range(5, 0, -1)}
     return labels
@@ -63,11 +68,14 @@ def test_tc00_menu_spec_names_upstream():
     line reads `os.path.basename(file)`; each origin label is on its line. The sources of
     the top-level entries rise in spec order. The spec's label set equals the set upstream
     builds, read by AST; `create_menu` holds two `str()` loops (`SIZES`, `LIMITS`), the
-    position loop reads `POSITION_NAMES` and the rating loop multiplies the star."""
+    position loop reads `POSITION_NAMES` and the rating loop multiplies the star. The helper
+    names its tag when a path is not in it (rule 24)."""
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
     text = _upstream_text()
     lines = text.splitlines()
-    assert spec["source_file"] == "variety/ThumbsManager.py"
+    with pytest.raises(LookupError, match=upstream_text.TAG):
+        upstream_text.text("variety/no_such_module_of_the_tag.py")
+    assert spec["source_file"] == UPSTREAM
     assert spec["source_lines"] == len(lines), len(lines)
     wrong = []
     for e in spec["entries"]:

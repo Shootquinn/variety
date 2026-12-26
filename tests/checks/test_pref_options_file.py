@@ -16,11 +16,13 @@ from pathlib import Path
 
 import pytest
 
+from tests._harness import upstream_text
+
 CLONE = Path(__file__).resolve().parents[2]
 OPTIONS = CLONE / "tests" / "qt" / "upstream_pref_options.txt"
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
-PREFS = CLONE / "variety" / "PreferencesVarietyDialog.py"
+PREFS = "variety/PreferencesVarietyDialog.py"   # read at the tag (`[8.4a]`, TP-8.4)
 ROWS = 57
 
 
@@ -37,9 +39,10 @@ def rows(path=OPTIONS):
 
 
 def option_attrs(path=PREFS):
-    """The `X` of every `self.options.X = ...` (also augmented) in the dialog module."""
+    """The `X` of every `self.options.X = ...` (also augmented) in the dialog module, read
+    through `upstream_text` (plan rule 24)."""
     found = set()
-    for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8"))):
+    for node in ast.walk(ast.parse(upstream_text.text(path))):
         targets = node.targets if isinstance(node, ast.Assign) else (
             [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign)) else [])
         for t in targets:
