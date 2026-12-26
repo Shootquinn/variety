@@ -10,6 +10,10 @@ stays in `variety.Util`.
 
 Files are read as bytes (`pyexiv2.Image(path)` fails on a non-ASCII directory)
 and written back through a temp file in the same directory and `os.replace`.
+The replace is tried up to `_REPLACE_TRIES` times, `_REPLACE_WAIT` seconds apart, on
+`PermissionError` only (F8-83, review S29): a sync client or the indexer holds a
+just-written file in a OneDrive folder for a moment, and `os.replace` onto a held
+target raises winerror 5. The last error is re-raised.
 
 `read`, `write`, `get_rating` and `set_rating` run under one module `threading.RLock`
 (TP-5.1c ML-01; W2-SE2 N-3): from [5.1c2] IPC requests reach the engine from the server
@@ -23,6 +27,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 
 import pyexiv2
 
@@ -58,6 +63,8 @@ _STRING_KEYS = (
     "noOriginPage",
 )
 _RATING_KEYS = ("Xmp.xmp.Rating", "Exif.Image.Rating", "Exif.Image.RatingPercent")
+_REPLACE_TRIES = 10
+_REPLACE_WAIT = 0.1  # seconds between replace tries
 
 
 _lock = threading.RLock()
@@ -118,6 +125,18 @@ def _comment(tags):
     return None
 
 
+def _replace(tmp, path):
+    """`os.replace(tmp, path)`, retried on `PermissionError` (a held target); the last error is re-raised."""
+    for attempt in range(_REPLACE_TRIES):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == _REPLACE_TRIES - 1:
+                raise
+            time.sleep(_REPLACE_WAIT)
+
+
 def _save(path, img):
     """Write `img` back to `path` atomically; on any failure the temp file is removed."""
     data = img.get_bytes()
@@ -127,7 +146,7 @@ def _save(path, img):
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         shutil.copymode(path, tmp)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         try:
             os.remove(tmp)

@@ -1,4 +1,4 @@
-"""MD-01..MD-12: image metadata on pyexiv2 (TP-2.4a; plan header rules 6-7).
+"""MD-01..MD-13: image metadata on pyexiv2 (TP-2.4a; plan header rules 6-7).
 
 Every case works on a `tmp_path` copy of `tests/test.jpg` (no sidecar unless
 the row says so), `tests/test.svg` or `tests/fake_image.jpg`; no tracked file
@@ -338,3 +338,47 @@ def test_md12_description_none_vs_empty(tmp_path, case):
     else:
         assert tags == {}, tags
         assert Util.read_metadata(jpg)["description"] is None
+
+
+# ------------------------------------------------------------ held target: bounded replace retry (S29)
+
+
+@pytest.mark.parametrize("case", ["released", "held"])
+def test_md13_replace_retry(tmp_path, monkeypatch, case):
+    """MD-13 (S29, F8-83): a target held open by another handle. [released]: the hold ends after the
+    first replace, `set_rating` returns after 2 replace calls; [held]: the hold stays, `PermissionError`
+    after `_REPLACE_TRIES` calls, file bytes unchanged, no temp file left."""
+    from variety.core import metadata
+    jpg = _jpg(tmp_path)
+    before = Path(jpg).read_bytes()
+    real = os.replace
+    calls = []
+    h = open(jpg, "rb")
+    try:
+        if case == "held":
+            tries = metadata._REPLACE_TRIES
+            monkeypatch.setattr(metadata, "_REPLACE_WAIT", 0.01)
+
+        def spy(src, dst):
+            calls.append(dst)
+            try:
+                return real(src, dst)
+            finally:
+                if case == "released" and len(calls) == 1:
+                    h.close()
+
+        monkeypatch.setattr(metadata.os, "replace", spy)
+        if case == "released":
+            metadata.set_rating(jpg, 3)
+            assert len(calls) == 2, calls
+        else:
+            with pytest.raises(PermissionError):
+                metadata.set_rating(jpg, 3)
+            assert len(calls) == tries, calls
+            assert Path(jpg).read_bytes() == before
+    finally:
+        h.close()
+        monkeypatch.undo()
+    if case == "released":
+        assert metadata.get_rating(jpg) == 3
+    assert sorted(os.listdir(os.path.dirname(jpg))) == ["test.jpg"]
