@@ -4,5 +4,5 @@ from unittest.mock import patch
 
 
 def body():
-    with patch("variety.VarietyWindow.subprocess"):
+    with patch("variety.Util.subprocess"):
         pass

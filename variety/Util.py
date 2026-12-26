@@ -535,6 +535,12 @@ class Util:
         return get_platform().subprocess_kwargs()
 
     @staticmethod
+    def tool_path(name):
+        """The path of the external tool `name` for a plugin, or None when the platform
+        has none (TP-7.3 FT-01; N-2): the platform's `tool_path(name)`."""
+        return get_platform().tool_path(name)
+
+    @staticmethod
     def find_unique_name(filename, max_len=None):
         """`filename`, or `<stem>_<i><ext>` for the first i that does not exist; the stem is
         cut so the result stays within `max_len` characters (default MAX_PATH_LEN; S16)."""
@@ -786,8 +792,8 @@ class Util:
         except:
             return False
 
-    # makes the Gtk thread execute the given callback.
-    # Routed through the current Scheduler (TP-2.2b); gtk_main installs the GLib one.
+    # makes the owner thread of the current Scheduler execute the given callback
+    # (upstream name, kept for plugin code; TP-2.2b). `variety/host.py` sets the Scheduler.
     @staticmethod
     def add_mainloop_task(callback, *args):
         _scheduler.current().call_soon(callback, *args)

@@ -1,12 +1,13 @@
-"""Qt shell entry (TP-6.3a AP-01, N2-01; gameplan 6.3; W2-SE1 F-1, F-2 b, N-2).
+"""Qt shell entry (TP-6.3a AP-01, N2-01; TP-7.1a QSH-03; gameplan 6.3; W2-SE1 F-1, F-2 b,
+N-2).
 
 `main(argv=None)`: the `QApplication` (the existing instance when there is one), a started
 `QtScheduler`, then `sys.exit(host.run(argv, scheduler=..., make_ui=lambda: QtUIPort(...),
 run_loop=..., quiet_stream=True))`. `host.run` calls `run_loop(engine, ui, platform)`;
-`run_loop(engine, ui, platform, app, scheduler)` builds the parts that need the engine (the
-`ClipboardWatcher` on `app.clipboard()`, 6.3b; the `Tray` on the port, 6.4a), each from the
-facade, port, platform and scheduler it is handed (S16r F-1; no engine attribute is read here),
-then `exec_app(app)`; the tray icon is hidden when the loop ends.
+`run_loop(engine, ui, platform, app, scheduler)` builds one `Shell(engine, ui, platform,
+scheduler, app)`, the owner of every part that needs the engine (`variety/qt/shell.py`; S16r
+F-1: no engine attribute is read here), then `exec_app(app)`; `Shell.close()` runs when the
+loop ends (the tray icon is hidden, the clipboard watcher closed).
 The engine starts inside the event loop: `host.run` posts `engine.start` with `call_soon`, which
 the GUI thread runs once `exec` spins (N2-01). `UIPort.quit` ends `exec`; the host tears down.
 `--help` and `--version` leave through `parse_options`'s `SystemExit` before any window.
@@ -17,9 +18,8 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from variety import host
-from variety.qt.clipboard import ClipboardWatcher
 from variety.qt.scheduler import QtScheduler
-from variety.qt.tray import Tray
+from variety.qt.shell import Shell
 from variety.qt.ui_port import QtUIPort
 
 
@@ -28,13 +28,11 @@ def exec_app(app):
 
 
 def run_loop(engine, ui, platform, app, scheduler):
-    watcher = ClipboardWatcher(engine, app.clipboard(), scheduler)
-    tray = Tray(engine, ui, platform)
+    shell = Shell(engine, ui, platform, scheduler, app)
     try:
         return exec_app(app)
     finally:
-        watcher.close()
-        tray.icon.hide()
+        shell.close()
 
 
 def main(argv=None):

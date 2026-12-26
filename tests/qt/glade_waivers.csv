@@ -1,2 +1,15 @@
 Glade id,reason,NR-4 clause,approver,sub-task
 scroll_tip,"Scroll wheel over the tray icon is not delivered by Qt on Windows (S14 SC-1, qwindowssystemtrayicon.cpp:370-423 at Qt v6.12.1); the tip entry is built and hidden",no removed features,SWE S14,6.4a
+scrolled_window,"The GtkScrolledWindow around the text view is not built: the QPlainTextEdit `text` scrolls itself (review S10 §1 edge 1; S10s FIX-21)",no removed features,SWE S10s,7.1d2
+wallhaven_apikey_spacer_label,"An empty GtkLabel used as spacing after the apikey entry (AddWallhavenDialog.ui:227); the Qt row needs no spacer (review S10 §1 edge 3; S10s FIX-21)",no removed features,SWE S10s,7.1d2
+text_size_system,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
+text_size_label,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
+text_size_percent,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
+text_size_value,"[Q-20] text size, no Glade origin",no added features,Quinn 2026-12-23,7.2b1
+label1,"The check box `internet_enabled` carries the label's text (A7: GtkSwitch as QCheckBox)",no removed features,SWE S16,7.2b3
+box28,"Appearance in four rows: the two Glade rows are 898 px wide against 778 px for a page (MEASURED S17b); every control stays under its heading in Glade order",no removed features,SWE S18,7.3b
+box32,"`quotes_width` in its own row below `quotes_hpos`: one slider a row keeps the page inside 640 px",no removed features,SWE S18,7.3b
+quotes_sources_grid,"source boxes two a row, upstream four: two keep a plugin name whole inside 640 px",no removed features,SWE S18,7.3b
+hosts_scrolled_window,"The GtkScrolledWindow around the hosts text view is not built: the QPlainTextEdit `clipboard_hosts` scrolls itself (review S4 F8-11)",no removed features,SWE S4,8.1b2
+tips_scrolled_window,"The GtkScrolledWindow around the tips text view is not built: the QPlainTextEdit `textview1` scrolls itself (review S8 F8-29)",no removed features,SWE S8,8.2b
+changes_scrolled_window,"The GtkScrolledWindow around the changes text view is not built: the QPlainTextEdit `textview2` scrolls itself (review S8 F8-29)",no removed features,SWE S8,8.2b

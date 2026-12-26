@@ -13,7 +13,6 @@ Untracked until [3.1a2]; [3.1a1] gate runs pass `--ignore tests/core/test_engine
 Shared helpers in `tests/core/_engine_support.py`; `owner` fixture in `tests/core/conftest.py`.
 """
 
-import ast
 import importlib
 import logging
 import os
@@ -26,8 +25,7 @@ import pytest
 
 from tests._harness.threadcheck import ThreadCheckingUIPort
 from tests.core._engine_support import (
-    JOIN_S, TEST_JPG, VW_PY, _csv_rows, _engine_cls, _forwards, _make_engine, _require_on_class,
-    _thread_violations, _wait_for,
+    JOIN_S, TEST_JPG, _engine_cls, _make_engine, _require_on_class, _thread_violations, _wait_for,
 )
 from tests.harness._support import PLUGIN, pytester_env
 from variety.core.scheduler import ThreadScheduler
@@ -41,49 +39,8 @@ def _image(tmp_path, name="a.jpg", folder="images"):
     return str(p)
 
 
-def _calls_engine(fn_node, name):
-    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == name
-               and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "engine"
-               for n in ast.walk(fn_node))
-
-
-# E-03 named exceptions: `__init__` builds no forwarder (the window constructs the
-# engine, checked below); `start` keeps its qt/app half until 6.3 and calls engine.start;
-# `on_quit` keeps its dialog teardown (CSV row 127) and calls engine.on_quit (S4b F-7).
-_E03_NOT_FORWARDERS = ("__init__", "start", "on_quit")
-
-
-def test_e03_delegation_3_1a():
-    """E-03: each CSV `core/engine` / `3.1a1` or `3.1a2` row: VarietyEngine has the method
-    and the VarietyWindow body forwards to self.engine.<m>."""
-    VE = _engine_cls()
-    rows = sorted({r["method"] for r in _csv_rows()
-                   if r["kind"] == "method" and r["destination"] == "core/engine"
-                   and r["subtask"] in ("3.1a1", "3.1a2")})
-    assert rows, "no core/engine 3.1a rows"
-    tree = ast.parse(VW_PY.read_text(encoding="utf-8"), filename=str(VW_PY))
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VarietyWindow")
-    defs = {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    problems = []
-    for m in rows:
-        if m != "__init__" and not callable(getattr(VE, m, None)):
-            problems.append((m, "missing on VarietyEngine"))
-        if m in _E03_NOT_FORWARDERS:
-            continue
-        if m not in defs:
-            problems.append((m, "no VarietyWindow forwarder"))
-        elif not _forwards(defs[m], m):
-            problems.append((m, "VarietyWindow body is not a forwarder"))
-    for m in ("start", "on_quit"):
-        if m in defs and not _calls_engine(defs[m], m):
-            problems.append((m, "does not call self.engine.%s" % m))
-    builds = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-              and n.func.id == "VarietyEngine"]
-    if not builds:
-        problems.append(("__init__", "VarietyWindow never constructs VarietyEngine"))
-    elif not any(k.arg == "quote_renderer" for b in builds for k in b.keywords):
-        problems.append(("__init__", "VarietyEngine built without quote_renderer= (P-1)"))
-    assert problems == [], problems
+# E-03 (the `VarietyWindow` forwarders of the `3.1a` rows) retired at `[8.4b]` with
+# `variety/VarietyWindow.py` (TP-8.4, `R_8.4b`).
 
 
 def _run_loop(engine, target, stop):

@@ -148,3 +148,124 @@ def test_ge03_real_call_on_this_host(capsys):
     assert all(isinstance(v, int) and v >= 1 for v in g.primary + g.virtual), g
     assert g.virtual[0] >= g.primary[0] and g.virtual[1] >= g.primary[1], g
     assert g.scale >= 1.0, g
+
+
+# ------------------------------------------------------------ TSW-01 (TP-7.1e)
+
+TEXT_KEY = "Software\\Microsoft\\Accessibility"
+TEXT_VALUE = "TextScaleFactor"
+REG_SZ, REG_DWORD = 1, 4
+
+
+class _Key:
+    def __init__(self, reg):
+        self.reg = reg
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.reg.closed += 1
+        return False
+
+    def Close(self):
+        self.reg.closed += 1
+
+
+class FakeWinreg:
+    """`winreg` stand-in for `display.text_scale()`: one key, one value; read calls recorded.
+    `value` is `(data, kind)` or None (value absent); `key` False → the key is absent."""
+
+    HKEY_CURRENT_USER = 0x80000001
+    HKEY_LOCAL_MACHINE = 0x80000002
+    KEY_READ = 0x20019
+    REG_SZ, REG_DWORD = REG_SZ, REG_DWORD
+
+    def __init__(self, value, key=True):
+        self.value, self.key = value, key
+        self.opens, self.queries, self.closed = [], [], 0
+
+    def OpenKey(self, hive, sub_key, reserved=0, access=0x20019):
+        self.opens.append((hive, sub_key))
+        if not self.key:
+            raise FileNotFoundError(2, "key absent")
+        return _Key(self)
+
+    def QueryValueEx(self, key, name):
+        self.queries.append(name)
+        if self.value is None:
+            raise FileNotFoundError(2, "value absent")
+        return self.value
+
+    def CloseKey(self, key):
+        self.closed += 1
+
+    def __getattr__(self, name):  # a write call or any other member fails the test
+        raise AssertionError("TSW-01: winreg.%s used" % name)
+
+
+TSW_CASES = {
+    "150": ((150, REG_DWORD), True, 1.5),
+    "absent_value": (None, True, 1.0),
+    "absent_key": ((150, REG_DWORD), False, 1.0),
+    "clamp_low": ((50, REG_DWORD), True, 1.0),
+    "clamp_high": ((400, REG_DWORD), True, 2.25),
+    "wrong_type": (("150", REG_SZ), True, 1.0),
+}
+
+
+@pytest.mark.parametrize("case", [*TSW_CASES, "no_cache"])
+def test_tsw01_text_scale(case, monkeypatch):
+    """TSW-01 (RED-B; TP-7.1e): `variety.platform.windows.display.text_scale()` reads the value
+    `TextScaleFactor` under `HKCU\\Software\\Microsoft\\Accessibility` through
+    `display.winreg` (by attribute, rule 11), divides by 100, clamps to 1.0..`TEXT_SCALE_MAX`
+    and returns a float; it never raises. [150] → 1.5; [absent_value] (zero) → 1.0;
+    [absent_key] → 1.0, and an `OpenKey` that raises `PermissionError` → 1.0 (S10 FIX-1: a
+    body that catches `FileNotFoundError` alone passed all seven cases); [clamp_low] 50 →
+    1.0; [clamp_high] 400 → 2.25, through
+    `TEXT_SCALE_MAX`; [wrong_type] the string `150` → 1.0; [no_cache] 100 then 200 → 1.0 then
+    2.0, two key opens, and `WindowsPlatform.text_scale` (`backend.py`) returns the module
+    function's value at each call. Every opened key is closed."""
+    from variety.platform import base
+    from variety.platform.windows import display
+
+    assert base.TEXT_SCALE_MAX == 2.25
+    if case == "no_cache":
+        reg = FakeWinreg((100, REG_DWORD))
+        monkeypatch.setattr(display, "winreg", reg, raising=False)
+        first = display.text_scale()
+        reg.value = (200, REG_DWORD)
+        second = display.text_scale()
+        assert (first, second) == (1.0, 2.0)
+        assert len(reg.opens) == 2 and reg.closed == 2, (reg.opens, reg.closed)
+        from variety.platform.windows import backend
+
+        host = object.__new__(backend.WindowsPlatform)
+        reg.value = (125, REG_DWORD)
+        assert backend.WindowsPlatform.text_scale(host) == 1.25
+        reg.value = (175, REG_DWORD)
+        assert backend.WindowsPlatform.text_scale(host) == 1.75
+        return
+    value, key, want = TSW_CASES[case]
+    reg = FakeWinreg(value, key)
+    monkeypatch.setattr(display, "winreg", reg, raising=False)
+    got = display.text_scale()
+    assert type(got) is float and got == want, got
+    if case == "clamp_high":
+        assert got == base.TEXT_SCALE_MAX
+    assert reg.opens == [(FakeWinreg.HKEY_CURRENT_USER, TEXT_KEY)], reg.opens
+    assert reg.queries == ([TEXT_VALUE] if key else []), reg.queries
+    assert reg.closed == (1 if key else 0), reg.closed
+    if case == "absent_key":
+        denied = FakeWinreg(value)
+
+        def refuse(hive, sub_key, reserved=0, access=0x20019):
+            denied.opens.append((hive, sub_key))
+            raise PermissionError(13, "access denied")
+
+        denied.OpenKey = refuse
+        monkeypatch.setattr(display, "winreg", denied, raising=False)
+        got = display.text_scale()
+        assert type(got) is float and got == 1.0, got
+        assert len(denied.opens) == 1 and denied.queries == [], (denied.opens,
+                                                                  denied.queries)

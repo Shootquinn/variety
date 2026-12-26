@@ -3,7 +3,12 @@ clone at `[6.4a] fix`, S16 FIX-4).
 
 The rules below are read from upstream: `variety/indicator.py` `create_menu` (I:<line>) and
 `VarietyWindow.py` at 07dab4c `update_favorites_menuitems`, `update_indicator` (V:<line>).
-Nothing here imports `variety.qt.tray`.
+Nothing here imports `variety.qt.tray`. States: `defaults`, `all_on` (the 6.4 capture) and
+`thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the History
+thumbnail window showing, so `history` is checked (V:839) and `selector` and `downloads` are
+not (V:849, V:845); the state carries `thumbs_showing`. `thumbs_selector` and
+`thumbs_downloads` (review S19 F8-60): the same with the Wallpaper Selector and the Recent
+Downloads window, each with its one entry checked.
 
 Usage: py scripts\\qt\\tray_expected_states.py <clone> [--check]
 `--check` writes nothing: exit 0 when the committed table equals the output (line endings
@@ -39,7 +44,9 @@ BUILT_CHECK = {"no_effects": "I:152", "history": "I:263", "selector": "I:269",
                "downloads": "I:277"}
 
 
-def rows(s):
+def rows(s, showing=None):
+    """`showing`: the thumbnail kind whose window shows (`thumbs_manager.is_showing`,
+    `ThumbsManager.py:479-480`: one kind at most)."""
     out = []
     for e in spec["entries"]:
         i = e["id"]
@@ -105,13 +112,13 @@ def rows(s):
         elif i == "rating":
             put("enabled", s["deleteable"], "V:834")
         elif i == "history":
-            put("checked", False, "V:839")
+            put("checked", showing == "history", "V:839")
         elif i == "selector":
-            put("checked", False, "V:849")
+            put("checked", showing == "selector", "V:849")
         elif i == "downloads":
             put("visible", s["has_downloaders"], "V:842")
             put("enabled", s["has_downloads"], "V:843")
-            put("checked", False, "V:845")
+            put("checked", showing == "downloads", "V:845")
         elif i == "google_image":
             put("enabled", s["has_image_url"], "V:852")
         elif i == "pause_resume":
@@ -172,14 +179,23 @@ def dump():
     for k, v in head.items():
         lines.append(" %s: %s," % (json.dumps(k), json.dumps(v, ensure_ascii=False)))
     lines.append(' "states": {')
-    states = [("defaults", defaults, [{"menu": "&Quote", "rule": "V:892-893"}]),
-              ("all_on", all_on, [])]
-    for n, (name, s, skipped) in enumerate(states):
+    # `thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the
+    # History window showing; `thumbs_showing` is no `TrayState` field
+    # `thumbs_selector`, `thumbs_downloads` (review S19 F8-60; D3 tray A6): the same values
+    # with the other two windows, one at a time (`ThumbsManager.py:479-480`)
+    states = [("defaults", defaults, [{"menu": "&Quote", "rule": "V:892-893"}], None),
+              ("all_on", all_on, [], None),
+              ("thumbs_history", all_on, [], "history"),
+              ("thumbs_selector", all_on, [], "selector"),
+              ("thumbs_downloads", all_on, [], "downloads")]
+    for n, (name, s, skipped, showing) in enumerate(states):
         lines.append("  %s: {" % json.dumps(name))
         lines.append('   "state_values": %s,' % json.dumps(s))
+        if showing is not None:
+            lines.append('   "thumbs_showing": %s,' % json.dumps(showing))
         lines.append('   "not_captured": %s,' % json.dumps(skipped))
         lines.append('   "rows": [')
-        rs = rows(s)
+        rs = rows(s, showing)
         for k, r in enumerate(rs):
             lines.append("    %s%s" % (json.dumps(r, ensure_ascii=False),
                                        "," if k < len(rs) - 1 else ""))

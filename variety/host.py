@@ -8,7 +8,7 @@ Order:
 the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S6) →
 `acquire_instance(profile)`:
 - None → `ipc_send(profile, argv)`, with argv `["--preferences"]` when it is empty or holds
-  only `--profile` (upstream `gtk_main.py:261-262`; S21 HM-06); its reply printed, return 0.
+  only `--profile` (upstream `gtk_main.py:260-261`; S21 HM-06); its reply printed, return 0.
   `OSError` (refused, no reply, SID lookup; S21 PP-02 [host]) → one stderr line, return 2.
   `NoInstance` → `acquire_instance` once more; a lock → the host runs as primary (upstream: a
   second Variety with no first one starts); None again → stderr `no running instance`, return 2.
@@ -77,7 +77,7 @@ def _close_log(handlers):
 
 
 def _forwarded_argv(argv, options):
-    """Upstream `gtk_main.py:261-262`: no arguments, or `--profile` alone → `--preferences`."""
+    """Upstream `gtk_main.py:260-261`: no arguments, or `--profile` alone → `--preferences`."""
     if not argv or (options.profile and len(argv) <= 2):
         return ["--preferences"]
     return argv

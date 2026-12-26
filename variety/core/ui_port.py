@@ -1,7 +1,7 @@
 """The UIPort seam: what the engine asks of the UI (TP-2.1; frozen at S4, 14 members;
 15 from [3.2b2] with `thumbs_toggle`, SWE seam ruling S4b UP-15).
 
-The engine calls these; the shell (Qt from Phase 3, the frozen GTK shell, the
+The engine calls these; the shell (Qt from Phase 3, the
 headless host) implements them. Every call happens on the Scheduler's owner
 thread: a worker thread submits through `scheduler.call_soon(ui.<member>, ...)`.
 An addition, or a signature change after the S6 freeze (TP-2.1 "Signatures
@@ -61,8 +61,10 @@ class UIPort(Protocol):
         ...
 
     def alert(self, title: str, message: str, *, warning: bool = False) -> None:
-        """Modal message + OK (upstream Gtk.MessageDialog): WARNING at :2068
-        (`warning=True`), INFO at :2446."""
+        """Show a message with an OK button (upstream Gtk.MessageDialog): WARNING at :2068
+        (`warning=True`), INFO at :2446. Returns no value and may return before the user
+        dismisses the message (the Qt shell's does); a caller sequences no work on the
+        answer (SEAM-7-1)."""
         ...
 
     def thumbs_mark_active(self, file: str, position: Optional[int] = None) -> None:

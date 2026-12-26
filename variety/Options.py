@@ -19,6 +19,7 @@ import os
 import shlex
 
 from configobj import ConfigObj, DuplicateError
+from variety.platform.base import TEXT_SCALE_MAX
 from variety.profile import get_profile_path
 from variety.Util import Util
 from variety_lib import varietyconfig
@@ -218,6 +219,17 @@ class Options:
                     os.access(icon, os.R_OK) and Util.is_image(icon)
                 ):
                     self.icon = icon
+            except Exception:
+                pass
+
+            try:
+                self.text_size_system = config["text_size_system"].lower() in TRUTH_VALUES
+            except Exception:
+                pass
+
+            try:
+                percent = int(config["text_size_percent"])
+                self.text_size_percent = max(100, min(int(TEXT_SCALE_MAX * 100), percent))
             except Exception:
                 pass
 
@@ -691,6 +703,11 @@ class Options:
 
         self.icon = "Light"
 
+        # Text size of the Qt windows and menus (TP-7.1e; [Q-20]): follow the OS setting,
+        # or use the program's own percent (100..TEXT_SCALE_MAX * 100)
+        self.text_size_system = True
+        self.text_size_percent = 100
+
         self.desired_color_enabled = False
         self.desired_color = None
         self.min_size_enabled = False
@@ -813,6 +830,8 @@ class Options:
             config["clipboard_hosts"] = ",".join(self.clipboard_hosts)
 
             config["icon"] = self.icon
+            config["text_size_system"] = str(self.text_size_system)
+            config["text_size_percent"] = str(self.text_size_percent)
 
             config["desired_color_enabled"] = str(self.desired_color_enabled)
             config["desired_color"] = (

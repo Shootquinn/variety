@@ -31,8 +31,8 @@ def _app():
 def test_ap01_order(monkeypatch):
     """AP-01 [order]: `host.run` once with a `QtScheduler` started on the GUI thread,
     `make_ui()` → `QtUIPort`, `quiet_stream=True`; `run_loop(object(), <that port>,
-    <FakePlatform>)` builds a `Tray` on that port and calls `exec_app` once (S16r F-1); `main`
-    exits 0."""
+    <FakePlatform>)` builds a `Shell` on that port, which holds the `Tray`, and calls `exec_app`
+    once (S16r F-1; S6r, W2-SE1 F-1); `main` exits 0."""
     app_mod = _app()
     from variety.platform import get_platform
     from variety.qt.scheduler import QtScheduler
@@ -48,7 +48,7 @@ def test_ap01_order(monkeypatch):
         assert s.owner_thread() == threading.get_ident()
         ports.append(kw["make_ui"]())
         assert isinstance(ports[0], QtUIPort)
-        assert ports[0].tray is None
+        assert ports[0].shell is None
         kw["run_loop"](object(), ports[0], get_platform())
         return 0
 
@@ -60,14 +60,17 @@ def test_ap01_order(monkeypatch):
     assert len(calls) == 1, calls
     assert calls[0][0] == ["--profile", "x"] and calls[0][1].get("quiet_stream") is True, calls
     assert len(execs) == 1, execs
-    assert isinstance(ports[0].tray, Tray), ports[0].tray
+    assert isinstance(ports[0].shell.tray, Tray), ports[0].shell  # S6r: no `port.tray`
 
 
 @pytest.fixture
 def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     """`go(order)`: `app.main(["--profile", <tmp>])` in-process on FakePlatform; `run_loop`
     arms `QTimer.singleShot(500, engine.on_quit)`; `order` records run_loop, exec and
-    engine.start. Returns (exit code, seconds, engine.stop results, new threads alive)."""
+    engine.start. Returns (exit code, seconds, engine.stop results, new threads alive). The
+    profile holds `.firstrun` before the start (review S10s FIX-19): from `[7.1d1]` a new
+    profile opens the Welcome and Privacy Notice dialogs inside `engine.start`; the first
+    run through the host is DL-03 [reject_host]."""
     from PySide6.QtCore import QTimer
 
     from variety.Util import Util
@@ -86,7 +89,7 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
         try:
             return real_run_loop(engine, ui, platform, app, scheduler)
         finally:  # S16 FIX-2: the tray the engine's port holds, as run_loop leaves it
-            tray = engine.ui_port.tray
+            tray = engine.ui_port.shell.tray  # S6r: the port holds the Shell, no part
             state["tray"] = (tray, tray is not None and tray.icon.isVisible())
 
     def exec_app(app):
@@ -108,6 +111,8 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     monkeypatch.setattr(VarietyEngine, "stop", stop)
 
     def go():
+        (tmp_path / "p").mkdir()
+        (tmp_path / "p" / ".firstrun").write_text("", encoding="utf-8")
         before = set(threading.enumerate())
         t0 = time.monotonic()
         with pytest.raises(SystemExit) as ex:

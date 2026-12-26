@@ -43,7 +43,6 @@ from typing import List, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
 from variety.core import fontspec
-from variety.platform import get_platform
 from variety.Util import Util
 
 logger = logging.getLogger("variety")
@@ -242,12 +241,6 @@ class QuoteWriter:
             out.save(dst, quality=100)
         else:
             out.save(dst)
-
-    @staticmethod
-    def write_quote(quote, author, infile, outfile, options=None):
-        """Upstream signature, kept for the GTK window (`VarietyWindow.py:290`): renders on
-        the calling thread through `get_platform()`."""
-        QuoteWriter.render(get_platform(), quote, author, infile, outfile, options)
 
     @staticmethod
     def make_renderer(platform):

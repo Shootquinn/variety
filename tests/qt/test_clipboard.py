@@ -1,4 +1,5 @@
-"""CB-02..CB-04: clipboard monitor and quote copy (TP-6.3b; upstream `VarietyWindow.py:309-335`,
+"""CB-02..CB-05: clipboard monitor and quote copy (TP-6.3b; CB-05: TP-7.1a, W2-SE1 F-5;
+upstream `VarietyWindow.py:309-335`,
 `:2963-2968` at `07dab4c`; `Options.py:686-690`; `ImageFetcher.py:30`;
 `tests/core/method_allocation.csv:14`, `:172`).
 
@@ -18,6 +19,7 @@ case counts `dataChanged` emissions on a test-side slot (S12 FIX-1).
 """
 
 import ctypes
+import logging
 import threading
 
 import pytest
@@ -131,3 +133,37 @@ def test_cb04_system_clipboard_untouched():
     print("CB-04 sequence-number pairs: %d; %r" % (len(_PAIRS), _PAIRS))
     assert len(_PAIRS) >= 1
     assert all(a == b for a, b in _PAIRS), _PAIRS
+
+
+def test_cb05_no_options(tmp_path):
+    """CB-05 [no_options] (S6r; W2-SE1 F-5): the builder engine's `options` is None, as the
+    engine's from its construction to its first `reload_config` (`variety/host.py:163`,
+    `variety/core/engine.py:113`, `:201`). Three `dataChanged` emissions → 0 records at ERROR
+    on the `variety` logger and 0 `process_urls` posts. No clipboard write. At `ea13e32`: 3
+    ERROR records with a traceback (`cr_scratch/step7_logs/W2SE1/p2_clip.out.txt`)."""
+    from tests.qt import _builder
+
+    class _Errors(logging.Handler):
+        def __init__(self):
+            super().__init__(level=logging.ERROR)
+            self.records = []
+
+        def emit(self, record):
+            self.records.append(record)
+
+    r = _builder.build(tmp_path / "profile")
+    log, handler, posts = logging.getLogger("variety"), _Errors(), []
+    real = r.scheduler.call_soon
+    r.scheduler.call_soon = lambda fn, *args: (posts.append(fn), real(fn, *args))[1]
+    log.addHandler(handler)
+    try:
+        assert r.engine.options is None
+        for _n in range(3):
+            r.app.clipboard().dataChanged.emit()
+        spin(timeout=0.1)
+        assert [x.getMessage() for x in handler.records] == []
+        assert posts == [] and r.engine.calls == [], (posts, r.engine.calls)
+    finally:
+        log.removeHandler(handler)
+        del r.scheduler.call_soon
+        r.close()

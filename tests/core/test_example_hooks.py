@@ -53,6 +53,9 @@ def test_ex01_example_hooks(case, tmp_path, monkeypatch):
         scripts = _prepared(tmp_path, monkeypatch)
         assert sorted(p.name for p in scripts.iterdir() if p.name in EXAMPLES) == sorted(EXAMPLES)
         assert [n for n in BASH if (scripts / n).exists()] == []
+        # `[8.3] fix 2` (review S17r-11; W2-SE1 F-6): the example names the option and its file
+        text = (scripts / "set_lock_screen.bat.example").read_text(encoding="utf-8")
+        assert "change_lock_screen" in text and "variety.conf" in text, text
     else:
         user = "REM my hook\n"
         scripts = _prepared(tmp_path, monkeypatch, {"set_wallpaper.bat.example": user})

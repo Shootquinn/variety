@@ -4,11 +4,25 @@
 Build it on the GUI thread; `start()` makes the calling thread the owner. `call_soon` and
 `call_later(delay_ms, ...)` from any thread push a `Handle` onto the `(due, seq)` queue shared
 with `ThreadScheduler` and emit a queued signal to a `QObject` on the GUI thread. The slot runs
-every due handle in `(due, seq)` order, then arms one single-shot `QTimer` of type
-`Qt.TimerType.PreciseTimer` for the next due handle (the default `CoarseTimer` fired a 50 ms timer
-at 48.5 ms, MEASURED S10; a timer that fires before the due time re-arms). `cancel` marks the
+every due handle in `(due, seq)` order, then arms one single-shot `QTimer` for the next due
+handle: `Qt.TimerType.PreciseTimer` when it is less than `PRECISE_BELOW_MS` (1,000) ahead (the
+default `CoarseTimer` fired a 50 ms timer at 48.5 ms, MEASURED S10), `CoarseTimer` otherwise
+(TP-7.1e QS-03; W2-SE1 N-1: Qt registers a `PreciseTimer` on Windows as a 1 ms multimedia
+timer whatever the interval, `qeventdispatcher_win.cpp:364-368`, and the 2 s text-size poll
+keeps one handle pending for the life of the process). The type is set at each arming; a
+timer that fires before the due time re-arms. `cancel` marks the
 handle; it never runs. `stop(timeout)` drops every pending handle; later posts raise
 `SchedulerStopped`. A raising callback is logged and the loop goes on (`_Queue._run`).
+
+Run to completion (TP-7.1a QS-02; SCH-1): the drain is not reentrant. While a callback runs,
+`_draining` is True; a wake or a timer shot delivered by a nested event loop (a modal `exec`
+inside the callback) returns at once, and the handles it would have run wait for the callback
+to return. The outer drain then runs every due handle and arms the timer. `_draining` is
+cleared in a `finally`; a drain that an exception ends before the timer is armed posts one
+wake when the queue is not empty. Count rule (QS-02 [idle]; S6 C-12): the drains that pass
+the guard = submissions + timer shots + at most one per such exception; an idle queue with
+a handle 10 s ahead runs no drain. `in_callback()` returns `_draining` (a method of this
+class; the `Scheduler` Protocol has no such member): `Shell.run_modal` reads it (QSH-06).
 """
 
 import math
@@ -18,6 +32,8 @@ import time
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 
 from variety.core.scheduler import SchedulerStopped, _Queue
+
+PRECISE_BELOW_MS = 1000  # a nearer handle arms a `PreciseTimer`, any other a `CoarseTimer`
 
 
 class _Waker(QObject):
@@ -46,10 +62,15 @@ class QtScheduler(_Queue):
         super().__init__()
         self._owner = None
         self._stopped = False
+        self._draining = False
         self._waker = _Waker(self._drain)
 
     def owner_thread(self):
         return self._owner
+
+    def in_callback(self):
+        """True while a scheduler callback runs on the GUI thread (S6r, W2-SE1 F-4)."""
+        return self._draining
 
     def start(self):
         with self._cond:
@@ -87,7 +108,25 @@ class QtScheduler(_Queue):
         return self._submit(delay_ms, fn, args)
 
     def _drain(self):
-        """GUI thread: run the due handles in order, then arm the timer for the next one."""
+        """GUI thread: one drain at a time (SCH-1). A call that arrives while a callback runs
+        returns; the running drain picks up what it would have run."""
+        if self._draining:
+            return
+        self._draining = True
+        armed = False
+        try:
+            self._run_due()
+            armed = True
+        finally:
+            self._draining = False
+            if not armed:
+                with self._cond:
+                    pending = bool(self._heap) and not self._stopped
+                if pending:
+                    self._waker.wake.emit()
+
+    def _run_due(self):
+        """Run the due handles in order, then arm the timer for the next one."""
         while True:
             with self._cond:
                 if self._stopped:
@@ -102,4 +141,7 @@ class QtScheduler(_Queue):
         if nxt is None:
             self._waker.timer.stop()
         else:
-            self._waker.timer.start(max(0, math.ceil((nxt - now) * 1000.0)))
+            ms = max(0, math.ceil((nxt - now) * 1000.0))
+            self._waker.timer.setTimerType(Qt.TimerType.PreciseTimer if ms < PRECISE_BELOW_MS
+                                           else Qt.TimerType.CoarseTimer)
+            self._waker.timer.start(ms)

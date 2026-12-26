@@ -42,6 +42,9 @@ def test_pu01_plugin_subprocess_kwargs(case, monkeypatch):
     monkeypatch.setattr(get_platform(), "subprocess_kwargs",
                         lambda: {"creationflags": CREATE_NO_WINDOW})
     if case == "fortune":
+        # TP-7.3 FT-01: from `[7.3b]` the plugin runs the path `tool_path("fortune")` gives;
+        # the fake gives the bare name here, the argv of both forms
+        monkeypatch.setitem(get_platform()._tools, "fortune", "fortune")
         mod = importlib.import_module("variety.plugins.builtin.quotes.FortuneSource")
         rec = _CheckOutput(b"A quote -- Someone")
         monkeypatch.setattr(mod, "subprocess", rec)
@@ -56,3 +59,33 @@ def test_pu01_plugin_subprocess_kwargs(case, monkeypatch):
         src.get_random()
         want = ["x"]
     assert rec.calls == [(want, {"creationflags": CREATE_NO_WINDOW})], rec.calls
+
+
+FORTUNE_TOOL = "C:/tools/fortune/fortune.exe"
+
+
+@pytest.mark.parametrize("case", ["path", "none"])
+def test_ft01_fortune_tool_path(case, monkeypatch):
+    """FT-01 (TP-7.3, `[7.3b]`; N-2; RED-B: the bare name at `FortuneSource.py:49`).
+    `FortuneSource.get_random` runs the path `Platform.tool_path("fortune")` returns
+    (`variety/platform/base.py:289`; `variety/platform/fake.py:156`). [path] the session
+    FakePlatform gives `FORTUNE_TOOL` → one `check_output` call whose argv is that path
+    alone, with the `subprocess_kwargs()` of the platform, and the quote and author of the
+    output. [none] the fake gives None → `[]` and no subprocess call."""
+    platform = get_platform()
+    monkeypatch.setattr(platform, "subprocess_kwargs",
+                        lambda: {"creationflags": CREATE_NO_WINDOW})
+    if case == "path":
+        monkeypatch.setitem(platform._tools, "fortune", FORTUNE_TOOL)
+    else:
+        monkeypatch.delitem(platform._tools, "fortune", raising=False)
+    assert platform.tool_path("fortune") == (FORTUNE_TOOL if case == "path" else None)
+    mod = importlib.import_module("variety.plugins.builtin.quotes.FortuneSource")
+    rec = _CheckOutput(b"A quote -- Someone")
+    monkeypatch.setattr(mod, "subprocess", rec)
+    got = mod.FortuneSource().get_random()
+    if case == "path":
+        assert rec.calls == [([FORTUNE_TOOL], {"creationflags": CREATE_NO_WINDOW})], rec.calls
+        assert [(q["quote"], q["author"]) for q in got] == [("A quote", "Someone")], got
+    else:
+        assert (got, rec.calls) == ([], []), (got, rec.calls)

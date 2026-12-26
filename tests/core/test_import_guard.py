@@ -114,8 +114,8 @@ PLATFORM_ROOTS = ("ctypes", "winreg", "winrt", "msvcrt", "_winapi")
 AG05_SELECTOR = "variety/platform/__init__.py"
 AG05_EXCLUSIONS = {
     ("variety/Util.py", "superuser_exec"):
-        "only caller is the frozen GTK Preferences dialog (PreferencesVarietyDialog.py:1287-1295);"
-        " removed with it at 8.4",
+        "one caller, variety/qt/preferences/customize.py on_fix; raises PlatformUnsupported on"
+        " win32; the function stays in Util",
 }
 
 
@@ -218,7 +218,8 @@ def stub_findings(root):
 AG01_ANCHORS = ("variety/Util.py", "variety/Options.py", "variety/platform/fake.py",
                 "variety/core/engine.py", "jumble/Jumble.py", "variety_lib/varietyconfig.py",
                 "variety/plugins/IQuoteSource.py")
-AG01_ABSENT = ("variety_lib/helpers.py", "variety/VarietyWindow.py")  # QuoteWriter in at 6.2
+# `AG01_ABSENT` left at `[8.4b]` (TP-8.4, S19): its two files are in the removal list and
+# RM-01 [gone] holds their absence.
 
 
 def _guard(name):
@@ -263,13 +264,14 @@ def test_ag01_static_guard(scope):
 
 def _ag01_list_anchors(paths):
     """S14 F-25: every `CORE_BOUNDARY` entry matches a file; the anchors are in the list and
-    the excluded files are not; `boundary_modules()` is the dotted form, same length."""
+    no file under `variety/platform/windows/` is; `boundary_modules()` is the dotted form,
+    same length."""
     empty = [e for e in _guard("CORE_BOUNDARY") if not list(CLONE.glob(e))]
     assert empty == [], "CORE_BOUNDARY entries matching no file: %s" % empty
     rels = [Path(p).resolve().relative_to(CLONE).as_posix() for p in paths]
     missing = [a for a in AG01_ANCHORS if a not in rels]
     assert missing == [], "boundary_files() lacks %s" % missing
-    present = [r for r in rels if r in AG01_ABSENT or r.startswith("variety/platform/windows/")]
+    present = [r for r in rels if r.startswith("variety/platform/windows/")]
     assert present == [], "boundary_files() holds excluded %s" % present
     dotted = []
     for r in rels:
@@ -424,3 +426,108 @@ def test_ag05_sys_platform(case, tmp_path):
                        encoding="utf-8")
         hits = findings([bad])
         assert [h[1] for h in hits] == [5], hits
+
+
+# ------------------------------------------------------------------ 8.4a (TP-8.4 IG-10)
+# The import guard over the whole package (red stage S18). Scope: every `.py` under
+# `variety/` and `variety_lib/`. Banned at any depth: `gi`, `dbus`, `cairo`. The files of
+# `tests/checks/gtk_removal_list.txt` that exist are the scan's one exclusion set: all 19 at
+# `[8.4a]`, none from `[8.4b]` (RM-01 [gone] asserts none).
+
+IG10_ROOTS = ("gi", "dbus", "cairo")
+IG10_PACKAGES = ("variety", "variety_lib")
+IG10_LIST = CLONE / "tests" / "checks" / "gtk_removal_list.txt"
+IG10_LIST_LENGTH = 19
+IG10_PROBE = CLONE / "tests" / "core" / "fixtures" / "ig10_import_probe.py"
+IG10_CHILD = CLONE / "tests" / "_harness" / "child.py"
+# The one import of a list module from a kept file while the list's files exist (TP-8.4
+# ruling (a): the deferred import inside `variety.main`, which leaves at `[8.4b]`).
+IG10_KEPT_IMPORTERS = {("variety/__init__.py", "variety.gtk_main")}
+# Modules [runtime] does not import, each with its reason; [static] scans them. S18:
+# `variety/CalibrateDominantColors.py:6-9` is an upstream command-line script with no
+# `__main__` test: at import it lists the folder `sys.argv[1]` names (ruled at S19).
+IG10_RUNTIME_SKIP = {
+    "variety.CalibrateDominantColors": "script body at module level; reads sys.argv[1]",
+}
+
+
+def removal_list():
+    """The clone-relative posix paths of `tests/checks/gtk_removal_list.txt`, in file order."""
+    assert IG10_LIST.is_file(), "tests/checks/gtk_removal_list.txt missing ([8.4a])"
+    return [line.strip() for line in IG10_LIST.read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+
+
+def package_scope(root=CLONE, excluded=()):
+    """Every `.py` under `<root>/variety` and `<root>/variety_lib`, sorted, less the
+    root-relative posix paths of `excluded`."""
+    root = Path(root)
+    found = []
+    for package in IG10_PACKAGES:
+        found.extend(p for p in (root / package).rglob("*.py")
+                     if "__pycache__" not in p.parts
+                     and p.relative_to(root).as_posix() not in excluded)
+    return sorted(found)
+
+
+def _dotted(rel):
+    name = rel[:-len(".py")].replace("/", ".")
+    return name[:-len(".__init__")] if name.endswith(".__init__") else name
+
+
+@pytest.mark.parametrize("case", ["static", "list", "runtime", "planted"])
+def test_ig10_package_guard(case, tmp_path):
+    """IG-10 (TP-8.4). [static] the scan over `variety/**` and `variety_lib/**` less the
+    list's existing files: 0 imports of gi, dbus, cairo, bodies included; [list] the list
+    holds 19 paths, all of them exist or none does, each existing one holds a banned import,
+    imports a list module or has no importer in the package, every banned import of the
+    package lies in a list file, and the kept files import a list module at
+    `IG10_KEPT_IMPORTERS` alone (at no site once the files are gone); [runtime] a
+    `child.py` child imports every module of the scope less `IG10_RUNTIME_SKIP`: no import
+    fails and `sys.modules` holds none of the three; [planted] a scratch package with a
+    deferred `import gi` in a function body → reported with its line."""
+    scan_files = _guard("scan_files")
+    if case == "planted":
+        (tmp_path / "variety" / "sub").mkdir(parents=True)
+        (tmp_path / "variety_lib").mkdir()
+        (tmp_path / "variety" / "clean.py").write_text("import os\n", encoding="utf-8")
+        bad = tmp_path / "variety" / "sub" / "late.py"
+        bad.write_text("def f():\n    import gi\n    return gi\n", encoding="utf-8")
+        hits = scan_files(package_scope(tmp_path), IG10_ROOTS, ())
+        assert [(Path(h[0]).name, h[1], h[2]) for h in hits] == [("late.py", 2, "gi")], hits
+        return
+    listed = removal_list()
+    existing = [p for p in listed if (CLONE / p).is_file()]
+    kept = package_scope(excluded=existing)
+    assert len(kept) >= 100, "package scope holds %d files" % len(kept)
+    if case == "static":
+        assert scan_files(kept, IG10_ROOTS, ()) == []
+    elif case == "list":
+        assert len(listed) == IG10_LIST_LENGTH and len(set(listed)) == len(listed), listed
+        assert len(existing) in (0, len(listed)), sorted(set(listed) - set(existing))
+        every = package_scope()
+        holders = {h[0] for h in scan_files(every, IG10_ROOTS, ())}
+        assert holders <= set(existing), sorted(holders - set(existing))
+        modules = tuple(_dotted(p) for p in listed)
+        importers = scan_files(every, (), modules)
+        imported = {h[2] for h in importers}
+        serving = {h[0] for h in importers}
+        idle = [p for p in existing
+                if p not in holders and p not in serving and _dotted(p) in imported]
+        assert idle == [], "list files with no GTK import that a module imports: %s" % idle
+        outside = {(h[0], h[2]) for h in importers if h[0] not in listed}
+        assert outside == (IG10_KEPT_IMPORTERS if existing else set()), sorted(outside)
+    else:
+        names = [_dotted(p.relative_to(CLONE).as_posix()) for p in kept]
+        missing = sorted(set(IG10_RUNTIME_SKIP) - set(names))
+        assert missing == [], "IG10_RUNTIME_SKIP names no module of the scope: %s" % missing
+        names = [n for n in names if n not in IG10_RUNTIME_SKIP]
+        listing = tmp_path / "modules.json"
+        listing.write_text(json.dumps(names), encoding="utf-8")
+        r = subprocess.run([PY, str(IG10_CHILD), str(IG10_PROBE), str(listing)],
+                           capture_output=True, text=True, timeout=240, cwd=str(CLONE),
+                           env=dict(os.environ, VARIETY_PLATFORM="fake"))
+        assert r.returncode == 0, r.stderr[-3000:]
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        assert out["failed"] == [], out["failed"]
+        assert out["found"] == [] and out["imported"] == len(names), out

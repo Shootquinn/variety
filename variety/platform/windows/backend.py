@@ -7,10 +7,12 @@ marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_
 `autostart.py`, default profile `known_folders()["config"]`); `open_path`, `open_url`,
 `edit_file`, `trash` (5.2b: `shell.py`); `capabilities().trash` True; `run_hook` (5.3:
 `hooks.py`); `tool_path`, `subprocess_kwargs` (6.1a: `tools.py`), `find_font_file` (6.1a:
-`fonts.py`, cached per `(family, weight, style)` for the instance), `capabilities` slideshow and
+`fonts.py`, a found file cached per `(family, weight, style)` for the instance; a miss is not
+cached, TP-7.3 FF-04, N-6), `capabilities` slideshow and
 fortune from `tool_path`, each field in its own `try` (CAP-1).
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
-Every member has a body from 6.1a.
+Every member has a body from 6.1a. `text_scale` (7.1e; seam ruling TS-1): `display.py`, read
+at each call, no cache.
 """
 
 import logging
@@ -101,12 +103,18 @@ class WindowsPlatform(Platform):
     def display_geometry(self):
         return display.display_geometry()
 
+    def text_scale(self):
+        return display.text_scale()
+
     def find_font_file(self, family, weight, style):
         cache = self.__dict__.setdefault("_font_cache", {})
         key = (family, weight, style)
-        if key not in cache:
-            cache[key] = fonts.find_font_file(family, weight, style)
-        return cache[key]
+        if key in cache:
+            return cache[key]
+        found = fonts.find_font_file(family, weight, style)
+        if found is not None:  # N-6: a miss is read again, a font may be installed later
+            cache[key] = found
+        return found
 
     def _has_tool(self, name):
         try:

@@ -48,6 +48,7 @@ class FakePlatform(Platform):
         self._autostart = {}
         self._wallpaper = None
         self._lock_screen = None
+        self._text_scale = 1.0
 
     def _record(self, name, *args):
         self.calls.append((name, args))
@@ -68,6 +69,9 @@ class FakePlatform(Platform):
 
     def set_capabilities(self, **fields):
         self._caps = dataclasses.replace(self._caps, **fields)
+
+    def set_text_scale(self, value):
+        self._text_scale = float(value)
 
     # ------------------------------------------------------------ wallpaper
 
@@ -160,6 +164,10 @@ class FakePlatform(Platform):
 
     def find_font_file(self, family, weight, style):
         return self._fonts.get((family, weight, style))
+
+    def text_scale(self):
+        self._record("text_scale")
+        return self._text_scale
 
     def capabilities(self):
         return self._caps

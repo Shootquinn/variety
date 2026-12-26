@@ -223,6 +223,26 @@ def test_ff01_find_font_file(case, fonts, tree, monkeypatch, caplog):
         reg.calls
 
 
+def test_ff04_miss_not_cached(fonts, tree, monkeypatch):
+    """FF-04 (TP-7.3, `[7.3a]`; N-6; RED-B: `WindowsPlatform.find_font_file` caches a miss,
+    `variety/platform/windows/backend.py:104-109`): faked `Fonts` tables with no `Newfont`
+    value → None; the HKLM table gains `Newfont (TrueType)` and its file exists (a font
+    installed while Variety runs) → the second call of the same platform object returns
+    that file, and a third call returns it again."""
+    reg = FakeWinreg(hklm=list(HKLM))
+    monkeypatch.setattr(fonts, "winreg", reg)
+    for name in HKLM_FILES:
+        tree("win", name)
+    p = _platform()
+    assert p.find_font_file("Newfont", "normal", "normal") is None, reg.calls
+    path = tree("win", "newfont.ttf")
+    reg.tables[FakeWinreg.HKEY_LOCAL_MACHINE].append(("Newfont (TrueType)", "newfont.ttf"))
+    assert _same(p.find_font_file("Newfont", "normal", "normal"), path), reg.calls
+    assert _same(p.find_font_file("Newfont", "normal", "normal"), path), reg.calls
+    assert _same(p.find_font_file("Arial", "normal", "normal"),
+                 os.path.join(os.environ["WINDIR"], "Fonts", "arial.ttf")), reg.calls
+
+
 def test_ff03_real_registry_read():
     """FF-03 (RED-B; probe 6c; read only): on this host `("Serif", "normal", "normal")` and
     `("Sans", "bold", "normal")` each resolve to an existing `.ttf`, `.ttc` or `.otf` file;

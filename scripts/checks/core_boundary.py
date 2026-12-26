@@ -4,14 +4,14 @@ Stdlib only. One literal, `CORE_BOUNDARY` (globs relative to the clone root). Re
 tests/core/test_import_guard.py (AG-01, AG-03, AG-05), scripts/checks/no_windows_literals.py
 (NL-01) and scripts/checks/check_clean_venv_import.py, which import this module as a sibling.
 
-Excluded by name (`EXCLUDED`): `variety_lib/helpers.py` (until the `show_uri` removal).
+Excluded by name (`EXCLUDED`): none from `[8.4b]` (the GTK helpers file left the tree).
 `variety/QuoteWriter.py` (Pillow) joined the list at 6.2 through the `variety/host.py` import.
 
 `TOOLKIT_ROOTS` and `GTK_MODULES` (moved here from tests/core/test_import_guard.py at
-`[5.1b]`, which imports them) are what the AG-01 toolkit scan bans. `IMPORT_SITE_EXCLUSIONS`
+`[5.1b]`, which imports them) are what the AG-01 toolkit scan bans; from `[8.4b]` the
+`GTK_MODULES` files are gone and the names stay banned. `IMPORT_SITE_EXCLUSIONS`
 {(relative path, imported module): reason} names single import sites the scan skips, each
-with its reason (TP-5.1b: the deferred `from variety import gtk_main` in
-`variety/__init__.py:main`).
+with its reason; empty from `[8.4b]` (TP-8.4: the deferred GTK import of `variety.main` left).
 
 Command line (TP-5.1b CB-01, S6): `core_boundary.py [ROOT]` runs the AG-01 toolkit scan over
 `boundary_files(ROOT)` (default the clone), prints `<path>:<line>: forbidden import <name>`
@@ -39,7 +39,6 @@ CORE_BOUNDARY = (
     "variety/VarietyOptionParser.py",
     "variety/AttrDict.py",
     "variety/Texts.py",
-    "variety/display_modes.py",
     "variety/DominantColors.py",
     "variety/ImageFetcher.py",
     "variety/QuotesEngine.py",
@@ -52,15 +51,13 @@ CORE_BOUNDARY = (
     "variety/QuoteWriter.py",
 )
 
-EXCLUDED = ("variety_lib/helpers.py",)
+EXCLUDED = ()
 
 TOOLKIT_ROOTS = ("gi", "dbus", "cairo", "PySide6", "shiboken6")
 GTK_MODULES = ("variety.VarietyWindow", "variety.indicator", "variety.ThumbsManager",
                "variety.ThumbsWindow", "variety.gtk_main", "variety_lib.Builder")
 
-IMPORT_SITE_EXCLUSIONS = {
-    ("variety/__init__.py", "variety.gtk_main"): "GTK host until 8.4",
-}
+IMPORT_SITE_EXCLUSIONS = {}
 
 # Emptied at [5.4a] D-13-6/7 (KIF-1): the three quote plugins import `gettext` from `gettext`.
 KNOWN_IMPORT_FAILURES = {}

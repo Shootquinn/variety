@@ -1,0 +1,62 @@
+# Upstream option list (TP-7.1c PO-01; AC-4): every `self.options.X =` target of
+# variety/PreferencesVarietyDialog.py (57), the notebook page that holds its widgets
+# and their Glade ids (tests/qt/glade_manifest.json, tests/qt/glade_manifest_hand.json).
+# option attr | tab | Glade id(s). `autostart` is no row: update_autostart (:1155-1164)
+# writes no option; its widget is the entry `autostart`.
+change_enabled | general_tab_box | change_enabled
+change_interval | general_tab_box | change_interval_text, change_interval_time_unit
+change_lock_screen | customize_box | change_lock_screen_box
+change_on_start | general_tab_box | change_on_start
+clipboard_enabled | fetch_box | clipboard_enabled
+clipboard_hosts | fetch_box | clipboard_hosts
+clipboard_use_whitelist | fetch_box | clipboard_use_whitelist
+clock_date_font | clock_box | clock_date_font
+clock_enabled | clock_box | clock_enabled
+clock_font | clock_box | clock_font
+copyto_enabled | customize_box | copyto_enabled
+copyto_folder | customize_box | copyto_folder_chooser, folder_chooser_copyto
+desired_color | filtering_box | desired_color
+desired_color_enabled | filtering_box | desired_color_enabled
+favorites_folder | general_tab_box | favorites_folder_chooser, folder_chooser_favorites
+favorites_operations | customize_box | favorites_operations, edit_favorites_operations
+fetched_folder | fetch_box | fetched_folder_chooser, folder_chooser_fetched
+icon | customize_box | icon, icon_chooser
+internet_enabled | general_tab_box | internet_enabled
+lightness_enabled | filtering_box | lightness_enabled
+lightness_mode | filtering_box | lightness
+min_rating | filtering_box | min_rating
+min_rating_enabled | filtering_box | min_rating_enabled
+min_size | filtering_box | min_size
+min_size_enabled | filtering_box | min_size_enabled
+name_regex | filtering_box | name_regex
+name_regex_enabled | filtering_box | name_regex_enabled
+quotes_authors | quotes_box | quotes_authors
+quotes_bg_color | quotes_box | quotes_bg_color
+quotes_bg_opacity | quotes_box | quotes_bg_opacity
+quotes_change_enabled | quotes_box | quotes_change_enabled
+quotes_change_interval | quotes_box | quotes_change_interval_text, quotes_change_interval_time_unit
+quotes_disabled_sources | quotes_box | quote_source_<name>
+quotes_enabled | quotes_box | quotes_enabled
+quotes_font | quotes_box | quotes_font
+quotes_hpos | quotes_box | quotes_hpos
+quotes_tags | quotes_box | quotes_tags
+quotes_text_color | quotes_box | quotes_text_color
+quotes_text_shadow | quotes_box | quotes_text_shadow
+quotes_vpos | quotes_box | quotes_vpos
+quotes_width | quotes_box | quotes_width
+slideshow_custom_enabled | slideshow_box | slideshow_custom_enabled
+slideshow_custom_folder | slideshow_box | slideshow_custom_chooser, folder_chooser_slideshow_custom
+slideshow_downloads_enabled | slideshow_box | slideshow_downloads_enabled
+slideshow_fade | slideshow_box | slideshow_fade
+slideshow_favorites_enabled | slideshow_box | slideshow_favorites_enabled
+slideshow_mode | slideshow_box | slideshow_mode
+slideshow_monitor | slideshow_box | slideshow_monitor
+slideshow_pan | slideshow_box | slideshow_pan
+slideshow_seconds | slideshow_box | slideshow_seconds
+slideshow_sort_order | slideshow_box | slideshow_sort_order
+slideshow_sources_enabled | slideshow_box | slideshow_sources_enabled
+slideshow_zoom | slideshow_box | slideshow_zoom
+sources | general_tab_box | sources
+use_landscape_enabled | filtering_box | landscape_enabled
+wallpaper_auto_rotate | effects_box | wallpaper_auto_rotate
+wallpaper_display_mode | effects_box | wallpaper_display_mode

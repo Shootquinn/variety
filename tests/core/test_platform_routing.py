@@ -21,8 +21,8 @@ import threading
 import pytest
 
 from tests.core._engine_support import (
-    ARGV_DELAY_MS, LANDED, VW_PY, _call_closure_problems, _commands, _csv_rows, _drain,
-    _engine, _engine_cls, _images, _on_thread, _platform_names, _record_set_wallpaper,
+    ARGV_DELAY_MS, LANDED, _call_closure_problems, _commands, _csv_rows, _drain, _engine,
+    _engine_cls, _images, _on_thread, _platform_names, _record_set_wallpaper,
     _thread_violations, _wait_for,
 )
 from variety.platform import get_platform
@@ -119,50 +119,6 @@ def test_cm08_edit_file_blocks_off_owner(tmp_path, monkeypatch, scheduler, ui):
 # ---------------------------------------------------------------- CM-09
 
 
-def _forwards_to(fn_node, name, owners=("commands", "CommandsMixin")):
-    """True if the body (docstring dropped) is one `[return] self.engine.<name>(...)` or
-    `[return] <owner>.<name>(...)` with <owner> in `owners`."""
-    body = _body(fn_node)
-    if len(body) != 1 or not isinstance(body[0], (ast.Expr, ast.Return)):
-        return False
-    call = body[0].value
-    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-            and call.func.attr == name):
-        return False
-    target = call.func.value
-    if isinstance(target, ast.Name):
-        return target.id in owners
-    return _is_self_engine(target)
-
-
-def _body(fn_node):
-    body = list(fn_node.body)
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-            and isinstance(body[0].value.value, str):
-        body = body[1:]
-    return body
-
-
-def _is_self_engine(node):
-    return (isinstance(node, ast.Attribute) and node.attr == "engine"
-            and isinstance(node.value, ast.Name) and node.value.id == "self")
-
-
-def _process_command_forwards(fn_node):
-    """VarietyWindow.process_command: every call in the body is `self.engine.dispatch(...)` or
-    `self.engine.query(...)`, and `dispatch` is among them (S6r)."""
-    called = []
-    for stmt in _body(fn_node):
-        for n in ast.walk(stmt):
-            if isinstance(n, ast.Call):
-                f = n.func
-                if not (isinstance(f, ast.Attribute) and _is_self_engine(f.value)
-                        and f.attr in ("dispatch", "query")):
-                    return False
-                called.append(f.attr)
-    return "dispatch" in called
-
-
 def _is_self_platform(node):
     return (isinstance(node, ast.Attribute) and node.attr == "platform"
             and isinstance(node.value, ast.Name) and node.value.id == "self")
@@ -202,10 +158,8 @@ def _platform_clause_problems(module, landed, rows):
 
 def test_cm09_delegation_commands():
     """CM-09 (S10 F-18): each CSV `core/commands` method row whose sub-task is in LANDED
-    (`3.2b1` at [3.2b1], both halves at [3.2b2]): the method is on CommandsMixin and the
-    VarietyWindow body forwards to `self.engine.<m>` or `commands.<m>` / `CommandsMixin.<m>`.
-    When process_command's row is in LANDED: `query`, `dispatch` on CommandsMixin,
-    VarietyWindow.process_command forwards to `self.engine.dispatch` / `query`, and
+    (`3.2b1` at [3.2b1], both halves at [3.2b2]): the method is on CommandsMixin.
+    When process_command's row is in LANDED: `query`, `dispatch` on CommandsMixin, and
     `process_command` is not an attribute of VarietyEngine. Call closure (S8 F-14): every
     `self.<name>(…)` in a CommandsMixin body names a VarietyEngine class attribute or a
     `self.<name> =` target of `VarietyEngine.__init__`. Platform clause (S12 F-20): each CSV
@@ -217,9 +171,6 @@ def test_cm09_delegation_commands():
             if r["kind"] == "method" and r["destination"] == "core/commands"]
     landed = sorted({r["method"] for r in rows if r["subtask"] in LANDED})
     assert landed, "no core/commands rows in LANDED %s" % sorted(LANDED)
-    tree = ast.parse(VW_PY.read_text(encoding="utf-8"), filename=str(VW_PY))
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VarietyWindow")
-    defs = {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     problems = []
     for m in landed:
         if m == "process_command":
@@ -228,17 +179,9 @@ def test_cm09_delegation_commands():
                     problems.append((name, "not defined on CommandsMixin"))
             if hasattr(VE, "process_command"):
                 problems.append((m, "is an attribute of VarietyEngine (one surface: query/dispatch)"))
-            if m not in defs:
-                problems.append((m, "no VarietyWindow forwarder"))
-            elif not _process_command_forwards(defs[m]):
-                problems.append((m, "VarietyWindow body does not forward to engine.dispatch/query"))
             continue
         if m not in vars(module.CommandsMixin):
             problems.append((m, "not defined on CommandsMixin"))
-        if m not in defs:
-            problems.append((m, "no VarietyWindow forwarder"))
-        elif not _forwards_to(defs[m], m):
-            problems.append((m, "VarietyWindow body is not a forwarder"))
     problems += [(m, "calls self.%s, not a VarietyEngine member" % callee)
                  for m, callee in _call_closure_problems(module.__file__, "CommandsMixin")]
     problems += _platform_clause_problems(module, set(landed), _csv_rows())

@@ -151,8 +151,8 @@ Each floor run also runs `<floor>+1` and expects exit 1. **Reading the pair (S12
 | `N_fix` 6.4a (S16) | `[6.4a] fix`: TM-03 [rating] (S16 FIX-1), [labels] (S16 FIX-3) | **2** | qt | S18 |
 | `Q_6.4b` | TP-6.4b | **10** (S18: CS-07 1 at `[6.4b] fix`; 9 MEASURED S17b at `0d13243`, QT 70 / 71, fixed S18; S16r: CS-06 3; S1 rows 6) | qt | S20 |
 | `N_fix` (Step 6) | review-fix additions | **6** CORE (S16r, W2-SE1): GS-11 2 (`[6.3a] fix` child platform, CORE 947), QB-01 4 (`[6.3a] fix` Qt parts by constructor, CORE 951) | CORE | S18 |
-| `QT_P2` | Phase 2 QT floor | **71** (S18: 70 MEASURED at `0d13243` + CS-07 1; S16r: 67 + CS-06 3; S16: 65 + `[6.4a] fix` 2; S14: 62 + `[6.3b] fix` 1 + TM-03 2) | qt | S18 (gate S20) |
-| `FLOOR_P2` | Phase 2 CORE floor | **951** (MEASURED S17 at `c89588c` and at `0d13243`, 952 exits 1; fixed S18; S16r: 945 + `N_fix` 6; S4: 945) | CORE | fixed S18 (gate S20) |
+| `QT_P2` | Phase 2 QT floor | **71** (S18: 70 MEASURED at `0d13243` + CS-07 1; S16r: 67 + CS-06 3; S16: 65 + `[6.4a] fix` 2; S14: 62 + `[6.3b] fix` 1 + TM-03 2) | qt | S18 (gate S19; Manager close) |
+| `FLOOR_P2` | Phase 2 CORE floor | **951** (MEASURED S17 at `c89588c` and at `0d13243`, 952 exits 1; fixed S18; S16r: 945 + `N_fix` 6; S4: 945) | CORE | fixed S18 (gate S19; Manager close) |
 
 | Commit | Adds CORE / qt | CORE floor | QT floor |
 |---|---|---|---|
@@ -1039,7 +1039,7 @@ No gate passes `--run-network` or `--run-irreversible`. No lock-screen API call;
 
 ## Step 6 gate (Phase 2 gate)
 
-Run by S19 (S21 if needed) at the final HEAD in this order (Manager §12); verdict by S20. Floors are the values fixed at S18 in the header table: `FLOOR_P2` **951**, `QT_P2` **71** (with `[6.4b] fix`), CHAR 266, `char_deltas` 19, LIVE 25. **Gate script (S18, GC-1):** a copy of `cr_scratch\step6_logs\S17b_gate.ps1`, started as `pwsh -NoProfile -File <script> <tag> 951 71`; each host-load line comes from `pwsh -NoProfile -File <hostload script> <label>` (`S17b_gate.ps1:25`, `:32`, `:36`); no `powershell -File` (Windows PowerShell 5.1 refuses the script under the host's policy), no execution-policy change. A gate log with an empty host-load line is void and the stage reruns.
+Run by S19 (S21 if needed) at the final HEAD in this order (Manager §12); gate S19, closed at the Manager close. Floors are the values fixed at S18 in the header table: `FLOOR_P2` **951**, `QT_P2` **71** (with `[6.4b] fix`), CHAR 266, `char_deltas` 19, LIVE 25. **Gate script (S18, GC-1):** a copy of `cr_scratch\step6_logs\S17b_gate.ps1`, started as `pwsh -NoProfile -File <script> <tag> 951 71`; each host-load line comes from `pwsh -NoProfile -File <hostload script> <label>` (`S17b_gate.ps1:25`, `:32`, `:36`); no `powershell -File` (Windows PowerShell 5.1 refuses the script under the host's policy), no execution-policy change. A gate log with an empty host-load line is void and the stage reruns.
 
 | # | Command | Pass |
 |---|---|---|

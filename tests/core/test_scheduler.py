@@ -194,3 +194,62 @@ def test_sc09_thread_scheduler_shutdown():
     assert set(threading.enumerate()) <= before
     with pytest.raises(mod.SchedulerStopped):
         s.call_soon(lambda: None)
+
+
+class _DeadReceiver:
+    """The shape of a deleted `QObject` (probe 8e, ER-8 §P): its `repr` raises, and so does
+    the `repr` of its bound methods."""
+
+    def __repr__(self):
+        raise RuntimeError("Internal C++ object (Receiver) already deleted.")
+
+    def receive(self):
+        raise ValueError("sc10-boom")
+
+
+class _StrictHandler(logging.Handler):
+    """Formats each record and catches nothing (a stock handler prints `--- Logging error
+    ---` and drops the record)."""
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.messages = []
+        self.records = []
+
+    def handle(self, record):
+        self.records.append(record)
+        self.messages.append(record.getMessage())
+
+
+@pytest.mark.parametrize("case", ["repr_raises"])
+def test_sc10_error_line_of_a_raising_callback(case):
+    """SC-10 [repr_raises] (TP-8.3, LG-1; `variety/core/scheduler.py:165-169`; RED-B: probe
+    8e lost 20 of 20 records). Control first (known-bad `repr_in_log`): a record built
+    with the line's old form, `%r` of the bound method, raises `RuntimeError` in
+    `getMessage()`. Then on a `ManualScheduler`: the callback raises `ValueError`; a
+    handler that formats the record and catches nothing raises nothing; one ERROR record,
+    whose message holds the method's `__qualname__` and whose `exc_info` holds the
+    `ValueError`; the handle posted after it runs."""
+    mod = _module()
+    dead = _DeadReceiver()
+    old = logging.LogRecord(mod.logger.name, logging.ERROR, __file__, 0,
+                            "scheduled callback %r raised", (dead.receive,), None)
+    with pytest.raises(RuntimeError):
+        old.getMessage()
+    handler, after = _StrictHandler(), []
+    s = mod.ManualScheduler()
+    mod.logger.addHandler(handler)
+    level = mod.logger.level
+    mod.logger.setLevel(logging.DEBUG)
+    try:
+        s.call_soon(dead.receive)
+        s.call_soon(after.append, "after")
+        assert s.run_pending() == 2
+    finally:
+        mod.logger.removeHandler(handler)
+        mod.logger.setLevel(level)
+    assert after == ["after"]
+    errors = [r for r in handler.records if r.levelno >= logging.ERROR]
+    assert len(errors) == 1, handler.messages
+    assert _DeadReceiver.receive.__qualname__ in errors[0].getMessage(), handler.messages
+    assert errors[0].exc_info and errors[0].exc_info[0] is ValueError, errors[0].exc_info

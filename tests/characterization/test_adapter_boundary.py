@@ -7,7 +7,7 @@ scanned as suite code). Rules:
    in any form (`import a.b`, `from a import b`, `from a.b import c`);
 2. no string constant passed to a call that names an importable module or
    attribute under `variety`/`jumble` (a patch target such as
-   "variety.VarietyWindow.subprocess"); resolved with importlib.util.find_spec
+   "variety.Util.subprocess"); resolved with importlib.util.find_spec
    on the longest module prefix, so "variety.desktop" (no such module) is not
    a hit;
 3. no `*.setattr(X, ...)`, `setattr(X, ...)` or `patch.object(X, ...)` where X
@@ -127,14 +127,14 @@ def test_b01_suite_has_no_boundary_findings():
     assert {k: v for k, v in found.items() if v} == {}
     # resolution rule: a dotted name with no importable prefix is not a target
     assert _resolves("variety.desktop") is False
-    assert _resolves("variety." + "VarietyWindow.subprocess") is True  # split: not a literal hit
+    assert _resolves("variety." + "Util.subprocess") is True  # split: not a literal hit
 
 
 _KNOWN_BAD = {
     "bad_import_window.py": [("import", "variety.VarietyWindow")],
     "bad_from_import_window.py": [("import", "variety.VarietyWindow")],
     "bad_import_core.py": [("import", "variety.core.engine")],
-    "bad_patch_string.py": [("patch-string", "variety.VarietyWindow.subprocess")],
+    "bad_patch_string.py": [("patch-string", "variety.Util.subprocess")],
     "bad_patch_object.py": [("patch-object", "Util"), ("patch-object", "Util"),
                             ("patch-object", "_subject")],
     "bad_expect_gi.py": [("expect-gi", "gi")],

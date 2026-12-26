@@ -18,8 +18,7 @@ import threading
 
 from tests._harness.threadcheck import ThreadCheckingUIPort
 from tests.core._engine_support import (
-    JOIN_S, TEST_JPG, VW_PY, _csv_rows, _engine_cls, _forwards, _make_engine, _require_on_class,
-    _thread_violations, _wait_for,
+    JOIN_S, TEST_JPG, _engine_cls, _make_engine, _require_on_class, _thread_violations, _wait_for,
 )
 
 
@@ -70,26 +69,8 @@ class _FakeDownloader:
         self.saved += 1
 
 
-def test_e09_delegation_3_1b():
-    """E-09: each CSV `core/engine` / `3.1b` row: VarietyEngine has the method and the
-    VarietyWindow body forwards to self.engine.<m>."""
-    VE = _engine_cls()
-    rows = sorted({r["method"] for r in _csv_rows()
-                   if r["kind"] == "method" and r["destination"] == "core/engine"
-                   and r["subtask"] == "3.1b"})
-    assert rows, "no core/engine 3.1b rows"
-    tree = ast.parse(VW_PY.read_text(encoding="utf-8"), filename=str(VW_PY))
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VarietyWindow")
-    defs = {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    problems = []
-    for m in rows:
-        if not callable(getattr(VE, m, None)):
-            problems.append((m, "missing on VarietyEngine"))
-        if m not in defs:
-            problems.append((m, "no VarietyWindow forwarder"))
-        elif not _forwards(defs[m], m):
-            problems.append((m, "VarietyWindow body is not a forwarder"))
-    assert problems == [], problems
+# E-09 (the `VarietyWindow` forwarders of the `3.1b` rows) retired at `[8.4b]` with
+# `variety/VarietyWindow.py` (TP-8.4, `R_8.4b`).
 
 
 def test_e10_download_path_thumbs_add_on_owner(tmp_path, monkeypatch, owner):

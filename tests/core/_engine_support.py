@@ -36,7 +36,6 @@ from variety.Util import Util
 CLONE = Path(__file__).resolve().parents[2]
 CORE = CLONE / "variety" / "core"
 ENGINE_PY = CORE / "engine.py"
-VW_PY = CLONE / "variety" / "VarietyWindow.py"
 CSV_PATH = CLONE / "tests" / "core" / "method_allocation.csv"
 TEST_JPG = CLONE / "tests" / "test.jpg"
 
@@ -64,20 +63,6 @@ def _require_on_class(*names):
     VE = _engine_cls()
     for name in names:
         assert hasattr(VE, name), "%s not on VarietyEngine" % name
-
-
-def _forwards(fn_node, name):
-    """True if the body (docstring dropped) is one `[return] self.engine.<name>(...)`."""
-    body = list(fn_node.body)
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)             and isinstance(body[0].value.value, str):
-        body = body[1:]
-    if len(body) != 1 or not isinstance(body[0], (ast.Expr, ast.Return)):
-        return False
-    call = body[0].value
-    return (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-            and call.func.attr == name and isinstance(call.func.value, ast.Attribute)
-            and call.func.value.attr == "engine" and isinstance(call.func.value.value, ast.Name)
-            and call.func.value.value.id == "self")
 
 
 def _init_targets():

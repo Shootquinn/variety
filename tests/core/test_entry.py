@@ -40,3 +40,41 @@ def test_sp01_gui_script():
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
     assert project.get("gui-scripts", {}).get("variety") == "variety.qt.app:main", project
     assert "variety" not in project.get("scripts", {}), project.get("scripts")
+
+
+def test_en01_main_reaches_qt_host(monkeypatch):
+    """EN-01 [main] (TP-8.4 `[8.4b]`; S17r N-5; `variety/__init__.py:62-66`): `variety.main()`
+    calls `variety.qt.app.main` once with no argument, and a `SystemExit(7)` that function
+    raises leaves `variety.main()` with code 7 (the real one ends in `sys.exit`,
+    `variety/qt/app.py:51`). Both modules are stand-ins: no PySide6 import, and a
+    `variety.gtk_main` stand-in records a call the entry must not make."""
+    import sys
+    import types
+
+    import pytest
+
+    import variety
+    import variety.qt
+
+    qt_calls, gtk_calls = [], []
+
+    def qt_main(*args, **kwargs):
+        qt_calls.append((args, kwargs))
+        raise SystemExit(7)
+
+    def gtk_main():
+        gtk_calls.append(1)
+        return 0
+
+    app = types.ModuleType("variety.qt.app")
+    app.main = qt_main
+    gtk = types.ModuleType("variety.gtk_main")
+    gtk.main = gtk_main
+    monkeypatch.setitem(sys.modules, "variety.qt.app", app)
+    monkeypatch.setattr(variety.qt, "app", app, raising=False)
+    monkeypatch.setitem(sys.modules, "variety.gtk_main", gtk)
+    monkeypatch.setattr(variety, "gtk_main", gtk, raising=False)
+    with pytest.raises(SystemExit) as raised:
+        variety.main()
+    assert raised.value.code == 7
+    assert qt_calls == [((), {})] and gtk_calls == [], (qt_calls, gtk_calls)

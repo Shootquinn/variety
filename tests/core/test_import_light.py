@@ -1,11 +1,11 @@
-"""IL-01..IL-04: `import variety` is light; the dbus/gi bootstrap lives in `variety/gtk_main.py` (TP-2.2b).
+"""IL-01..IL-03: `import variety` is light (TP-2.2b). IL-04 (the dbus/gi bootstrap in
+`variety/gtk_main.py`) retired at `[8.4b]` with that file (TP-8.4, `R_8.4b`).
 
 IL-01, IL-02 and IL-03 [submodule_first] run in a fresh `py -I` interpreter
 with the clone root on `sys.path` and no conftest, so the gi stub is absent
 unless the child installs it.
 """
 
-import ast
 import json
 import logging
 import subprocess
@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 CLONE = Path(__file__).resolve().parents[2]
-GTK_MAIN = CLONE / "variety" / "gtk_main.py"
 
 
 def _child(code, timeout=120):
@@ -72,13 +71,3 @@ def test_il03_logger_class_is_safelogger(mode):
     r = _child(_SUBMODULE_FIRST)
     assert r.returncode == 0, r.stdout + r.stderr
     assert _last_json(r) == {"cls": "SafeLogger"}
-
-
-def test_il04_bootstrap_in_gtk_main():
-    """IL-04: `variety/gtk_main.py` defines main, VarietyService, _check_quit, _sigint_handler, _GtkScheduler."""
-    assert GTK_MAIN.is_file(), "missing: %s" % GTK_MAIN
-    tree = ast.parse(GTK_MAIN.read_text(encoding="utf-8"))
-    defined = {n.name for n in tree.body
-               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-    need = {"main", "VarietyService", "_check_quit", "_sigint_handler", "_GtkScheduler"}
-    assert need <= defined, sorted(need - defined)

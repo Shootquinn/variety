@@ -4,6 +4,11 @@ One owner thread runs every callback. Any thread may submit work with
 `call_soon` / `call_later`; the owner runs it. UIPort and EngineFacade
 callbacks run only on the owner thread.
 
+Run to completion (SEAM-7-2): a callback runs to completion before the next
+callback starts. `ThreadScheduler` runs one loop thread; `QtScheduler._drain`
+is non-reentrant; `ManualScheduler` runs callbacks only from `advance` and
+`run_pending`, which a callback must not call.
+
 Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
 
 - `ManualScheduler`: virtual clock, runs nothing until `advance(ms)` or
@@ -12,8 +17,8 @@ Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
 - `ThreadScheduler`: a loop thread; owner = that thread.
 
 Injection (TP-2.2b): `set_current(s)` / `current()` is the one process-wide
-current scheduler (module global `_current`), used only by the `Util` shims,
-the frozen GTK shell and `variety/gtk_main.py`; engine code from 3.1 gets its
+current scheduler (module global `_current`), used only by the `Util` shims
+and set by `variety/host.py`; engine code from 3.1 gets its
 Scheduler by constructor. `current()` with none set raises `NoScheduler`.
 `on_owner(f)`: calls to `f(*args)` are deferred to `current().call_soon`.
 
@@ -68,6 +73,13 @@ def on_owner(f):
     return wrapped
 
 
+def _callback_name(fn):
+    """A callback's name for a log line: its `__qualname__`, else its type's name. Never its
+    `repr`: the `repr` of a bound method of a deleted `QObject` raises (LG-1, probe 8e)."""
+    name = getattr(fn, "__qualname__", None)
+    return name if isinstance(name, str) else type(fn).__name__
+
+
 class SchedulerStopped(RuntimeError):
     """Work was submitted to a stopped ThreadScheduler."""
 
@@ -101,11 +113,13 @@ class Handle:
 @runtime_checkable
 class Scheduler(Protocol):
     def call_soon(self, fn: Callable[..., Any], *args: Any) -> Handle:
-        """Run `fn(*args)` on the owner thread as soon as possible. Callable from any thread."""
+        """Run `fn(*args)` on the owner thread as soon as possible, after every callback
+        that is running or already due has returned (SEAM-7-2). Callable from any thread."""
         ...
 
     def call_later(self, delay_ms: int, fn: Callable[..., Any], *args: Any) -> Handle:
-        """Run `fn(*args)` on the owner thread after `delay_ms` milliseconds."""
+        """Run `fn(*args)` on the owner thread after `delay_ms` milliseconds; never inside
+        another callback (SEAM-7-2)."""
         ...
 
     def cancel(self, handle: Handle) -> bool:
@@ -159,7 +173,7 @@ class _Queue:
         try:
             h.fn(*h.args)
         except Exception:
-            logger.error("scheduled callback %r raised", h.fn, exc_info=True)
+            logger.error("scheduled callback %s raised", _callback_name(h.fn), exc_info=True)
 
 
 class ManualScheduler(_Queue):
