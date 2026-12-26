@@ -57,11 +57,11 @@ from variety.core.scheduler import SchedulerStopped
 logger = logging.getLogger("variety")
 
 
-def _scaled(size, breadth, turned, horizontal):
+def _scaled(width, height, breadth, turned, horizontal):
     """The stored image's size for a thumbnail `breadth` across the strip, aspect kept.
-    `turned`: the transform swaps width and height, so the stored width is the shown
-    height."""
-    width, height = size.width(), size.height()
+    `width`, `height`: the stored size, two integers (a pool thread runs this function, and
+    the thread audit flags a method call on a parameter). `turned`: the transform swaps width
+    and height, so the stored width is the shown height."""
     if horizontal != turned:
         return QSize(max(1, round(width * breadth / height)), breadth)
     return QSize(breadth, max(1, round(height * breadth / width)))
@@ -187,7 +187,8 @@ class Loader:
         if size.width() > 0 and size.height() > 0:
             turned = bool(reader.transformation()
                           & QImageIOHandler.Transformation.TransformationRotate90)
-            reader.setScaledSize(_scaled(size, breadth, turned, horizontal))
+            reader.setScaledSize(_scaled(size.width(), size.height(), breadth, turned,
+                                         horizontal))
         image = reader.read()
         return None if image.isNull() else image
 
