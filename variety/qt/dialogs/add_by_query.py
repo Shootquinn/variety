@@ -17,7 +17,9 @@ in any other line edit of a subclass does the same in Qt.
 error text is shown in `error`, the controls are enabled again and `query` takes the focus
 (`:80-86`); with no error `commit` runs once on the GUI thread and the dialog is accepted
 (`:87-91`). A `validate` that raises is logged and its message shown as the error (upstream
-left the dialog disabled). A result that arrives after the dialog has ended is dropped.
+left the dialog disabled). A result that arrives after the dialog has ended is dropped. The
+post sits in a `try` that returns on `SchedulerStopped`: a request that ends after the
+scheduler stopped has no GUI thread to report to (review W2-SE1 F-3).
 `set_edited_row(row)` keeps the row and writes `row[2]` to `query` (`:52-54`).
 
 The dialog is opened from a Qt slot of its parent window (`show()` or `open()`), never by
@@ -33,6 +35,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QProgressBar
 from PySide6.QtWidgets import QVBoxLayout
 
+from variety.core.scheduler import SchedulerStopped
 from variety.qt.dialogs._parts import BaseDialog, LinkLabel, bold, has_link, rich
 from variety.Util import _
 
@@ -125,7 +128,10 @@ class AbstractAddByQueryDialog(BaseDialog):
         except Exception as e:
             logger.exception("add dialog: validate raised")
             final_query, invalid_msg = query, "%s: %s" % (type(e).__name__, e)
-        self.scheduler.call_soon(functools.partial(self._validated, final_query, invalid_msg))
+        try:
+            self.scheduler.call_soon(functools.partial(self._validated, final_query, invalid_msg))
+        except SchedulerStopped:
+            return  # the scheduler stopped during the request: no GUI thread takes the result
 
     def _validated(self, final_query, invalid_msg):
         if self._ended:
