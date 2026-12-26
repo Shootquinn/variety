@@ -1,4 +1,5 @@
-"""Qt thread audit (TP-8.4 TA-10, `[8.4a]`; S17r, W2-SE1 F-2, F-3; review S19).
+"""Qt thread audit (TP-8.4 TA-10, `[8.4a]`; S17r, W2-SE1 F-2, F-3; review S19; `[8.4] fix`:
+review S23 F8-74, S23r F8-75, W2-SE2 F-3).
 
 Usage: qt_thread_audit.py [ROOT]
 ROOT: a folder or one `.py` file; default `variety/qt` of the clone this script is in. AST
@@ -11,13 +12,25 @@ names a function, a method of the class or a lambda. From a worker, to a fixed p
 (i) a call of a module-level function of the same module; (ii) `self.<name>(` to the method
 `<name>` of the class (looked up through its in-tree bases) and to every override in a
 subclass under ROOT, classes resolved by name through the `import` lines; (iii)
-`self.<attribute>.<name>(` to each method `<name>` of a class of the same module. No method
+`self.<attribute>.<name>(` to each method `<name>` of a class of the same module and of a
+class the module binds by `from <module under ROOT> import <Class>`. No method
 is skipped for its body: a base method that raises `NotImplementedError` is a worker (S19).
 (iv) At every call of an attribute named `list` the first argument is `<alias>.<name>` or
 `functools.partial(<alias>.<name>, ...)`, `<alias>` bound to `variety.core.thumbs` and `<name>`
 a function of `variety/core/thumbs.py`: the function joins the list, and its body is not
 read. Any other form is a hit `list`, except inside a function of `FORWARDERS` whose argument
 is its own parameter.
+(v) A call of a name bound by `from <module> import <name>`, or `<alias>.<name>(` with
+`<alias>` bound to a module, when the module is under ROOT and holds that function: the
+function joins the list. The same lookup serves a `target` and a `.start(` argument.
+
+Thread entries the audit cannot resolve (reported for every file of ROOT, worker or not):
+(vi) a name or attribute `tryStart`, `Timer`, `moveToThread`, `start_new_thread` or
+`QtConcurrent`; a call of a function named `submit`; an attribute `create` on a receiver named
+`QRunnable`. Each is a hit named by the matched word (`QRunnable.create` for the last).
+(vii) a `.start(` call with a first argument that is no function, method or lambda found
+above and no call of a class of ROOT with a `QRunnable` or `QThread` base: a hit
+`<receiver>.start`. A `pool.start(job)` with `job` a local is such a hit (DECLARED limit).
 
 Hits inside a worker (nested `def` and `lambda` bodies are not read):
 (a) a call `<receiver>.<name>(` with `<name>` a method of a GUI class, unless the receiver's
@@ -30,7 +43,8 @@ Hits inside a worker (nested `def` and `lambda` bodies are not read):
     one it is the allowed hand-off.
 A `Thread(` target that resolves to no function is a hit `target`.
 
-Output: `<path>:<line>: <function>: <name>` per hit (`<receiver>.<name>` for (a) and (iv));
+Output: `<path>:<line>: <function>: <name>` per hit (`<receiver>.<name>` for (a), (iv), (vii)
+and `QRunnable.create`);
 `allowed: ...` per hit of `ALLOW`; `worker: <path>: <function>` per worker; `gui names: <n>`;
 `workers: <n>`; `hits: <n>`. Paths are relative to the clone. Exit 1 with any hit, 2 on a
 ROOT that does not exist, else 0.
@@ -49,9 +63,19 @@ THREAD_BASES = ("QRunnable", "QThread")
 HAND_OFF_NAMES = ("QTimer",)
 CORE_THUMBS = "variety.core.thumbs"
 FORWARDERS = (("variety/qt/thumbs/window.py", "ThumbsWindow.list"),)
+ENTRY_NAMES = ("tryStart", "Timer", "moveToThread", "start_new_thread", "QtConcurrent")
 
-# {(function, receiver text, name): reason}; pinned by TA-10 [zero]. Ruled at S19.
+# {(function, receiver text, name): reason}; pinned by TA-10 [zero]. Ruled at S19; the four
+# `start` keys at S23r (Discovery (vii)). A reason holds no " (".
 ALLOW = {
+    ("QtScheduler._run_due", "self._waker.timer", "start"):
+        "a QTimer interval in milliseconds, on the GUI thread",
+    ("Shell.thumbs_add", "self._thumbs_show('history')", "start"):
+        "ThumbsWindow.start takes the file list, on the GUI thread",
+    ("Shell.thumbs_toggle", "self._thumbs_show(kind)", "start"):
+        "ThumbsWindow.start takes the file list, on the GUI thread",
+    ("Shell.thumbs_repaint", "new", "start"):
+        "ThumbsWindow.start takes the file list, on the GUI thread",
     ("Loader.post", "self._handles", "append"):
         "a collections.deque; the name is QTextEdit.append",
     ("AbstractAddByQueryDialog._validate", "self", "validate"):
@@ -238,6 +262,63 @@ class Audit:
                         grew = True
         return found
 
+    def thread_class(self, module, cls, seen=None):
+        """True when the class, or an in-tree base of it, names a `THREAD_BASES` base."""
+        seen = seen or set()
+        if (module.rel, cls) in seen:
+            return False
+        seen.add((module.rel, cls))
+        if {_last(b) for b in module.classes[cls].bases} & set(THREAD_BASES):
+            return True
+        return any(self.thread_class(bm, b, seen) for bm, b in self.bases(module, cls))
+
+    def job_call(self, expr, module):
+        """(vii) True when `expr` is a call of a class under ROOT that is a thread class."""
+        if not (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name)):
+            return False
+        resolved = self.resolve_class(module, expr.func.id)
+        return bool(resolved) and self.thread_class(*resolved)
+
+    def attribute_classes(self, module):
+        """(iii) The classes a `self.<attribute>` of `module` may hold: its own, and each
+        class it binds by `from <module under ROOT> import <Class>`."""
+        found = [(module, name) for name in module.classes]
+        for entry in module.imports.values():
+            if entry[0] == "from" and entry[1] in self.by_dotted:
+                other = self.by_dotted[entry[1]]
+                if entry[2] in other.classes and (other, entry[2]) not in found:
+                    found.append((other, entry[2]))
+        return found
+
+    def imported_function(self, module, expr):
+        """(v) (module, name) of the function of another module under ROOT that `expr`
+        names: a name bound by `from <module> import <name>`, or `<alias>.<name>` with
+        `<alias>` bound to a module. None otherwise."""
+        if isinstance(expr, ast.Name):
+            entry = module.imports.get(expr.id)
+            if entry and entry[0] == "from":
+                other = self.by_dotted.get(entry[1])
+                if other is not None and entry[2] in other.functions:
+                    return other, entry[2]
+        elif isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
+            other = self.by_dotted.get(module.dotted_of(expr.value.id))
+            if other is not None and expr.attr in other.functions:
+                return other, expr.attr
+        return None
+
+    @staticmethod
+    def entry_name(node):
+        """(vi) (receiver text, name) when `node` is a thread entry name, else None."""
+        if isinstance(node, (ast.Name, ast.Attribute)):
+            if _last(node) in ENTRY_NAMES:
+                return "", _last(node)
+            if isinstance(node, ast.Attribute) and node.attr == "create" \
+                    and _last(node.value) == "QRunnable":
+                return "QRunnable", "create"
+        elif isinstance(node, ast.Call) and _last(node.func) == "submit":
+            return "", "submit"
+        return None
+
     # ---- workers ---------------------------------------------------------------------------
 
     def add(self, module, cls, node, qual, queue):
@@ -274,6 +355,10 @@ class Audit:
             if expr.id in module.functions:
                 self.add(module, None, module.functions[expr.id], expr.id, queue)
                 return True
+        found = self.imported_function(module, expr)
+        if found:
+            self.add(found[0], None, found[0].functions[found[1]], found[1], queue)
+            return True
         return False
 
     def lister(self, expr, module):
@@ -313,10 +398,13 @@ class Audit:
             for cls, func, qual, node in self.scopes(module):
                 if isinstance(node, ast.Assert):
                     self.hits.add((module.rel, node.lineno, qual or "<module>", "", "assert"))
+                where = qual or "<module>"
+                entry = self.entry_name(node)
+                if entry:
+                    self.hits.add((module.rel, node.lineno, where, entry[0], entry[1]))
                 if not isinstance(node, ast.Call):
                     continue
                 name = _last(node.func)
-                where = qual or "<module>"
                 if name == "Thread":
                     target = [k.value for k in node.keywords if k.arg == "target"]
                     target = target or node.args[1:2]
@@ -324,7 +412,10 @@ class Audit:
                                                             where, queue):
                         self.hits.add((module.rel, node.lineno, where, "", "target"))
                 elif name == "start" and isinstance(node.func, ast.Attribute) and node.args:
-                    self.resolve_callable(node.args[0], module, cls, func, where, queue)
+                    if not self.resolve_callable(node.args[0], module, cls, func, where, queue) \
+                            and not self.job_call(node.args[0], module):
+                        self.hits.add((module.rel, node.lineno, where,
+                                       ast.unparse(node.func.value), "start"))
                 elif name == "list" and isinstance(node.func, ast.Attribute):
                     self.list_call(node, module, func, where)
         while queue:
@@ -337,14 +428,17 @@ class Audit:
                 f = call.func
                 if isinstance(f, ast.Name) and f.id in module.functions:
                     self.add(module, None, module.functions[f.id], f.id, queue)
+                elif self.imported_function(module, f):
+                    om, name = self.imported_function(module, f)
+                    self.add(om, None, om.functions[name], name, queue)
                 elif isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) \
                         and f.value.id == "self" and cls:
                     self.add_method(module, cls, f.attr, queue)
                 elif (isinstance(f, ast.Attribute) and isinstance(f.value, ast.Attribute)
                       and isinstance(f.value.value, ast.Name) and f.value.value.id == "self"):
-                    for other in module.classes:
-                        if f.attr in module.methods(other):
-                            self.add(module, other, module.methods(other)[f.attr],
+                    for om, other in self.attribute_classes(module):
+                        if f.attr in om.methods(other):
+                            self.add(om, other, om.methods(other)[f.attr],
                                      "%s.%s" % (other, f.attr), queue)
 
     def list_call(self, node, module, func, where):

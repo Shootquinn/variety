@@ -5,8 +5,11 @@ Interface this suite fixes (DECLARED, red stage S18): `scripts/checks/qt_thread_
 [ROOT]`, run through `tests/_harness/child.py`. ROOT is a folder or one `.py` file, default
 `variety/qt`. Output, one line each:
 - `<path>:<line>: <function>: <name>` per hit; `<name>` is `<receiver>.<method>` for a call
-  on a GUI name (rule (a)) and for a `.list(` argument of another form (Discovery (iv)), and
-  `emit`, `invokeMethod`, `QTimer`, `assert`, `call_soon` or `target` otherwise;
+  on a GUI name (rule (a)), for a `.list(` argument of another form (Discovery (iv)) and for
+  a `.start(` argument the audit cannot class (`<receiver>.start`, Discovery (vii));
+  `QRunnable.create`; and `emit`, `invokeMethod`, `QTimer`, `assert`, `call_soon`, `target`,
+  `tryStart`, `submit`, `Timer`, `moveToThread`, `start_new_thread` or `QtConcurrent`
+  otherwise (the last six and `QRunnable.create` are Discovery (vi), S23r);
 - `allowed: <path>:<line>: <function>: <name> (<reason>)` per hit of the script's `ALLOW`;
 - `worker: <path>: <function>` per worker function found, sorted;
 - `gui names: <n>`, `workers: <n>`, `hits: <n>`.
@@ -57,12 +60,18 @@ WORKERS = [
 
 # The allow-list (TP-8.4 "Allow-list"): hits on an object that is no GUI object, as
 # (function, receiver text, name) with the reason. The four are DECLARED from a read at
-# `6af01fc`, MEASURED by the S18 draft run and ruled triples at S19.
+# `6af01fc`, MEASURED by the S18 draft run and ruled triples at S19. The four `start` triples
+# (S23r F8-75, Discovery (vii)) are the GUI-thread `.start(` calls of the tree whose argument
+# is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists.
 ALLOW_TRIPLES = [
     ("AbstractAddByQueryDialog._validate", "self", "validate"),   # the dialog's own method
     ("AddConfigurableDialog.validate", "self.source", "validate"),  # a source plugin
     ("AddWallhavenDialog.validate", "self.source", "validate"),   # a source plugin
     ("Loader.post", "self._handles", "append"),                   # a collections.deque
+    ("QtScheduler._run_due", "self._waker.timer", "start"),       # a QTimer interval
+    ("Shell.thumbs_add", "self._thumbs_show('history')", "start"),  # ThumbsWindow.start
+    ("Shell.thumbs_toggle", "self._thumbs_show(kind)", "start"),  # ThumbsWindow.start
+    ("Shell.thumbs_repaint", "new", "start"),                     # ThumbsWindow.start
 ]
 GUI_NAMES_FLOOR = 1500   # 2,076 MEASURED at S18 with PySide6 6.12.1; 498 is a lazy module dict
 
@@ -150,12 +159,17 @@ def test_ta10_thread_audit(case):
     `variety/qt/bridge.py` is absent and no `.py` under `variety/` holds the name `UiBridge`
     (S19); [known_bad] `qt_thread_bad.py`: one hit on the marked `self.label.setText` line in
     `Job.run`, exit 1; [indirect] the helper's line, and in `attribute.py` the line of a
-    method reached through `self.<attribute>` (Discovery (iii)); [allowed] a `QImageReader`
+    method reached through `self.<attribute>` (Discovery (iii)), and in `cross/` the three
+    lines of `helpers.py` that `job.py` reaches through `from .helpers import touch`,
+    `from . import helpers` and the imported class `Loader` (Discovery (v), (iii); S23 F8-74,
+    S23r F8-75); [allowed] a `QImageReader`
     local, its
     `size()` and `read()`, a module logger and a guarded `call_soon`: 0 hits; [hand_off]
     `emit`, `invokeMethod`, `QTimer`, a bare `call_soon`: one hit each, the guarded
     `call_soon`: none; [thread_kinds] a `Thread` target, a pool `start` argument and a
-    `QThread.run` are found; [no_assert] the tree holds no `assert` and the planted one is
+    `QThread.run` are found, and in `entries.py` seven entry names and two unclassed pool
+    `start` arguments are one hit each while `pool.start(Job())` is none (Discovery (vi),
+    (vii); S23r F8-75); [no_assert] the tree holds no `assert` and the planted one is
     reported; [override] a subclass override in a second module is found and its
     `currentIndex` line is the one hit, and a base method whose body is
     `raise NotImplementedError` is found (S19); [callable_arg] a bound method and a lambda handed to
@@ -190,6 +204,11 @@ def test_ta10_thread_audit(case):
         got = _fixture(["attribute.py"], 1, [("attribute.py", "Job.run"),
                                              ("attribute.py", "Loader.work")])
         assert got[0][2] == "Loader.work", got
+        got = _fixture(["cross/job.py", "cross/helpers.py"], 3,
+                       [("cross/job.py", "Job.run"), ("cross/helpers.py", "touch"),
+                        ("cross/helpers.py", "mark"), ("cross/helpers.py", "Loader.work")])
+        assert sorted(h[2] for h in got) == ["Loader.work", "mark", "touch"], got
+        assert {h[0] for h in got} == {REL + "cross/helpers.py"}, got
     elif case == "allowed":
         _fixture(["allowed.py"], 0, [("allowed.py", "Job.run")])
     elif case == "hand_off":
@@ -202,6 +221,10 @@ def test_ta10_thread_audit(case):
         _fixture(["thread_kinds.py"], 0, [("thread_kinds.py", "Reader.run"),
                                           ("thread_kinds.py", "f"),
                                           ("thread_kinds.py", "work")])
+        got = _fixture(["entries.py"], 9, [("entries.py", "Job.run")])
+        assert sorted(h[3] for h in got) == [
+            "QRunnable.create", "QtConcurrent", "Timer", "moveToThread", "pool.start",
+            "pool.start", "start_new_thread", "submit", "tryStart"], got
     elif case == "no_assert":
         _code, hits, _allowed, _workers, _counts = _audit(CLONE / "variety" / "qt")
         assert [h for h in hits if h[3] == "assert"] == [], hits
