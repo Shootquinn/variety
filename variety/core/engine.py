@@ -11,7 +11,7 @@ config, queues, selection, tray state, quotes stepping; [3.1a2] lifecycle
 `get`/`set_desktop_wallpaper`, inherited from `variety.core.commands.CommandsMixin`;
 [3.2b2] the command surface (`query`/`dispatch`, which `start` calls with
 `initial_run=True`) and the pause, quotes and URL commands, on the same mixin.
-The window keeps one-line forwarders.
+The GTK window kept one-line forwarders until it left at `[8.4b]`.
 
 Threading (W2-SE F-3): `variety.core.facade.ANY_THREAD` members may be used
 from any thread; every other member, and every `ui_port` call, runs on the
@@ -21,7 +21,7 @@ Platform by constructor only (E-16): no process globals.
 
 `quote_renderer` (P-1): a callable `(quote, author, src, dst, options) -> None`
 that draws a quote onto an image; `variety.host.run` injects `QuoteWriter.make_renderer(platform)`
-([6.2]); the frozen GTK window injects `QuoteWriter.write_quote`. Used by `apply_quote` ([3.2a]).
+([6.2]), the one builder. Used by `apply_quote` ([3.2a]).
 """
 
 import dataclasses

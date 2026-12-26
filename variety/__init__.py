@@ -18,9 +18,9 @@
 """Variety package. Import-light (TP-2.2b): logging, os and sys only.
 
 `SafeLogger` must own the `variety` logger, so `setLoggerClass` runs here,
-when any `variety.*` module is first imported (char O-12). The dbus/gi
-bootstrap lives in `variety/gtk_main.py` (frozen legacy GTK shell); `main()`
-imports it on call, so the `variety = "variety:main"` entry point is unchanged.
+when any `variety.*` module is first imported (char O-12). `main()` imports
+the Qt host `variety.qt.app` on call (`[8.4b]`; the GTK shell and its dbus/gi
+bootstrap left the package), so `import variety` loads no toolkit.
 """
 
 import logging
@@ -60,7 +60,8 @@ logging.setLoggerClass(SafeLogger)
 
 
 def main():
-    """Entry point (`variety = "variety:main"`): the GTK bootstrap, imported on call."""
-    from variety import gtk_main
+    """Entry point `variety:main`: the Qt host, imported on call. `variety.qt.app.main`
+    ends in `sys.exit`; the `pyproject.toml` script names it directly."""
+    from variety.qt import app
 
-    return gtk_main.main()
+    return app.main()

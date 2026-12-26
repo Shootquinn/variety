@@ -792,8 +792,8 @@ class Util:
         except:
             return False
 
-    # makes the Gtk thread execute the given callback.
-    # Routed through the current Scheduler (TP-2.2b); gtk_main installs the GLib one.
+    # makes the owner thread of the current Scheduler execute the given callback
+    # (upstream name, kept for plugin code; TP-2.2b). `variety/host.py` sets the Scheduler.
     @staticmethod
     def add_mainloop_task(callback, *args):
         _scheduler.current().call_soon(callback, *args)

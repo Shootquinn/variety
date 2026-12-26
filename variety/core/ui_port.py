@@ -1,7 +1,7 @@
 """The UIPort seam: what the engine asks of the UI (TP-2.1; frozen at S4, 14 members;
 15 from [3.2b2] with `thumbs_toggle`, SWE seam ruling S4b UP-15).
 
-The engine calls these; the shell (Qt from Phase 3, the frozen GTK shell, the
+The engine calls these; the shell (Qt from Phase 3, the
 headless host) implements them. Every call happens on the Scheduler's owner
 thread: a worker thread submits through `scheduler.call_soon(ui.<member>, ...)`.
 An addition, or a signature change after the S6 freeze (TP-2.1 "Signatures

@@ -35,20 +35,14 @@ CALLS = {
 } | {("Util", "add_mainloop_task")}
 DECORATOR = "on_gtk"
 
-# TP-2.2b RT-04. Frozen GTK shell files; the shim definitions; the GLib adapter.
-EXEMPT_FILES = (
-    "variety/ThumbsWindow.py",
-    "variety/ThumbsManager.py",
-    "variety/AbstractAddByQueryDialog.py",
-    "variety/PreferencesVarietyDialog.py",
-)
+# TP-2.2b RT-04. The shim definitions. The four GTK shell files and the GLib adapter class
+# left the tree and this list at `[8.4b]` (TP-8.4).
+EXEMPT_FILES = ()
 EXEMPT_DEFS = (
     ("variety/Util.py", "add_mainloop_task"),
     ("variety/Util.py", "on_gtk"),
 )
-EXEMPT_CLASSES = (
-    ("variety/gtk_main.py", "_GtkScheduler"),
-)
+EXEMPT_CLASSES = ()
 
 
 def _rel(path):

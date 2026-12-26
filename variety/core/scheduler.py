@@ -17,8 +17,8 @@ Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
 - `ThreadScheduler`: a loop thread; owner = that thread.
 
 Injection (TP-2.2b): `set_current(s)` / `current()` is the one process-wide
-current scheduler (module global `_current`), used only by the `Util` shims,
-the frozen GTK shell and `variety/gtk_main.py`; engine code from 3.1 gets its
+current scheduler (module global `_current`), used only by the `Util` shims
+and set by `variety/host.py`; engine code from 3.1 gets its
 Scheduler by constructor. `current()` with none set raises `NoScheduler`.
 `on_owner(f)`: calls to `f(*args)` are deferred to `current().call_soon`.
 

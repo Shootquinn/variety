@@ -15,7 +15,6 @@ Shared helpers in `tests/core/_engine_support.py`; fixtures in
 Untracked until [3.2a]; [3.1b]-level gate runs pass `--ignore tests/core/test_imaging.py`.
 """
 
-import ast
 import importlib
 import logging
 import os
@@ -27,7 +26,7 @@ import pytest
 
 from tests.core import test_import_guard as _guard
 from tests.core._engine_support import (
-    CORE, TEST_JPG, VW_PY, _call_closure_problems, _csv_rows, _engine_cls, _make_engine,
+    CORE, TEST_JPG, _call_closure_problems, _csv_rows, _engine_cls, _make_engine,
     _require_on_class,
 )
 from variety.platform import get_platform
@@ -171,48 +170,18 @@ def test_im03_clock_fonts_from_find_font_file(case, tmp_path, monkeypatch, sched
         assert runs.calls == [], runs.calls
 
 
-def _forwards_to(fn_node, name, owners=("imaging", "ImagingMixin")):
-    """True if the body (docstring dropped) is one `[return] self.engine.<name>(...)` or
-    `[return] <owner>.<name>(...)` with <owner> in `owners`."""
-    body = list(fn_node.body)
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-            and isinstance(body[0].value.value, str):
-        body = body[1:]
-    if len(body) != 1 or not isinstance(body[0], (ast.Expr, ast.Return)):
-        return False
-    call = body[0].value
-    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-            and call.func.attr == name):
-        return False
-    target = call.func.value
-    if isinstance(target, ast.Name):
-        return target.id in owners
-    return (isinstance(target, ast.Attribute) and target.attr == "engine"
-            and isinstance(target.value, ast.Name) and target.value.id == "self")
-
-
 def test_im04_delegation_3_2a():
     """IM-04: each CSV `core/imaging` / `3.2a` row: the method is on ImagingMixin (so on
-    VarietyEngine) and the VarietyWindow body forwards to `self.engine.<m>` or
-    `imaging.<m>` / `ImagingMixin.<m>`; no VarietyWindow body keeps the moved logic.
-    Call closure (S8 F-14): every `self.<name>(…)` in an ImagingMixin body names a
-    VarietyEngine class attribute or a `self.<name> =` target of `VarietyEngine.__init__`."""
+    VarietyEngine). Call closure (S8 F-14): every `self.<name>(…)` in an ImagingMixin body
+    names a VarietyEngine class attribute or a `self.<name> =` target of
+    `VarietyEngine.__init__`."""
     module = _imaging()
     rows = sorted({r["method"] for r in _csv_rows()
                    if r["kind"] == "method" and r["destination"] == "core/imaging"
                    and r["subtask"] == "3.2a"})
     assert rows, "no core/imaging 3.2a rows"
-    tree = ast.parse(VW_PY.read_text(encoding="utf-8"), filename=str(VW_PY))
-    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "VarietyWindow")
-    defs = {n.name: n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    problems = []
-    for m in rows:
-        if m not in vars(module.ImagingMixin):
-            problems.append((m, "not defined on ImagingMixin"))
-        if m not in defs:
-            problems.append((m, "no VarietyWindow forwarder"))
-        elif not _forwards_to(defs[m], m):
-            problems.append((m, "VarietyWindow body is not a forwarder"))
+    problems = [(m, "not defined on ImagingMixin")
+                for m in rows if m not in vars(module.ImagingMixin)]
     # S8 F-14: call closure over ImagingMixin (pylint skips no-member on *Mixin, MX-1).
     problems += [(m, "calls self.%s, not a VarietyEngine member" % callee)
                  for m, callee in _call_closure_problems(module.__file__, "ImagingMixin")]

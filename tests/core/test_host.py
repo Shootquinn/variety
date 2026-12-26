@@ -41,7 +41,6 @@ CLONE = Path(__file__).resolve().parents[2]
 CHILD = CLONE / "tests" / "_harness" / "child.py"
 CORE_BOUNDARY_PY = CLONE / "scripts" / "checks" / "core_boundary.py"
 NEW_HOST_FILES = ("variety/host.py", "variety/headless.py", "variety/__init__.py")
-GTK_EXCLUSION_REASON = "GTK host until 8.4"
 TIMEOUT_S = 60
 
 # HM-01: gameplan 5.1 host order as the recorders see it (14 names, `make_ui` included; S6).
@@ -372,7 +371,7 @@ def test_hm05_ipc_serve_failure(host_rig, caplog):
 def test_hm06_second_instance_default_argv(case, host_rig, tmp_path):
     """HM-06 (S21 1; W2-SE1 F-2 a): with the instance held elsewhere, [empty] argv `[]` and
     [profile_only] argv `["--profile", <p>]` forward `["--preferences"]` (upstream
-    `gtk_main.py:261-262`)."""
+    `gtk_main.py:260-261`)."""
     run, rec = host_rig
     seen = {}
     argv = [] if case == "empty" else ["--profile", str(tmp_path / "p")]
@@ -425,9 +424,10 @@ def _cb_cli(*args):
 
 def test_cb01_boundary_membership(tmp_path):
     """CB-01 (RED-B: files absent from the list): `CORE_BOUNDARY` lists the three host files
-    and `boundary_files()` holds them; `core_boundary.py` exits 0 and prints the
-    `variety/__init__.py` `gtk_main` exclusion once; control: a scratch root whose
-    `variety/__init__.py` has `import gi` at module top → exit 1 naming it."""
+    and `boundary_files()` holds them; `core_boundary.py` exits 0 and prints no `excluded:`
+    line (the `variety/__init__.py` `gtk_main` exclusion, printed once until `[8.4b]`, left
+    with the GTK host; TP-8.4); control: a scratch root whose `variety/__init__.py` has
+    `import gi` at module top → exit 1 naming it."""
     cb = _core_boundary()
     missing = [f for f in NEW_HOST_FILES if f not in cb.CORE_BOUNDARY]
     assert missing == [], "CORE_BOUNDARY lacks %s" % missing
@@ -435,8 +435,8 @@ def test_cb01_boundary_membership(tmp_path):
     assert set(NEW_HOST_FILES) <= rels, sorted(set(NEW_HOST_FILES) - rels)
     r = _cb_cli()
     assert r.returncode == 0, r.stdout + r.stderr
-    lines = [ln for ln in r.stdout.splitlines() if GTK_EXCLUSION_REASON in ln]
-    assert len(lines) == 1 and "variety/__init__.py" in lines[0], r.stdout
+    assert cb.IMPORT_SITE_EXCLUSIONS == {}, cb.IMPORT_SITE_EXCLUSIONS
+    assert [ln for ln in r.stdout.splitlines() if ln.startswith("excluded:")] == [], r.stdout
     scratch = tmp_path / "root"
     (scratch / "variety").mkdir(parents=True)
     (scratch / "variety" / "__init__.py").write_text("import gi\n", encoding="utf-8")

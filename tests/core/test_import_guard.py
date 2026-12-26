@@ -218,7 +218,8 @@ def stub_findings(root):
 AG01_ANCHORS = ("variety/Util.py", "variety/Options.py", "variety/platform/fake.py",
                 "variety/core/engine.py", "jumble/Jumble.py", "variety_lib/varietyconfig.py",
                 "variety/plugins/IQuoteSource.py")
-AG01_ABSENT = ("variety_lib/helpers.py", "variety/VarietyWindow.py")  # QuoteWriter in at 6.2
+# `AG01_ABSENT` left at `[8.4b]` (TP-8.4, S19): its two files are in the removal list and
+# RM-01 [gone] holds their absence.
 
 
 def _guard(name):
@@ -263,13 +264,14 @@ def test_ag01_static_guard(scope):
 
 def _ag01_list_anchors(paths):
     """S14 F-25: every `CORE_BOUNDARY` entry matches a file; the anchors are in the list and
-    the excluded files are not; `boundary_modules()` is the dotted form, same length."""
+    no file under `variety/platform/windows/` is; `boundary_modules()` is the dotted form,
+    same length."""
     empty = [e for e in _guard("CORE_BOUNDARY") if not list(CLONE.glob(e))]
     assert empty == [], "CORE_BOUNDARY entries matching no file: %s" % empty
     rels = [Path(p).resolve().relative_to(CLONE).as_posix() for p in paths]
     missing = [a for a in AG01_ANCHORS if a not in rels]
     assert missing == [], "boundary_files() lacks %s" % missing
-    present = [r for r in rels if r in AG01_ABSENT or r.startswith("variety/platform/windows/")]
+    present = [r for r in rels if r.startswith("variety/platform/windows/")]
     assert present == [], "boundary_files() holds excluded %s" % present
     dotted = []
     for r in rels:

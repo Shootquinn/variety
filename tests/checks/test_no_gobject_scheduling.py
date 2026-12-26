@@ -27,15 +27,10 @@ CLONE = Path(__file__).resolve().parents[2]
 CHECKER = CLONE / "scripts" / "checks" / "no_gobject_scheduling.py"
 FIXTURES = CLONE / "tests" / "checks" / "fixtures" / "scheduling"
 
-# TP-2.2b RT-04: the exempt list, as the plan states it.
+# TP-2.2b RT-04: the exempt list; the five GTK entries left with their files (TP-8.4 `[8.4b]`).
 EXEMPT = {
-    "file: variety/ThumbsWindow.py",
-    "file: variety/ThumbsManager.py",
-    "file: variety/AbstractAddByQueryDialog.py",
-    "file: variety/PreferencesVarietyDialog.py",
     "def: variety/Util.py::add_mainloop_task",
     "def: variety/Util.py::on_gtk",
-    "class: variety/gtk_main.py::_GtkScheduler",
 }
 
 
