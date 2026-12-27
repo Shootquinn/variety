@@ -263,6 +263,10 @@ def test_tp01_port_members(case, build, tmp_path):
         # unshown; the first downloaded file shows it. Known-bad `add_no_show`.
         port.thumbs_toggle("downloads")
         _hidden(rig)
+        # S15b: `Loader.stop()` waits for nothing; a decode still running on the Shell pool
+        # holds its file open, and the remove below raised WinError 32 in 4 of 20 isolated
+        # runs at `5c3774c`. The node joins the pool before it empties the folder.
+        assert rig.shell.pool.waitForDone(10000)
         for name in os.listdir(engine.real_download_folder):
             os.remove(os.path.join(engine.real_download_folder, name))
         port.thumbs_toggle("downloads")
