@@ -325,8 +325,11 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
         assert held, "no delivery was pending at stop()"
         loader.stop()
         at_stop = len(delivered)
-        assert [h for h in held if h._state != h._CANCELLED] == []
         assert parts.pool.waitForDone(10000)
+        # read after the join, before any event pass (S15b, P-S15-5): a post whose
+        # `call_soon` ran before `stop()` and whose append came after it cancels its own
+        # handle on the pool thread (`Loader.post`), so the read waits for every post
+        assert [h for h in held if h._state != h._CANCELLED] == []
         _thumbs.settle(scheduler)
         assert _thumbs.owned(scheduler, loader) == []
         assert len(delivered) == at_stop and at_stop < 40, (at_stop, len(delivered))
@@ -487,3 +490,48 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     assert delivered == []
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
     assert "Traceback" not in capfd.readouterr().err
+
+
+def test_tl01_post_after_stop():
+    """TL-01 [post_after_stop] (orchestrator ruling P-S15-5, S15b; ER-9 §2 "Fixes (S15)"
+    TL-01 reruns). `stop()` runs on the GUI thread while a pool thread is inside
+    `Loader.post`, between `scheduler.call_soon` and the handle's append to `_handles`.
+    A fake scheduler (a `ManualScheduler` subclass, no Qt event loop) blocks `call_soon`
+    on a second thread until `stop()` has returned; the posted handle is then created and
+    `post` ends. After the thread joins, the scheduler holds no pending handle of the
+    loader and `_handles` holds no pending handle. Deterministic: the order is fixed by
+    two events, no sleep. Known-bad: at `5c3774c` `post` appends the handle after
+    `stop()` drained `_handles`, the handle stays pending (the intermittent
+    `test_tl01_loader[cancel]` failure at `:328`)."""
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.thumbs.loader import Loader
+
+    entered, stopped, raised = threading.Event(), threading.Event(), []
+
+    class Gate(ManualScheduler):
+        def call_soon(self, fn, *args):
+            entered.set()
+            if not stopped.wait(10.0):
+                raise AssertionError("stop() did not run within 10 s")
+            return super().call_soon(fn, *args)
+
+    scheduler = Gate()
+    loader = Loader(scheduler, None)
+    generation = loader.current()
+
+    def pool_thread():
+        try:
+            loader.post(generation, 1, "x.jpg", None)
+        except BaseException as e:  # recorded on the thread, raised below
+            raised.append(e)
+
+    thread = threading.Thread(target=pool_thread)
+    thread.start()
+    assert entered.wait(10.0), "post did not reach call_soon"
+    loader.stop()
+    stopped.set()
+    thread.join(10.0)
+    assert not thread.is_alive() and raised == [], raised
+    assert _thumbs.owned(scheduler, loader) == []
+    assert [h for h in loader._handles if h.pending] == []
+    assert scheduler.run_pending() == 0

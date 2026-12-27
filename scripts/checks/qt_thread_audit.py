@@ -78,6 +78,8 @@ ALLOW = {
         "ThumbsWindow.start takes the file list, on the GUI thread",
     ("Loader.post", "self._handles", "append"):
         "a collections.deque; the name is QTextEdit.append",
+    ("Loader.post", "self.scheduler", "cancel"):
+        "Scheduler.cancel under the queue lock, thread-safe; a stale post cancels its handle",
     ("AbstractAddByQueryDialog._validate", "self", "validate"):
         "the dialog's own validate(query), a plain method; the name is QAbstractSpinBox.validate",
     ("AddConfigurableDialog.validate", "self.source", "validate"):

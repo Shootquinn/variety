@@ -34,13 +34,17 @@ Statements a pool thread runs (rule 25):
 - `ListJob.run`: the generation test; `lister()` inside `try`; one `logger.warning` when it
   raised; `loader.post(generation, token, files)`.
 - `Loader.post`: `scheduler.call_soon(...)` inside `try` (`SchedulerStopped` is swallowed: the
-  engine stopped during a load); the handle appended to `_handles` (a `deque`; a pool thread
-  appends, the GUI thread pops).
+  engine stopped during a load); then, under `_lock`, the handle appended to `_handles` (a
+  `deque`; a pool thread appends, the GUI thread pops) when the post's generation is the
+  current one; when `stop()` ran between `call_soon` and the lock (stale generation), `post`
+  cancels its own handle (`scheduler.cancel` is thread-safe; S15b, ruling P-S15-5).
 - `Loader.current`: reads one `int` the GUI thread writes.
 No pool thread touches a `QWidget`, a `QPixmap`, the model, `Options` or the facade.
 
 `stop()` (GUI thread) waits for nothing. It sets the stopped flag, bumps the generation,
-empties the receiver table and cancels the scheduler handles the loader holds. A job of the
+empties the receiver table and cancels the scheduler handles the loader holds; the flag, the
+generation and the drain of `_handles` sit under `_lock`, the lock `post` takes for its
+generation test and append, so no handle is appended after the drain. A job of the
 loader that is still queued returns at its generation test. A job that was running ends
 later and posts; `_deliver` drops that post at its stopped-and-generation test. After
 `stop()` no delivery reaches a receiver.
@@ -126,6 +130,7 @@ class Loader:
         self._generation = 0
         self._stopped = False
         self._handles = collections.deque()
+        self._lock = threading.Lock()  # `_handles`, with `_stopped` and `_generation` in stop
         self._receivers = {}  # token -> [receiver, deliveries left]; GUI thread only
         self._token = 0
 
@@ -157,16 +162,20 @@ class Loader:
         self.pool.start(ListJob(self, self._generation, self._register(deliver, 1), lister))
 
     def stop(self):
-        self._stopped = True
-        self._generation += 1
+        with self._lock:
+            self._stopped = True
+            self._generation += 1
+            held = list(self._handles)
+            self._handles.clear()
         self._receivers.clear()
-        while self._handles:
-            self.scheduler.cancel(self._handles.popleft())
+        for handle in held:
+            self.scheduler.cancel(handle)
 
     def _deliver(self, generation, token, *result):
         """The function a job posts. Runs inside a scheduler drain."""
-        while self._handles and not self._handles[0].pending:
-            self._handles.popleft()
+        with self._lock:
+            while self._handles and not self._handles[0].pending:
+                self._handles.popleft()
         if self._stopped or generation != self._generation:
             return
         entry = self._receivers[token]
@@ -201,4 +210,8 @@ class Loader:
             handle = self.scheduler.call_soon(self._deliver, generation, token, *result)
         except SchedulerStopped:
             return
-        self._handles.append(handle)
+        with self._lock:
+            if generation == self._generation:
+                self._handles.append(handle)
+                return
+        self.scheduler.cancel(handle)  # stop() ran after call_soon: the post is stale

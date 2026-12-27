@@ -62,12 +62,15 @@ WORKERS = [
 # (function, receiver text, name) with the reason. The four are DECLARED from a read at
 # `6af01fc`, MEASURED by the S18 draft run and ruled triples at S19. The four `start` triples
 # (S23r F8-75, Discovery (vii)) are the GUI-thread `.start(` calls of the tree whose argument
-# is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists.
+# is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists. The
+# `Loader.post` `cancel` triple (S15b, ruling P-S15-5): the post cancels its own stale handle
+# through `Scheduler.cancel`, which takes the queue's lock (`variety/core/scheduler.py:163`).
 ALLOW_TRIPLES = [
     ("AbstractAddByQueryDialog._validate", "self", "validate"),   # the dialog's own method
     ("AddConfigurableDialog.validate", "self.source", "validate"),  # a source plugin
     ("AddWallhavenDialog.validate", "self.source", "validate"),   # a source plugin
     ("Loader.post", "self._handles", "append"),                   # a collections.deque
+    ("Loader.post", "self.scheduler", "cancel"),                  # Scheduler.cancel (S15b)
     ("QtScheduler._run_due", "self._waker.timer", "start"),       # a QTimer interval
     ("Shell.thumbs_add", "self._thumbs_show('history')", "start"),  # ThumbsWindow.start
     ("Shell.thumbs_toggle", "self._thumbs_show(kind)", "start"),  # ThumbsWindow.start
