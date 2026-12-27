@@ -836,7 +836,7 @@ class Util:
         with open(to_path + ".partial", "w") as file:
             file.write(data)
             file.flush()
-        os.rename(to_path + ".partial", to_path)
+        os.replace(to_path + ".partial", to_path)
 
     @staticmethod
     def get_exec_path():
