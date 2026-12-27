@@ -24,6 +24,11 @@ Interface fixed by this red stage (DECLARED, S7):
   `cert_removed` PASS only when `present` is false and `codesign_count` equals the
   `code-signing count <n>` line of `--host-before` (host capture section
   `Cert:\CurrentUser\My`, `cr_scratch\step9_logs\host_before.txt:196`).
+- S14 FIX-S14-1 (P-S12-1): `cert_state(thumbprint)` also returns `"codesign"`, the sorted
+  thumbprints of the code-signing certificates in `Cert:\CurrentUser\My` and
+  `Cert:\CurrentUser\CA`; `main` calls `cert_state` once with no thumbprint before `new_cert`;
+  `cert_removed` PASS only when `present` is false, `codesign` after equals `codesign` before,
+  and `codesign_count` equals the `--host-before` line.
 - `signability.flip_offset(path) -> int`: `PointerToRawData` of the first section header +
   0x10, read from the PE header (`e_lfanew` at 0x3C; `SizeOfOptionalHeader` at COFF + 16;
   section table after the optional header; `PointerToRawData` at section + 20).
@@ -83,6 +88,8 @@ class FakeSteps:
         self.signed = "UnknownError"
         self.present_after = False
         self.count_after = 0
+        self.codesign_before = []
+        self.codesign_after = []
         self.cert = None
 
     def __call__(self, name, **kw):
@@ -104,7 +111,10 @@ class FakeSteps:
         if name == "remove_cert":
             return {}
         if name == "cert_state":
-            return {"present": self.present_after, "codesign_count": self.count_after}
+            if kw.get("thumbprint") is None:
+                return {"present": False, "codesign_count": 0, "codesign": self.codesign_before}
+            return {"present": self.present_after, "codesign_count": self.count_after,
+                    "codesign": self.codesign_after}
         raise AssertionError("unknown step %s" % name)
 
     def _flip_status(self, flipped):
@@ -217,7 +227,8 @@ def test_sig01_cert_removed(rig):
     assert rc == 0, out
     assert _line(out, "cert_removed").startswith("cert_removed: PASS"), out
     names = fake.names()
-    assert names.count("remove_cert") == 1 and names.index("remove_cert") < names.index("cert_state")
+    last_state = len(names) - 1 - names[::-1].index("cert_state")
+    assert names.count("remove_cert") == 1 and names.index("remove_cert") < last_state, names
     assert [c[1] for c in fake.calls if c[0] == "remove_cert"] == [{"thumbprint": fake.cert}]
     for present, count in ((True, 0), (False, 1)):
         fake.calls.clear()
@@ -225,6 +236,32 @@ def test_sig01_cert_removed(rig):
         rc, out = run()
         assert rc == 1, (present, count, out)
         assert _line(out, "cert_removed").startswith("cert_removed: FAIL"), out
+    fake.calls.clear()
+    fake.present_after, fake.count_after = False, 0
+    fake.codesign_before = fake.codesign_after = ["C" * 40]
+    rc, out = run()
+    assert rc == 0, out
+    assert _line(out, "cert_removed").startswith("cert_removed: PASS"), out
+
+
+def test_sig01_cert_swap(rig):
+    r"""[cert_swap] (S14 FIX-S14-1, P-S12-1) code-signing thumbprint sets of `My` and `CA` read
+    once before `new_cert` `{A}` and after `{B}`, `My` count equal to `host_before.txt`,
+    thumbprint absent → `cert_removed: FAIL`, exit 1. `sign_steps.ps1` `cert_state` lists the
+    code-signing thumbprints of `Cert:\CurrentUser\My` and `Cert:\CurrentUser\CA` as `codesign`.
+    Known-bad: at `3de38f1` the script compares the count only and passes the swap."""
+    _sg, fake, run = rig
+    fake.codesign_before, fake.codesign_after = ["A" * 40], ["B" * 40]
+    rc, out = run()
+    assert rc == 1, out
+    assert _line(out, "cert_removed").startswith("cert_removed: FAIL"), out
+    names = fake.names()
+    assert names.index("cert_state") < names.index("new_cert"), names
+    assert names.count("cert_state") == 2, names
+    block = _step_block(STEPS.read_text(encoding="utf-8"), "cert_state")
+    for needle in ("Cert:\\CurrentUser\\My", "Cert:\\CurrentUser\\CA", "-CodeSigningCert",
+                   "codesign ="):
+        assert needle in block, (needle, block[:400])
 
 
 def test_sig01_sign_dir(rig, tmp_path):

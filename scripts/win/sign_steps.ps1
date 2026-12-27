@@ -1,7 +1,9 @@
 # PowerShell steps of scripts\win\signability.py (TP-9.2 SIG-01; D9-11; [Q-13]). One step per
 # call, JSON on stdout. Certificates: New-SelfSignedCertificate -Type CodeSigningCert
 # -CertStoreLocation Cert:\CurrentUser\My; the search and the removal cover every store under
-# Cert:\CurrentUser (-Recurse; U9-24).
+# Cert:\CurrentUser (-Recurse; U9-24). cert_state also returns codesign, the sorted thumbprints
+# of the code-signing certificates in Cert:\CurrentUser\My and \CA (P-S12-1); with no
+# -Thumbprint, present is false.
 # Usage: pwsh -NoProfile -File sign_steps.ps1 -Step <status|new_cert|sign|remove_cert|cert_state>
 #        [-Path FILE] [-Thumbprint HEX]
 param([string]$Step, [string]$Path, [string]$Thumbprint)
@@ -37,8 +39,10 @@ switch ($Step) {
     }
     "cert_state" {
         $hits = @(Get-ChildItem Cert:\CurrentUser -Recurse | Where-Object { $_.Thumbprint -eq $Thumbprint })
-        $count = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert).Count
-        @{ present = ($hits.Count -gt 0); codesign_count = $count; stores = @(Get-StoreNames $hits) } | ConvertTo-Json -Compress
+        $my = @(Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert)
+        $ca = @(Get-ChildItem Cert:\CurrentUser\CA -CodeSigningCert)
+        $codesign = @(@($my + $ca) | ForEach-Object { $_.Thumbprint } | Sort-Object -Unique)
+        @{ present = ($hits.Count -gt 0); codesign_count = $my.Count; codesign = $codesign; stores = @(Get-StoreNames $hits) } | ConvertTo-Json -Compress
     }
     default { Write-Error "unknown step: $Step"; exit 2 }
 }

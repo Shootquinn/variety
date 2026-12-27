@@ -8,7 +8,8 @@ else `refused: <reason>` and exit 2 before any step. The PowerShell steps run th
 each, JSON on stdout:
   status(path) -> {"status"}; new_cert() -> {"thumbprint", "stores"}; sign(path, thumbprint)
   -> {"status"}; remove_cert(thumbprint) -> {"removed", "stores"}; cert_state(thumbprint) ->
-  {"present", "codesign_count", "stores"}.
+  {"present", "codesign_count", "codesign", "stores"} (`codesign`: sorted thumbprints of the
+  code-signing certificates in `Cert:\CurrentUser\My` and `\CA`; P-S12-1).
 Order and lines (`<check>: PASS|FAIL (<status or reason>)`):
 1. `zero`: the installer's status must be `NotSigned`; a FAIL stops here (no certificate);
 2. copy to `<sign-dir>\signed.exe`; `new_cert`; `sign`; `signed`: the signed copy's status must
@@ -16,8 +17,9 @@ Order and lines (`<check>: PASS|FAIL (<status or reason>)`):
 3. copy to `<sign-dir>\flipped.exe`; XOR 0xFF at `flip_offset(signed copy)`; `flip`: the status
    must be `HashMismatch`;
 4. `remove_cert` once a certificate exists (always); `cert_state`: `cert_removed` passes when
-   the thumbprint is in no store under `Cert:\CurrentUser` and the code-signing count equals
-   the `code-signing count <n>` line of `--host-before`.
+   the thumbprint is in no store under `Cert:\CurrentUser`, the `codesign` set equals the set
+   read by the one `cert_state` call before `new_cert`, and the code-signing count equals the
+   `code-signing count <n>` line of `--host-before`.
 The stores that held the thumbprint after `new_cert` and after `remove_cert` are printed
 (`stores: <step>: ...`; U9-24). Exit 1 when a check is FAIL, else 0.
 """
@@ -89,6 +91,7 @@ def main(argv=None):
     if not _line("zero", zero == "NotSigned", zero):
         return 1
     results = []
+    codesign_before = sorted(step("cert_state").get("codesign", []))
     signed = sign_dir / "signed.exe"
     shutil.copyfile(installer, signed)
     thumb = None
@@ -113,9 +116,13 @@ def main(argv=None):
             gone = step("remove_cert", thumbprint=thumb)
             print("stores: remove_cert: %s" % ", ".join(gone.get("stores", [])))
     state = step("cert_state", thumbprint=thumb)
-    ok = not state["present"] and state["codesign_count"] == before
-    results.append(_line("cert_removed", ok, "present %s; code-signing count %d, before %d" % (
-        state["present"], state["codesign_count"], before)))
+    codesign_after = sorted(state.get("codesign", []))
+    same = codesign_after == codesign_before
+    ok = not state["present"] and same and state["codesign_count"] == before
+    results.append(_line("cert_removed", ok, (
+        "present %s; code-signing thumbprints My+CA %d, equal before %s; code-signing count %d, "
+        "before %d") % (state["present"], len(codesign_after), same, state["codesign_count"],
+                        before)))
     return 0 if all(results) else 1
 
 
