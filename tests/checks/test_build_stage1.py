@@ -16,6 +16,9 @@ Interface fixed by this red stage (DECLARED, S3):
 
 import importlib.util
 import os
+import shutil
+import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -134,3 +137,52 @@ def test_bs01_magick_missing(missing, rig):
     with pytest.raises(build.BuildError) as info:
         build.stage1(work)
     assert missing in str(info.value), str(info.value)
+
+
+def _readonly_tree(root):
+    """A tree with a read-only directory holding a read-only file (S9 P-S9-1 state)."""
+    sub = root / "LC_MESSAGES"
+    sub.mkdir(parents=True)
+    (sub / "variety.mo").write_bytes(b"mo")
+    os.chmod(sub / "variety.mo", stat.S_IREAD)
+    os.chmod(sub, stat.S_IREAD)
+    os.chmod(root, stat.S_IREAD)
+    return root
+
+
+def test_bs01_readonly_delete(tmp_path):
+    """[readonly_delete] (P-S9-1) `build.remove_tree` deletes a tree whose directories and file
+    carry the read-only attribute; control: `shutil.rmtree` without a handler raises
+    `PermissionError` on the same planted tree."""
+    build = _load()
+    control = _readonly_tree(tmp_path / "control" / "bg")
+    with pytest.raises(PermissionError):
+        shutil.rmtree(control)
+    target = _readonly_tree(tmp_path / "locale" / "bg")
+    build.remove_tree(target)
+    assert not target.exists()
+    build.remove_tree(control)
+    assert not control.exists()
+
+
+def test_bs01_pyinstaller_path(rig):
+    """[pyinstaller_path] (P-S9-2) PATH during the PyInstaller call holds only the venv Scripts
+    folder, the base interpreter folder and its DLLs folder, System32 and the Windows folder;
+    the agent PATH is restored after."""
+    build, clone, work, _calls = rig
+    seen = []
+
+    def recorder(argv):
+        seen.append(os.environ.get("PATH"))
+        (clone / "dist" / "Variety").mkdir(parents=True, exist_ok=True)
+
+    build.run_pyinstaller = recorder
+    before = os.environ.get("PATH")
+    build.stage1(work)
+    assert os.environ.get("PATH") == before, "PATH not restored"
+    root = os.environ["SystemRoot"]
+    want = [str(Path(sys.prefix) / "Scripts"), str(Path(sys.base_prefix)),
+            str(Path(sys.base_prefix) / "DLLs"), str(Path(root) / "System32"), root]
+    assert len(seen) == 1, seen
+    assert [os.path.normcase(os.path.normpath(p)) for p in seen[0].split(os.pathsep)] == \
+        [os.path.normcase(os.path.normpath(p)) for p in want], seen[0]

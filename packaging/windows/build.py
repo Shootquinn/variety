@@ -7,10 +7,11 @@ Stage 1, in order:
 2. check `vendor\imagemagick\` for `magick.exe`, `LICENSE.txt`, `NOTICE.txt`;
 3. compile each `po\<lang>.po` to `variety\locale\<lang>\LC_MESSAGES\variety.mo` with
    `msgfmt.py` (this folder; stdlib only);
-4. remove `dist\Variety`;
+4. remove `dist\Variety` (`remove_tree`; read-only entries cleared, P-S9-1);
 5. run PyInstaller in-process on `variety.spec` (this folder) with `--noconfirm --clean
-   --workpath <work>\pyi_work --distpath <clone>\dist`; `TEMP` and `TMP` point to `<work>\tmp`
-   and `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` during the call and are restored after;
+   --workpath <work>\pyi_work --distpath <clone>\dist`; `TEMP` and `TMP` point to `<work>\tmp`,
+   `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` and `PATH` to `pyinstaller_path()` (P-S9-2)
+   during the call and are restored after;
 6. copy `vendor\imagemagick\` to `dist\Variety\imagemagick\` (the frozen lookup
    `variety/platform/windows/tools.py:50-54`).
 
@@ -22,6 +23,7 @@ import argparse
 import importlib.util
 import os
 import shutil
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -33,6 +35,31 @@ MAGICK_FILES = ("magick.exe", "LICENSE.txt", "NOTICE.txt")
 
 class BuildError(Exception):
     """A build step cannot run; the message names the cause."""
+
+
+def _clear_readonly(func, path, _exc):
+    """`shutil.rmtree` handler: clear the read-only attribute and retry the failed call
+    (`RemoveDirectoryW` and `DeleteFileW` refuse a read-only entry; S9 P-S9-1)."""
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def remove_tree(path):
+    """Delete `path` and everything under it, read-only directories and files included."""
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_clear_readonly)
+    else:
+        shutil.rmtree(path, onerror=_clear_readonly)
+
+
+def pyinstaller_path():
+    """PATH for the PyInstaller call (S9 P-S9-2): venv Scripts, the base interpreter folder and
+    its DLLs folder, System32, the Windows folder. No other folder of the caller's PATH, so no
+    DLL of an unrelated program on PATH enters the bundle."""
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    return os.pathsep.join([str(Path(sys.prefix) / "Scripts"), str(Path(sys.base_prefix)),
+                            str(Path(sys.base_prefix) / "DLLs"),
+                            str(Path(root) / "System32"), root])
 
 
 def run_pyinstaller(argv):
@@ -71,7 +98,7 @@ def compile_catalogs():
     msgfmt = _msgfmt()
     locale = Path(CLONE) / "variety" / "locale"
     if locale.exists():
-        shutil.rmtree(locale)
+        remove_tree(locale)
     files = sorted((Path(CLONE) / "po").glob("*.po"))
     for po in files:
         n = msgfmt.compile_po(po, locale / po.stem / "LC_MESSAGES" / "variety.mo")
@@ -84,17 +111,18 @@ def freeze(work):
     dist = Path(CLONE) / "dist"
     target = dist / "Variety"
     if target.exists():
-        shutil.rmtree(target)
+        remove_tree(target)
     tmp = work / "tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     argv = [str(Path(CLONE) / "packaging" / "windows" / "variety.spec"),
             "--noconfirm", "--clean",
             "--workpath", str(work / "pyi_work"),
             "--distpath", str(dist)]
-    saved = {k: os.environ.get(k) for k in ("TEMP", "TMP", "PYINSTALLER_CONFIG_DIR")}
+    saved = {k: os.environ.get(k) for k in ("TEMP", "TMP", "PYINSTALLER_CONFIG_DIR", "PATH")}
     saved_tempdir = tempfile.tempdir
     os.environ["TEMP"] = os.environ["TMP"] = str(tmp)
     os.environ["PYINSTALLER_CONFIG_DIR"] = str(work / "pyi_config")
+    os.environ["PATH"] = pyinstaller_path()
     tempfile.tempdir = None
     try:
         run_pyinstaller(argv)
