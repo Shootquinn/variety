@@ -1,0 +1,539 @@
+r"""E2E-01: the e2e helpers of `scripts/win/e2e_installed.py` with installer, registry, IPC
+client, window and file reads replaced (TP-9.3a; E2E-1; rule 32; survey §7; W2-SE1 F-2..F-6
+as ruled at S8). Nothing is installed, no process starts, no registry value is read or written.
+
+Interface fixed by this red stage (DECLARED, S13):
+- Folders, read at call time: `install_dir()` = `%LOCALAPPDATA%\Programs\VarietyE2E`;
+  `start_menu_dir()` = `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Variety`;
+  `default_profile()` = `%APPDATA%\variety` (`variety/platform/windows/folders.py:104`).
+  Module globals `TEMP_ROOT` = `Path.home() / "cr_tmp"`, `LOG_ROOT` = `<clone>\..\cr_scratch\
+  step9_logs`, read at call time by `guard` and `paths`. `RUN_KEY` (HKCU Run);
+  `UNINSTALL_KEY` = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + `build.APP_ID` +
+  `_is1` (S8, F-5 (c)). `CLIENT_TIMEOUT_S` 30.
+- Seams: `reg_key_exists(sub) -> bool` and `reg_values(sub) -> {name: (value, type)}` (HKCU);
+  `run(argv, env, timeout)` → an object with `returncode`, `stdout`, `stderr` (raises
+  `subprocess.TimeoutExpired`); `desktop_guard()` → context manager, the real one
+  `preserved_desktop_state()`; `write_source_name(path, name)` (pyexiv2 in the script's process).
+- `paths(spawn)` → `{"profile": TEMP_ROOT/<spawn>/e2e_profile, "work": TEMP_ROOT/<spawn>/
+  e2e_work, "p2": <work>/p2, "p3": <work>/p3, "log": LOG_ROOT/<spawn>}`.
+- `child_env(work, base=None)`: a copy of `base` (default `os.environ`) with `TEMP` and `TMP`
+  = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` = `<work>\ipc`, and no `LANGUAGE`, `LC_ALL`,
+  `LC_MESSAGES`, `LANG` (S8, F-4, F-6).
+- `install_argv(installer, work)` (E-02), `uninstall_argv(work)` (E-11),
+  `client_argv(profile, *args)` = `[<install>\variety-cli.exe, --profile, <p>, *args]`;
+  `client(profile, work, *args) -> (rc, stdout, stderr)` through `run` with `child_env(work)`
+  and `CLIENT_TIMEOUT_S`.
+- `guard(install, profile, work, argv) -> str | None` (rule 32): a refusal text when `install`
+  is not `install_dir()`, `profile` or `work` is not inside `TEMP_ROOT` (path components, not
+  a string prefix), an `argv` item names `%LOCALAPPDATA%\Programs\Variety` or
+  `default_profile()` (case ignored), `install_dir()` exists (S14 S-2, E-01),
+  `UNINSTALL_KEY` exists, `start_menu_dir()` exists, or a `Variety*` value exists under
+  `RUN_KEY`; else None.
+- `main(argv)` refuses with exit 2 and a `refused:` line before `desktop_guard` and before any
+  `run` call; it creates nothing before `desktop_guard` is entered.
+- `seed_profile(profile, *, firstrun=True)`: `variety.conf` from
+  `tests/live/fixtures/live_variety.conf` with `quotes_enabled = True` and
+  `quotes_disabled_sources` = every name of `quote_source_names()` but `Local text files`,
+  joined by `|` (F-3; no key twice), a `[sources]` section with one enabled folder source at
+  `<profile>\images`; `images\wp_a.jpg`, `wp_b.jpg` (copies of `tests/fixtures/`) and
+  `wp_c.jpg` (a copy of `wp_a.jpg`; `write_source_name(<wp_c>, SOURCE_NAME)`); `.firstrun`
+  when `firstrun`; `.version` = `varietyconfig.get_version()`; `internet_enabled = False`
+  (P-S16-1, S16b: N9-5 allows no network).
+- `network_lines(lines) -> [str]` (P-S16-1): each log line holding `server_options_thread()`
+  or a URL, less the `load()`, `_walk_modules()` and `log_options()` lines; `main` records
+  them per log in the record (`network_lines`) and appends a `NET` FAIL entry when any.
+  `quote_source_names()` reads the `"name"` of each `get_info` under
+  `variety/plugins/builtin/quotes/*.py` at run time.
+- `I_CHECKS`: 25 dicts in survey order (`cr_scratch/step0_engineer_survey.md` §7) with `id`
+  `I-01`..`I-25`, `dest` (an option dest of `VarietyOptionParser`, `args` for the free
+  arguments), `args` (a list; `{profile}` is formatted at run time), `irreversible` (True for
+  `trash` only), `observable` (text). U9-16 read (S13): the engine writes no log line of its
+  own for I-11..I-14, I-19..I-22 (`variety/core/commands.py:323-333`, `:609-620`,
+  `variety/core/engine.py:1953-1963`, `:2008-2010`); the observables are the conf value
+  `options.write()` leaves (`change_enabled` for I-11..I-13, `quotes_change_enabled` for
+  I-22) and the `Calling do_set_wp` line (`variety/core/engine.py:1119`) after the
+  `Received command` line (`variety/core/commands.py:368`) for I-14, I-19..I-21.
+- `wait_log_line(read_log, after, pattern, *, quiet_s=1.5, limit_s=5, now, sleep)` -> (verdict,
+  found) (S14 S-1, log window rule): `read_log()` returns the log lines so far; first waits
+  until `quiet_s` pass with no new line holding `pattern`; then calls `after()` (the client
+  call, `(rc, stdout, stderr)`); a non-zero rc → `FAIL`, `exit <rc>`; else `PASS` when a line
+  holding `pattern` follows the first `Received command` line written after the call, within
+  `limit_s` of the call; else `FAIL` at `limit_s`. A `pattern` line written after the call
+  and before its `Received command` line does not count (the throttle's trailing call).
+- `run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=time.sleep,
+  windows=None, ...) -> [entry]`: the I-checks in run order (I-02..I-25, then I-01);
+  `client(args) -> (rc, stdout, stderr)` or raises `subprocess.TimeoutExpired`; I-04 is never
+  sent and reads `SKIPPED`; a client call that exits non-zero or times out makes the check
+  `FAIL`, `found` naming `exit <rc>` or `timeout`, before any observable is read. I-14,
+  I-19..I-21 go through `wait_log_line`; `read_log` defaults to the lines of
+  `<profile>\variety.log`; `windows(pid)` returns the visible top-level windows.
+- `check_run_value(profile, install) -> entry` (E-07): PASS when the value named
+  `autostart.value_name(profile, default_profile())` is REG_SZ
+  `"<install>\Variety.exe" --profile "<profile>"` and no value named `Variety` exists (F-2).
+- `observe_rotation(read, *, now=time.monotonic, sleep=time.sleep, limit_s=150, poll_s=5)`
+  → entry E-06: PASS when `read()` changes twice before `limit_s`.
+- `residue_checks()` → entries E-12 (Run key), E-13 (install folder), E-14
+  (`UNINSTALL_KEY`), E-15 (`start_menu_dir()`).
+- `entry(id, command, observable, expected, found, verdict)` → dict of those six keys;
+  `verdict` one of `PASS`, `FAIL`, `SKIPPED` (else `ValueError`).
+  `write_record(path, entries)` writes `{"checks": [...]}` as JSON. `exit_code(entries)`:
+  0 when every verdict is `PASS` or `SKIPPED`, else 1.
+"""
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import winreg
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from configobj import ConfigObj
+
+CLONE = Path(__file__).resolve().parents[2]
+SCRIPT = CLONE / "scripts" / "win" / "e2e_installed.py"
+FIXTURES = CLONE / "tests" / "fixtures"
+QUOTES = CLONE / "variety" / "plugins" / "builtin" / "quotes"
+LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
+SURVEY_DESTS = ["quit", "args", "set_options", "trash", "favorite", "movefavorite",
+                "set_wallpaper", "fast_forward", "next", "previous", "pause", "resume",
+                "toggle_pause", "toggle_no_effects", "history", "downloads", "selector",
+                "preferences", "quotes_fast_forward", "quotes_next", "quotes_previous",
+                "quotes_toggle_pause", "quotes_save_favorite", "show_meta", "show_current"]
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("e2e_installed_under_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _plugin_quote_names():
+    names = set()
+    for f in QUOTES.glob("*.py"):
+        names.update(re.findall(r'"name":\s*"([^"]+)"', f.read_text(encoding="utf-8")))
+    return names
+
+
+class FakeHost:
+    """HKCU keys and values for the two registry seams; `run` records every call."""
+
+    def __init__(self):
+        self.keys, self.values, self.calls = set(), {}, []
+        self.rc, self.timeout = 0, False
+
+    def reg_key_exists(self, sub):
+        return sub in self.keys
+
+    def reg_values(self, sub):
+        return dict(self.values.get(sub, {}))
+
+    def run(self, argv, env, timeout):
+        self.calls.append({"argv": list(argv), "env": dict(env), "timeout": timeout})
+        if self.timeout:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return SimpleNamespace(returncode=self.rc, stdout="", stderr="")
+
+
+@pytest.fixture
+def rig(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    e2e = _load()
+    host = FakeHost()
+    monkeypatch.setattr(e2e, "reg_key_exists", host.reg_key_exists)
+    monkeypatch.setattr(e2e, "reg_values", host.reg_values)
+    monkeypatch.setattr(e2e, "run", host.run)
+    monkeypatch.setattr(e2e, "write_source_name", lambda path, name: None)
+    prof = e2e.TEMP_ROOT / "S99" / "e2e_profile"
+    work = e2e.TEMP_ROOT / "S99" / "e2e_work"
+    return SimpleNamespace(e2e=e2e, host=host, tmp=tmp_path, prof=prof, work=work)
+
+
+def test_install_cmd(rig, monkeypatch):
+    """[install_cmd] E-02 and E-11 argv (no `/CURRENTUSER`, FC-13), `TEMP`/`TMP` under work;
+    each `variety-cli.exe` call carries `VARIETY_IPC_KEY_DIR` and no locale variable (F-4,
+    F-6), with the 30 s timeout."""
+    e2e, work = rig.e2e, rig.work
+    installer = rig.tmp / "VarietySetup-9.8.7.exe"
+    assert e2e.install_argv(installer, work) == [
+        str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=%s" % e2e.install_dir(),
+        "/LOG=%s" % (work / "install.log")]
+    assert e2e.uninstall_argv(work) == [
+        str(e2e.install_dir() / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES",
+        "/LOG=%s" % (work / "uninstall.log")]
+    for name in LOCALE_VARS:
+        monkeypatch.setenv(name, "en_US.UTF-8")
+    env = e2e.child_env(work)
+    assert env["TEMP"] == env["TMP"] == str(work / "tmp")
+    assert env["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
+    assert not [n for n in LOCALE_VARS if n in env]
+    assert e2e.client_argv(rig.prof, "--get") == [
+        str(e2e.install_dir() / "variety-cli.exe"), "--profile", str(rig.prof), "--get"]
+    e2e.client(rig.prof, work, "--get")
+    e2e.client(rig.prof, work, "--next")
+    assert len(rig.host.calls) == 2
+    for call in rig.host.calls:
+        assert call["argv"][0] == str(e2e.install_dir() / "variety-cli.exe")
+        assert call["env"]["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
+        assert not [n for n in LOCALE_VARS if n in call["env"]]
+        assert call["timeout"] == e2e.CLIENT_TIMEOUT_S == 30
+
+
+def test_refuse_dir(rig):
+    """[refuse_dir] rule 32: an install folder other than `%LOCALAPPDATA%\\Programs\\VarietyE2E`
+    is refused; the E2E-1 folder passes."""
+    e2e = rig.e2e
+    assert e2e.install_dir() == rig.tmp / "local" / "Programs" / "VarietyE2E"
+    assert e2e.guard(e2e.install_dir(), rig.prof, rig.work, []) is None
+    for bad in (rig.tmp / "local" / "Programs" / "Variety", rig.tmp / "elsewhere"):
+        reason = e2e.guard(bad, rig.prof, rig.work, [])
+        assert reason and "install" in reason.lower(), (bad, reason)
+
+
+def test_refuse_profile(rig):
+    """[refuse_profile] profile or work outside `C:\\Users\\<user>\\cr_tmp\\` → refused,
+    including a sibling folder whose name only starts with `cr_tmp` (W2-SE1 F-1)."""
+    e2e = rig.e2e
+    # Path.home() / "e2e_outside": the base temp itself lies under cr_tmp (TEMP ROOT rule)
+    outside = [Path.home() / "e2e_outside" / "p", Path.home() / "cr_tmp_x" / "S99" / "e2e_profile",
+               CLONE.parent / "cr_scratch" / "step9_logs" / "S99" / "e2e_profile"]
+    for bad in outside:
+        assert e2e.guard(e2e.install_dir(), bad, rig.work, []), bad
+        assert e2e.guard(e2e.install_dir(), rig.prof, bad, []), bad
+    assert e2e.paths("S99")["profile"] == rig.prof
+    assert e2e.paths("S99")["work"] == rig.work
+    assert e2e.paths("S99")["log"] == CLONE.parent / "cr_scratch" / "step9_logs" / "S99"
+
+
+def test_quinn_paths(rig):
+    """[quinn_paths] an argument naming `%LOCALAPPDATA%\\Programs\\Variety` or the default
+    profile (`%APPDATA%\\variety`), in any case, is refused; the E2E-1 folder is not either."""
+    e2e = rig.e2e
+    real_install = rig.tmp / "local" / "Programs" / "Variety"
+    assert e2e.default_profile() == rig.tmp / "roaming" / "variety"
+    assert e2e.install_dir() != real_install
+    for arg in (str(real_install), str(real_install).upper(), str(e2e.default_profile()),
+                "--profile=%s" % str(e2e.default_profile()).lower()):
+        assert e2e.guard(e2e.install_dir(), rig.prof, rig.work, ["--x", arg]), arg
+    assert e2e.guard(e2e.install_dir(), rig.prof, rig.work, [str(e2e.install_dir())]) is None
+
+
+def test_refuse_existing(rig, monkeypatch):
+    """[refuse_existing] a present uninstall key of `build.APP_ID`, Start menu folder `Variety`,
+    `Variety*` Run value or install folder `install_dir()` (S14 S-2) → `main` exits 2 with
+    `refused:` before `desktop_guard` and before any `run` call; a clean host passes the
+    guard (control: `desktop_guard` is entered)."""
+    e2e, host = rig.e2e, rig.host
+    spec = importlib.util.spec_from_file_location(
+        "build_for_e2e", CLONE / "packaging" / "windows" / "build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    assert e2e.UNINSTALL_KEY.endswith("\\" + build.APP_ID + "_is1")
+    monkeypatch.setattr(e2e, "TEMP_ROOT", rig.tmp / "cr_tmp")
+    installer = rig.tmp / "VarietySetup-9.8.7.exe"
+    installer.write_bytes(b"MZ")
+    entered = []
+
+    class Stop(Exception):
+        pass
+
+    def guard_cm():
+        entered.append(1)
+        raise Stop()
+
+    monkeypatch.setattr(e2e, "desktop_guard", guard_cm)
+    argv = ["--installer", str(installer), "--spawn", "S99"]
+    with pytest.raises(Stop):
+        e2e.main(argv)
+    assert entered == [1]
+    plants = [lambda: host.keys.add(e2e.UNINSTALL_KEY),
+              lambda: e2e.start_menu_dir().mkdir(parents=True),
+              lambda: host.values.setdefault(e2e.RUN_KEY, {}).update(
+                  {"Variety-0123456789abcdef": ('"x"', winreg.REG_SZ)}),
+              lambda: e2e.install_dir().mkdir(parents=True)]
+    for plant in plants:
+        host.keys.clear()
+        host.values.clear()
+        shutil.rmtree(rig.tmp / "roaming", ignore_errors=True)
+        shutil.rmtree(rig.tmp / "local", ignore_errors=True)
+        plant()
+        entered.clear()
+        host.calls.clear()
+        assert e2e.main(argv) == 2
+        assert entered == [] and host.calls == []
+        assert not (rig.tmp / "cr_tmp").exists()
+
+
+def test_profile_seed(rig):
+    """[profile_seed] conf with no key twice, quotes on, `quotes_disabled_sources` = every
+    quote source name but `Local text files` (F-3), one enabled folder source at `images`,
+    three fixture images with the `sourceName` written on `wp_c.jpg`, `.firstrun`, `.version`;
+    the E-17 profile has no `.firstrun`."""
+    from variety_lib import varietyconfig
+
+    e2e = rig.e2e
+    written = []
+    e2e.write_source_name = lambda path, name: written.append((Path(path).name, name))
+    names = _plugin_quote_names()
+    assert "Local text files" in names and len(names) == 6
+    assert set(e2e.quote_source_names()) == names
+    prof = e2e.seed_profile(rig.tmp / "p")
+    cfg = ConfigObj(str(prof / "variety.conf"), encoding="utf8", raise_errors=True)
+    assert cfg["quotes_enabled"] == "True"
+    assert set(cfg["quotes_disabled_sources"].split("|")) == names - {"Local text files"}
+    assert cfg["change_on_start"] == "False"
+    # P-S16-1: no network from the seeded profile (N9-5; `server_options_thread` returns when
+    # `internet_enabled` is off, `variety/core/engine.py:930`).
+    assert cfg["internet_enabled"] == "False"
+    sources = [v.split("|") for v in cfg["sources"].values()]
+    enabled = [s for s in sources if s[0] == "True"]
+    assert enabled == [["True", "folder", str(prof / "images")]]
+    assert sorted(p.name for p in (prof / "images").iterdir()) == [
+        "wp_a.jpg", "wp_b.jpg", "wp_c.jpg"]
+    assert (prof / "images" / "wp_c.jpg").read_bytes() == (FIXTURES / "wp_a.jpg").read_bytes()
+    assert (prof / "images" / "wp_b.jpg").read_bytes() == (FIXTURES / "wp_b.jpg").read_bytes()
+    assert written == [("wp_c.jpg", e2e.SOURCE_NAME)]
+    assert (prof / ".firstrun").is_file()
+    assert (prof / ".version").read_text(encoding="utf-8") == varietyconfig.get_version()
+    p3 = e2e.seed_profile(rig.tmp / "p3", firstrun=False)
+    assert not (p3 / ".firstrun").exists() and (p3 / "variety.conf").is_file()
+    cfg3 = ConfigObj(str(p3 / "variety.conf"), encoding="utf8", raise_errors=True)
+    assert cfg3["internet_enabled"] == "False"
+
+
+def test_run_value(rig):
+    """[run_value] (S8, F-2) E-07 passes on `Variety-<profile id>` =
+    `"<E2E-1>\\Variety.exe" --profile "<p>"` REG_SZ, and fails on a value named `Variety`, on
+    REG_EXPAND_SZ, and when a `Variety` value sits beside the right one."""
+    from variety.platform.windows import autostart
+
+    e2e = rig.e2e
+    inst = e2e.install_dir()
+    name = autostart.value_name(rig.prof, e2e.default_profile())
+    assert name.startswith("Variety-")
+    data = '"%s" --profile "%s"' % (inst / "Variety.exe", rig.prof)
+    cases = [({name: (data, winreg.REG_SZ)}, "PASS"),
+             ({"Variety": (data, winreg.REG_SZ)}, "FAIL"),
+             ({name: (data, winreg.REG_EXPAND_SZ)}, "FAIL"),
+             ({name: (data, winreg.REG_SZ), "Variety": (data, winreg.REG_SZ)}, "FAIL"),
+             ({}, "FAIL")]
+    for values, want in cases:
+        rig.host.values = {e2e.RUN_KEY: values}
+        found = e2e.check_run_value(rig.prof, inst)
+        assert found["id"] == "E-07" and found["verdict"] == want, (values, found)
+
+
+def test_checks_25(rig):
+    """[checks_25] 25 I-checks in survey order whose dests are the 24 option dests of
+    `VarietyOptionParser` less the startup flags, plus the free arguments; `trash` alone
+    irreversible; each check's args set its dest; U9-16 observables as read at S13."""
+    from variety.VarietyOptionParser import parse_options
+
+    checks = rig.e2e.I_CHECKS
+    options, _args = parse_options([])
+    dests = set(vars(options)) - {"profile", "verbose"}
+    assert len(dests) == 24
+    assert len(checks) == 25
+    assert [c["id"] for c in checks] == ["I-%02d" % i for i in range(1, 26)]
+    assert [c["dest"] for c in checks] == SURVEY_DESTS
+    assert set(SURVEY_DESTS) == dests | {"args"}
+    assert [c["id"] for c in checks if c["irreversible"]] == ["I-04"]
+    for c in checks:
+        args = [a.format(profile="P") for a in c["args"]]
+        assert c["observable"], c["id"]
+        if c["dest"] == "args":
+            assert args and not args[0].startswith("-"), c
+            continue
+        parsed, _ = parse_options(["--profile", "P"] + args)
+        assert getattr(parsed, c["dest"]), c
+    obs = {c["id"]: c["observable"] for c in checks}
+    for cid in ("I-11", "I-12", "I-13"):
+        assert "change_enabled" in obs[cid] and "quotes_change_enabled" not in obs[cid], cid
+    assert "quotes_change_enabled" in obs["I-22"]
+    for cid in ("I-14", "I-19", "I-20", "I-21"):
+        assert "do_set_wp" in obs[cid], cid
+
+
+def test_log_window(rig):
+    """[log_window] (S14 S-1) `wait_log_line` on a fake log and clock: a `Calling do_set_wp`
+    line after the call but before its `Received command` line does not count; a line during
+    the quiet wait delays the send; a line after the `Received command` line inside 5 s →
+    PASS; none → FAIL at 5 s; a client exit 2 → FAIL `exit 2`. `run_ipc` sends each of I-14,
+    I-19..I-21 only after the check before it returned, and credits a line to its own call."""
+    e2e = rig.e2e
+    pat = "Calling do_set_wp"
+
+    def scenario(before, after_send, rc=0):
+        clock = {"t": 0.0}
+        log = list(before)
+        sent = []
+
+        def read_log():
+            return [ln for t, ln in sorted(log, key=lambda x: x[0]) if t <= clock["t"]]
+
+        def send():
+            sent.append(clock["t"])
+            log.extend((clock["t"] + dt, ln) for dt, ln in after_send)
+            return rc, "", ""
+
+        def sleep(s):
+            clock["t"] += s
+
+        verdict, found = e2e.wait_log_line(read_log, send, pat,
+                                           now=lambda: clock["t"], sleep=sleep)
+        return verdict, found, sent, clock["t"]
+
+    recv = "INFO: t: process_command() 'Received command: [\"--quotes-next\"]'"
+    wp = "INFO: t: do_set_wp() 'Calling do_set_wp with x.jpg, time: 1'"
+    verdict, _f, sent, t = scenario([], [(0.05, wp), (0.2, recv)])
+    assert verdict == "FAIL" and t - sent[0] >= 5
+    verdict, _f, sent, t = scenario([(0.0, wp), (1.0, wp)], [(0.1, recv), (0.4, wp)])
+    assert verdict == "PASS" and sent[0] >= 2.5
+    verdict, _f, sent, t = scenario([], [(0.1, recv), (1.2, wp)])
+    assert verdict == "PASS" and sent[0] >= 1.5 and t - sent[0] < 5
+    verdict, _f, sent, t = scenario([], [(0.1, recv)])
+    assert verdict == "FAIL" and t - sent[0] >= 5
+    verdict, found, sent, t = scenario([], [(0.1, recv), (0.3, wp)], rc=2)
+    assert verdict == "FAIL" and "exit 2" in found
+
+    clock = {"t": 0.0}
+    log, calls = [], []
+    writes = {"--quotes-next"}
+
+    def read_log():
+        return [ln for t, ln in log if t <= clock["t"]]
+
+    def sleep(s):
+        clock["t"] += s
+
+    def client(args):
+        calls.append((clock["t"], list(args)))
+        log.append((clock["t"], "INFO: t: process_command() 'Received command: %s'" % args))
+        if writes.intersection(args):
+            log.append((clock["t"] + 0.3, wp))
+        return 0, "", ""
+
+    prof = e2e.seed_profile(rig.tmp / "p")
+    entries = e2e.run_ipc(prof, rig.tmp / "w", client, read_log=read_log,
+                          now=lambda: clock["t"], sleep=sleep, windows=lambda pid: [])
+    got = {x["id"]: x["verdict"] for x in entries}
+    assert got["I-20"] == "PASS"
+    assert [got[c] for c in ("I-14", "I-19", "I-21")] == ["FAIL"] * 3
+    flags = {"I-14": "--toggle-no-effects", "I-19": "--quotes-fast-forward",
+             "I-20": "--quotes-next", "I-21": "--quotes-previous"}
+    times = {cid: [t for t, a in calls if flag in a] for cid, flag in flags.items()}
+    assert all(len(v) == 1 for v in times.values()), times
+    assert times["I-20"][0] - times["I-19"][0] >= 5, times
+    assert times["I-21"][0] - times["I-20"][0] >= 0.3 + 1.5, times
+
+
+def test_stopped_instance(rig):
+    """[stopped_instance] known-bad unit rule (ruled S1): a client that exits 2 or times out
+    → every I-check FAIL with `exit 2` or `timeout` in `found`; I-04 SKIPPED and never sent;
+    run order ends with I-01."""
+    e2e = rig.e2e
+    prof = e2e.seed_profile(rig.tmp / "p")
+    for mode, word in (("exit", "exit 2"), ("timeout", "timeout")):
+        sent = []
+
+        def client(args, mode=mode):
+            sent.append(list(args))
+            if mode == "timeout":
+                raise subprocess.TimeoutExpired(["variety-cli.exe"] + list(args), 30)
+            return 2, "", "no running instance"
+
+        entries = e2e.run_ipc(prof, rig.tmp / "w", client)
+        ids = [x["id"] for x in entries]
+        assert sorted(ids) == ["I-%02d" % i for i in range(1, 26)] and ids[-1] == "I-01"
+        for x in entries:
+            if x["id"] == "I-04":
+                assert x["verdict"] == "SKIPPED", x
+            else:
+                assert x["verdict"] == "FAIL" and word in x["found"], x
+        assert not [a for a in sent if "--trash" in a]
+        assert len(sent) >= 24
+
+
+@pytest.mark.parametrize("kind,cid", [("run_value", "E-12"), ("folder", "E-13"),
+                                      ("key", "E-14"), ("start_menu", "E-15")])
+def test_residue(rig, kind, cid):
+    """[residue] ×4: a leftover `Variety*` Run value, install folder, uninstall key or Start
+    menu folder → that check FAIL and the others PASS; `exit_code` 1 (clean host → 0)."""
+    e2e, host = rig.e2e, rig.host
+    clean = e2e.residue_checks()
+    assert [x["id"] for x in clean] == ["E-12", "E-13", "E-14", "E-15"]
+    assert {x["verdict"] for x in clean} == {"PASS"} and e2e.exit_code(clean) == 0
+    if kind == "run_value":
+        host.values = {e2e.RUN_KEY: {"Variety-0123456789abcdef": ('"x"', winreg.REG_SZ),
+                                     "OneDrive": ('"y"', winreg.REG_SZ)}}
+    elif kind == "folder":
+        e2e.install_dir().mkdir(parents=True)
+    elif kind == "key":
+        host.keys.add(e2e.UNINSTALL_KEY)
+    else:
+        e2e.start_menu_dir().mkdir(parents=True)
+    found = {x["id"]: x["verdict"] for x in e2e.residue_checks()}
+    assert found == {i: ("FAIL" if i == cid else "PASS") for i in found}
+    assert e2e.exit_code(e2e.residue_checks()) == 1
+
+
+def test_rotation(rig):
+    """[rotation] fake clock: two changes inside 150 s → E-06 PASS before the limit; one
+    change, or changes after 150 s → FAIL at the limit."""
+    e2e = rig.e2e
+
+    def observe(change_times):
+        clock = {"t": 0.0}
+
+        def read():
+            return "img%d" % sum(1 for c in change_times if clock["t"] >= c)
+
+        def sleep(s):
+            clock["t"] += s
+
+        found = e2e.observe_rotation(read, now=lambda: clock["t"], sleep=sleep)
+        return found, clock["t"]
+
+    found, t = observe([40, 100])
+    assert found["id"] == "E-06" and found["verdict"] == "PASS" and t <= 105
+    found, t = observe([40])
+    assert found["verdict"] == "FAIL" and t >= 150
+    found, t = observe([160, 170])
+    assert found["verdict"] == "FAIL" and t < 160
+
+
+def test_report(rig):
+    """[report] each record entry holds exactly id, command, observable, expected, found,
+    verdict; the JSON record round-trips; a verdict outside PASS/FAIL/SKIPPED raises;
+    `exit_code` is 1 only with a FAIL."""
+    e2e = rig.e2e
+    entries = [e2e.entry("E-02", "setup /VERYSILENT", "exit code", "0", "0", "PASS"),
+               e2e.entry("I-04", "--trash", "Recycle Bin", "E2T-01", "skipped", "SKIPPED")]
+    path = rig.tmp / "record.json"
+    e2e.write_record(path, entries)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["checks"] == entries
+    for item in data["checks"]:
+        assert set(item) == {"id", "command", "observable", "expected", "found", "verdict"}
+    with pytest.raises(ValueError):
+        e2e.entry("E-03", "c", "o", "e", "f", "MAYBE")
+    assert e2e.exit_code(entries) == 0
+    assert e2e.exit_code(entries + [e2e.entry("E-13", "c", "o", "e", "f", "FAIL")]) == 1
+    assert os.path.isfile(path)
+    # P-S16-1: `network_lines(lines)` returns each log line that records an outbound fetch
+    # (a `server_options_thread` line, or a URL outside plugin-info and option-dump lines).
+    log = [
+        "INFO: t: load() 'Jumble found plugin class: {'description': 'see https://x.org'}'",
+        "INFO: t: log_options() 'slideshow_sources = https://example.org/feed'",
+        "INFO: t: server_options_thread() 'Fetching server options from https://raw."
+        "githubusercontent.com/v.json'",
+        "INFO: t: fetch() 'Fetching https://wallhaven.cc/api/v1/search'",
+        "INFO: t: dispatch() 'Received command: ['--get']'",
+    ]
+    assert e2e.network_lines(log) == log[2:4]
+    assert e2e.network_lines(log[:2] + log[4:]) == []
