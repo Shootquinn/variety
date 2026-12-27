@@ -15,7 +15,8 @@ E-08 inside I-18), E-10, E-17; then always E-11 uninstall, E-12..E-15 residue, E
 `--known-bad stopped`: install, no start, I-25, I-09, I-03 through the client, then uninstall.
 
 Every child gets `child_env(work)`: `TEMP`/`TMP` = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` =
-`<work>\ipc`, no locale variable, no `QT_QPA_PLATFORM` (native platform). Exit 0 when every
+`<work>\ipc`, no locale variable, no `QT_QPA_PLATFORM` (native platform), no `VARIETY_PLATFORM`
+(a pytest process sets it to `fake`, `tests/conftest.py:13`). Exit 0 when every
 check is PASS or SKIPPED, 1 on a FAIL, 2 on a refusal or a desktop refusal on enter.
 The full interface is in `tests/checks/test_e2e_installed.py` and
 `tests/live/test_e2e_installed.py` (docstrings).
@@ -72,6 +73,8 @@ CONF_WAIT_S = 5
 POLL_S = 0.25
 LOAD_GUARD_S = 1.5
 LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
+# P-S17-1 (S17b): the fake-platform variables `tests/conftest.py` sets in a pytest process.
+TEST_ENV_VARS = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
 SOURCE_NAME = "variety-e2e-source"
 NOTICES = "THIRD_PARTY_NOTICES.txt"
 WP_PATTERN = "Calling do_set_wp"
@@ -156,7 +159,7 @@ def write_source_name(path, name):
 def child_env(work, base=None):
     env = dict(os.environ if base is None else base)
     for name in list(env):
-        if name.upper() in LOCALE_VARS or name.upper() == "QT_QPA_PLATFORM":
+        if name.upper() in LOCALE_VARS or name.upper() in TEST_ENV_VARS:
             del env[name]
     work = Path(work)
     env["TEMP"] = env["TMP"] = str(work / "tmp")
@@ -1114,6 +1117,20 @@ def _copy_log(profile, dest):
         shutil.copyfile(src, dest)
         return True
     return False
+
+
+def e2t_finish(process, profile, work, spawn):
+    """E2T-01 end (P-S17-3, S17b): I-01 when started, the app log kept before cleanup, E-11,
+    E-12..E-15, E-16. Returns (entries, kept path or None)."""
+    entries = []
+    if process is not None:
+        entries.append(stop(process, profile, work))
+    kept = Path(LOG_ROOT) / spawn / "e2t_variety.log"
+    kept = kept if _copy_log(profile, kept) else None
+    entries.append(uninstall(work))
+    entries.extend(residue_checks())
+    entries.append(cleanup(spawn))
+    return entries, kept
 
 
 def _fail(cid, reason):

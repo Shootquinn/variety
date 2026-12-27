@@ -18,7 +18,11 @@ Interface fixed by this red stage (DECLARED, S13):
   e2e_work, "p2": <work>/p2, "p3": <work>/p3, "log": LOG_ROOT/<spawn>}`.
 - `child_env(work, base=None)`: a copy of `base` (default `os.environ`) with `TEMP` and `TMP`
   = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` = `<work>\ipc`, and no `LANGUAGE`, `LC_ALL`,
-  `LC_MESSAGES`, `LANG` (S8, F-4, F-6).
+  `LC_MESSAGES`, `LANG` (S8, F-4, F-6), and no `TEST_ENV_VARS` = (`QT_QPA_PLATFORM`,
+  `VARIETY_PLATFORM`), the fake-platform variables of `tests/conftest.py` (P-S17-1, S17b).
+- `e2t_finish(process, profile, work, spawn) -> (entries, kept)` (P-S17-3, S17b): the E2T-01
+  end: I-01 `stop` when `process` is not None, `<profile>\variety.log` copied to
+  `LOG_ROOT\<spawn>\e2t_variety.log` (`kept`, None when absent), E-11, E-12..E-15, E-16.
 - `install_argv(installer, work)` (E-02), `uninstall_argv(work)` (E-11),
   `client_argv(profile, *args)` = `[<install>\variety-cli.exe, --profile, <p>, *args]`;
   `client(profile, work, *args) -> (rc, stdout, stderr)` through `run` with `child_env(work)`
@@ -182,6 +186,83 @@ def test_install_cmd(rig, monkeypatch):
         assert call["env"]["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
         assert not [n for n in LOCALE_VARS if n in call["env"]]
         assert call["timeout"] == e2e.CLIENT_TIMEOUT_S == 30
+
+
+def test_child_env_test_vars(rig, monkeypatch):
+    """[child_env_test_vars] (P-S17-1, S17b): the variables `tests/conftest.py` sets for the
+    fake platform (`VARIETY_PLATFORM`, `QT_QPA_PLATFORM`) never reach an installed exe. Under
+    pytest `os.environ` holds `VARIETY_PLATFORM=fake` (`tests/conftest.py:13`); `child_env`,
+    the `--get` client call and the `Variety.exe` start (`_popen`) carry neither variable."""
+    e2e, work = rig.e2e, rig.work
+    fake_vars = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
+    assert os.environ.get("VARIETY_PLATFORM") == "fake"
+    e2e.client(rig.prof, work, "--get")
+    assert rig.host.calls[-1]["env"].get("VARIETY_PLATFORM") is None
+    for env in (e2e.child_env(work),
+                e2e.child_env(work, {"VARIETY_PLATFORM": "fake", "qt_qpa_platform": "offscreen",
+                                     "PATH": "x"})):
+        assert not [n for n in env if n.upper() in fake_vars]
+        assert env["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
+    assert e2e.TEST_ENV_VARS == fake_vars
+    started = []
+
+    def fake_popen(argv, **kw):
+        started.append(kw["env"])
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(e2e.subprocess, "Popen", fake_popen)
+    e2e._popen([e2e.install_dir() / "Variety.exe", "--profile", rig.prof], work)
+    assert len(started) == 1
+    assert not [n for n in started[0] if n.upper() in e2e.TEST_ENV_VARS]
+
+
+def test_e2t_finish(rig, monkeypatch):
+    """[e2t_finish] (P-S17-3, S17b): `e2t_finish(process, profile, work, spawn)` stops the
+    started process (none → no stop), copies `<profile>\\variety.log` to
+    `LOG_ROOT\\<spawn>\\e2t_variety.log` before uninstall and cleanup, then uninstalls, reads
+    E-12..E-15 and cleans up; returns `(entries, kept)`, `kept` the copy path or None when the
+    profile holds no log."""
+    e2e = rig.e2e
+    logs, prof, work = rig.tmp / "logs", rig.tmp / "prof", rig.tmp / "work"
+    monkeypatch.setattr(e2e, "LOG_ROOT", logs)
+    order = []
+
+    def mark(cid):
+        return e2e.entry(cid, "-", "-", "-", "-", "PASS")
+
+    def fake_cleanup(spawn):
+        order.append(("cleanup", (logs / spawn / "e2t_variety.log").is_file()))
+        shutil.rmtree(prof, ignore_errors=True)
+        return mark("E-16")
+
+    monkeypatch.setattr(e2e, "stop", lambda p, pr, w: order.append("stop") or mark("I-01"))
+    monkeypatch.setattr(e2e, "uninstall", lambda w: order.append("uninstall") or mark("E-11"))
+    monkeypatch.setattr(e2e, "residue_checks", lambda: order.append("residue") or [mark("E-12")])
+    monkeypatch.setattr(e2e, "cleanup", fake_cleanup)
+    prof.mkdir(parents=True)
+    (prof / "variety.log").write_text("line 1\nheadless: profile\n", encoding="utf-8")
+    entries, kept = e2e.e2t_finish(object(), prof, work, "S99")
+    assert order == ["stop", "uninstall", "residue", ("cleanup", True)]
+    assert [x["id"] for x in entries] == ["I-01", "E-11", "E-12", "E-16"]
+    assert kept == logs / "S99" / "e2t_variety.log"
+    assert kept.read_text(encoding="utf-8") == "line 1\nheadless: profile\n"
+    order.clear()
+    entries, kept = e2e.e2t_finish(None, prof, work, "S98")
+    assert order == ["uninstall", "residue", ("cleanup", False)]
+    assert kept is None
+
+
+def test_e2t_timeout():
+    """[e2t_timeout] (P-S17-2, S17b): E2T-01 carries its own `@pytest.mark.timeout(300)`, so
+    the `pytest.ini` 60 s thread timeout cannot end it before the uninstall and the desktop
+    restore."""
+    spec = importlib.util.spec_from_file_location(
+        "e2t_under_test", CLONE / "tests" / "live" / "test_e2e_installed.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    marks = [m for m in getattr(module.test_e2e_trash_installed, "pytestmark", [])
+             if m.name == "timeout"]
+    assert [m.args for m in marks] == [(300,)]
 
 
 def test_refuse_dir(rig):

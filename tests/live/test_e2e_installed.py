@@ -13,7 +13,11 @@ Interface used, beyond the E2E-01 docstring (DECLARED, S13): `install(installer,
 entry E-02; `start(profile, work)` → the `Variety.exe` process once `--get` exits 0 (60 s,
 else `RuntimeError` with the process ended); `stop(process, profile, work)` → entry I-01
 (`--quit`, exit in 20 s, else killed and FAIL); `uninstall(work)` → entry E-11;
-`cleanup(spawn)` → entry E-16. The fixture copy is
+`cleanup(spawn)` → entry E-16; `e2t_finish(process, profile, work, spawn)` runs I-01 (when
+started), keeps `<profile>\variety.log` as `<LOG_ROOT>\<spawn>\e2t_variety.log`, then E-11,
+E-12..E-15, E-16 (P-S17-3, S17b). `child_env` drops `VARIETY_PLATFORM` and `QT_QPA_PLATFORM`
+(P-S17-1, S17b). The node carries `@pytest.mark.timeout(300)` (P-S17-2, S17b); the
+`pytest.ini` 60 s thread timeout would end it before the uninstall. The fixture copy is
 `<profile>\images\variety-test-trash-<uuid4>.jpg`; it stays in the Recycle Bin.
 """
 
@@ -56,6 +60,7 @@ def _matches(names, name):
     return sum(1 for n in names if n in (name, name[:-4]))
 
 
+@pytest.mark.timeout(300)
 def test_e2e_trash_installed(desktop_state):
     """E2T-01: install, start, `--set` the uuid-named copy, `--trash`; the file leaves
     `images` in 10 s and the Recycle Bin gains one item of that name; uninstall; E-12..E-16
@@ -104,11 +109,9 @@ def test_e2e_trash_installed(desktop_state):
               % (name, before, after))
         assert after - before == 1
     finally:
-        if process is not None:
-            entries.append(e2e.stop(process, profile, p["work"]))
-        entries.append(e2e.uninstall(p["work"]))
-        entries.extend(e2e.residue_checks())
-        entries.append(e2e.cleanup(spawn))
+        end, kept = e2e.e2t_finish(process, profile, p["work"], spawn)
+        entries.extend(end)
+        print("E2T-01 app log kept: %s" % kept)
         for item in entries:
             print("E2T-01 %s %s: %s" % (item["id"], item["verdict"], item["found"]))
     failed = [x["id"] for x in entries if x["verdict"] != "PASS"]
