@@ -549,6 +549,51 @@ def test_log_window(rig):
     assert times["I-21"][0] - times["I-20"][0] >= 0.3 + 1.5, times
 
 
+def test_i02_pause(rig):
+    """[i02_pause] (FIX-S20-6, P-S16b-3): I-02 sends `--pause` before its `--set`, and
+    `--resume` after its last `--get`, before I-03's `--set-option change_interval 60`; with
+    the `--set` call erroring, `--resume` is still sent before I-03."""
+    e2e = rig.e2e
+    prof = e2e.seed_profile(rig.tmp / "p")
+    target = str(prof / "images" / "wp_c.jpg")
+    setup = str(prof / "images" / "wp_a.jpg")
+
+    def run(set_rc):
+        clock = {"t": 0.0}
+        log, calls, cur = [], [], {"wp": ""}
+
+        def sleep(s):
+            clock["t"] += s
+
+        def client(args):
+            calls.append(list(args))
+            if args[0] == "--set":
+                if set_rc:
+                    return set_rc, "", "set failed"
+                cur["wp"] = args[1]
+            elif args == [target]:
+                log.append("INFO: t: f() 'Adding fetched file %s'" % target)
+            elif args == ["--next"]:
+                cur["wp"] = target
+            elif args == ["--get"]:
+                return 0, cur["wp"] + "\n", ""
+            return 0, "", ""
+
+        e2e.run_ipc(prof, rig.tmp / "w", client, read_log=lambda: list(log),
+                    now=lambda: clock["t"], sleep=sleep, windows=lambda pid: [])
+        end = calls.index(["--set-option", "change_interval", "60"])
+        return calls[:end]
+
+    seq = run(0)
+    assert seq[0] == ["--pause"] and seq[1] == ["--set", setup], seq
+    assert seq[-1] == ["--resume"] and seq[-2] == ["--get"], seq
+    assert [c for c in seq[2:-1] if c != ["--get"]] == [[target], ["--next"]], seq
+    assert seq[2] == ["--get"], seq
+    assert seq.count(["--pause"]) == 1 and seq.count(["--resume"]) == 1
+    seq = run(2)
+    assert seq == [["--pause"], ["--set", setup], ["--resume"]], seq
+
+
 def test_stopped_instance(rig):
     """[stopped_instance] known-bad unit rule (ruled S1): a client that exits 2 or times out
     → every I-check FAIL with `exit 2` or `timeout` in `found`; I-04 SKIPPED and never sent;

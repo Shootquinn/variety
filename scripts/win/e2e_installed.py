@@ -766,24 +766,36 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
             # e2 the E-06 rotation had set wp_c.jpg 2.4 s before the queue call, so nothing
             # was inserted and `--next` picked wp_b.jpg. The e2e sets wp_a.jpg first and sends
             # `--next` only after the `Adding fetched file <target>` line.
+            # FIX-S20-6 (P-S16b-3): rotation paused around the queue call; `--resume` is
+            # sent on every path before I-03. `next_wallpaper` is a manual change and runs
+            # while paused.
             target = profile / "images" / "wp_c.jpg"
             setup = profile / "images" / "wp_a.jpg"
-            so, err = call(["--set", str(setup)])
-            if err:
-                out.append(mk(cid, str(target), "--set %s: %s" % (setup, err), False))
-                continue
-            poll(lambda: _norm(get()) == _norm(setup), WINDOW_WAIT_S)
-            mark = len(read_log())
-            so, err = call([str(target)])
-            if not err:
-                added = "Adding fetched file %s" % target
-                poll(lambda: any(added in ln for ln in read_log()[mark:]), CONF_WAIT_S)
-                so, err = call(["--next"])
-            if err:
-                out.append(mk(cid, str(target), err, False))
-                continue
-            got = poll(lambda: _norm(get()) == _norm(target), WINDOW_WAIT_S)
-            out.append(mk(cid, str(target), "--get %s" % get(), bool(got)))
+            _so, perr = call(["--pause"])
+            try:
+                so, err = call(["--set", str(setup)])
+                if err:
+                    out.append(mk(cid, str(target), "--set %s: %s" % (setup, err), False))
+                    continue
+                poll(lambda: _norm(get()) == _norm(setup), WINDOW_WAIT_S)
+                mark = len(read_log())
+                so, err = call([str(target)])
+                if not err:
+                    added = "Adding fetched file %s" % target
+                    poll(lambda: any(added in ln for ln in read_log()[mark:]), CONF_WAIT_S)
+                    so, err = call(["--next"])
+                if err:
+                    out.append(mk(cid, str(target), err, False))
+                    continue
+                got = poll(lambda: _norm(get()) == _norm(target), WINDOW_WAIT_S)
+                found = "--get %s" % get()
+                if perr:
+                    found += "; --pause %s" % perr
+                out.append(mk(cid, str(target), found, bool(got)))
+            finally:
+                _so, rerr = call(["--resume"])
+                if rerr and out and out[-1]["id"] == cid:
+                    out[-1]["found"] += "; --resume %s" % rerr
         elif cid == "I-03":
             so, err = call(["--set-option", "change_interval", "60"])
             if err:
