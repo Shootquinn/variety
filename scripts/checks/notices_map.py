@@ -46,7 +46,8 @@ OFFER = (
     "cost of physically performing source distribution, a complete machine-readable copy of "
     "the corresponding source code of each GPL and LGPL component listed above, at the version "
     "listed, on a medium customarily used for software interchange. The source locations "
-    "above name the exact tag or commit. [Q-30]: the wording and the party this offer names "
+    "above name the exact version: a tag, a commit or a versioned release archive. [Q-30]: "
+    "the wording and the party this offer names "
     "wait on Quinn's answer at the Step 9 gate.")
 
 
@@ -129,8 +130,9 @@ def render(rows, mapping, bundle, mapdir):
     out, written = [], {}
     out.append("Third-party notices for Variety for Windows")
     out.append("")
-    out.append("Each section names a component of this program, its license, the files of this "
-               "program it covers, and the license and notice texts its terms require.")
+    out.append("Each section names a component of this program, its license, the binary files "
+               "(EXE, DLL, PYD) of this program it covers (a component carried as Python modules "
+               "or data files names none), and the license and notice texts its terms require.")
     out.append("")
     for comp, row in _components(rows):
         out.append("=== %s ===" % comp)

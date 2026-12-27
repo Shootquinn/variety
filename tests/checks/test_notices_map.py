@@ -71,6 +71,23 @@ REQUIRED = {
     "bootloader": r"\bbootloader\b", "Universal CRT": r"\bucrt\b|universal crt",
     "libmpdec": r"\blibmpdec\b", "Zstandard": r"\bzstandard\b",
 }
+# S14 REBIND (FIX-S14-3, `[9.2a] fix 2`; S13f FC9-1..FC9-5, FC9-8; P-S15-1): component regex →
+# regexes over the notice file names its rows carry, and → license tokens its rows hold.
+REQUIRED_NOTICES = {
+    r"(^|[^y])exiv2\b": [r"zlib", r"xmp", r"inih"],
+    r"\blxml\b": [r"elementtree", r"cpython_LICENSE"],
+    r"\bmesa\b": [r"llvm"],
+    r"^qt\b": [r"qt_third_party"],
+}
+REQUIRED_LICENSE = {
+    r"(^|[^y])exiv2\b": ["Zlib"],
+    r"\blxml\b": ["PSF-2.0"],
+    r"\bmesa\b": ["NCSA"],
+    r"\bbootloader\b": ["Apache-2.0"],
+    r"\bimagemagick\b": ["LGPL-2.0", "MPL-1.1"],
+}
+NO_SUFFIX = (r"\bimagemagick\b", r"\blxml\b")  # license fields with no -or-later, no -only
+LIBICONV_URL = re.compile(r"https?://\S*libiconv-\d+(\.\d+)+\.tar\.gz")
 
 
 def _has_tag(source):
@@ -201,7 +218,10 @@ def test_ntc01_components():
     `requirements-windows.txt`, the bootloader row on both exes; every line of the fixture list
     (82, P-S11-1) mapped; every non-bundle notice file present; no catch-all pattern (S8 T-4;
     known-bad in the node: a planted final `*` or `_internal/*.dll` row is caught, a pattern
-    holding `/` after `*` is not)."""
+    holding `/` after `*` is not). REBIND S14 (FIX-S14-3; P-S15-1): the rows of each
+    `REQUIRED_NOTICES` component carry a notice file per name regex, the rows of each
+    `REQUIRED_LICENSE` component hold each token, and the ImageMagick and lxml license fields
+    hold no `-or-later` and no `-only`."""
     nm = _load()
     rows = nm.read_map(REAL_MAP)
     comps = [r["component"] for r in rows]
@@ -229,6 +249,24 @@ def test_ntc01_components():
               if e and not e.startswith("bundle:") and not (REAL_MAP.parent / e).is_file()]
     assert absent == [], absent
 
+    def rows_of(rx):
+        found = [r for r in rows if re.search(rx, r["component"], re.I)]
+        assert found, rx
+        return found
+
+    lacking = [(r["component"], n) for rx, names in REQUIRED_NOTICES.items()
+               for r in rows_of(rx) for n in names
+               if not any(re.search(n, e.rsplit("/", 1)[-1], re.I)
+                          for e in r["notices"].split(";"))]
+    assert lacking == [], lacking
+    tokens = [(r["component"], t) for rx, want in REQUIRED_LICENSE.items()
+              for r in rows_of(rx) for t in want
+              if not re.search(r"(^|[\s(])%s($|[\s)])" % re.escape(t), r["license"])]
+    assert tokens == [], tokens
+    suffixed = [r["component"] for rx in NO_SUFFIX for r in rows_of(rx)
+                if re.search(r"-only|-or-later", r["license"])]
+    assert suffixed == [], suffixed
+
 
 def test_ntc01_fc27(rig):
     """[fc27] the Qt section of the written file holds the replaceability statement."""
@@ -245,18 +283,28 @@ def test_ntc01_source_offer(rig):
     """[source_offer] each GPL or LGPL row of the real map has a source URL with a tag or a
     7-to-40-hex commit in the URL path (S8 T-5; known-bad in the node: the LGPL text URL
     `https://www.gnu.org/licenses/lgpl-3.0.txt` has no tag); the written section lists each GPL
-    row's source and holds `[Q-30]`."""
+    row's source and holds `[Q-30]`. REBIND S14 (FC9-6, FC9-11; P-S15-2): with the real lxml
+    row added to the fixture map, the section lists that row, holds a versioned libiconv
+    `.tar.gz` URL and holds no "exact tag or commit"."""
     nm, p, run = rig
     bad = [(r["component"], r["source"]) for r in nm.read_map(REAL_MAP) if "GPL" in r["license"]
            and not _has_tag(r["source"])]
     assert bad == [], bad
     assert not _has_tag("https://www.gnu.org/licenses/lgpl-3.0.txt")
     assert _has_tag("https://github.com/Exiv2/exiv2/tree/v0.28.9")
+    # S14 REBIND (FC9-6, FC9-11; P-S15-2): the real lxml row joins the fixture map
+    lxml = next(r for r in nm.read_map(REAL_MAP) if r["component"].startswith("lxml"))
+    with open(p["map"], "a", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerow(["_internal/lxml/*", lxml["component"], lxml["license"],
+                                "notices/psf.txt", lxml["source"]])
     rc, out = run()
     assert rc == 0, out
     offer = _sections(p["out"].read_text(encoding="utf-8")).get("Source offer")
     assert offer is not None, "no Source offer section"
     assert "[Q-30]" in offer
+    assert "exact tag or commit" not in offer, offer
+    assert "%s: %s" % (lxml["component"], lxml["source"]) in offer
+    assert LIBICONV_URL.search(offer), offer
     for row in FIX_ROWS:
         line = "%s: %s" % (row[1], row[4])
         assert (line in offer) == ("GPL" in row[2]), line
