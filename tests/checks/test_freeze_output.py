@@ -34,6 +34,11 @@ these nodes: `pyz_modules(exe) -> set` (module names of the PYZ inside the exe) 
   `unpinned root: <name> (<n> modules)`.
 - [pycache] any path under `_internal/variety/` with a `__pycache__` component or a `.pyc` suffix
   → `extra: <path>`.
+
+Changed S8 (FIX-S8-1, `[9.1b1] fix 2`; W2-SE1 F-7): [pyz_app], [plugin_import], [pyz_roots] run
+for each exe of `REQUIRED_EXES` (`variety-cli.exe` runs as the primary instance when none runs);
+each failure line names the exe: `missing module: <exe>: <name>`,
+`unresolved: <exe>: <rel>: <module>`, `unpinned root: <exe>: <name> (<n> modules)`.
 """
 
 import hashlib
@@ -123,17 +128,19 @@ def _bundle(root, source, exes):
 @pytest.fixture
 def rig(tmp_path, capsys, monkeypatch):
     """(module, source, dist, run) with run(extra argv) -> (rc, out). The PYZ seam returns
-    `fo.pyz_set` (default: the fixture clone's modules); `base_library_modules` returns
+    `fo.pyz_by_exe[<exe name>]` when set, else `fo.pyz_set` (default: the fixture clone's
+    modules), and records each exe it reads in `fo.pyz_seen`; `base_library_modules` returns
     `{"encodings"}`."""
     fo = _load()
     source = _source(tmp_path / "src")
     dist = _bundle(tmp_path / "dist" / "Variety", source, fo.REQUIRED_EXES)
     fo.pyz_set = set(APP_MODULES)
+    fo.pyz_by_exe = {}
     seen = []
 
     def pyz_modules(exe):
         seen.append(Path(exe))
-        return set(fo.pyz_set)
+        return set(fo.pyz_by_exe.get(Path(exe).name, fo.pyz_set))
 
     monkeypatch.setattr(fo, "pyz_modules", pyz_modules, raising=False)
     monkeypatch.setattr(fo, "base_library_modules", lambda d: {"encodings"}, raising=False)
@@ -147,13 +154,14 @@ def rig(tmp_path, capsys, monkeypatch):
 
 
 def test_foc01_zero(rig):
-    """[zero] the complete fixture bundle → exit 0."""
-    fo, _source_root, _dist, run = rig
+    """[zero] the complete fixture bundle → exit 0; the PYZ seam read each exe of
+    `REQUIRED_EXES` once (S8 FIX-S8-1)."""
+    fo, _source_root, dist, run = rig
     assert tuple(fo.REQUIRED_EXES) == ("Variety.exe", "variety-cli.exe"), fo.REQUIRED_EXES
     assert tuple(fo.QT_PLUGINS) == PLUGINS, fo.QT_PLUGINS
     rc, out = run()
     assert rc == 0, out
-    assert fo.pyz_seen and all(p.name == "Variety.exe" for p in fo.pyz_seen), fo.pyz_seen
+    assert sorted(fo.pyz_seen) == sorted(dist / e for e in fo.REQUIRED_EXES), fo.pyz_seen
 
 
 @pytest.mark.parametrize("plugin", PLUGINS)
@@ -226,27 +234,30 @@ def _lines(out, prefix):
 
 
 def test_foc01_pyz_app(rig):
-    """[pyz_app] (S6r) one clone module absent from the PYZ set → `missing module: <name>`,
-    exit 1."""
+    """[pyz_app] (S6r; S8 FIX-S8-1) the full set for `Variety.exe` and a set lacking one clone
+    module for `variety-cli.exe` → one line `missing module: variety-cli.exe: <name>`, exit 1."""
     fo, _src, _dist, run = rig
-    fo.pyz_set.discard("variety.plugins.builtin.quotes.LocalFilesSource")
+    fo.pyz_by_exe["variety-cli.exe"] = set(APP_MODULES) - {
+        "variety.plugins.builtin.quotes.LocalFilesSource"}
     rc, out = run()
     assert rc == 1, out
     assert _lines(out, "missing module: ") == [
-        "missing module: variety.plugins.builtin.quotes.LocalFilesSource"], out
+        "missing module: variety-cli.exe: variety.plugins.builtin.quotes.LocalFilesSource"], out
 
 
 def test_foc01_plugin_import(rig):
     """[plugin_import] (S6r) a bundled plugin with `from httplib2 import iri2uri` and a
-    function-level `import getpass as gt`: both absent → two `unresolved:` lines, exit 1; both
-    in the PYZ set → 0 lines, exit 0."""
+    function-level `import getpass as gt`: both absent → two `unresolved: <exe>: ...` lines
+    per exe, exit 1; both in the PYZ set → 0 lines, exit 0."""
     fo, _src, dist, run = rig
     _write(dist / "_internal/variety/plugins/builtin/quotes/Planted.py", PLANTED.encode())
     rc, out = run()
     assert rc == 1, out
     assert sorted(_lines(out, "unresolved: ")) == [
-        "unresolved: quotes/Planted.py: getpass",
-        "unresolved: quotes/Planted.py: httplib2"], out
+        "unresolved: Variety.exe: quotes/Planted.py: getpass",
+        "unresolved: Variety.exe: quotes/Planted.py: httplib2",
+        "unresolved: variety-cli.exe: quotes/Planted.py: getpass",
+        "unresolved: variety-cli.exe: quotes/Planted.py: httplib2"], out
     fo.pyz_set |= {"httplib2", "httplib2.iri2uri", "getpass"}
     rc, out = run()
     assert rc == 0 and _lines(out, "unresolved: ") == [], out
@@ -254,14 +265,16 @@ def test_foc01_plugin_import(rig):
 
 def test_foc01_pyz_roots(rig):
     """[pyz_roots] (S6r) PYZ set holding `setuptools` and `setuptools._vendor.packaging` →
-    `unpinned root: setuptools (2 modules)`, exit 1; a pinned root (`httplib2`, fixture
-    requirements) and a stdlib root pass."""
+    `unpinned root: <exe>: setuptools (2 modules)` for each exe, exit 1; a pinned root
+    (`httplib2`, fixture requirements) and a stdlib root pass."""
     fo, _src, _dist, run = rig
     fo.pyz_set |= {"httplib2", "getpass", "_pyi_rth_utils", "setuptools",
                    "setuptools._vendor.packaging"}
     rc, out = run()
     assert rc == 1, out
-    assert _lines(out, "unpinned root: ") == ["unpinned root: setuptools (2 modules)"], out
+    assert _lines(out, "unpinned root: ") == [
+        "unpinned root: Variety.exe: setuptools (2 modules)",
+        "unpinned root: variety-cli.exe: setuptools (2 modules)"], out
 
 
 def test_foc01_pycache(rig):

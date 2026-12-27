@@ -17,22 +17,27 @@ Required under DIR (the bundle `dist\Variety`):
 Added S6r (review §S6r P-1, P-3, P-4); the PYZ is read with
 `PyInstaller.archive.readers.CArchiveReader(exe).open_embedded_archive(<PYZ entry>).toc`:
 - [pyz_app] every module of `<source>/variety`, `jumble`, `variety_lib` (`.py` files outside
-  `__pycache__`; `__init__` → the package) is in the PYZ of `Variety.exe`:
-  `missing module: <name>`;
+  `__pycache__`; `__init__` → the package) is in the PYZ of each exe:
+  `missing module: <exe>: <name>`;
 - [plugin_import] every absolute import (`ast`; level 0; `Import` names, `ImportFrom` module) of
   every `.py` under `_internal/variety/plugins/builtin` is a PYZ name, a module of
   `_internal/base_library.zip`, a `.pyd` module under `_internal` or a builtin module:
-  `unresolved: <path relative to the builtin folder>: <module>`;
+  `unresolved: <exe>: <path relative to the builtin folder>: <module>`;
 - [pyz_roots] every top-level PYZ name is stdlib (`sys.stdlib_module_names`), an app root, a
   top-level name of a pin of `<source>/requirements-windows.txt`
   (`importlib.metadata.packages_distributions()`), or prefixed `_pyi_` or `pyimod`:
-  `unpinned root: <name> (<n> modules)`;
+  `unpinned root: <exe>: <name> (<n> modules)`;
 - [pycache] no path under `_internal/variety/` with a `__pycache__` component or a `.pyc`
   suffix: `extra: <path>`.
 
+Changed S8 (review §S8 FIX-S8-1; W2-SE1 F-7): [pyz_app], [plugin_import] and [pyz_roots] read
+the PYZ of each exe of `REQUIRED_EXES` (`variety-cli.exe` runs as the primary instance when
+none runs), and each of their lines names the exe.
+
 One line per failure: `missing: <path>`, `modified: <path>`, `hit: <path>`, `extra: <path>`,
-`missing module: <name>`, `unresolved: <rel>: <module>` or `unpinned root: <name> (<n> modules)`
-(paths relative to DIR, forward slashes); then `counts: ...` and
+`missing module: <exe>: <name>`, `unresolved: <exe>: <rel>: <module>` or
+`unpinned root: <exe>: <name> (<n> modules)` (paths relative to DIR, forward slashes); then
+`counts: ...` (`pyz` for `Variety.exe`, `pyz_cli` for `variety-cli.exe`) and
 `freeze_output: files <n>; failures <m>`. Exit 1 on any failure, else 0.
 `--list OUT` writes `<path under _internal>\t<size>\t<sha256>` for each `*.dll` and `*.pyd`
 under `_internal`, sorted by path.
@@ -155,40 +160,47 @@ def pinned_roots(source):
 
 
 def _check_pyz(dist, source, all_files, fails, counts):
-    """[pyz_app], [plugin_import], [pyz_roots]."""
-    pyz = pyz_modules(dist / "Variety.exe") if (dist / "Variety.exe").is_file() else set()
-    counts["pyz"] = len(pyz)
-    for name in sorted(app_modules(source) - pyz):
-        fails.append("missing module: " + name)
-    known = pyz | base_library_modules(dist) | _pyd_modules(all_files) | set(
-        sys.builtin_module_names)
-    n_imports = 0
+    """[pyz_app], [plugin_import], [pyz_roots] over the PYZ of each exe of `REQUIRED_EXES`
+    (review §S8 FIX-S8-1); each failure line names the exe."""
+    plugin_imports = {}
     for rel in all_files:
-        if not (rel.startswith(BUILTIN_REL + "/") and rel.endswith(".py")):
-            continue
-        short = rel[len(BUILTIN_REL) + 1:]
-        try:
-            names = _imports(dist / rel)
-        except SyntaxError as e:
-            fails.append("unresolved: %s: <SyntaxError %s>" % (short, e.msg))
-            continue
-        n_imports += len(names)
-        for name in sorted(names - known):
-            fails.append("unresolved: %s: %s" % (short, name))
-    counts["plugin_imports"] = n_imports
+        if rel.startswith(BUILTIN_REL + "/") and rel.endswith(".py"):
+            short = rel[len(BUILTIN_REL) + 1:]
+            try:
+                plugin_imports[short] = _imports(dist / rel)
+            except SyntaxError as e:
+                plugin_imports[short] = e
+    counts["plugin_imports"] = sum(len(v) for v in plugin_imports.values()
+                                   if not isinstance(v, SyntaxError))
     pinned = pinned_roots(source)
     if pinned is None:
         fails.append("missing: <source>/" + PIN_FILE)
         pinned = set()
     allowed = set(sys.stdlib_module_names) | set(APP_ROOTS) | pinned
-    roots = {}
-    for name in pyz:
-        top = name.split(".", 1)[0]
-        roots[top] = roots.get(top, 0) + 1
-    for top in sorted(roots):
-        if top in allowed or top.startswith(RUNTIME_PREFIXES):
-            continue
-        fails.append("unpinned root: %s (%d modules)" % (top, roots[top]))
+    app = app_modules(source)
+    other = base_library_modules(dist) | _pyd_modules(all_files) | set(sys.builtin_module_names)
+    for exe in REQUIRED_EXES:
+        if not (dist / exe).is_file():
+            continue  # reported as `missing: <exe>`
+        pyz = pyz_modules(dist / exe)
+        counts["pyz" if exe == REQUIRED_EXES[0] else "pyz_cli"] = len(pyz)
+        for name in sorted(app - pyz):
+            fails.append("missing module: %s: %s" % (exe, name))
+        known = pyz | other
+        for short, names in plugin_imports.items():
+            if isinstance(names, SyntaxError):
+                fails.append("unresolved: %s: %s: <SyntaxError %s>" % (exe, short, names.msg))
+                continue
+            for name in sorted(names - known):
+                fails.append("unresolved: %s: %s: %s" % (exe, short, name))
+        roots = {}
+        for name in pyz:
+            top = name.split(".", 1)[0]
+            roots[top] = roots.get(top, 0) + 1
+        for top in sorted(roots):
+            if top in allowed or top.startswith(RUNTIME_PREFIXES):
+                continue
+            fails.append("unpinned root: %s: %s (%d modules)" % (exe, top, roots[top]))
 
 
 def _ac10():
