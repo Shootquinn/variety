@@ -1,6 +1,7 @@
-r"""Windows build (TP-9.1b BS-01; D9-2, D9-4, D9-5; harness rules BLD-1, TMP-1, TMP-2).
+r"""Windows build (TP-9.1b BS-01, TP-9.2 BS2-01; D9-2, D9-4, D9-5; harness rules BLD-1, TMP-1,
+TMP-2).
 
-Usage: build.py [--stage 1] --work DIR
+Usage: build.py [--stage 1|2|all] --work DIR [--iscc PATH]
 
 Stage 1, in order:
 1. refuse a `--work` folder inside the clone (BLD-1);
@@ -15,15 +16,32 @@ Stage 1, in order:
 6. copy `vendor\imagemagick\` to `dist\Variety\imagemagick\` (the frozen lookup
    `variety/platform/windows/tools.py:50-54`).
 
-`BuildError` names the cause; the command prints `build error: <cause>` and exits 1. Stage 2
-(installer) lands with `[9.2]`. Start it with the venv interpreter from this file.
+Stage 2 (installer), in order:
+1. refuse a `--work` folder inside the clone (BLD-1);
+2. require `dist\Variety\imagemagick\` with `LICENSE.txt` and `NOTICE.txt`, and each file of
+   `EXIV2_FILES` (the exiv2 notice and the exiv2 source-offer file);
+3. require the ISCC executable (`--iscc`, else `default_iscc()`, the S10 install);
+4. `run_freeze_check(<work>\binaries.txt)`: `scripts\checks\freeze_output.py --list`;
+5. `run_notices_map(<same list>)`: `scripts\checks\notices_map.py`, writing
+   `dist\Variety\THIRD_PARTY_NOTICES.txt` (the installer's license page and an installed file);
+6. `run_iscc(argv, env)`: `[<ISCC.exe>, /DAppVersion=<app_version()>, /O<clone>\dist\installer,
+   <clone>\packaging\windows\variety.iss]`, `TEMP` and `TMP` = `<work>\tmp` (TMP-2).
+A non-zero exit of steps 4-6 is a `BuildError` naming the step and the code. `--stage all` runs
+stage 1, then stage 2, and stops at the first failure.
+
+The version comes from `variety_lib/varietyconfig.py` (`app_version()`, text read); the AppId
+from `variety.iss` (`APP_ID`, text read; the GUID is written in the `.iss` only, S8 F-5).
+`BuildError` names the cause; the command prints `build error: <cause>` and exits 1. Start it
+with the venv interpreter from this file.
 """
 
 import argparse
 import importlib.util
 import os
+import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -31,10 +49,40 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CLONE = HERE.parents[1]
 MAGICK_FILES = ("magick.exe", "LICENSE.txt", "NOTICE.txt")
+EXIV2_FILES = ("packaging/windows/notices/exiv2_notice.txt",
+               "packaging/windows/notices/exiv2_source_offer.txt")
+NOTICES_NAME = "THIRD_PARTY_NOTICES.txt"
 
 
 class BuildError(Exception):
     """A build step cannot run; the message names the cause."""
+
+
+def _read_app_id(iss):
+    """`{<GUID>}` from the `AppId={{<GUID>}` line of the `.iss` (Inno doubles a literal `{`)."""
+    try:
+        text = Path(iss).read_text(encoding="utf-8-sig")
+    except OSError:
+        return None
+    m = re.search(r"^AppId=\{(\{[0-9A-Fa-f-]+\})\s*$", text, re.M)
+    return m.group(1) if m else None
+
+
+APP_ID = _read_app_id(HERE / "variety.iss")
+
+
+def app_version():
+    """`__version__` of `variety_lib/varietyconfig.py` (text read; no import)."""
+    text = (Path(CLONE) / "variety_lib" / "varietyconfig.py").read_text(encoding="utf-8")
+    m = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', text, re.M)
+    if not m:
+        raise BuildError("no __version__ in variety_lib/varietyconfig.py")
+    return m.group(1)
+
+
+def default_iscc():
+    """ISCC.exe of the per-user Inno Setup 6 install (ER-9 §10, S10)."""
+    return Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe"
 
 
 def _clear_readonly(func, path, _exc):
@@ -158,13 +206,87 @@ def stage1(work):
     return target
 
 
+def _script(*parts):
+    return [sys.executable, str(Path(CLONE).joinpath(*parts))]
+
+
+def run_freeze_check(list_path):
+    """`freeze_output.py` over `dist\\Variety`, writing the binary list; returns the exit code."""
+    argv = _script("scripts", "checks", "freeze_output.py") + [
+        "--dist", str(Path(CLONE) / "dist" / "Variety"), "--source", str(CLONE),
+        "--list", str(list_path)]
+    return subprocess.run(argv, cwd=str(CLONE)).returncode
+
+
+def run_notices_map(list_path):
+    """`notices_map.py` over the list, writing the notices file into the bundle."""
+    argv = _script("scripts", "checks", "notices_map.py") + [
+        "--list", str(list_path),
+        "--map", str(Path(CLONE) / "packaging" / "windows" / "notices_map.csv"),
+        "--bundle", str(Path(CLONE) / "dist" / "Variety"),
+        "--out", str(Path(CLONE) / "dist" / "Variety" / NOTICES_NAME)]
+    return subprocess.run(argv, cwd=str(CLONE)).returncode
+
+
+def run_iscc(argv, env):
+    """The ISCC compile; returns its exit code."""
+    return subprocess.run(argv, env=env, cwd=str(CLONE)).returncode
+
+
+def check_stage2_inputs():
+    magick = Path(CLONE) / "dist" / "Variety" / "imagemagick"
+    if not magick.is_dir():
+        raise BuildError("%s absent (run stage 1)" % magick)
+    for name in ("LICENSE.txt", "NOTICE.txt"):
+        if not (magick / name).is_file():
+            raise BuildError("%s absent" % (magick / name))
+    for rel in EXIV2_FILES:
+        path = Path(CLONE) / rel
+        if not path.is_file():
+            raise BuildError("notice file absent: %s" % path)
+
+
+def stage2(work, iscc=None):
+    work = Path(work).resolve()
+    check_work(work)
+    check_stage2_inputs()
+    iscc = Path(iscc) if iscc else default_iscc()
+    if not iscc.is_file():
+        raise BuildError("ISCC not found: %s" % iscc)
+    work.mkdir(parents=True, exist_ok=True)
+    list_path = work / "binaries.txt"
+    rc = run_freeze_check(list_path)
+    if rc:
+        raise BuildError("freeze-output check exit %d" % rc)
+    rc = run_notices_map(list_path)
+    if rc:
+        raise BuildError("notices map exit %d" % rc)
+    tmp = work / "tmp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env["TEMP"] = env["TMP"] = str(tmp)
+    out = Path(CLONE) / "dist" / "installer"
+    argv = [str(iscc), "/DAppVersion=%s" % app_version(), "/O%s" % out,
+            str(Path(CLONE) / "packaging" / "windows" / "variety.iss")]
+    rc = run_iscc(argv, env)
+    if rc:
+        raise BuildError("ISCC exit %d" % rc)
+    installer = out / ("VarietySetup-%s.exe" % app_version())
+    print("stage 2: installer %s" % installer)
+    return installer
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--stage", default="1", choices=["1"])
+    ap.add_argument("--stage", default="1", choices=["1", "2", "all"])
     ap.add_argument("--work", required=True)
+    ap.add_argument("--iscc")
     args = ap.parse_args(argv)
     try:
-        stage1(args.work)
+        if args.stage in ("1", "all"):
+            stage1(args.work)
+        if args.stage in ("2", "all"):
+            stage2(args.work, args.iscc)
     except BuildError as e:
         print("build error: %s" % e)
         return 1

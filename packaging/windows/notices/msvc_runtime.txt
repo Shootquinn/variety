@@ -1,0 +1,10 @@
+Microsoft Visual C++ runtime (MSVC 14)
+
+Files: VCRUNTIME140.dll, VCRUNTIME140_1.dll (from the CPython 3.14.10 Windows build), and
+MSVCP140.dll, MSVCP140_1.dll, MSVCP140_2.dll, VCRUNTIME140.dll, VCRUNTIME140_1.dll (from the
+PySide6_Essentials 6.12.1 and shiboken6 6.12.1 wheels), as those distributions ship them.
+
+These files are Microsoft Distributable Code of the Microsoft Visual C++ Redistributable,
+copyright Microsoft Corporation. They are redistributed unmodified, only with this program and
+only to run on Microsoft Windows. The conditions of the CPython Windows binary build for the
+Microsoft Distributable Code follow.

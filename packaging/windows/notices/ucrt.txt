@@ -1,0 +1,7 @@
+Universal C Runtime (ucrtbase.dll, api-ms-win-*.dll)
+
+This program does not ship the Universal C Runtime. Windows 10 and Windows 11 carry it in the
+system folder, and the program uses that copy (ruling P-S11-1, Step 9). The row stays in the
+notices map so that a build that picks up a Universal CRT file is mapped to Microsoft's
+redistribution terms for the Windows SDK Redistributable (Microsoft Distributable Code), and
+the change shows in the notices file.

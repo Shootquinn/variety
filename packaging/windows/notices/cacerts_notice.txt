@@ -1,0 +1,13 @@
+httplib2 cacerts.txt (_internal\httplib2\cacerts.txt)
+
+httplib2 0.32.1 ships cacerts.txt, a bundle of root certificates in the form of Mozilla's root
+store. Its MIT license text does not name the file. The certificate data comes from Mozilla's
+certdata.txt (https://hg.mozilla.org/mozilla-central/file/tip/security/nss/lib/ckfw/builtins/certdata.txt)
+and is used under the Mozilla Public License 2.0, as certifi states for its copy of the same
+data (certifi's license, below):
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy
+of the MPL was not distributed with this file, You can obtain one at
+https://mozilla.org/MPL/2.0/.
+
+Source of this copy: https://github.com/httplib2/httplib2/blob/v0.32.1/httplib2/cacerts.txt
