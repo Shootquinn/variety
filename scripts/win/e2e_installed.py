@@ -82,9 +82,15 @@ LOAD_GUARD_S = 1.5
 LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
 # P-S17-1 (S17b): the fake-platform variables `tests/conftest.py` sets in a pytest process.
 TEST_ENV_VARS = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
-# Orchestrator ruling S17b: the harness plugin's variables (`tests/_harness/plugin.py:105`,
-# `:227`) never reach a child; a step that needs one sets it explicitly.
-HARNESS_ENV_VARS = ("PIP_NO_INDEX", "VARIETY_TEST_LIFT")
+# P-S18-4 allow-list (review S20 FIX-S20-2): a child gets only these names (compared
+# upper-case) from the base, plus `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`; a step that needs
+# another variable sets it explicitly. Locale, fake-platform and harness variables are outside.
+BASE_ENV_VARS = (
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT", "OS",
+    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME", "USERNAME", "USERDOMAIN",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+    "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH")
 # AC-8 (notice N9-7): the hosts the installed app may name in its log with internet on.
 AC8_HOSTS = ("wallhaven.cc", "w.wallhaven.cc")
 SERVER_OPTIONS_HOST = "raw.githubusercontent.com"
@@ -171,10 +177,8 @@ def write_source_name(path, name):
 
 
 def child_env(work, base=None):
-    env = dict(os.environ if base is None else base)
-    for name in list(env):
-        if name.upper() in LOCALE_VARS + TEST_ENV_VARS + HARNESS_ENV_VARS:
-            del env[name]
+    base = os.environ if base is None else base
+    env = {name: value for name, value in base.items() if name.upper() in BASE_ENV_VARS}
     work = Path(work)
     env["TEMP"] = env["TMP"] = str(work / "tmp")
     env["VARIETY_IPC_KEY_DIR"] = str(work / "ipc")

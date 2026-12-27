@@ -22,7 +22,9 @@ Interface fixed by this red stage (DECLARED, S13):
   `VARIETY_PLATFORM`), the fake-platform variables of `tests/conftest.py` (P-S17-1, S17b),
   and no `HARNESS_ENV_VARS` = (`PIP_NO_INDEX`, `VARIETY_TEST_LIFT`), the variables the harness
   plugin sets (`tests/_harness/plugin.py:105`, `:227`; orchestrator ruling S17b: a step that
-  needs one sets it explicitly).
+  needs one sets it explicitly). S20 (P-S18-4, FIX-S20-2): an allow-list; the copy holds only
+  the names of `BASE_ENV_VARS` (compared upper-case) present in `base`, plus the three set
+  names; `HARNESS_ENV_VARS` is gone.
 - `e2t_finish(process, profile, work, spawn) -> (entries, kept)` (P-S17-3, S17b): the E2T-01
   end: I-01 `stop` when `process` is not None, `<profile>\variety.log` copied to
   `LOG_ROOT\<spawn>\e2t_variety.log` (`kept`, None when absent), E-11, E-12..E-15, E-16.
@@ -219,21 +221,35 @@ def test_child_env_test_vars(rig, monkeypatch):
     assert not [n for n in started[0] if n.upper() in e2e.TEST_ENV_VARS]
 
 
-def test_child_env_harness_vars(rig):
-    """[child_env_harness_vars] (orchestrator ruling S17b): the harness variables
-    `PIP_NO_INDEX` (set at configure, `tests/_harness/plugin.py:105`) and `VARIETY_TEST_LIFT`
-    (set during a live item, `:227`) never reach a child; other variables pass through. Under
-    pytest `os.environ` holds `PIP_NO_INDEX=1`; the `--get` client call carries neither."""
+BASE_ENV_VARS = (
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT", "OS",
+    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME", "USERNAME", "USERDOMAIN",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+    "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH")
+CHILD_SET = ("TEMP", "TMP", "VARIETY_IPC_KEY_DIR")
+
+
+def test_child_env_allow(rig):
+    """[child_env_allow] (P-S18-4 allow-list, review §S20 FIX-S20-2; REBIND of
+    [child_env_harness_vars]): `child_env` keeps only the names of `BASE_ENV_VARS` (compared
+    upper-case) present in the base, then sets `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`. A base
+    with `PATH`, `SystemRoot`, `PYTHONPATH`, `VIRTUAL_ENV`, `PIP_NO_INDEX`, `VARIETY_PLATFORM`,
+    `LANG`, `FOO_E2E` gives only `PATH`, `SystemRoot` and the three set names; the `--get`
+    client call under pytest carries no name outside the list."""
     e2e, work = rig.e2e, rig.work
-    harness = ("PIP_NO_INDEX", "VARIETY_TEST_LIFT")
-    assert os.environ.get("PIP_NO_INDEX") == "1"
-    assert e2e.HARNESS_ENV_VARS == harness
-    e2e.client(rig.prof, work, "--get")
-    assert not [n for n in rig.host.calls[-1]["env"] if n.upper() in harness]
-    env = e2e.child_env(work, {"PIP_NO_INDEX": "1", "variety_test_lift": "x|y", "PATH": "p"})
-    assert not [n for n in env if n.upper() in harness]
-    assert env["PATH"] == "p"
+    assert e2e.BASE_ENV_VARS == BASE_ENV_VARS
+    base = {"PATH": "p", "SystemRoot": r"C:\Windows", "PYTHONPATH": "x", "VIRTUAL_ENV": "v",
+            "PIP_NO_INDEX": "1", "VARIETY_PLATFORM": "fake", "LANG": "en_US", "FOO_E2E": "f"}
+    env = e2e.child_env(work, base)
+    assert set(env) == {"PATH", "SystemRoot"} | set(CHILD_SET), env
+    assert env["PATH"] == "p" and env["SystemRoot"] == r"C:\Windows"
+    assert env["TEMP"] == env["TMP"] == str(work / "tmp")
     assert env["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
+    assert os.environ.get("PIP_NO_INDEX") == "1"
+    e2e.client(rig.prof, work, "--get")
+    names = {n.upper() for n in rig.host.calls[-1]["env"]}
+    assert names - set(BASE_ENV_VARS) - set(CHILD_SET) == set(), names
 
 
 def test_e2t_finish(rig, monkeypatch):

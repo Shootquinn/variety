@@ -115,6 +115,14 @@ def test_case_commands(paths, monkeypatch):
     env = tr.installed_env(e2e_paths["profile"])
     assert env["VARIETY_IPC_KEY_DIR"] == str(e2e_paths["work"] / "ipc")
     assert env["TEMP"] == env["TMP"] == str(e2e_paths["work"] / "tmp")
+    # S20 (FIX-S20-2): the same allow-list as the e2e, and the same names from one base.
+    e2e = _e2e()
+    assert tr.BASE_ENV_VARS == e2e.BASE_ENV_VARS
+    base = {"PATH": "p", "SystemRoot": "w", "PYTHONPATH": "x", "VIRTUAL_ENV": "v",
+            "PIP_NO_INDEX": "1", "VARIETY_PLATFORM": "fake", "LANG": "en_US", "FOO_E2E": "f"}
+    names = set(tr.installed_env(e2e_paths["profile"], base))
+    assert names == set(e2e.child_env(e2e_paths["work"], base))
+    assert names == {"PATH", "SystemRoot", "TEMP", "TMP", "VARIETY_IPC_KEY_DIR"}, names
     assert tr.installed_servers() == [("None", ["A"]), ("Light", ["B", "C", "D"])]
     conf = profile / "variety.conf"
     conf.write_text("change_interval = 60\n\n[sources]\nsrc1 = True|folder|x\n",

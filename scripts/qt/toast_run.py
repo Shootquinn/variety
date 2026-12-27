@@ -76,9 +76,10 @@ A with `icon = None`; process 2: B, C, D with `icon = Light`), waits for `--get`
 each case's `variety-cli.exe` calls (`installed_calls`; D sends `--set-option icon None`
 first), observes as above (O1, O2, O3), and quits the process. Every child gets
 `installed_env(profile)`: `TEMP`/`TMP` = `<p>\..\e2e_work\tmp`, `VARIETY_IPC_KEY_DIR` =
-`<p>\..\e2e_work\ipc` (the `e2e_installed.paths` layout), no locale variable and none of the
-fake-platform or harness variables. The record adds `installed`, `servers` and per case
-`argv`, `server` and each call's exit; per notification O2's handler `PrimaryId` (U9-20).
+`<p>\..\e2e_work\ipc` (the `e2e_installed.paths` layout), and from the base only the names of
+`BASE_ENV_VARS`, the e2e allow-list (review S20 FIX-S20-2). The record adds `installed`,
+`servers` and per case `argv`, `server` and each call's exit; per notification O2's handler
+`PrimaryId` (U9-20).
 `--dry-run --installed` writes the record with each case's `argv` and exits 0: no process, no
 observer, no window walk, no Qt import. The install and uninstall are `e2e_installed.py
 --install-only` / `--uninstall-only` (S19).
@@ -138,10 +139,15 @@ HANDLES_LIMIT = 40  # handles in the observer's handle file
 DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
 FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
 INSTALLED_LABELS = ("A", "B", "C1", "C2", "D")
-# Variables that never reach an installed exe: locale (F-6), fake platform (P-S17-1), harness
-# (S17b ruling).
-CHILD_DROP = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG", "QT_QPA_PLATFORM", "VARIETY_PLATFORM",
-              "PIP_NO_INDEX", "VARIETY_TEST_LIFT")
+# The allow-list of `scripts/win/e2e_installed.py` `BASE_ENV_VARS` (P-S18-4, review S20
+# FIX-S20-2; TRI-01 [case_commands] holds the two equal): an installed exe gets only these
+# names from the base, plus `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`.
+BASE_ENV_VARS = (
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT", "OS",
+    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME", "USERNAME", "USERDOMAIN",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+    "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH")
 CLIENT_TIMEOUT_S = 30
 SERVER_WAIT_S = 60
 SERVER_EXIT_S = 20
@@ -179,10 +185,8 @@ def installed_servers():
 
 def installed_env(profile, base=None):
     """`base` with the E2E-1 work folder `<profile>\\..\\e2e_work` (ruled S14, S-4)."""
-    env = dict(os.environ if base is None else base)
-    for name in list(env):
-        if name.upper() in CHILD_DROP:
-            del env[name]
+    base = os.environ if base is None else base
+    env = {name: value for name, value in base.items() if name.upper() in BASE_ENV_VARS}
     work = Path(profile).parent / "e2e_work"
     env["TEMP"] = env["TMP"] = str(work / "tmp")
     env["VARIETY_IPC_KEY_DIR"] = str(work / "ipc")
