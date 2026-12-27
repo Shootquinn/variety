@@ -1,7 +1,13 @@
 r"""End to end on the installed build (TP-9.3a; E2E-1; rule 32; C-3; notice N9-5).
 
 Usage: e2e_installed.py --installer PATH --spawn ID [--install-only | --uninstall-only]
-                        [--known-bad stopped]
+                        [--known-bad stopped] [--ac8 [--ac8-source unsplash]]
+
+`--ac8` (TP-9.3b; notice N9-7): install, `ac8_profile` (internet on in this profile only, one
+Wallhaven source, `download_folder` = `ac8_folder(spawn)` inside OneDrive), start; A-01 an image
+in that folder in 180 s, A-02 `--set` it with `--get` and the SPI read-back, I-01, A-03 the log
+scan (RP-2); after the uninstall A-04 (E-11..E-16) and `NET` (`ac8_net`: URL hosts of the fetch
+lines inside `AC8_HOSTS` and `SERVER_OPTIONS_HOST`).
 
 Folders (E2E-1): install `%LOCALAPPDATA%\Programs\VarietyE2E`; profile
 `<TEMP_ROOT>\<spawn>\e2e_profile`; work `<TEMP_ROOT>\<spawn>\e2e_work` (`tmp`, `ipc`, `p2`, `p3`,
@@ -16,7 +22,8 @@ E-08 inside I-18), E-10, E-17; then always E-11 uninstall, E-12..E-15 residue, E
 
 Every child gets `child_env(work)`: `TEMP`/`TMP` = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` =
 `<work>\ipc`, no locale variable, no `QT_QPA_PLATFORM` (native platform), no `VARIETY_PLATFORM`
-(a pytest process sets it to `fake`, `tests/conftest.py:13`). Exit 0 when every
+(a pytest process sets it to `fake`, `tests/conftest.py:13`), no `PIP_NO_INDEX` and no
+`VARIETY_TEST_LIFT` (harness variables; S17b ruling). Exit 0 when every
 check is PASS or SKIPPED, 1 on a FAIL, 2 on a refusal or a desktop refusal on enter.
 The full interface is in `tests/checks/test_e2e_installed.py` and
 `tests/live/test_e2e_installed.py` (docstrings).
@@ -75,6 +82,13 @@ LOAD_GUARD_S = 1.5
 LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
 # P-S17-1 (S17b): the fake-platform variables `tests/conftest.py` sets in a pytest process.
 TEST_ENV_VARS = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
+# Orchestrator ruling S17b: the harness plugin's variables (`tests/_harness/plugin.py:105`,
+# `:227`) never reach a child; a step that needs one sets it explicitly.
+HARNESS_ENV_VARS = ("PIP_NO_INDEX", "VARIETY_TEST_LIFT")
+# AC-8 (notice N9-7): the hosts the installed app may name in its log with internet on.
+AC8_HOSTS = ("wallhaven.cc", "w.wallhaven.cc")
+SERVER_OPTIONS_HOST = "raw.githubusercontent.com"
+AC8_WAIT_S = 180
 SOURCE_NAME = "variety-e2e-source"
 NOTICES = "THIRD_PARTY_NOTICES.txt"
 WP_PATTERN = "Calling do_set_wp"
@@ -159,7 +173,7 @@ def write_source_name(path, name):
 def child_env(work, base=None):
     env = dict(os.environ if base is None else base)
     for name in list(env):
-        if name.upper() in LOCALE_VARS or name.upper() in TEST_ENV_VARS:
+        if name.upper() in LOCALE_VARS + TEST_ENV_VARS + HARNESS_ENV_VARS:
             del env[name]
     work = Path(work)
     env["TEMP"] = env["TMP"] = str(work / "tmp")
@@ -269,6 +283,94 @@ def seed_profile(profile, *, firstrun=True):
         (profile / ".firstrun").write_text("", encoding="utf-8")
     (profile / ".version").write_text(varietyconfig.get_version(), encoding="utf-8")
     return profile
+
+
+# ------------------------------------------------------------------ AC-8 (TP-9.3b; D9-8; D9-15)
+
+
+def ac8_folder(spawn):
+    """One folder inside OneDrive, so A-03 keeps the held-file case (S8 RP-2 pick)."""
+    return Path(LOG_ROOT) / spawn / "ac8_downloaded"
+
+
+def ac8_profile(profile, spawn, *, source="wallhaven"):
+    """`seed_profile`, then `internet_enabled = True` (this profile only, S17b ruling),
+    `download_folder`, the folder source off and one enabled downloader source."""
+    profile = seed_profile(profile)
+    conf = profile / "variety.conf"
+    head = []
+    for ln in conf.read_text(encoding="utf-8").splitlines():
+        if ln.strip() == "[sources]":
+            break
+        if re.match(r"\s*(internet_enabled|download_folder)\s*=", ln):
+            continue
+        head.append(ln)
+    line = "True|wallhaven|nature" if source == "wallhaven" else "True|unsplash|Unsplash.com"
+    head += ["internet_enabled = True", "download_folder = %s" % ac8_folder(spawn), "",
+             "[sources]", "src1 = False|folder|%s" % (profile / "images"),
+             "src2 = False|favorites|The Favorites folder",
+             "src3 = False|fetched|The Fetched folder", "src4 = %s" % line, ""]
+    conf.write_text("\n".join(head), encoding="utf-8")
+    return profile
+
+
+def _is_image(path):
+    from variety.Util import Util
+    try:
+        return bool(Util.is_image(str(path), check_contents=True))
+    except Exception:
+        return False
+
+
+def wait_download(folder, *, now=time.monotonic, sleep=time.sleep, limit_s=AC8_WAIT_S,
+                  poll_s=5):
+    """A-01: the first image file under `folder` (the downloader writes into a subfolder
+    named by its source, `variety/plugins/downloaders/Downloader.py:52-55`)."""
+    folder = Path(folder)
+    t0 = now()
+    while True:
+        files = sorted(p for p in folder.rglob("*") if p.is_file()
+                       and p.suffix.lower() not in (".partial", ".json", ".txt"))
+        hit = next((p for p in files if _is_image(p)), None)
+        if hit is not None:
+            return entry("A-01", "wait for a download in %s" % folder, "an image file",
+                         "in %s s" % limit_s, "after %.0f s: %s" % (now() - t0, hit), "PASS")
+        if now() - t0 >= limit_s:
+            return entry("A-01", "wait for a download in %s" % folder, "an image file",
+                         "in %s s" % limit_s, "none in %s s; files %d" % (limit_s, len(files)),
+                         "FAIL")
+        sleep(poll_s)
+
+
+_RP2_RE = re.compile(r"PermissionError|WinError 5\b|WinError 32\b")
+
+
+def scan_log(text):
+    """A-03 (RP-2 record): no `PermissionError`, `WinError 5` or `WinError 32` line."""
+    hits = [ln for ln in str(text).splitlines() if _RP2_RE.search(ln)]
+    return entry("A-03", "variety.log scan", "PermissionError / WinError 5 / WinError 32 lines",
+                 "none (RP-2)", ("RP-2: %d line(s); first: %s" % (len(hits), hits[0].strip()[:300])
+                                 if hits else "0 lines"), "FAIL" if hits else "PASS")
+
+
+_URL_RE = re.compile(r"https?://([^/\s'\"?:#]+)", re.IGNORECASE)
+
+
+def ac8_net(lines):
+    """NET (N9-7): the hosts of the URLs in the fetch lines; PASS when each is in AC8_HOSTS
+    or is SERVER_OPTIONS_HOST (recorded), FAIL naming any other host (a stop)."""
+    counts = {}
+    for ln in network_lines(lines):
+        for host in _URL_RE.findall(ln):
+            host = host.lower()
+            counts[host] = counts.get(host, 0) + 1
+    other = sorted(h for h in counts if h not in AC8_HOSTS and h != SERVER_OPTIONS_HOST)
+    found = "hosts %s" % json.dumps(dict(sorted(counts.items())))
+    if other:
+        found += "; outside N9-7: %s" % ", ".join(other)
+    return entry("NET", "variety.log fetch-line hosts", "URL hosts",
+                 "%s; %s recorded" % (", ".join(AC8_HOSTS), SERVER_OPTIONS_HOST), found,
+                 "FAIL" if other else "PASS")
 
 
 # ------------------------------------------------------------------ record
@@ -1202,6 +1304,99 @@ def body(args, p, entries, record):
     entries.append(check_first_start(p["p3"], work))
 
 
+def _read_meta(path):
+    try:
+        from variety.core import metadata
+        info = metadata.read(str(path)) or {}
+        return {k: info.get(k) for k in ("sourceType", "sourceName", "sourceURL", "imageURL")}
+    except Exception as e:
+        return {"error": "%s: %s" % (type(e).__name__, e)}
+
+
+def ac8_body(args, p, entries, record):
+    """AC-8: install, the AC-8 profile, start; A-01 a download in 180 s, A-02 `--set` it and
+    read it back, I-01, A-03 the log scan. A-04 (E-11..E-16) is added by `main`."""
+    profile, work = p["profile"], p["work"]
+    for sub in ("tmp", "ipc"):
+        (work / sub).mkdir(parents=True, exist_ok=True)
+    source = args.ac8_source or "wallhaven"
+    folder = ac8_folder(args.spawn)
+    record.update(ac8_source=source, ac8_folder=str(folder))
+    if folder.exists():
+        entries.append(_fail("A-01", "download folder exists before the run: %s" % folder))
+        return
+    ac8_profile(profile, args.spawn, source=source)
+    record["internet_enabled"] = _conf(profile, "internet_enabled")
+    entries.append(install(args.installer, work))
+    if entries[-1]["verdict"] != "PASS":
+        return
+    try:
+        proc = start(profile, work)
+    except RuntimeError as e:
+        entries.append(entry("E-05", "Variety.exe --profile %s" % profile, "--get exit 0",
+                             "in 60 s", str(e), "FAIL"))
+        return
+    entries.append(entry("E-05", "Variety.exe --profile %s" % profile, "--get exit 0",
+                         "in 60 s", "pid %s" % proc.pid, "PASS"))
+    try:
+        a01 = wait_download(folder)
+        entries.append(a01)
+        hit = a01["found"].split(": ", 1)[1] if a01["verdict"] == "PASS" else None
+        if hit:
+            record["ac8_image"] = hit
+            record["ac8_image_meta"] = _read_meta(hit)
+            t_set = time.time()
+            try:
+                rc, _o, err = client(profile, work, "--set", hit)
+            except subprocess.TimeoutExpired:
+                rc, err = "timeout", ""
+            got = None
+            deadline = time.monotonic() + WINDOW_WAIT_S
+            while rc == 0 and time.monotonic() < deadline:
+                try:
+                    r, o, _e = client(profile, work, "--get")
+                except subprocess.TimeoutExpired:
+                    r, o = None, ""
+                if r == 0 and _norm(o.strip()) == _norm(hit):
+                    got = o.strip()
+                    break
+                time.sleep(POLL_S)
+            spi = None
+            if got:
+                time.sleep(2.0)
+                try:
+                    spi = read_wallpaper()
+                except OSError as e:
+                    spi = "error %s" % e
+            # Quotes are on in the seed (F-3): the engine sets a generated
+            # `<p>\wallpaper\wallpaper-*` file written after the call (I-07 rule, S16).
+            gen = (spi and _inside(spi, profile / "wallpaper")
+                   and os.path.basename(spi).startswith("wallpaper-")
+                   and os.path.isfile(spi) and os.path.getmtime(spi) >= t_set - 1)
+            ok = bool(got) and spi is not None and (_norm(spi) == _norm(hit) or bool(gen))
+            record["ac8_applied"] = spi
+            entries.append(entry("A-02", "--set %s; --get; SPI read-back" % hit,
+                                 "--get; SPI wallpaper", "%s; SPI = it or a new "
+                                 "<p>\\wallpaper\\wallpaper-* file" % hit,
+                                 "--set exit %s %s; --get %s; SPI %s"
+                                 % (rc, (err or "").strip()[-200:], got, spi),
+                                 "PASS" if ok else "FAIL"))
+        else:
+            entries.append(_fail("A-02", "no downloaded image (A-01)"))
+    finally:
+        entries.append(stop(proc, profile, work))
+    try:
+        text = (profile / "variety.log").read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        text = None
+        entries.append(_fail("A-03", "variety.log unreadable: %s" % e))
+    if text is not None:
+        entries.append(scan_log(text))
+    record["ac8_folder_files"] = sorted(
+        "%s %d" % (x.relative_to(folder), x.stat().st_size)
+        for x in folder.rglob("*") if x.is_file()) if folder.is_dir() else []
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -1211,7 +1406,13 @@ def main(argv=None):
     mode.add_argument("--install-only", action="store_true")
     mode.add_argument("--uninstall-only", action="store_true")
     ap.add_argument("--known-bad", choices=["stopped"])
+    ap.add_argument("--ac8", action="store_true")
+    ap.add_argument("--ac8-source", choices=["unsplash"])
     args = ap.parse_args(argv)
+    if args.ac8_source and not args.ac8:
+        ap.error("--ac8-source needs --ac8")
+    if args.ac8 and (args.install_only or args.uninstall_only or args.known_bad):
+        ap.error("--ac8 runs alone")
     p = paths(args.spawn)
     refusal = guard(install_dir(), p["profile"], p["work"], argv,
                     check_existing=not args.uninstall_only)
@@ -1221,7 +1422,8 @@ def main(argv=None):
     from tests.live._desktop_state import DesktopStateMismatch, StaleSnapshot
 
     tag = "known_bad" if args.known_bad else ("install_only" if args.install_only else
-                                              "uninstall_only" if args.uninstall_only else "e2e")
+                                              "uninstall_only" if args.uninstall_only else
+                                              "ac8" if args.ac8 else "e2e")
     record = {"installer": str(args.installer), "spawn": args.spawn, "mode": tag,
               "started": datetime.datetime.now().astimezone().isoformat()}
     entries = [entry("E-01", "rule 32 guard", "uninstall key, install folder, Start menu "
@@ -1237,7 +1439,9 @@ def main(argv=None):
             ci0 = fs.newest_ci_record()
             record["ci_record_before"] = ci0
             try:
-                if not args.uninstall_only:
+                if args.ac8:
+                    ac8_body(args, p, entries, record)
+                elif not args.uninstall_only:
                     body(args, p, entries, record)
             finally:
                 record["ended_processes"] = end_installed_processes()
@@ -1276,7 +1480,17 @@ def main(argv=None):
                                                   errors="replace").splitlines())
     record["network_lines"] = net
     hits = [ln for v in net.values() for ln in v]
-    if hits:
+    if args.ac8:
+        # AC-8 (N9-7): fetch lines are expected; every URL host must be a Wallhaven host or
+        # the recorded server-options host. A-04 = E-11..E-16 of the uninstall above.
+        entries.append(ac8_net(hits))
+        tail = [x for x in entries if x["id"] in ("E-11", "E-12", "E-13", "E-14", "E-15",
+                                                     "E-16")]
+        ok = len(tail) == 6 and all(x["verdict"] == "PASS" for x in tail)
+        entries.append(entry("A-04", "uninstall; E-11..E-16", "verdicts", "6 PASS",
+                             ", ".join("%s %s" % (x["id"], x["verdict"]) for x in tail),
+                             "PASS" if ok else "FAIL"))
+    elif hits:
         entries.append(entry("NET", "variety.log scan (3 logs)", "fetch lines", "none",
                              "%d: %s" % (len(hits), hits[0][:200]), "FAIL"))
     print("network lines: %d (%s)" % (len(hits), ", ".join(

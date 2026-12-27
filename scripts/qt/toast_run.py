@@ -66,6 +66,23 @@ dry run makes no host read. Without `--dry-run` the script exits 2 when `QT_QPA_
 `offscreen`. `--windows-only` (probe 7p) runs the window walk once, writes the class counts
 and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
 
+Installed mode (TP-9.3b TR-2; D9-9; ruled S1, S14): `--installed <E2E-1> --profile <p>`, each
+refused without the other. The installed app raises each notification itself: a local image
+path sent to the running instance makes `process_urls` call `show_notification(_("Added to
+queue"), ...)` (`variety/core/commands.py:469-482`). The copies `<p>\tr2\Variety test <token>
+<label>.jpg` carry the token in the message. Per `installed_servers()` the script writes `icon`
+into `<p>\variety.conf` (`set_conf_icon`), starts `Variety.exe --profile <p>` (process 1: case
+A with `icon = None`; process 2: B, C, D with `icon = Light`), waits for `--get` exit 0, sends
+each case's `variety-cli.exe` calls (`installed_calls`; D sends `--set-option icon None`
+first), observes as above (O1, O2, O3), and quits the process. Every child gets
+`installed_env(profile)`: `TEMP`/`TMP` = `<p>\..\e2e_work\tmp`, `VARIETY_IPC_KEY_DIR` =
+`<p>\..\e2e_work\ipc` (the `e2e_installed.paths` layout), no locale variable and none of the
+fake-platform or harness variables. The record adds `installed`, `servers` and per case
+`argv`, `server` and each call's exit; per notification O2's handler `PrimaryId` (U9-20).
+`--dry-run --installed` writes the record with each case's `argv` and exits 0: no process, no
+observer, no window walk, no Qt import. The install and uninstall are `e2e_installed.py
+--install-only` / `--uninstall-only` (S19).
+
 Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1, 2 and 1); 1 otherwise; 2 usage;
 4 stopped by the notification state. This module imports no Qt and makes no Win32 call at
 import time (TN-01).
@@ -74,7 +91,9 @@ import time (TN-01).
 import argparse
 import json
 import os
+import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -117,6 +136,165 @@ WALK_LIMIT = 20000  # windows in one walk
 CHANGES_LIMIT = 500  # `window_changes` entries kept per case
 HANDLES_LIMIT = 40  # handles in the observer's handle file
 DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
+FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
+INSTALLED_LABELS = ("A", "B", "C1", "C2", "D")
+# Variables that never reach an installed exe: locale (F-6), fake platform (P-S17-1), harness
+# (S17b ruling).
+CHILD_DROP = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG", "QT_QPA_PLATFORM", "VARIETY_PLATFORM",
+              "PIP_NO_INDEX", "VARIETY_TEST_LIFT")
+CLIENT_TIMEOUT_S = 30
+SERVER_WAIT_S = 60
+SERVER_EXIT_S = 20
+
+
+# ---- installed mode (TP-9.3b TR-2) ------------------------------------------------------------
+
+def installed_copies(profile, token, source):
+    """{label: <profile>\\tr2\\Variety test <token> <label>.jpg}, byte copies of `source`."""
+    folder = Path(profile) / "tr2"
+    folder.mkdir(parents=True, exist_ok=True)
+    copies = {}
+    for label in INSTALLED_LABELS:
+        copies[label] = folder / ("%s.jpg" % (TITLE % (token, label)))
+        shutil.copyfile(source, copies[label])
+    return copies
+
+
+def installed_calls(install, profile, copies):
+    head = [str(Path(install) / "variety-cli.exe"), "--profile", str(profile)]
+    return {"A": [head + [str(copies["A"])]],
+            "B": [head + [str(copies["B"])]],
+            "C": [head + [str(copies["C1"]), str(copies["C2"])]],
+            "D": [head + ["--set-option", "icon", "None"], head + [str(copies["D"])]]}
+
+
+def installed_server_argv(install, profile):
+    return [str(Path(install) / "Variety.exe"), "--profile", str(profile)]
+
+
+def installed_servers():
+    """Per server process: the `icon` value of its conf at start and its cases (S14 S-5)."""
+    return [("None", ["A"]), ("Light", ["B", "C", "D"])]
+
+
+def installed_env(profile, base=None):
+    """`base` with the E2E-1 work folder `<profile>\\..\\e2e_work` (ruled S14, S-4)."""
+    env = dict(os.environ if base is None else base)
+    for name in list(env):
+        if name.upper() in CHILD_DROP:
+            del env[name]
+    work = Path(profile).parent / "e2e_work"
+    env["TEMP"] = env["TMP"] = str(work / "tmp")
+    env["VARIETY_IPC_KEY_DIR"] = str(work / "ipc")
+    return env
+
+
+def set_conf_icon(profile, value):
+    """`icon = <value>` once, top level (before the first section); other lines unchanged."""
+    conf = Path(profile) / "variety.conf"
+    lines = conf.read_text(encoding="utf-8").splitlines() if conf.is_file() else []
+    out, placed, in_section = [], False, False
+    for line in lines:
+        if not in_section and re.match(r"\s*\[", line):
+            in_section = True
+            out.append("icon = %s" % value)
+            placed = True
+        if not in_section and re.match(r"\s*icon\s*=", line):
+            continue
+        out.append(line)
+    if not placed:
+        out.append("icon = %s" % value)
+    conf.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def _client(argv, env):
+    try:
+        r = subprocess.run([str(a) for a in argv], env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=CLIENT_TIMEOUT_S,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, (r.stderr or r.stdout or "").strip()[-200:]
+    except subprocess.TimeoutExpired:
+        return "timeout", ""
+
+
+def _handler_ids(database, token):
+    try:
+        return [row["PrimaryId"] for row in query_notifications(database, token)]
+    except sqlite3.Error as e:
+        return ["error: %s" % e]
+
+
+def _run_installed(app, args, record):
+    """The installed-mode cases (see the module docstring)."""
+    install, profile = Path(args.installed), Path(args.profile)
+    copies = installed_copies(profile, record["token"], FIXTURE)
+    calls = installed_calls(install, profile, copies)
+    env = installed_env(profile)
+    head = [str(install / "variety-cli.exe"), "--profile", str(profile)]
+    record["servers_run"] = []
+    for icon, names in installed_servers():
+        set_conf_icon(profile, icon)
+        server = subprocess.Popen(installed_server_argv(install, profile), env=env,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL)
+        run = {"icon": icon, "cases": names, "pid": server.pid, "up": False}
+        record["servers_run"].append(run)
+        deadline = time.monotonic() + SERVER_WAIT_S
+        while time.monotonic() < deadline and server.poll() is None:
+            if _client(head + ["--get"], env)[0] == 0:
+                run["up"] = True
+                break
+            _pump(app, 1.0)
+        try:
+            if run["up"]:
+                for name in names:
+                    _installed_case(app, name, record, args, calls[name], env)
+                    _write(args.out, record)
+        finally:
+            run["quit"] = _client(head + ["--quit"], env)[0]
+            try:
+                run["exit"] = server.wait(timeout=SERVER_EXIT_S)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                run["exit"] = "killed"
+
+
+def _installed_case(app, name, record, args, argvs, env):
+    token, labels = record["token"], CASES[name]
+    titles = [TITLE % (token, label) for label in labels]
+    case = {"argv": argvs, "server": "None" if name == "A" else "Light", "calls": [],
+            "client_exits": [], "notifications": [], "observer": None,
+            "notification_state": read_notification_state()}
+    record["cases"][name] = case
+    observer = _Observer(token, SHOW_S * len(labels) + OBSERVER_MARGIN_S,
+                         Path(args.out).with_name("%s_%s_o1.jsonl" % (Path(args.out).stem, name)))
+    record["observers_started"] += 1
+    case["observer"] = {"ready": observer.ready(lambda s: _pump(app, s))}
+    before, listed = _all_windows(), _enum_handles()
+    case["windows_before"] = class_counts(before)
+    case["beyond_enum"] = len([w for w in before if w["handle"] not in listed])
+    case["window_changes"], case["window_changes_dropped"] = [], 0
+    case["walk_errors"] = {"count": 0, "first": []}
+    case["crop_errors"] = {"count": 0, "first": []}
+    case["o2_counts"] = {"before": _counts(database_path()), "after": None}
+    for argv in argvs:
+        rc, err = _client(argv, env)
+        case["client_exits"].append({"argv": argv[3:], "exit": rc, "error": err})
+        if "--set-option" not in argv:
+            at = time.monotonic()
+            case["calls"].extend({"title": t, "at": at} for t in titles)
+    try:
+        _observe(app, name, token, labels, titles, args, case, observer, before)
+    finally:
+        case["o2_counts"]["after"] = _counts(database_path())
+        case["observer"]["exit"] = observer.end()
+        case["observer"]["killed"] = observer.killed
+        case["observer"]["events"] = observer.events()
+        case["diagnose"] = diagnose(case)
+    for item in case["notifications"]:
+        item["primary_ids"] = _handler_ids(database_path(), item["token"])
+    for call in case["calls"]:
+        del call["at"]
 
 
 # ---- tools (TN-01) ----------------------------------------------------------------------------
@@ -656,7 +834,15 @@ def main(argv=None):
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--state-override", type=int)
     parser.add_argument("--windows-only", action="store_true")
+    parser.add_argument("--installed")
+    parser.add_argument("--profile")
     args = parser.parse_args(argv)
+    if args.installed and not args.profile:
+        parser.error("--installed needs --profile")
+    if args.profile and not args.installed:
+        parser.error("--profile needs --installed")
+    if args.installed and args.windows_only:
+        parser.error("--installed is not accepted with --windows-only")
     if args.state_override is not None and not args.dry_run:
         parser.error("--state-override is accepted with --dry-run only")
     if args.windows_only and args.dry_run:
@@ -676,6 +862,10 @@ def main(argv=None):
               "notification_state": state, "toast_enabled": enabled,
               "stopped": stop_reason(state, enabled), "observers_started": 0, "verdict": None,
               "cases": {}}
+    if args.installed:
+        record["installed"] = str(args.installed)
+        record["profile"] = str(args.profile)
+        record["servers"] = installed_servers()
     if not args.dry_run:  # the host-state read of rule 19; the run restores nothing
         record["host"] = {"captured": host_state.capture(), "differs": None}
     _write(args.out, record)  # the state file, before the first notification
@@ -683,31 +873,46 @@ def main(argv=None):
         print("toast_run: stopped, no notification shown: %s" % record["stopped"],
               file=sys.stderr)
         return 4
-    os.environ["VARIETY_PLATFORM"] = "fake"
+    if args.installed and args.dry_run:
+        copies = installed_copies(args.profile, record["token"], FIXTURE)
+        calls = installed_calls(args.installed, args.profile, copies)
+        for name in CASES:
+            record["cases"][name] = {"argv": calls[name],
+                                     "server": "None" if name == "A" else "Light"}
+        _write(args.out, record)
+        return 0
+    if not args.installed:
+        os.environ["VARIETY_PLATFORM"] = "fake"
     from PySide6.QtWidgets import QApplication
-
-    import variety.qt.shell as shell_mod
 
     app = QApplication.instance() or QApplication([str(SCRIPT)])
     app.setQuitOnLastWindowClosed(False)
     record["platform"] = app.platformName()
     if args.dry_run:
+        import variety.qt.shell as shell_mod
+
         shell_mod.tray_available = lambda: True
-    for name in CASES:
-        _run_case(app, name, record["token"], args, record)
+    if args.installed:
+        _run_installed(app, args, record)
         _write(args.out, record)
-    counts = {name: len(record["cases"][name]["calls"]) for name in CASES}
+    else:
+        for name in CASES:
+            _run_case(app, name, record["token"], args, record)
+            _write(args.out, record)
+    cases = record["cases"]
+    counts = {name: len(cases.get(name, {}).get("calls", [])) for name in CASES}
     if args.dry_run:
         _write(args.out, record)
         return 0 if counts == WANT_CALLS else 1
-    verdicts = [n["verdict"] for name in CASES for n in record["cases"][name]["notifications"]]
-    record["verdict"] = run_verdict(verdicts)
+    verdicts = [n["verdict"] for name in CASES
+                for n in cases.get(name, {}).get("notifications", [])]
+    record["verdict"] = run_verdict(verdicts) if len(verdicts) == 5 else "FAIL"
     record["host"]["differs"] = host_state.differs(record["host"]["captured"],
                                                    host_state.capture())
     _write(args.out, record)
     print("toast_run: %s %s; diagnose %s" % (
         record["verdict"], " ".join(verdicts),
-        " ".join("%s=%s" % (name, record["cases"][name]["diagnose"]) for name in CASES)))
+        " ".join("%s=%s" % (name, cases.get(name, {}).get("diagnose")) for name in CASES)))
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
 
 

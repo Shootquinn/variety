@@ -19,7 +19,10 @@ Interface fixed by this red stage (DECLARED, S13):
 - `child_env(work, base=None)`: a copy of `base` (default `os.environ`) with `TEMP` and `TMP`
   = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` = `<work>\ipc`, and no `LANGUAGE`, `LC_ALL`,
   `LC_MESSAGES`, `LANG` (S8, F-4, F-6), and no `TEST_ENV_VARS` = (`QT_QPA_PLATFORM`,
-  `VARIETY_PLATFORM`), the fake-platform variables of `tests/conftest.py` (P-S17-1, S17b).
+  `VARIETY_PLATFORM`), the fake-platform variables of `tests/conftest.py` (P-S17-1, S17b),
+  and no `HARNESS_ENV_VARS` = (`PIP_NO_INDEX`, `VARIETY_TEST_LIFT`), the variables the harness
+  plugin sets (`tests/_harness/plugin.py:105`, `:227`; orchestrator ruling S17b: a step that
+  needs one sets it explicitly).
 - `e2t_finish(process, profile, work, spawn) -> (entries, kept)` (P-S17-3, S17b): the E2T-01
   end: I-01 `stop` when `process` is not None, `<profile>\variety.log` copied to
   `LOG_ROOT\<spawn>\e2t_variety.log` (`kept`, None when absent), E-11, E-12..E-15, E-16.
@@ -214,6 +217,23 @@ def test_child_env_test_vars(rig, monkeypatch):
     e2e._popen([e2e.install_dir() / "Variety.exe", "--profile", rig.prof], work)
     assert len(started) == 1
     assert not [n for n in started[0] if n.upper() in e2e.TEST_ENV_VARS]
+
+
+def test_child_env_harness_vars(rig):
+    """[child_env_harness_vars] (orchestrator ruling S17b): the harness variables
+    `PIP_NO_INDEX` (set at configure, `tests/_harness/plugin.py:105`) and `VARIETY_TEST_LIFT`
+    (set during a live item, `:227`) never reach a child; other variables pass through. Under
+    pytest `os.environ` holds `PIP_NO_INDEX=1`; the `--get` client call carries neither."""
+    e2e, work = rig.e2e, rig.work
+    harness = ("PIP_NO_INDEX", "VARIETY_TEST_LIFT")
+    assert os.environ.get("PIP_NO_INDEX") == "1"
+    assert e2e.HARNESS_ENV_VARS == harness
+    e2e.client(rig.prof, work, "--get")
+    assert not [n for n in rig.host.calls[-1]["env"] if n.upper() in harness]
+    env = e2e.child_env(work, {"PIP_NO_INDEX": "1", "variety_test_lift": "x|y", "PATH": "p"})
+    assert not [n for n in env if n.upper() in harness]
+    assert env["PATH"] == "p"
+    assert env["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
 
 
 def test_e2t_finish(rig, monkeypatch):
