@@ -13,8 +13,9 @@ Usage: notices_map.py --list FILE --map CSV --bundle DIR --out FILE
   file order whose pattern matches a path takes it. `notices` is a `;` list: `bundle:<rel>` is a
   file under `--bundle`, any other entry a file relative to the map's folder. Rows that match
   no binary are allowed (pure-Python pins inside the PYZ, data files).
-- Failure lines `unmapped: <path>` and `notice missing: <component>: <entry>`; exit 1 and
-  `--out` is not written.
+- Failure lines `unmapped: <path>`, `row conflict: <component>: <field>` (rows of one
+  component must agree in `license`, `notices` and `source`; S14 FIX-S14-2) and
+  `notice missing: <component>: <entry>`; exit 1 and `--out` is not written.
 - Exit 0: `--out` written in UTF-8. One section per component, in first-row order (rows that
   share a component share its section), opened by `=== <component> ===`, then the license
   expression, the binaries mapped to it, and the text of each notice file. A notice file
@@ -32,6 +33,7 @@ from pathlib import Path
 
 HEADER = ["pattern", "component", "license", "notices", "source"]
 SUFFIXES = (".exe", ".dll", ".pyd")
+SHARED = ("license", "notices", "source")
 FC27_STATEMENT = (
     "The Qt libraries in this program (the Qt6*.dll files and the Qt plugins under "
     "_internal\\PySide6) are separate, unmodified files as The Qt Company publishes them in "
@@ -107,6 +109,19 @@ def _components(rows):
     return list(seen.items())
 
 
+def row_conflicts(rows):
+    """`row conflict: <component>: <field>` for each field of `SHARED` in which a later row of
+    a component differs from its first row (S14 FIX-S14-2)."""
+    first, out = {}, []
+    for row in rows:
+        base = first.setdefault(row["component"], row)
+        for field in SHARED:
+            line = "row conflict: %s: %s" % (row["component"], field)
+            if row[field] != base[field] and line not in out:
+                out.append(line)
+    return out
+
+
 def render(rows, mapping, bundle, mapdir):
     by_comp = {}
     for path, row in mapping.items():
@@ -159,7 +174,7 @@ def main(argv=None):
     mapdir = Path(args.map).resolve().parent
     paths = list_paths(args.list) + bundle_paths(args.bundle)
     mapping, unmapped = map_binaries(paths, rows)
-    failures = ["unmapped: %s" % p for p in unmapped]
+    failures = ["unmapped: %s" % p for p in unmapped] + row_conflicts(rows)
     for comp, row in _components(rows):
         for entry in _entries(row):
             if not _resolve(entry, args.bundle, mapdir).is_file():

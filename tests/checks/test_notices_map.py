@@ -27,6 +27,10 @@ Interface fixed by this red stage (DECLARED, S7):
   literal marker `[Q-30]` until Quinn answers.
 - `notices_map.FC27_STATEMENT`: the replaceability statement (the Qt DLLs are separate,
   unmodified files the user may replace).
+- S14 FIX-S14-2: `notices_map.row_conflicts(rows) -> [str]`: for each component with several
+  rows, one line `row conflict: <component>: <field>` per field of `license`, `notices`,
+  `source` in which a later row differs from the first; `main` prints them, exits 1 and does
+  not write `--out`.
 """
 
 import csv
@@ -256,3 +260,22 @@ def test_ntc01_source_offer(rig):
     for row in FIX_ROWS:
         line = "%s: %s" % (row[1], row[4])
         assert (line in offer) == ("GPL" in row[2]), line
+
+
+def test_ntc01_row_conflict(rig):
+    """[row_conflict] (S14 FIX-S14-2, R-1) a second row of `Qt 6.12.1` whose `notices` differ
+    from the first row's → exit 1, the line `row conflict: Qt 6.12.1: notices`, no line for
+    `license` or `source` (equal), out file absent. The real map → `row_conflicts` empty.
+    Known-bad: at `3de38f1` the map renders the first row and exits 0."""
+    nm, p, run = rig
+    _write(p["mapdir"] / "notices" / "other.txt", "other fixture")
+    with open(p["map"], "a", newline="", encoding="utf-8") as f:
+        csv.writer(f).writerow(["_internal/PySide6/plugins/*", "Qt 6.12.1",
+                                FIX_ROWS[1][2], "notices/other.txt", FIX_ROWS[1][4]])
+    rc, out = run()
+    assert rc == 1, out
+    assert re.search(r"^row conflict: Qt 6\.12\.1: notices$", out, re.M), out
+    assert "row conflict: Qt 6.12.1: license" not in out, out
+    assert "row conflict: Qt 6.12.1: source" not in out, out
+    assert not p["out"].exists()
+    assert nm.row_conflicts(nm.read_map(REAL_MAP)) == []
