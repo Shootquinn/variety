@@ -15,9 +15,16 @@ Interface fixed by this red stage (DECLARED, S13):
   "--basetemp", <work>\bt]`; `cwd` the clone root.
 - The child's env is `os.environ` with `TEMP` and `TMP` = `<work>\tmp` (TMP-2: the upstream
   test opens `tempfile.TemporaryDirectory()`, `tests/TestWallhavenDownloader.py:42`).
+- S20 (FIX-S20-1, NET-1): `tests/_harness/plugin.py` holds `NET1_NODE`, `NODE_XFAILS`
+  (`{node id: {"raises": (...), "reason": str}}`) and `add_node_xfails(items, table=NODE_XFAILS)`,
+  which adds `pytest.mark.xfail(strict=True, raises=..., reason=...)` to each item whose node id
+  is in `table`; `pytest_collection_modifyitems` calls it for the upstream items. [xfail_mark]
+  runs two child pytest processes (a collection of the upstream file, a pytester file); neither
+  makes a network call.
 """
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -119,3 +126,90 @@ def test_argv(rig):
     assert "--run-network" in argv and "-rA" in argv
     assert Path(argv[argv.index("--basetemp") + 1]) == rig.work / "bt"
     assert call["cwd"] == CLONE
+
+
+NET1_NODE = "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one"
+
+_PROBE = r'''
+import json
+import os
+
+
+def pytest_collection_finish(session):
+    out = {}
+    for item in session.items:
+        marks = []
+        for m in item.iter_markers("xfail"):
+            raises = m.kwargs.get("raises")
+            if raises is not None and not isinstance(raises, tuple):
+                raises = (raises,)
+            marks.append({"strict": m.kwargs.get("strict"),
+                          "raises": [t.__name__ for t in raises] if raises else None,
+                          "reason": m.kwargs.get("reason", "")})
+        out[item.nodeid] = marks
+    with open(os.environ["NETW_PROBE_OUT"], "w", encoding="utf-8") as f:
+        json.dump(out, f)
+'''
+
+_INNER_CONFTEST = '''
+from tests._harness.plugin import NET1_NODE, NODE_XFAILS, add_node_xfails
+
+
+def pytest_collection_modifyitems(items):
+    spec = NODE_XFAILS[NET1_NODE]
+    add_node_xfails(items, {item.nodeid: spec for item in items})
+'''
+
+_INNER_TESTS = '''
+import unittest
+
+
+class TestNet1(unittest.TestCase):
+    def test_attribute(self):
+        raise AttributeError("module 'variety.Util' has no attribute 'is_image'")
+
+    def test_assertion(self):
+        self.fail("Tried download_one 5 times, all failed")
+
+    def test_value(self):
+        raise ValueError("another failure")
+'''
+
+
+def test_xfail_mark(tmp_path, monkeypatch, pytester):
+    """[xfail_mark] (FIX-S20-1, NET-1, review §S20): (a) collecting
+    `tests/TestWallhavenDownloader.py` gives `TestWallhavenDownloader::test_download_one`
+    `xfail(strict=True, raises=(AttributeError, AssertionError))` with a reason naming NET-1,
+    by node id from the harness hook, and the other two items no `xfail` marker; the upstream
+    file is not edited. (b) the same hook spec on a pytester `unittest.TestCase` file whose
+    bodies raise `AttributeError`, `AssertionError` (`self.fail`) and `ValueError` →
+    `2 xfailed, 1 failed` (measures `raises` on unittest items offline)."""
+    from tests.harness._support import pytester_env, run_pytest
+
+    probe_dir = tmp_path / "probe"
+    probe_dir.mkdir()
+    (probe_dir / "netw_probe.py").write_text(_PROBE, encoding="utf-8")
+    out = tmp_path / "marks.json"
+    monkeypatch.setenv("PYTHONPATH", str(probe_dir))
+    monkeypatch.setenv("NETW_PROBE_OUT", str(out))
+    p = run_pytest("--collect-only", "-q", "-p", "netw_probe",
+                   "tests/TestWallhavenDownloader.py")
+    assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-2000:]
+    marks = json.loads(out.read_text(encoding="utf-8"))
+    assert sorted(marks) == sorted([
+        NET1_NODE,
+        "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_fill_queue",
+        "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::"
+        "test_legacy_fallback_download_one"]), marks
+    assert len(marks[NET1_NODE]) == 1, marks
+    mark = marks[NET1_NODE][0]
+    assert mark["strict"] is True and mark["raises"] == ["AttributeError", "AssertionError"]
+    assert "NET-1" in mark["reason"], mark
+    assert {n: m for n, m in marks.items() if n != NET1_NODE and m} == {}
+
+    pytester_env(monkeypatch)
+    pytester.makeconftest(_INNER_CONFTEST)
+    pytester.makepyfile(test_inner=_INNER_TESTS)
+    r = pytester.runpytest_subprocess("-rA", "-p", "no:cacheprovider")
+    r.assert_outcomes(xfailed=2, failed=1)
+    assert any("FAILED" in ln and "test_value" in ln for ln in r.outlines), r.outlines[-20:]

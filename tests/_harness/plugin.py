@@ -27,7 +27,8 @@ Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
   teardown) with HarnessViolation, even if upstream swallowed the exception;
   the log is cleared only at a phase end (S7a FIX-1);
 - the fixture expect_violation(kind);
-- class-map application for upstream items (tests/upstream_classes.csv);
+- class-map application for upstream items (tests/upstream_classes.csv), then the
+  by-node-id xfail marks of `NODE_XFAILS` (NET-1, review §S20 FIX-S20-1);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
 - the `Options.folders_provider` fixture (TP-6.1b): the run plays the host that sets it;
 - exclusion of the helper tests.TestDownloader.test_download_one_for.
@@ -47,6 +48,25 @@ from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
 HELPER = ("tests.TestDownloader", "test_download_one_for")
+# NET-1 (orchestrator P-S18-1, MODIFIED review §S20 FIX-S20-1): upstream body unedited.
+NET1_NODE = "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one"
+NET1_REASON = (
+    "NET-1: upstream defect; tests/TestDownloader.py:23 imports the module variety.Util and :44 "
+    "calls Util.is_image, a method of the class Util (AttributeError after a download); without "
+    "a download the MagicMock source's max_downloads_per_hour of 1 fails it at 'Tried "
+    "download_one 5 times' (AssertionError)")
+NODE_XFAILS = {NET1_NODE: {"raises": (AttributeError, AssertionError), "reason": NET1_REASON}}
+
+
+def add_node_xfails(items, table=None):
+    """Add `xfail(strict=True, raises=..., reason=...)` to each item whose node id is in
+    `table` (default `NODE_XFAILS`)."""
+    table = NODE_XFAILS if table is None else table
+    for item in items:
+        spec = table.get(item.nodeid)
+        if spec is not None:
+            item.add_marker(pytest.mark.xfail(strict=True, raises=spec["raises"],
+                                              reason=spec["reason"]))
 
 PIP_ENV = "PIP_NO_INDEX"
 _ENV_ABSENT = object()
@@ -196,6 +216,7 @@ def pytest_collection_modifyitems(session, config, items):
         if cls == "posix_path":
             it.add_marker(pytest.mark.xfail(
                 strict=True, reason="posix_path: assumes POSIX paths (5.4)"))
+    add_node_xfails(upstream)
 
 
 @pytest.hookimpl(wrapper=True)
