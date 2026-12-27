@@ -36,6 +36,11 @@ inside it. Step `desktop`: PASS on a verified restore; `StaleSnapshot` or
 `DesktopStateMismatch` on enter → exit 2, no `run` or `start`, record written;
 `DesktopStateMismatch` on exit → `desktop` FAIL with the message and the restore command,
 exit 5. Exit order: 4 Defender, 5 desktop, 3 SAC, 1 other.
+
+Changed S8 (FIX-S8-2, `[9.1b2] fix 1`; W2-SE1 F-5 (a), F-6): the expected `--version` line and
+the seeded `.version` come from the module attribute `get_version()` (imported from
+`variety_lib/varietyconfig.py`), no literal; every `run` and `start` env lacks `LANGUAGE`,
+`LC_ALL`, `LC_MESSAGES` and `LANG`.
 """
 
 import contextlib
@@ -51,6 +56,7 @@ from tests.live._desktop_state import DesktopStateMismatch, StaleSnapshot
 CLONE = Path(__file__).resolve().parents[2]
 SCRIPT = CLONE / "scripts" / "win" / "frozen_smoke.py"
 PY_FILES = ("__init__.py", "downloaders/a.py", "quotes/b.py")
+LOCALE_SET = {"LANGUAGE": "de", "LC_ALL": "C", "LC_MESSAGES": "C", "LANG": "en_US.UTF-8"}
 
 
 def _load():
@@ -132,9 +138,11 @@ class FakeHost:
         profile = Path(argv[argv.index("--profile") + 1])
         profile.mkdir(parents=True, exist_ok=True)
         conf = profile / "variety.conf"
+        version = profile / ".version"
         self.profiles.append({
             "entries": sorted(p.name for p in profile.iterdir()),
-            "conf": conf.read_text(encoding="utf-8") if conf.is_file() else None})
+            "conf": conf.read_text(encoding="utf-8") if conf.is_file() else None,
+            "version": version.read_text(encoding="utf-8") if version.is_file() else None})
         lines = []
         if self.headless:
             lines.append("INFO headless: profile %s" % profile)
@@ -187,10 +195,17 @@ def _result(record, step):
     return record["steps"][step]["result"]
 
 
-def test_fsm01_version_cli(rig):
-    """[version_cli] stdout other than `variety 0.9.2` → FAIL, exit 1."""
-    _fs, host, _work, go = rig
-    host.cli_stdout = "variety 0.9.1\n"
+def test_fsm01_version_cli(rig, monkeypatch):
+    """[version_cli] (S8 FIX-S8-2) the version comes from `get_version()`
+    (`variety_lib/varietyconfig.py`): with it replaced by `9.8.7`, stdout `variety 9.8.7` →
+    PASS and `.version` seeded `9.8.7`; stdout `variety 0.9.2` → FAIL, exit 1."""
+    fs, host, _work, go = rig
+    monkeypatch.setattr(fs, "get_version", lambda: "9.8.7", raising=False)
+    host.cli_stdout = "variety 9.8.7\n"
+    rc, record, _out = go()
+    assert rc == 0 and _result(record, "version_cli") == "PASS", record
+    assert host.profiles[-1]["version"] == "9.8.7", host.profiles
+    host.cli_stdout = "variety 0.9.2\n"
     rc, record, _out = go()
     assert rc == 1 and _result(record, "version_cli") == "FAIL", record
     assert record["exit"] == 1
@@ -272,14 +287,18 @@ def test_fsm01_defender_denied(rig):
     assert "defender: UNVERIFIED (access denied)" in out.splitlines(), out
 
 
-def test_fsm01_cleanup(rig):
+def test_fsm01_cleanup(rig, monkeypatch):
     """[cleanup] a passing run: exit 0, the start env as specified, and the smoke profile, IPC
     and TEMP folders absent after the record. At the `start` call the profile holds
     `variety.conf` with `change_on_start = False`, `.firstrun` and `.version` (the
     `tests/live/_profile.py:11` profile); every `run` and `start` env has `TEMP` and `TMP` =
     `<work>\\tmp` (review §S4 FIX-4: without `.firstrun` the engine's `first_run`,
-    `variety/core/engine.py:1687-1695`, writes the Run value)."""
+    `variety/core/engine.py:1687-1695`, writes the Run value). S8 FIX-S8-2: with `LANGUAGE`,
+    `LC_ALL`, `LC_MESSAGES` and `LANG` set in this process, no `run` or `start` env holds any of
+    the four."""
     _fs, host, work, go = rig
+    for name, value in LOCALE_SET.items():
+        monkeypatch.setenv(name, value)
     rc, record, _out = go()
     assert rc == 0 and record["exit"] == 0, record
     assert all(s["result"] == "PASS" for s in record["steps"].values()), record
@@ -295,6 +314,7 @@ def test_fsm01_cleanup(rig):
     for e in host.run_envs + [env]:
         assert e.get("TEMP") and Path(e["TEMP"]) == work / "tmp", e
         assert e.get("TMP") and Path(e["TMP"]) == work / "tmp", e
+        assert not set(LOCALE_SET) & set(e), sorted(set(LOCALE_SET) & set(e))
     for name in ("smoke_profile", "ipc", "tmp"):
         assert not (work / name).exists(), name
 

@@ -5,7 +5,8 @@ Usage: frozen_smoke.py --dist DIR --work DIR --out JSON
 Steps, in order:
 1. SAC `VerifiedAndReputablePolicyState` (read-only registry read) and the newest
    CodeIntegrity Operational record id;
-2. `version_cli`: `<dist>\variety-cli.exe --version` → exit 0, stdout `variety 0.9.2`;
+2. `version_cli`: `<dist>\variety-cli.exe --version` → exit 0, stdout `variety <version>`, the
+   version from `variety_lib/varietyconfig.py` `get_version()` (review §S8 FIX-S8-2);
 3. `version_gui`: `<dist>\Variety.exe --version` → exit 0 (a windowed process has no stdout);
 4. `start_quit`: `start` of `<dist>\Variety.exe --profile <work>\smoke_profile`; the line
    `headless: profile` in `<work>\smoke_profile\variety.log` within `LOG_WAIT_S`, else the
@@ -23,8 +24,9 @@ Steps, in order:
    path under DIR → FAIL; access denied → line `defender: UNVERIFIED (access denied)`.
 
 Every process gets `TEMP` and `TMP` = `<work>\tmp`, `QT_QPA_PLATFORM=offscreen` and
-`VARIETY_IPC_KEY_DIR=<work>\ipc`. A start that fails with Windows error 2 is retried once after
-`ERR2_WAIT_S` (review S4 R-7), recorded under the step.
+`VARIETY_IPC_KEY_DIR=<work>\ipc`, and no `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG` (a
+Start-menu launch has none; review §S8 FIX-S8-2, W2-SE1 F-6). A start that fails with Windows
+error 2 is retried once after `ERR2_WAIT_S` (review S4 R-7), recorded under the step.
 
 Desktop guard (review §S6r P-2, notice N9-2b): the frozen start re-applies the current wallpaper
 (`variety/core/engine.py:523-524`, `:1106-1160`), so every process start (both `--version`
@@ -63,11 +65,12 @@ if str(CLONE) not in sys.path:
 
 from tests.live._desktop_state import (  # noqa: E402  (as scripts/win/restore_desktop_state.py)
     RESTORE_CMD, DesktopStateMismatch, StaleSnapshot, preserved_desktop_state)
+from variety_lib.varietyconfig import get_version  # noqa: E402  (review §S8 FIX-S8-2)
 
 LIVE_CONF = CLONE / "tests" / "live" / "fixtures" / "live_variety.conf"
 EXE_MANIFEST = CLONE / "scripts" / "checks" / "exe_manifest.py"
 DEFENDER_PS1 = HERE / "defender_read.ps1"
-VERSION = "0.9.2"
+LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
 CI_LOG = "Microsoft-Windows-CodeIntegrity/Operational"
 LOG_WAIT_S = 60.0
 EXIT_WAIT_S = 20.0
@@ -230,7 +233,7 @@ def seed_profile(profile, images):
              "src3 = False|fetched|The Fetched folder\n" % images)
     (profile / "variety.conf").write_text(conf, encoding="utf-8")
     (profile / ".firstrun").write_text("", encoding="utf-8")
-    (profile / ".version").write_text(VERSION, encoding="utf-8")
+    (profile / ".version").write_text(get_version(), encoding="utf-8")
 
 
 def _log_text(profile):
@@ -258,14 +261,15 @@ def smoke(dist, work, steps):
     tmp.mkdir(parents=True, exist_ok=True)
     ipc.mkdir(parents=True, exist_ok=True)
     seed_profile(profile, tmp / "images")
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k.upper() not in LOCALE_VARS}
     env.update({"TEMP": str(tmp), "TMP": str(tmp), "QT_QPA_PLATFORM": "offscreen",
                 "VARIETY_IPC_KEY_DIR": str(ipc)})
 
     s = steps["version_cli"] = {}
     rc, out, err = _with_retry(s, lambda: run([str(cli), "--version"], env, RUN_TIMEOUT_S))
     s.update(rc=rc, stdout=out.strip(), stderr=err.strip()[-400:])
-    s["result"] = "PASS" if rc == 0 and out.strip() == "variety " + VERSION else "FAIL"
+    s["expected"] = "variety " + get_version()
+    s["result"] = "PASS" if rc == 0 and out.strip() == s["expected"] else "FAIL"
 
     s = steps["version_gui"] = {}
     rc, out, err = _with_retry(s, lambda: run([str(gui), "--version"], env, RUN_TIMEOUT_S))
