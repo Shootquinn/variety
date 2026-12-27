@@ -4,8 +4,8 @@ P-4, S1 ruling).
 Value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, REG_SZ:
 - name `Variety` for the default profile (`profile_key(profile) == profile_key(default)`), else
   `Variety-<pid>` with `<pid>` = `instance.profile_id(profile)` (no SID lookup; S21, W2-SE1 N-5);
-- data `"<sys.executable>"` when frozen; from source `"<pythonw.exe beside sys.executable, if it
-  exists, else sys.executable>" -m variety`; plus ` --profile "<os.path.abspath(profile)>"`
+- data `"<dirname(sys.executable)>\Variety.exe"` when frozen (review §S8 N-3); from source
+  `"<pythonw.exe beside sys.executable, if it exists, else sys.executable>" -m variety`; plus ` --profile "<os.path.abspath(profile)>"`
   for a non-default profile (absolute: logon starts in another folder; S21, W2-SE1 N-4). Over 260 characters → `RunValueTooLong`.
 
 A source-run value needs `variety` importable by that interpreter (DD-1: after
