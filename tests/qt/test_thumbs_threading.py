@@ -1,10 +1,9 @@
-"""TL-01: the thumbnail loader and its threads (TP-8.3 `[8.3a]`; gameplan 8.3 Zero and
-Known-bad; phase 3 plan rule 25; carrier `variety/qt/scheduler.py:96-126`; upstream
-`variety/ThumbsWindow.py:165-201`).
+"""TL-01: the thumbnail loader and its threads (results reach the GUI thread through the
+scheduler, `variety/qt/scheduler.py:96-126`; upstream `variety/ThumbsWindow.py:165-201`).
 
-Interface this suite fixes (DECLARED, red stage S12): `variety.qt.thumbs.loader`.
-- `Loader(scheduler, pool)`; `Loader.pool` is the `QThreadPool` it was given (`[8.3] fix`,
-  review S17r: `Shell` owns the one pool of `variety/qt/**`; each node here passes its own).
+Interface of `variety.qt.thumbs.loader` that this suite fixes:
+- `Loader(scheduler, pool)`; `Loader.pool` is the `QThreadPool` it was given (`Shell` owns
+  the one pool of `variety/qt/**`; each node here passes its own).
 - `Loader.decode(path, breadth, horizontal)` → a `QImage` or None; it raises
   `AssertionError` on the scheduler's owner thread. A job calls it through the instance
   (`self.loader.decode`), so a row can wrap it. On a horizontal strip the image is `breadth`
@@ -15,12 +14,11 @@ Interface this suite fixes (DECLARED, red stage S12): `variety.qt.thumbs.loader`
   `variety` logger that names the file. The caller binds the model's generation:
   `functools.partial(model.deliver, generation)`.
 - `Loader.list(lister, deliver)`: one `ListJob`; `deliver(files)` on the GUI thread.
-- `Loader.stop()` (`[8.3] fix`, review S17r F-1): sets the stopped flag, bumps the
+- `Loader.stop()`: sets the stopped flag, bumps the
   generation, empties the receiver table and cancels the scheduler handles the loader holds.
   It waits for nothing and leaves the pool's queue. After it returns no `deliver` is called;
   a job that was running posts later and `Loader._deliver` drops that post.
-- A job holds its loader, its generation, an integer token and plain data; no receiver
-  (review S19 F8-49).
+- A job holds its loader, its generation, an integer token and plain data; no receiver.
 - `loader.py` holds no `Signal(` and no `invokeMethod`.
 
 Every node joins the pool threads it started (`waitForDone`) before it ends; the module
@@ -41,7 +39,7 @@ from tests.qt._util import spin
 THREADS_LINE = "TL-01 threads %s: python %d, global pool active %d"
 SUFFIXES = (".jpg", ".jpeg", ".jxl", ".gif", ".png", ".tiff", ".svg", ".bmp", ".avif", ".webp")
 FORMAT = {".jpg": "jpeg", ".jpeg": "jpeg", ".tiff": "tiff"}  # suffix -> Qt format name
-# FM-1 (review S13 F8-46): no image plugin of PySide6 6.12.1 reads these two suffixes of
+# No image plugin of PySide6 6.12.1 reads these two suffixes of
 # `Util.is_image`; such a file keeps a row with no image and one WARNING. Known-bad
 # `formats_unpinned`: this tuple emptied → TL-01 [formats] fails.
 NO_QT_READER = (".jxl", ".avif")
@@ -55,8 +53,8 @@ SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32">'
 def thread_counts(request):
     """The Python thread count and the global pool's active count, before and after the
     file, printed in the session's output. The global pool's active count is 0 at both
-    reads: no loader job runs on it. The Python count is printed and not compared (review
-    S13 F8-41): a pool thread is no Python thread, and one that logs registers a
+    reads: no loader job runs on it. The Python count is printed and not compared: a pool
+    thread is no Python thread, and one that logs registers a
     `_DummyThread` that can outlive the read. The join assert is in `make`. The watchdog
     `threading.Timer` of pytest-timeout (one per running node on Windows) is not counted."""
     from PySide6.QtCore import QThreadPool
@@ -109,7 +107,7 @@ def make():
 
 
 def _reached(job):
-    """Every object a job reaches (review S19 F8-49; S23r F8-76, W2-SE2 F-2). From
+    """Every object a job reaches. From
     `vars(job)` the walk follows `functools.partial` members; `__self__`; the items of a
     `dict` (values), `list`, `tuple`, `set`, `frozenset` and `collections.deque`; the cell
     contents of a function's `__closure__`; and `vars(value)` of any object that has a
@@ -190,7 +188,7 @@ def _format_fixtures(folder):
                                   "late_job", "carrier", "bad_file", "scaled", "formats",
                                   "stopped"])
 def test_tl01_loader(case, make, tmp_path, caplog, capfd):
-    """TL-01 (RED-B). [zero] 12 files through the pool: every `decode` on a thread other
+    """TL-01. [zero] 12 files through the pool: every `decode` on a thread other
     than the GUI thread, every `deliver` on it, 12 rows with a pixmap (condition wait);
     one `list` job: the lister off the GUI thread, its `deliver(files)` on it; no record
     at WARNING or above and no traceback on stderr. [known_bad] `decode` on the
@@ -201,9 +199,9 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     least one posted delivery pending: every handle the loader held at `stop()` is
     cancelled; after the node's `pool.waitForDone(10000)` and a drain fewer than 40
     deliveries, none after `stop()` returned, no pending handle of the loader. Known-bad
-    `stop_no_cancel`. [late_job] (review S17r F-1 (b) to (d); S19 F8-49) a recorder on
+    `stop_no_cancel`. [late_job] a recorder on
     `pool.start` keeps the jobs of two `load` calls and one `list`; `_reached` walks every
-    object a job reaches (review S23r F8-76): before `stop()` the `QObject`s reached
+    object a job reaches: before `stop()` the `QObject`s reached
     include the two receiver objects (`Owner`, the model); after `stop()` returned, with
     every job object alive, they are the `QThreadPool` and the scheduler's `_Waker` and no
     other (known-bad `receiver_kept`); with the
@@ -217,7 +215,7 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     it, the row keeps size 0. [scaled] a 400 x 200 file at breadth 120: 240 x 120 on a
     horizontal strip, 120 x 60 on a vertical one, 480 x 240 at ratio 2.0. [formats] the
     suffixes `Util.is_image` accepts that have no Qt reader are the accepted members of
-    `NO_QT_READER`, in order (FM-1); a fixture file of each of the 8 other suffixes
+    `NO_QT_READER`, in order; a fixture file of each of the 8 other suffixes
     decodes to height 120; `x.jxl` (bytes of no image) and, when Pillow writes one, the
     `.avif` fixture deliver None with one WARNING each that names the file.
     [stopped] a scheduler stopped before the load: the jobs end, no delivery, no record
@@ -325,8 +323,11 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
         assert held, "no delivery was pending at stop()"
         loader.stop()
         at_stop = len(delivered)
-        assert [h for h in held if h._state != h._CANCELLED] == []
         assert parts.pool.waitForDone(10000)
+        # read after the join, before any event pass: a post whose
+        # `call_soon` ran before `stop()` and whose append came after it cancels its own
+        # handle on the pool thread (`Loader.post`), so the read waits for every post
+        assert [h for h in held if h._state != h._CANCELLED] == []
         _thumbs.settle(scheduler)
         assert _thumbs.owned(scheduler, loader) == []
         assert len(delivered) == at_stop and at_stop < 40, (at_stop, len(delivered))
@@ -425,7 +426,7 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
             assert spin(lambda got=got: bool(got), timeout=10.0), name
             sizes[name] = (got[0].width(), got[0].height())
         assert sizes == {"h1": (240, 120), "v1": (120, 60), "h2": (480, 240)}, sizes
-        # a stored 400 x 200 JPEG with EXIF orientation 6 shows as 200 x 400 (S15: the
+        # a stored 400 x 200 JPEG with EXIF orientation 6 shows as 200 x 400 (the
         # scaled size is set on the stored image, before the transform)
         from PIL import Image
 
@@ -449,7 +450,7 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
         assert set(SUFFIXES) - set(accepted) <= {".webp", ".avif"}, accepted
         readers = {bytes(f).decode() for f in QImageReader.supportedImageFormats()}
         missing = [s for s in accepted if FORMAT.get(s, s[1:]) not in readers]
-        # declared difference FM-1 (review S13 F8-46): this Qt build reads neither suffix
+        # this Qt build reads neither suffix
         assert missing == [s for s in accepted if s in NO_QT_READER], (missing, sorted(readers))
         fixtures = _format_fixtures(tmp_path)
         unread = {s: p for s, p in fixtures.items() if s in NO_QT_READER}
@@ -487,3 +488,47 @@ def test_tl01_loader(case, make, tmp_path, caplog, capfd):
     assert delivered == []
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
     assert "Traceback" not in capfd.readouterr().err
+
+
+def test_tl01_post_after_stop():
+    """TL-01 [post_after_stop]. `stop()` runs on the GUI thread while a pool thread is inside
+    `Loader.post`, between `scheduler.call_soon` and the handle's append to `_handles`.
+    A fake scheduler (a `ManualScheduler` subclass, no Qt event loop) blocks `call_soon`
+    on a second thread until `stop()` has returned; the posted handle is then created and
+    `post` ends. After the thread joins, the scheduler holds no pending handle of the
+    loader and `_handles` holds no pending handle. Deterministic: the order is fixed by
+    two events, no sleep. Known-bad: at `5c3774c` `post` appends the handle after
+    `stop()` drained `_handles`, the handle stays pending (the intermittent
+    `test_tl01_loader[cancel]` failure at `:328`)."""
+    from variety.core.scheduler import ManualScheduler
+    from variety.qt.thumbs.loader import Loader
+
+    entered, stopped, raised = threading.Event(), threading.Event(), []
+
+    class Gate(ManualScheduler):
+        def call_soon(self, fn, *args):
+            entered.set()
+            if not stopped.wait(10.0):
+                raise AssertionError("stop() did not run within 10 s")
+            return super().call_soon(fn, *args)
+
+    scheduler = Gate()
+    loader = Loader(scheduler, None)
+    generation = loader.current()
+
+    def pool_thread():
+        try:
+            loader.post(generation, 1, "x.jpg", None)
+        except BaseException as e:  # recorded on the thread, raised below
+            raised.append(e)
+
+    thread = threading.Thread(target=pool_thread)
+    thread.start()
+    assert entered.wait(10.0), "post did not reach call_soon"
+    loader.stop()
+    stopped.set()
+    thread.join(10.0)
+    assert not thread.is_alive() and raised == [], raised
+    assert _thumbs.owned(scheduler, loader) == []
+    assert [h for h in loader._handles if h.pending] == []
+    assert scheduler.run_pending() == 0

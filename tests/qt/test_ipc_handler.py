@@ -1,5 +1,5 @@
-"""N1-01: the IPC handler thread on `QtScheduler` (TP-6.3a a1; W2-SE1 N-1; Threading rule;
-`variety/host.py` `make_ipc_handler`)."""
+"""The IPC handler thread on `QtScheduler` (`variety/host.py` `make_ipc_handler`): the
+handler posts each command to the GUI thread."""
 
 import threading
 
@@ -19,7 +19,7 @@ class _FakeEngine:
 
 
 def test_n101_handler_posts_to_gui_thread():
-    """N1-01: handler called from a `threading.Thread` with `["--next"]` returns before
+    """Handler called from a `threading.Thread` with `["--next"]` returns before
     dispatch runs; `engine.dispatch` then runs once on the GUI thread."""
     from variety import host
     from variety.qt.scheduler import QtScheduler

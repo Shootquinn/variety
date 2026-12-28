@@ -1,10 +1,10 @@
-"""ST-01 and the `[8.2b]` rows of GT-02, AX-01 and KB-01: the Tips, Changelog and Donate
-pages of Preferences (TP-8.2; `variety/data/ui/PreferencesVarietyDialog.ui:3900-4407`;
-upstream `variety/PreferencesVarietyDialog.py:335-348`; standard A8). Every dialog is built
+"""ST-01 and the static-page rows of GT-02, AX-01 and KB-01: the Tips, Changelog and Donate
+pages of Preferences (`variety/data/ui/PreferencesVarietyDialog.ui:3900-4407`;
+upstream `variety/PreferencesVarietyDialog.py:335-348`). Every dialog is built
 by `_builder.build_prefs` on a profile under `tmp_path`; `Platform.open_url` is the fake
 platform's recorder, so no browser starts.
 
-Interface this suite fixes (DECLARED, red stage S7), on top of `tests/qt/_prefs.py` (8.2b):
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.DONE_TABS` holds `tips_and_tricks_box`, `changelog_box`, `donate_box`, and with
   them the 11 page ids of `dialog.PAGES` in order.
 - `textview1` and `textview2`: read-only text views with `toPlainText()`, `isReadOnly()`
@@ -115,7 +115,7 @@ def _text_color(count):
 @pytest.mark.parametrize("case", ["tips", "changes", "links", "donate", "link_disabled",
                                   "links_grid"])
 def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
-    """ST-01 (RED-B). [tips] `textview1` is read-only and its text equals the tips of
+    """ST-01. [tips] `textview1` is read-only and its text equals the tips of
     `Texts.TIPS` joined by blank lines with `{PROFILE_PATH}` replaced by
     `get_profile_path(expanded=False)`; it holds the rig's profile path, no
     `{PROFILE_PATH}` and no `~/.config`. [changes] `textview2` is read-only and its text
@@ -125,13 +125,13 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
     holds its `.ui` URI as the one `href`; `linkActivated` of each gives one
     `Platform.open_url` with that URI; a label with a `.ui` text shows it and has the URI
     as tooltip; a label without one shows the URI. [donate] `donate_bitcoin_address` is a
-    read-only `QLineEdit` that holds the `.ui` address. [link_disabled] (review S13 F8-33,
-    RED-B at `311b52b`) the grab of the enabled `linkbutton4` holds its link color; disabled,
+    read-only `QLineEdit` that holds the `.ui` address. [link_disabled] the grab of the
+    enabled `linkbutton4` holds its link color; disabled,
     the grab holds no pixel of that color and its text color is within 8 a channel of a
-    disabled plain `QLabel` with the same text, font and size (review S19 F8-57; Qt holds
+    disabled plain `QLabel` with the same text, font and size (Qt holds
     the visible text as plain text in an underlined font); enabled again, the grab holds
     the pixels of the first. [links_grid]
-    (review S13 F8-34, RED-B at `311b52b`; `.ui:3953`, `:4149` `column-homogeneous`, two
+    (`.ui:3953`, `:4149` `column-homogeneous`, two
     columns) on Tips and Changelog `label3` and `label35` start at the grid's mid-width ±
     the spacing, the third link starts at its label's x, the first two links at the
     grid's x, and the first and the third link have one x each over the two pages."""
@@ -185,7 +185,7 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
         label.setEnabled(False)
         _settle(rig)
         off = _colors(label)
-        # review S19 F8-57 (D3 Customize A6; Open LK-2; N8-M5): the reference is a disabled
+        # the reference is a disabled
         # plain `QLabel` with the same text, font and size, drawn by the style. The palette's
         # disabled `WindowText` is the window text color on the native Light palette.
         plain = QLabel(visible, label.parentWidget())
@@ -278,7 +278,7 @@ def test_st01_static_pages(case, make, tmp_path, monkeypatch, caplog):
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 @pytest.mark.parametrize("tab", sorted(GT_82B))
 def test_gt02_preferences_static(tab, case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Tips, Changelog, Donate (RED-B; `[8.2b]`) by the criterion of GT-02 Filtering
+    """GT-02 Tips, Changelog, Donate by the criterion of GT-02 Filtering
     (`test_glade_trace._gt02_page_82`). The pages have 12, 12 and 8 manifest entries.
     [forward] 0 missing (a scrolled window is a widget or a waiver row; the text view an
     A7 class), 0 wrong class; the labels and the link labels of `GT_82B` are `QLabel`,
@@ -289,7 +289,7 @@ def test_gt02_preferences_static(tab, case, tmp_path, watchdog):  # noqa: F811
 
 
 def test_gt02_preferences_whole_dialog(tmp_path, watchdog):  # noqa: F811
-    """GT-02 [whole_dialog] (RED-B; `[8.2b]`; zero check). `DONE_TABS` is the 11 page ids
+    """GT-02 [whole_dialog] (zero check). `DONE_TABS` is the 11 page ids
     of `dialog.PAGES` in order. On the built, unshown Preferences dialog of a rig with the
     slideshow capability, the trace over the entries of all 11 pages with the waiver rows
     gives 0 missing, 0 wrong class and 0 extra (the A7 names of `_prefs.value_labels`
@@ -318,19 +318,19 @@ def test_gt02_preferences_whole_dialog(tmp_path, watchdog):  # noqa: F811
               % (len(rows), len(walked), len(missing), len(extra), len(wrong)))
         assert (missing, extra, wrong) == ([], [], []), (missing, extra, wrong)
         with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
-            held = {row["Glade id"]: (row["NR-4 clause"], row["approver"], row["sub-task"])
+            held = {row["Glade id"]: (row["clause"], row["approver"], row["sub-task"])
                     for row in csv.DictReader(f)}
-        # review S8 F8-29: the two rows land at `[8.2b]`, approver "SWE S8"
+        # the two rows carry the approver "code review"
         for name in _prefs.SCROLLED_82:
             assert name in found or held.get(name) == (
-                "no removed features", "SWE S8", "8.2b"), (name, held.get(name))
+                "no removed features", "code review", "8.2b"), (name, held.get(name))
     finally:
         rig.close()
 
 
 @pytest.mark.parametrize("tab", sorted(AX_82B))
 def test_ax01_preferences_static(tab, tmp_path, watchdog):  # noqa: F811
-    """AX-01 Tips, Changelog, Donate (RED-B; `[8.2b]`) by the criterion of AX-01 Filtering
+    """AX-01 Tips, Changelog, Donate by the criterion of AX-01 Filtering
     (`test_accessible._ax01_page_82`), the page current: no line from `ax_failures`; each
     link label of the page gives a name with no markup; `textview1`, `textview2` and
     `donate_bitcoin_address` (role `EditableText`) have a name; the tab bar is a
@@ -340,13 +340,13 @@ def test_ax01_preferences_static(tab, tmp_path, watchdog):  # noqa: F811
 
 
 def test_kb01_preferences_static(make):
-    """KB-01 Tips, Changelog, Donate (RED-B; `[8.2b]`). The Preferences dialog shown
+    """KB-01 Tips, Changelog, Donate. The Preferences dialog shown
     offscreen. Per page, current: the focus chain from the tab bar holds the page's link
     labels in `.ui` order, each once, and ends at `save`; `tab_failures` gives no line;
     with the focus moved onto a link label by Tab from the stop before it, Enter gives one
     `Platform.open_url` with the label's URI; Tab on the focused text view of Tips and of
     Changelog moves the focus to the next stop of the chain. Each read after a key waits
-    on its condition, 2 s at most (harness rule 21)."""
+    on its condition, 2 s at most."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QTabWidget

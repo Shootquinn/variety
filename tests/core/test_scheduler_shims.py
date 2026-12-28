@@ -1,9 +1,9 @@
-"""SH-01..SH-04: the Util shims delegate to the current Scheduler; no silent default (TP-2.2b; header rule 8).
+"""SH-01..SH-04: the Util shims delegate to the current Scheduler; no silent default.
 
 `variety.core.scheduler.set_current(s)` / `current()` is the process-wide
 injection point (module global `_current`). Tests set it through
-monkeypatch, which restores the session's guard scheduler afterwards
-(rule 8). Modules under test are imported inside each test so that a missing
+monkeypatch, which restores the session's guard scheduler afterwards.
+Modules under test are imported inside each test so that a missing
 name fails its own case.
 """
 
@@ -80,7 +80,7 @@ def test_no_scheduler_swallowed():
 
 
 def test_sh04_guard_scheduler_fails_swallowed_call(pytester, monkeypatch):
-    """SH-04 (known-bad, rule 8): with no scheduler set, a swallowed `add_mainloop_task` fails its test with SchedulerMissing."""
+    """SH-04 (known-bad, no silent default): with no scheduler set, a swallowed `add_mainloop_task` fails its test with SchedulerMissing."""
     pytester_env(monkeypatch)
     pytester.makeconftest((CLONE / "tests" / "conftest.py").read_text(encoding="utf-8"))
     pytester.makepyfile(test_inner=_INNER_SWALLOWED_NO_SCHEDULER)

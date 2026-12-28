@@ -1,13 +1,12 @@
-r"""KF-01..KF-03: Windows `known_folders()` (TP-4.1a; gameplan 5.4 roots; W2-SE2 F-3; U-2).
+r"""KF-01..KF-03: Windows `known_folders()`.
 
-Interface fixed by this red stage (`variety/platform/windows/folders.py`, commit
-`[4.1a] Profile roots and known_folders`):
+Interface under test (`variety/platform/windows/folders.py`):
 - `folders.known_folders()` → dict with keys `config`, `cache`, `profiles`, `pictures`,
   `system_wallpapers`; never raises; each fallback taken logs one WARNING on a logger under
   `variety`.
 - `folders._known_folder(guid)` → absolute path or None; `guid` is the brace string;
   constants `folders.FOLDERID_Pictures`, `FOLDERID_RoamingAppData`, `FOLDERID_LocalAppData`.
-- Win32 through the accessor (rule 11), read at call time: `_win32.shell32()` and
+- Win32 through the accessor, read at call time: `_win32.shell32()` and
   `_win32.ole32()`. `SHGetKnownFolderPath(rfid, flags, token, out)` with `rfid` a GUID
   structure (fields `Data1`, `Data2`, `Data3`, `Data4`) passed by reference and `out` a
   `c_wchar_p` passed by reference; `CoTaskMemFree(out)` on a non-NULL buffer only.
@@ -104,7 +103,7 @@ def _warnings(caplog):
 
 
 def test_kf01_keys_and_values_mocked(fake_win32, monkeypatch):
-    """KF-01 (RED-B): env roots plus the faked Pictures lookup → exactly the five values;
+    """KF-01: env roots plus the faked Pictures lookup → exactly the five values;
     the key set equals FakePlatform's FOLDER_KEYS; CoTaskMemFree called once, on the
     Pictures buffer."""
     from variety.platform.fake import FOLDER_KEYS
@@ -122,7 +121,7 @@ def test_kf01_keys_and_values_mocked(fake_win32, monkeypatch):
         "system_wallpapers": r"X:\Windows\Web\Wallpaper",
     }
     assert set(got) == set(FOLDER_KEYS)
-    assert fake_win32["ole32"].freed == [r"X:\Pics"], fake_win32["ole32"].freed  # S6 FIX-7
+    assert fake_win32["ole32"].freed == [r"X:\Pics"], fake_win32["ole32"].freed
 
 
 # ---------------------------------------------------------------- KF-02
@@ -151,7 +150,7 @@ def _home_values(home):
 
 @pytest.mark.parametrize("case", ["pictures_fail", "env_unset", "all_fail", "lookup_raises"])
 def test_kf02_never_raises_mocked(case, fake_win32, monkeypatch, caplog):
-    r"""KF-02 (RED-B): every fallback in TP-4.1a Behavior. [pictures_fail] Pictures HRESULT
+    r"""KF-02: every fallback of `known_folders()`. [pictures_fail] Pictures HRESULT
     0x80070002 → `<home>\Pictures`, one WARNING; [env_unset] APPDATA, LOCALAPPDATA, WINDIR
     absent, SystemRoot `Z:\Win` → Roaming and Local from the known-folder lookups,
     `system_wallpapers` `Z:\Win\Web\Wallpaper`; [all_fail] no env names and every lookup
@@ -203,9 +202,9 @@ def test_kf02_never_raises_mocked(case, fake_win32, monkeypatch, caplog):
 
 
 def test_kf03_real_lookup_on_this_host(capsys):
-    """KF-03 (RED-B; read-only): each GUID resolves to an absolute path (a wrong GUID fails
+    """KF-03 (read-only): each GUID resolves to an absolute path (a wrong GUID fails
     here instead of falling back); `WindowsPlatform().known_folders()["pictures"]` equals
-    the Pictures lookup (probe 3c: OneDrive-redirected on this host)."""
+    the Pictures lookup (it may be OneDrive-redirected)."""
     from variety.platform.windows import WindowsPlatform
 
     f = _folders()

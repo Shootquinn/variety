@@ -1,6 +1,6 @@
-"""CM-05, CM-08, CM-09, E-15: platform routing, half [3.2b1] (TP-3.2; S10 C-35, F-16).
+"""CM-05, CM-08, CM-09, E-15: platform routing of the engine's commands.
 
-Binding (S6r, W2-SE1 F-1): `variety/core/commands.py` defines `CommandsMixin`;
+Binding: `variety/core/commands.py` defines `CommandsMixin`;
 `class VarietyEngine(ImagingMixin, CommandsMixin)`. The 13 Platform-routed
 `core/commands` methods and `get_desktop_wallpaper` / `set_desktop_wallpaper`
 are `CommandsMixin` methods; wallpaper, trash, open, autostart and edit go
@@ -10,7 +10,7 @@ FakePlatform from `get_platform()` (reset per test, PS-09); Platform calls are
 read from `FakePlatform.calls` or from a recorder set on the instance. The
 imaging and commands modules' `subprocess` is replaced by a recorder in every
 case (no process starts). Shared helpers in `tests/core/_engine_support.py`;
-fixtures in `tests/core/conftest.py`. The [3.2b2] cases are in
+fixtures in `tests/core/conftest.py`. The remaining command cases are in
 `tests/core/test_commands.py`.
 """
 
@@ -86,7 +86,7 @@ def test_cm05_non_cli_platform_bound(case, tmp_path, monkeypatch, scheduler, ui)
 
 
 def test_cm08_edit_file_blocks_off_owner(tmp_path, monkeypatch, scheduler, ui):
-    """CM-08 (W2-SE F-4): edit_prefs_file → Platform.edit_file runs off the owner thread and
+    """CM-08: edit_prefs_file → Platform.edit_file runs off the owner thread and
     blocks; reload_config is not called while it waits; after it returns and the owner
     queue runs, reload_config once on the owner, after edit_file."""
     a, _b = _images(tmp_path)
@@ -125,7 +125,7 @@ def _is_self_platform(node):
 
 
 def _platform_clause_problems(module, landed, rows):
-    """S12 F-20: for each landed method, every CSV `Platform.<member>` row names a
+    """Platform clause: for each landed method, every CSV `Platform.<member>` row names a
     `self.platform.<member>(…)` call in its CommandsMixin body (nested functions included);
     every `self.platform.<name>` in a CommandsMixin body names a `Platform` attribute."""
     from variety.platform.base import Platform
@@ -157,12 +157,12 @@ def _platform_clause_problems(module, landed, rows):
 
 
 def test_cm09_delegation_commands():
-    """CM-09 (S10 F-18): each CSV `core/commands` method row whose sub-task is in LANDED
-    (`3.2b1` at [3.2b1], both halves at [3.2b2]): the method is on CommandsMixin.
+    """CM-09: each CSV `core/commands` method row whose sub-task is in LANDED: the method is
+    on CommandsMixin.
     When process_command's row is in LANDED: `query`, `dispatch` on CommandsMixin, and
-    `process_command` is not an attribute of VarietyEngine. Call closure (S8 F-14): every
+    `process_command` is not an attribute of VarietyEngine. Call closure: every
     `self.<name>(…)` in a CommandsMixin body names a VarietyEngine class attribute or a
-    `self.<name> =` target of `VarietyEngine.__init__`. Platform clause (S12 F-20): each CSV
+    `self.<name> =` target of `VarietyEngine.__init__`. Platform clause: each CSV
     `Platform.<member>` row of a landed method names a `self.platform.<member>(…)` call in
     its CommandsMixin body; every `self.platform.<name>` names a `Platform` attribute."""
     module = _commands()
@@ -193,7 +193,7 @@ def test_cm09_delegation_commands():
 
 @pytest.mark.parametrize("case", ["manual", "auto", "refresh"])
 def test_e15_set_path_platform(case, tmp_path, monkeypatch, scheduler, ui):
-    """E-15 (moved from TP-3.1, S1; W2-SE N-4): do_set_wp → Platform.set_wallpaper once with
+    """E-15: do_set_wp → Platform.set_wallpaper once with
     (path, mode, auto, original, script = options.set_wallpaper_script); [manual]
     auto_changed False → "manual"; [auto] automatic + RefreshLevel.ALL → "auto"; [refresh]
     automatic, another level → "refresh". do_set_wp runs on a worker thread."""
@@ -212,14 +212,14 @@ def test_e15_set_path_platform(case, tmp_path, monkeypatch, scheduler, ui):
                                  "script": engine.options.set_wallpaper_script})], sets
     assert _thread_violations() == []
 
-# ---------------------------------------------------------------- CA-01 (TP-5.2, [5.2a])
+# ---------------------------------------------------------------- CA-01
 
 CA01_TEXT = "Variety will start automatically when you sign in."
 
 
 @pytest.mark.parametrize("case", ["calls", "wording"])
 def test_ca01_create_autostart_entry(case, tmp_path, monkeypatch, scheduler, ui):
-    """CA-01 ([5.2a]; S1 ruling): FakePlatform with no autostart entry: [calls]
+    """CA-01: FakePlatform with no autostart entry: [calls]
     `create_autostart_entry` → `set_autostart(True, <profile>)` once; [wording] the one
     notification message is "Variety will start automatically when you sign in." and holds
     no `~/.config` and no `.desktop`."""
@@ -241,10 +241,10 @@ def test_ca01_create_autostart_entry(case, tmp_path, monkeypatch, scheduler, ui)
         assert message == CA01_TEXT, message
 
 
-# ---------------------------------------------------------------- TB-03, SS-01 (TP-5.2, [5.2b])
+# ---------------------------------------------------------------- TB-03, SS-01
 
 def test_tb03_move_to_trash_off_owner(tmp_path, monkeypatch, scheduler, ui):
-    """TB-03 ([5.2b]; W2-SE2 N-4): FakePlatform `trash` records the calling thread; after the
+    """TB-03: FakePlatform `trash` records the calling thread; after the
     owner queue drains, `trash` ran once on a thread other than the owner; queue and thumbs
     updates still go through the owner (CM-05 assertions hold)."""
     a, b = _images(tmp_path)
@@ -305,7 +305,7 @@ class _SlideRuns:
 
 @pytest.mark.parametrize("case", ["no_killall", "terminate"])
 def test_ss01_slideshow_handle(case, tmp_path, monkeypatch, scheduler, ui):
-    """SS-01 ([5.2b]; SS-1 (b), SWE S12; DL-5): FakePlatform with `variety-slideshow` and
+    """SS-01: FakePlatform with `variety-slideshow` and
     `slideshow=True`, mode fullscreen, custom folder = the test images: [no_killall] one start
     → one Popen, no argv containing `killall`; [terminate] a second start while the first
     handle's `poll()` is None → `terminate()` on the first, then one new Popen."""

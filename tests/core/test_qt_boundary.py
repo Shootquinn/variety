@@ -1,6 +1,6 @@
-"""QB-01: the Qt shell boundary (TP-6.3a; S16r F-1 d, F-3 Qt half, F-6; W2-SE1 F-1, F-3, F-6).
+"""QB-01: the Qt shell boundary.
 
-AST only, no PySide6 import (CORE by the R-3 marker ruling). `scan(root)` walks
+AST only, no PySide6 import, so the suite runs in CORE. `scan(root)` walks
 `<root>/**/*.py` and returns `(findings, members_read)`:
 1. an attribute read, or a `getattr` with a constant name, on a value named `engine`, `_engine`,
    `facade`, `_facade` or `e` (a bare name or the last attribute of a chain, `self._facade.x`)
@@ -99,13 +99,13 @@ def test_qb01_qt_boundary(case, tmp_path):
     assert ("planted.py", line, text) in findings, findings
 
 
-# ---- QB-02..QB-04 (TP-7.1a; QO-1; standard part E "Fixed sizes"; Manager §4a C4) --------------
-# Interface this suite fixes (DECLARED, red stage S3). Each scan walks `<root>/**/*.py` and
+# ---- QB-02..QB-04: owners, fixed sizes, color literals -----------------------------------------
+# Interface this suite fixes. Each scan walks `<root>/**/*.py` and
 # returns sorted `(file, line, text)` findings, `file` relative to `<root>`:
 # - `owner_findings(root)`: a call `Shell(` outside `app.py`; a call `QSystemTrayIcon(`, `Tray(`
 #   or `ClipboardWatcher(` outside `shell.py` (a bare name or the last attribute of a chain);
-#   line 0 when the owning file holds no call of the name. From `[7.1a2] fix` 2 (S6r; W2-SE1
-#   F-1 d, F-9, N-4): a call `QTimer(` outside `scheduler.py`; a call `singleShot(` anywhere;
+#   line 0 when the owning file holds no call of the name. Also: a call `QTimer(` outside
+#   `scheduler.py`; a call `singleShot(` anywhere;
 #   a call `_blocking.run_modal(` or a bare `run_modal(` outside `shell.py`; an attribute
 #   read `.shell` on a value named `ui_port`, `_ui_port` or `port` outside `ui_port.py`.
 # - `shell_builders(roots)`: over `tests/qt/**` and `scripts/qt/**`, a call `Shell(` outside
@@ -116,9 +116,9 @@ def test_qb01_qt_boundary(case, tmp_path):
 #   with a literal argument; a `GlobalColor` name or a short form of one (`Qt.red`, the 20
 #   names of `GLOBAL_COLORS`); a `setStyleSheet` call whose text holds `#` + hex digits,
 #   `rgb(`, `rgba(` or a `color` / `background` property whose value does not start with
-#   `palette(`; a `setColor` / `setBrush` call with a literal argument (S4 FIX-4, C-7).
+#   `palette(`; a `setColor` / `setBrush` call with a literal argument.
 # - `waivers(csv)`: the `(file, line, call)` set of `tests/qt/glade_waivers.csv` rows whose
-#   `Glade id` reads `variety/qt/<file>:<line>:<call>` (S6r; W2-SE1 F-9); a row waives that
+#   `Glade id` reads `variety/qt/<file>:<line>:<call>`; a row waives that
 #   call on that line alone. `call` is the method name of a size finding and the first word
 #   of a color finding's text (`QColor`, `GlobalColor`, `setStyleSheet`, `setColor`).
 # - `waivable(root)`: the `(file, line, call)` set of every size and color finding with no
@@ -129,19 +129,19 @@ TESTS_QT = CLONE / "tests" / "qt"
 SCRIPTS_QT = CLONE / "scripts" / "qt"
 OWNER = {"Shell": "app.py", "QSystemTrayIcon": "shell.py", "Tray": "shell.py",
          "ClipboardWatcher": "shell.py", "QTimer": "scheduler.py",
-         # TP-7.1d window route: a top-level window class is constructed in `shell.py` only
+         # window route: a top-level window class is constructed in `shell.py` only
          "AboutDialog": "shell.py", "WelcomeDialog": "shell.py", "PreferencesDialog": "shell.py",
          "PrivacyNoticeDialog": "shell.py",
-         # TP-8.3 `[8.3a3]`: the thumbnail window is built by the `Shell` alone
+         # the thumbnail window is built by the `Shell` alone
          "ThumbsWindow": "shell.py",
-         # TP-8.3 `[8.3] fix` (review S17r-1; W2-SE1 F-1): the one pool of `variety/qt/**`
+         # the one pool of `variety/qt/**`
          "QThreadPool": "shell.py"}
 NOWHERE = {"singleShot"}
 PORT_NAMES = {"ui_port", "_ui_port", "port"}
 SIZE_CALLS = {"setFixedSize", "setFixedWidth", "setFixedHeight", "setGeometry", "resize",
               "setMinimumSize", "setMaximumSize", "setMinimumWidth", "setMaximumWidth",
               "setMinimumHeight", "setMaximumHeight",
-              # `[7.2b2]` (TP-7.2b Check): the column and section sizes of an item view
+              # the column and section sizes of an item view
               "setColumnWidth", "resizeSection", "setDefaultSectionSize"}
 COLOR_SETTERS = {"setColor", "setBrush"}
 COLOR_TEXT = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(")
@@ -236,7 +236,7 @@ def shell_builders(roots):
 
 
 def calls_of(roots, name):
-    """Every call `name(` under `roots`, `file` as `<root name>/<path>` (review S14 FIX-65:
+    """Every call `name(` under `roots`, `file` as `<root name>/<path>` (used to show that
     `PreferencesDialog(` has no call site in `tests/qt/**` or `scripts/qt/**`)."""
     return sorted(("%s/%s" % (Path(root).name, rel), node.lineno, "%s(" % name)
                   for root in roots for rel, tree in _trees(root) for node in ast.walk(tree)
@@ -307,7 +307,7 @@ def app_font_sites(root):
 
 
 def _font_literal(node):
-    """S10 FIX-3: `"QFont"` for a `QFont(` call whose size is a numeric literal (the second
+    """`"QFont"` for a `QFont(` call whose size is a numeric literal (the second
     positional argument or `pointSize=`); `"setStyleSheet"` for a `setStyleSheet` call with
     a string literal that holds `font-size:` or `font:`; else None."""
     if _named(node.func) == "QFont":
@@ -322,7 +322,7 @@ def _font_literal(node):
 
 def font_sizes(root, waived=()):
     """`(file, line, call)` of every `setPointSize`, `setPointSizeF` and `setPixelSize` call
-    with a numeric literal in its arguments, and of every `_font_literal` call (S10 FIX-3),
+    with a numeric literal in its arguments, and of every `_font_literal` call,
     with no waiver row."""
     findings = []
     for rel, tree in _trees(root):
@@ -363,12 +363,12 @@ def test_qb02_one_owner(tmp_path):
     """QB-02: controls first, a planted module with a second `Shell(`, `QSystemTrayIcon(`,
     `Tray(` and `ClipboardWatcher(` → 1 hit each, with its line. Then `variety/qt/**`: `Shell(`
     is called in `app.py` and nowhere else; the other three in `shell.py` and nowhere else.
-    `[7.1a2] fix` 2 (S6r; W2-SE1 F-1 d, F-9, N-4), one plant each: `QTimer(` (owner
+    One plant each: `QTimer(` (owner
     `scheduler.py`), `singleShot(` (nowhere), `_blocking.run_modal(` (owner `shell.py`;
     `shell.run_modal(` is no finding), a `.shell` read on a port value (a write is none); a
     `Shell(` in a fixture copy of `tests/qt` beside `_builder.py`. Then `tests/qt/**` and
-    `scripts/qt/**`: `Shell(` in `_builder.py` and nowhere else. `[7.2a2] fix` (review S14
-    FIX-65; W2-SE2 F-1): `PreferencesDialog(` is called in `variety/qt/shell.py` alone (one
+    `scripts/qt/**`: `Shell(` in `_builder.py` and nowhere else.
+    `PreferencesDialog(` is called in `variety/qt/shell.py` alone (one
     plant), and in no file of `tests/qt/**` or `scripts/qt/**` (one plant in the fixture
     copy): the builder and the capture script take the dialog from `Shell.preferences()`."""
     root = _planted_tree(tmp_path, "s = Shell(e, u, p, sched, app)\n"
@@ -389,7 +389,7 @@ def test_qb02_one_owner(tmp_path):
                        ("planted.py", 7, "_blocking.run_modal("),
                        ("planted.py", 8, "port.shell"),
                        ("planted.py", 11, "PreferencesDialog(")], planted
-    # `[8.3] fix` (review S17r-6; W2-SE1 N-6): a second pool in the copy of
+    # a second pool in the copy of
     # `thumbs/loader.py` and a `ThumbsWindow(` in a second module, each reported
     loader = root / "thumbs" / "loader.py"
     text = loader.read_text(encoding="utf-8")
@@ -418,9 +418,9 @@ def test_qb02_one_owner(tmp_path):
 
 def test_qb03_fixed_sizes(tmp_path):
     """QB-03 (invariant at `f0fece5`): controls first, three planted calls → 3 hits, a call
-    sized from `sizeHint()` → none; `[7.1a2] fix` 2 (S6r; W2-SE1 F-9): four planted
+    sized from `sizeHint()` → none; four planted
     `setMinimumWidth`, `setMaximumWidth`, `setMinimumHeight`, `setMaximumHeight` calls → 4
-    more; `[7.2b2]` (TP-7.2b): planted `setColumnWidth`, `resizeSection` and
+    more; planted `setColumnWidth`, `resizeSection` and
     `setDefaultSectionSize` calls → 3 more, a `resizeSection` sized from `sizeHint()` with
     a named column → none. A waiver row `variety/qt/<file>:<line>:<call>` for one planted
     call → one hit fewer; a row whose call name differs from the call on its line and a row
@@ -450,7 +450,7 @@ def test_qb03_fixed_sizes(tmp_path):
                        ("planted.py", 11, "resizeSection"),
                        ("planted.py", 12, "setDefaultSectionSize")], planted
     rows = tmp_path / "waivers.csv"
-    rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
+    rows.write_text("Glade id,reason,clause,approver,sub-task\n"
                     "scroll_tip,r,c,a,6.4a\n"
                     "variety/qt/planted.py:2:resize,r,c,a,7.1a\n"
                     "variety/qt/planted.py:1:resize,r,c,a,7.1a\n"
@@ -466,7 +466,7 @@ def test_qb03_fixed_sizes(tmp_path):
 def test_qb04_color_literals(tmp_path):
     """QB-04 (invariant at the red stage): controls first, seven plants → 7 hits (a `QColor`
     literal, a `Qt.GlobalColor` member, a style sheet with `#` + hex digits and `rgb(`, a
-    `QPalette.setColor` literal; S4 FIX-4: the short form `Qt.red`, a `QBrush` literal, a
+    `QPalette.setColor` literal; the short form `Qt.red`, a `QBrush` literal, a
     style sheet with a named color); a `QColor` built from option values, a style sheet with
     no color and one with `color: palette(text)` → none. Then `variety/qt/**` with the
     waivers: 0 hits."""
@@ -492,11 +492,11 @@ def test_qb04_color_literals(tmp_path):
 
 
 def test_qb05_one_font_writer(tmp_path):
-    """QB-05 (RED-B; TP-7.1e, one writer): controls first, two plants → 2 hits (a
+    """QB-05 (one font writer): controls first, two plants → 2 hits (a
     `QApplication.setFont` call outside `shell.py`, a `setPointSize` with a numeric literal);
     `app.setFont` through `self.app` and through `QApplication.instance()` → 2 more; a
     widget's `setFont`, a size computed from the base size and a `setPixelSize` with a
-    waiver row → none. S10 FIX-3, one plant each: `QFont("Segoe UI", 9)` and
+    waiver row → none. One plant each: `QFont("Segoe UI", 9)` and
     `QFont(family, pointSize=11)` → `QFont`; a `setStyleSheet` literal with `font-size:` and
     one with `font:` → `setStyleSheet`; `QFont(base)`, `QFont(family, size)` and a
     `font-family:` sheet → none. Then `variety/qt/**` with the waivers of
@@ -521,7 +521,7 @@ def test_qb05_one_font_writer(tmp_path):
                                            "e.setStyleSheet(\"font-family: Arial\")\n",
                                  encoding="utf-8")
     rows = tmp_path / "waivers.csv"
-    rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
+    rows.write_text("Glade id,reason,clause,approver,sub-task\n"
                     "variety/qt/planted.py:7:setPixelSize,r,c,a,7.1e\n", encoding="utf-8")
     planted = [f for f in font_findings(root, waivers(rows)) if f[0] == "planted.py"]
     assert [(line, text) for _file, line, text in planted] == [
@@ -535,10 +535,10 @@ def test_qb05_one_font_writer(tmp_path):
     assert sites and {rel for rel, _line in sites} == {FONT_OWNER}, sites
 
 
-# ---- GP-03 (TP-7.2a opening row; GP-2; W2-SE1 F-3; review S12s FIX-48; TP-8.4 `[8.4b]`) ----
+# ---- GP-03: callers of get_platform -------------------------------------------------------
 # `QuoteWriter.write_quote`, the GTK window's seam, and `VarietyWindow.__init__` left with the
-# window at `[8.4b]`: GP-03 pins seven call sites (nine before). QW-10, which pinned the
-# seam's one caller, left with the seam.
+# GTK window: GP-03 pins seven call sites (nine before). The check that pinned the
+# seam's one caller left with the seam.
 # `get_platform_callers(root)`: `(file, enclosing function)` of every call `get_platform(...)`
 # (a bare name or the last attribute of a chain) in `<root>/**/*.py` outside `<root>/platform/`,
 # sorted, one entry per call; `file` is relative to the parent of `<root>`; a call at module
@@ -550,11 +550,11 @@ GET_PLATFORM_CALLERS = [
     ("variety/Util.py", "Util.get_primary_display_size"),
     ("variety/Util.py", "Util.get_xdg_pictures_folder"),
     ("variety/Util.py", "Util.subprocess_kwargs"),
-    ("variety/Util.py", "Util.tool_path"),  # `[7.3b]`, TP-7.3 FT-01: the Fortune plugin's tool
+    ("variety/Util.py", "Util.tool_path"),  # FT-01: the Fortune plugin's tool
     ("variety/host.py", "_run_primary"),
     ("variety/host.py", "run"),
 ]
-# QW-10's kept assert (S19, F8-69): the one `quote_renderer` keyword under `variety/` is a
+# The seam check's kept assert: the one `quote_renderer` keyword under `variety/` is a
 # call of `QuoteWriter.make_renderer` with the host's platform (`variety/host.py:164`).
 QUOTE_RENDERER_BUILDERS = [("variety/host.py", "QuoteWriter.make_renderer(platform)")]
 
@@ -581,14 +581,14 @@ def get_platform_callers(root):
 
 
 def test_gp03_get_platform_callers(tmp_path):
-    """GP-03 (INV with control, ruled S12s FIX-48; seven sites from `[8.4b]`, TP-8.4). Control
+    """GP-03 (invariant with control; seven sites). Control
     first, a fixture tree: a call in a function, one in a method, one at module level and
     one through an attribute chain are named; a call under `platform/` and a name that is
     not called are not. Then `variety/**` outside `variety/platform/`: the callers equal
-    the seven sites: five `Util` delegates (`Util.tool_path` from `[7.3b]`, TP-7.3 FT-01: a
+    the seven sites: five `Util` delegates (`Util.tool_path`, FT-01: a
     plugin reaches the platform through `Util`, as `Util.subprocess_kwargs` does) and the
-    two of `variety/host.py`, by file and enclosing function. Last (QW-10's assert, moved
-    here at `[8.4b]`, F8-69): `quote_renderer_builders` names the one site of
+    two of `variety/host.py`, by file and enclosing function. Last (the seam check's kept assert):
+    `quote_renderer_builders` names the one site of
     `variety/host.py`."""
     root = tmp_path / "variety"
     (root / "platform").mkdir(parents=True)
@@ -628,12 +628,11 @@ def quote_renderer_builders(root):
     return sorted(found)
 
 
-# ---- QB-06 (TP-8.1, `[8.1a]`; CAP-1; W2-SE2 F-4) ------------------------------------------------
+# ---- QB-06: one capability read ----------------------------------------------------------------
 # `capability_readers(root)`: `(file, enclosing function)` of every call `capabilities(...)`
 # (a bare name or the last attribute of a chain) in `<root>/**/*.py`, sorted, one entry per
-# call; `file` is `variety/qt/<path under root>`. From `[8.3] fix 2` (review S17r-8; W2-SE1
-# F-4): the root is `variety/qt` and the one reader is `Shell.__init__`, which holds the
-# value as `Shell.caps`.
+# call; `file` is `variety/qt/<path under root>`. The root is `variety/qt`
+# and the one reader is `Shell.__init__`, which holds the value as `Shell.caps`.
 
 CAPABILITY_READERS = [("variety/qt/shell.py", "Shell.__init__")]
 
@@ -657,7 +656,7 @@ def capability_readers(root):
 
 
 def test_qb06_one_capability_read(tmp_path):
-    """QB-06 (invariant with control at `[8.1a]`; red at `[8.3] fix`, review S17r-8).
+    """QB-06 (invariant with control).
     Control first, a copy of `variety/qt/` with a scratch page module under `preferences/`
     that calls `dialog.shell.platform.capabilities()` and a function added to the copy of
     `tray.py` that calls `self.platform.capabilities()`: the list holds both sites and

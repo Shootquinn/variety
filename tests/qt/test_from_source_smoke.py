@@ -1,13 +1,14 @@
-r"""SM-01: from-source smoke (TP-6.3a a2; DR-1; FC-20; gameplan 6.3 known-bad).
+r"""SM-01: from-source smoke (the app starts from the source tree; the known-bad is a run
+where `variety` does not import).
 
-`scripts/checks/from_source_smoke.py` (6.3a production): step 1 `child.py -m variety --version`
+`scripts/checks/from_source_smoke.py`: step 1 `child.py -m variety --version`
 → exit 0 with the version on stdout; step 2 `child.py -c <driver>` with `VARIETY_PLATFORM=fake`,
 `QT_QPA_PLATFORM=offscreen` runs `variety.qt.app.main(["--profile", <tmp>])` and quits after
 2 s → exit 0 ≤ 60 s, `variety.log` in the temp profile. Exit 0 when both pass, else 1 naming
-the step. Under `--no-path-fix` (S10 ruling 1) step 1 runs a bare `sys.executable -m variety
+the step. Under `--no-path-fix` step 1 runs a bare `sys.executable -m variety
 --version` with no `child.py`, no `cwd` and no `PYTHONPATH` change, so `variety` imports only
 from the caller's working directory (the [not_importable] known-bad). Both cases carry
-`timeout(150)`: `pytest.ini` `timeout = 60` is under `TIMEOUT_S` (S10 FIX-3).
+`timeout(150)`: `pytest.ini` `timeout = 60` is under `TIMEOUT_S`.
 """
 
 import os
@@ -48,7 +49,7 @@ def test_sm01_smoke():
 def test_sm01_not_importable(tmp_path):
     """SM-01 [not_importable] (known-bad): the script from a `tmp_path` working directory, with
     `PYTHONPATH` cleared and `--no-path-fix` → exit 1 naming step 1; the output holds
-    `No module named` (S10 ruling 1)."""
+    `No module named`."""
     assert SMOKE.is_file(), "missing: %s" % SMOKE
     env = _env()
     env.pop("PYTHONPATH", None)

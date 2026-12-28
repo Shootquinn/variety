@@ -1,14 +1,14 @@
-r"""LM-01: LIVE ImageMagick pipeline on the real WindowsPlatform (TP-6.1b `[6.1b2]`; gameplan
-6.1 Live; DR-13; FC-17; LC-01). Live: `--run-live` only; every case runs inside
-`preserved_desktop_state` (autouse `desktop_state`, tests/live/conftest.py). Notice N-2 first.
+r"""LM-01: live ImageMagick pipeline on the real WindowsPlatform. Live: `--run-live` only;
+every case runs inside `preserved_desktop_state` (autouse `desktop_state`,
+tests/live/conftest.py). The run changes the desktop wallpaper and restores it.
 
 Each case runs one host child: `child.py -c <driver> <record> <image> --profile <tmp>` under
 the lift token the plugin issues to this `live_windows` item, `VARIETY_PLATFORM` removed from the
 child environment (WindowsPlatform, as LI-01, `test_ipc_live.py:43`). The profile is LC-01's
 (`make_live_profile`) with `change_on_start = False` and the case's option lines. The driver
 replaces `get_wallpaper` on the process platform with a function returning the case's
-`images\wp_a.jpg` (S6 §2 item 2: the start refresh, `engine.py:523-524` → `:1118` `do_set_wp`,
-processes that fixture, not the desktop's file), wraps `subprocess.run` on
+`images\wp_a.jpg` (the start refresh, `engine.py:523-524` → `:1118` `do_set_wp`, then
+processes that fixture in place of the desktop's file), wraps `subprocess.run` on
 `variety.core.imaging` (records argv, `creationflags`, rc) and the platform's
 `_apply_wallpaper`, runs `variety.headless` by `runpy`, waits up to 60 s for the first
 `_apply_wallpaper`, then posts `on_quit`. Each case asserts every recorded magick `argv[1]` lies
@@ -44,7 +44,7 @@ from variety.core import engine as engmod, fontspec, imaging
 from variety.platform import get_platform
 
 platform = get_platform()
-platform.get_wallpaper = lambda *, script=None: image  # S6: the fixture, not the desktop file
+platform.get_wallpaper = lambda *, script=None: image  # the fixture, not the desktop file
 state = {"runs": [], "applied": [], "geometry": list(platform.display_geometry().primary),
          "magick": platform.tool_path("magick")}
 spec = fontspec.parse("Serif 70")
@@ -64,7 +64,7 @@ class _Sub:
         rec["rc"] = r.returncode
         if r.returncode == 0:
             # Size read when the output is written: a later pass (the clock thread's first
-            # refresh) can replace the wallpaper and clean the file up before the quit (S7).
+            # refresh) can replace the wallpaper and clean the file up before the quit.
             try:
                 from PIL import Image
                 with Image.open(rec["argv"][-1]) as im:
@@ -166,7 +166,7 @@ def _run(tmp_path, case):
     root = os.path.normcase(str(tmp_path)) + os.sep
     outside = [r["argv"] for r in state["runs"]
                if not os.path.normcase(r["argv"][1]).startswith(root)]
-    assert outside == [], outside  # S6: magick reads only the fixture and its own outputs
+    assert outside == [], outside  # magick reads only the fixture and its own outputs
     _RESULTS[case] = state
     return state, log
 

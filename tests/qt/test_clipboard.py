@@ -1,10 +1,9 @@
-"""CB-02..CB-05: clipboard monitor and quote copy (TP-6.3b; CB-05: TP-7.1a, W2-SE1 F-5;
-upstream `VarietyWindow.py:309-335`,
+"""CB-02..CB-05: clipboard monitor and quote copy (upstream `VarietyWindow.py:309-335`,
 `:2963-2968` at `07dab4c`; `Options.py:686-690`; `ImageFetcher.py:30`;
 `tests/core/method_allocation.csv:14`, `:172`).
 
-Interface this suite fixes (DECLARED, red stage S11): `variety.qt.clipboard.ClipboardWatcher(
-facade, clipboard, scheduler)` (S16r F-1) connects `clipboard.dataChanged`; `close()`
+Interface this suite fixes: `variety.qt.clipboard.ClipboardWatcher(
+facade, clipboard, scheduler)` connects `clipboard.dataChanged`; `close()`
 disconnects it. With
 `engine.options.clipboard_enabled`, the lines of `clipboard.text()` that pass
 `ImageFetcher.url_ok(url, clipboard_use_whitelist, clipboard_hosts)` go to
@@ -12,10 +11,10 @@ disconnects it. With
 `copy_quote(engine, clipboard)` sets `quote + " - " + author` when `engine.quote` is set.
 
 Every row uses `QApplication.clipboard()` on the offscreen platform, Qt's in-process
-`QPlatformClipboard` (TP-6.3b header, VERIFIED S1 from `qtbase` source). No row writes the
+`QPlatformClipboard` (`qtbase` source). No row writes the
 system clipboard. `_write` reads `GetClipboardSequenceNumber` (read-only) immediately before and
-after each clipboard write and records the pair (S12 FIX-2); CB-04 checks the pairs. Each CB-02
-case counts `dataChanged` emissions on a test-side slot (S12 FIX-1).
+after each clipboard write and records the pair; CB-04 checks the pairs. Each CB-02
+case counts `dataChanged` emissions on a test-side slot.
 """
 
 import ctypes
@@ -45,7 +44,7 @@ def _write(fn, *args):
 
 class _Engine:
     """Engine stub: `options` (Options defaults), `quote`, `process_urls` recorder (urls,
-    verbose, thread ident). No `scheduler`: the watcher takes it by constructor (S16r F-1)."""
+    verbose, thread ident). No `scheduler`: the watcher takes it by constructor."""
 
     def __init__(self, options):
         self.options = options
@@ -80,7 +79,7 @@ def test_cb02_clipboard_monitor(case, rig):
     `process_urls([url], verbose=False)` on the GUI thread; [disabled] (known-bad) enabled False →
     no call; [no_url] (zero) `hello` → no call; [not_whitelisted]
     `https://example.invalid/x.jpg` with the whitelist on → no call. Every case: `dataChanged`
-    emitted at least once after the `setText` (S12 FIX-1)."""
+    emitted at least once after the `setText`."""
     engine, clipboard, clipboard_mod, scheduler = rig
     text = {"whitelisted": "https://wallhaven.cc/w/x.jpg",
             "disabled": "https://wallhaven.cc/w/x.jpg",
@@ -126,7 +125,7 @@ def test_cb03_quote_copy(case, rig):
 def test_cb04_system_clipboard_untouched():
     """CB-04 (invariant): `GetClipboardSequenceNumber` equal before and after every recorded
     clipboard write (CB-02, CB-03 and one `setText` here, so the row runs alone) and at least
-    1 pair (offscreen clipboard is in-process; no system clipboard write; S12 FIX-2)."""
+    1 pair (offscreen clipboard is in-process; no system clipboard write)."""
     from PySide6.QtWidgets import QApplication
 
     _write(QApplication.clipboard().setText, "CB-04")
@@ -136,11 +135,11 @@ def test_cb04_system_clipboard_untouched():
 
 
 def test_cb05_no_options(tmp_path):
-    """CB-05 [no_options] (S6r; W2-SE1 F-5): the builder engine's `options` is None, as the
+    """CB-05 [no_options]: the builder engine's `options` is None, as the
     engine's from its construction to its first `reload_config` (`variety/host.py:163`,
     `variety/core/engine.py:113`, `:201`). Three `dataChanged` emissions → 0 records at ERROR
     on the `variety` logger and 0 `process_urls` posts. No clipboard write. At `ea13e32`: 3
-    ERROR records with a traceback (`cr_scratch/step7_logs/W2SE1/p2_clip.out.txt`)."""
+    ERROR records with a traceback."""
     from tests.qt import _builder
 
     class _Errors(logging.Handler):

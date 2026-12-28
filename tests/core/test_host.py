@@ -1,5 +1,4 @@
-r"""HM-01..HM-05, CB-01, SQ-01: the host leaves `variety/core` (TP-5.1b; gameplan 5.1;
-SWE S16r; W2-SE2 F-1, N-1; M7).
+r"""HM-01..HM-05, CB-01, SQ-01: the host lives outside `variety/core`.
 
 `variety.host.run(argv, *, scheduler, make_ui, run_loop) -> int` holds the host order;
 `variety/headless.py` supplies `ThreadScheduler`, `HeadlessUIPort` and the Event wait. HM-01,
@@ -11,9 +10,9 @@ engine runs); `set_current` and `get_platform` replaced on `variety.host` and at
 modules by recorders (the session guard scheduler stays current). `parse_options`,
 `set_profile_path` and the profile `makedirs` run for real on a `tmp_path` profile; the
 profile globals and the `variety` logger are restored at test end. HM-03 starts
-`py -m variety.headless --help` through `tests/_harness/child.py` (rule 13 (c)).
+`py -m variety.headless --help` through `tests/_harness/child.py`.
 
-Interfaces this suite fixes (S5; accepted at S6):
+Interfaces this suite fixes:
 - `variety.host` binds `VarietyEngine`, `get_platform` and `set_current` as module names (the
   recorders replace them there).
 - `variety.headless.wait_loop(engine, quit_event, poll=0.5)`: the Event wait `main` passes to
@@ -43,7 +42,7 @@ CORE_BOUNDARY_PY = CLONE / "scripts" / "checks" / "core_boundary.py"
 NEW_HOST_FILES = ("variety/host.py", "variety/headless.py", "variety/__init__.py")
 TIMEOUT_S = 60
 
-# HM-01: gameplan 5.1 host order as the recorders see it (14 names, `make_ui` included; S6).
+# HM-01: host order as the recorders see it (14 names, `make_ui` included).
 # `set_profile_path` is not recorded (it runs for real).
 HOST_ORDER = [
     "get_platform", "known_folders", "set_current", "acquire_instance", "make_ui",
@@ -159,7 +158,7 @@ def host_rig(tmp_path, monkeypatch):
         run.platforms.append(platform)
 
         def get_platform():
-            # Recorded once: the host calls it again for the Step 4 identity line
+            # Recorded once: the host calls it again for the identity line
             # `engine.platform is get_platform()`, which is a log check, not an order step.
             if "get_platform" not in rec:
                 rec.append("get_platform")
@@ -172,7 +171,7 @@ def host_rig(tmp_path, monkeypatch):
             def __init__(self, options, scheduler, ui, plat, *, quote_renderer=None):
                 rec.append("VarietyEngine")
                 self.scheduler, self.platform, self.config_folder = scheduler, plat, None
-                self.quote_renderer = quote_renderer  # TP-6.2 QW-09
+                self.quote_renderer = quote_renderer  # QW-09
 
             def start(self, argv):
                 rec.append("engine.start")
@@ -200,7 +199,7 @@ def host_rig(tmp_path, monkeypatch):
         def run_loop(engine, ui, platform):
             rec.append("run_loop")
             run.loop_args.append((engine, ui, platform))
-            if loop is not None:  # TP-6.1b OF-01 [host]
+            if loop is not None:  # OF-01 [host]
                 loop(engine)
 
         if argv is None:
@@ -208,7 +207,7 @@ def host_rig(tmp_path, monkeypatch):
         return host.run(argv, scheduler=_Scheduler(rec),
                         make_ui=make_ui, run_loop=run_loop, **(host_kw or {}))
 
-    run.platforms, run.uis, run.loop_args = [], [], []  # S16r F-1: what run_loop received
+    run.platforms, run.uis, run.loop_args = [], [], []  # what run_loop received
     return run, rec
 
 
@@ -216,9 +215,8 @@ def host_rig(tmp_path, monkeypatch):
 
 
 def test_hm01_host_order(host_rig):
-    """HM-01 (RED-B: no `variety.host`): primary instance → the recorded sequence equals
-    `HOST_ORDER` exactly; return 0. `run_loop` received (engine, the `make_ui()` result, the
-    platform) (S16r F-1)."""
+    """HM-01: primary instance → the recorded sequence equals `HOST_ORDER` exactly; return 0.
+    `run_loop` received (engine, the `make_ui()` result, the platform)."""
     run, rec = host_rig
     assert run() == 0, rec
     assert rec == HOST_ORDER, rec
@@ -245,7 +243,7 @@ class _EngineStub:
 
 
 def test_hm02_quit_event():
-    """HM-02 [quit_event] (RED-B): `engine.on_quit` → `HeadlessUIPort.quit` sets the Event;
+    """HM-02 [quit_event]: `engine.on_quit` → `HeadlessUIPort.quit` sets the Event;
     `wait_loop` returns within 1 s."""
     headless = _headless()
     ev = threading.Event()
@@ -260,7 +258,7 @@ def test_hm02_quit_event():
 
 
 def test_hm02_keyboard_interrupt():
-    """HM-02 [keyboard_interrupt] (RED-B): a `KeyboardInterrupt` raised in the wait calls
+    """HM-02 [keyboard_interrupt]: a `KeyboardInterrupt` raised in the wait calls
     `engine.on_quit()` once; `wait_loop` returns."""
     headless = _headless()
 
@@ -280,7 +278,7 @@ def test_hm02_keyboard_interrupt():
 
 
 def test_hm02_ui_port():
-    """HM-02 [ui_port] (RED-B): `HeadlessUIPort` defines exactly the 15 `UIPort` methods
+    """HM-02 [ui_port]: `HeadlessUIPort` defines exactly the 15 `UIPort` methods
     (`variety/core/ui_port.py`)."""
     from variety.core.ui_port import UIPort
 
@@ -296,7 +294,7 @@ def test_hm02_ui_port():
 
 
 def test_hm03_headless_help(tmp_path):
-    """HM-03 (RED-B): `child.py -m variety.headless --help` → exit 0, the parser usage on
+    """HM-03: `child.py -m variety.headless --help` → exit 0, the parser usage on
     stdout (`--profile` listed), no backstop line."""
     assert CHILD.is_file(), "missing: %s" % CHILD
     env = dict(os.environ, VARIETY_PLATFORM="fake", USERPROFILE=str(tmp_path),
@@ -316,10 +314,10 @@ def test_hm03_headless_help(tmp_path):
 
 @pytest.mark.parametrize("case", ["forward", "no_instance", "no_server"])
 def test_hm04_instance_check(case, host_rig, capsys):
-    """HM-04 (RED-B): [forward] `acquire_instance` → None, `ipc_send` → "x": stdout `x`,
+    """HM-04: [forward] `acquire_instance` → None, `ipc_send` → "x": stdout `x`,
     return 0, `VarietyEngine` never constructed, `ipc_serve` never called; [no_instance]
     `acquire_instance` → None then a lock on the retry, `ipc_send` raises `NoInstance`: engine
-    constructed once, `ipc_serve` called once; [no_server] (S6 FIX-2) `acquire_instance` →
+    constructed once, `ipc_serve` called once; [no_server] `acquire_instance` →
     None twice, `ipc_send` raises `NoInstance`: return 2, stderr `no running instance`,
     `VarietyEngine` and `ipc_serve` never called."""
     from variety.platform.base import NoInstance
@@ -349,7 +347,7 @@ def test_hm04_instance_check(case, host_rig, capsys):
 
 
 def test_hm05_ipc_serve_failure(host_rig, caplog):
-    """HM-05 (RED-B): `ipc_serve` raises `OSError` → a WARNING naming it, `run_loop` called,
+    """HM-05: `ipc_serve` raises `OSError` → a WARNING naming it, `run_loop` called,
     teardown runs (`engine.stop`, `scheduler.stop`, `release`) without `server.close`."""
     run, rec = host_rig
     caplog.set_level(logging.WARNING, logger="variety")
@@ -364,12 +362,12 @@ def test_hm05_ipc_serve_failure(host_rig, caplog):
     assert rec.index("run_loop") < rec.index("engine.stop"), rec
 
 
-# ---------------------------------------------------------------- HM-06, HM-07 (S21, W2-SE1 F-2)
+# ---------------------------------------------------------------- HM-06, HM-07
 
 
 @pytest.mark.parametrize("case", ["empty", "profile_only"])
 def test_hm06_second_instance_default_argv(case, host_rig, tmp_path):
-    """HM-06 (S21 1; W2-SE1 F-2 a): with the instance held elsewhere, [empty] argv `[]` and
+    """HM-06: with the instance held elsewhere, [empty] argv `[]` and
     [profile_only] argv `["--profile", <p>]` forward `["--preferences"]` (upstream
     `gtk_main.py:260-261`)."""
     run, rec = host_rig
@@ -381,7 +379,7 @@ def test_hm06_second_instance_default_argv(case, host_rig, tmp_path):
 
 @pytest.mark.parametrize("case", ["primary", "secondary"])
 def test_hm07_logging_after_instance_check(case, host_rig, tmp_path):
-    """HM-07 (S21 1; W2-SE1 F-2 b, modified at S20r): [primary] the host writes
+    """HM-07: [primary] the host writes
     `<profile>/variety.log` holding the `headless: profile` line, and its stream handler passes
     INFO (HL-01..HL-03, LI-01 read INFO from stderr); [secondary] a forwarding run creates no
     `variety.log` and the `variety` logger has no added handler when `ipc_send` runs."""
@@ -390,7 +388,7 @@ def test_hm07_logging_after_instance_check(case, host_rig, tmp_path):
     before = list(log.handlers)
     profile = tmp_path / "p"
     if case == "primary":
-        during = []  # read inside run_loop: HC-01 (TP-6.3a) removes the handlers at teardown
+        during = []  # read inside run_loop: the host removes the handlers at teardown (HC-01)
         assert run(loop=lambda engine: during.extend(log.handlers)) == 0, rec
         text = (profile / "variety.log").read_text(encoding="utf-8")
         assert "headless: profile" in text, text
@@ -423,11 +421,10 @@ def _cb_cli(*args):
 
 
 def test_cb01_boundary_membership(tmp_path):
-    """CB-01 (RED-B: files absent from the list): `CORE_BOUNDARY` lists the three host files
-    and `boundary_files()` holds them; `core_boundary.py` exits 0 and prints no `excluded:`
-    line (the `variety/__init__.py` `gtk_main` exclusion, printed once until `[8.4b]`, left
-    with the GTK host; TP-8.4); control: a scratch root whose `variety/__init__.py` has
-    `import gi` at module top → exit 1 naming it."""
+    """CB-01: `CORE_BOUNDARY` lists the three host files and `boundary_files()` holds them;
+    `core_boundary.py` exits 0 and prints no `excluded:` line (the `variety/__init__.py`
+    `gtk_main` exclusion left with the GTK host); control: a scratch root whose
+    `variety/__init__.py` has `import gi` at module top → exit 1 naming it."""
     cb = _core_boundary()
     missing = [f for f in NEW_HOST_FILES if f not in cb.CORE_BOUNDARY]
     assert missing == [], "CORE_BOUNDARY lacks %s" % missing
@@ -450,7 +447,7 @@ def test_cb01_boundary_membership(tmp_path):
 
 
 def test_sq01_no_sigquit():
-    """SQ-01 (RED-B: files absent at baseline): `variety/host.py`, `variety/headless.py`,
+    """SQ-01: `variety/host.py`, `variety/headless.py`,
     `variety/__init__.py` exist and hold no attribute `SIGQUIT` (AST)."""
     hits = []
     for rel in NEW_HOST_FILES:
@@ -462,7 +459,7 @@ def test_sq01_no_sigquit():
     assert hits == [], hits
 
 
-# ---------------------------------------------------------------- HQ-01 ([5.1c2])
+# ---------------------------------------------------------------- HQ-01
 
 
 @pytest.fixture
@@ -504,7 +501,7 @@ def hq_rig(tmp_path, monkeypatch):
 
         def ipc_serve(self, profile, handler):
             server = win.ipc_serve(profile, handler)
-            state["served"].set()  # S8 FIX-5: the first host serves before anyone sends
+            state["served"].set()  # the first host serves before anyone sends
             real_close = server.close
 
             def close():
@@ -601,7 +598,7 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
                 pass
 
 
-# ---------------------------------------------------------------- LV-01, HC-01 (TP-6.3a a2)
+# ---------------------------------------------------------------- LV-01, HC-01
 
 
 def _stream_threshold(handlers, before, log):
@@ -613,7 +610,7 @@ def _stream_threshold(handlers, before, log):
 
 @pytest.mark.parametrize("case", ["quiet", "verbose", "headless"])
 def test_lv01_stream_level(case, host_rig, tmp_path):
-    """LV-01 (W2-SE1 F-2 b; S20r): [quiet] `quiet_stream=True`, no `-v` → the stream handler
+    """LV-01: [quiet] `quiet_stream=True`, no `-v` → the stream handler
     `run` added passes WARNING; [verbose] `quiet_stream=True`, `-v` → INFO; [headless] default
     → INFO (HL-01..HL-03 unchanged)."""
     run, rec = host_rig
@@ -629,7 +626,7 @@ def test_lv01_stream_level(case, host_rig, tmp_path):
 
 
 def test_hc01_handlers_restored(host_rig, tmp_path):
-    """HC-01 (S22; S21 deviation 3): after `run` returns, the `variety` logger's handlers equal
+    """HC-01: after `run` returns, the `variety` logger's handlers equal
     the list before the call; no `FileHandler` on `<profile>/variety.log` remains."""
     run, rec = host_rig
     log = logging.getLogger("variety")

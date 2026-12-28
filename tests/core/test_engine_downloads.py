@@ -1,12 +1,11 @@
-"""E-09..E-14: engine extraction, half 3.1b (TP-3.1): downloads, history, favorites ops,
-`move_or_copy_file`.
+"""E-09..E-14: engine downloads, history, favorites ops, `move_or_copy_file`.
 
 Thread tests run under a started `ThreadScheduler` with `ThreadCheckingUIPort`;
 the engine methods run on a worker, so a UIPort call the engine makes without
 `self.scheduler` is a `thread` violation. Downloaders are fakes (no network).
-Each case first asserts its methods on the `VarietyEngine` class (S4b F-6
-pattern; the F-1 no-ops sit on the instance).
-Shared helpers in `tests/core/_engine_support.py`; `owner` fixture in `tests/core/conftest.py` (S6 F-13).
+Each case first asserts its methods on the `VarietyEngine` class (no-op stand-ins sit on
+the instance and do not count).
+Shared helpers in `tests/core/_engine_support.py`; `owner` fixture in `tests/core/conftest.py`.
 """
 
 import ast
@@ -69,13 +68,13 @@ class _FakeDownloader:
         self.saved += 1
 
 
-# E-09 (the `VarietyWindow` forwarders of the `3.1b` rows) retired at `[8.4b]` with
-# `variety/VarietyWindow.py` (TP-8.4, `R_8.4b`).
+# E-09 (the `VarietyWindow` forwarders of these engine methods) left with
+# `variety/VarietyWindow.py`.
 
 
 def test_e10_download_path_thumbs_add_on_owner(tmp_path, monkeypatch, owner):
     """E-10: a fake downloader's file → register_downloaded_file →
-    UIPort.thumbs_add("downloads", file) on the owner (W2-SE N-1)."""
+    UIPort.thumbs_add("downloads", file) on the owner."""
     _require_on_class("download_one_from", "register_downloaded_file", "refresh_thumbs_downloads")
     ui = ThreadCheckingUIPort(owner)
     engine = _make_engine(tmp_path, monkeypatch, owner, ui)
@@ -116,7 +115,7 @@ def test_e11_download_thread_rule(tmp_path, monkeypatch, owner):
 def test_e12_favorites_ops_refresh_on_owner(tmp_path, monkeypatch, owner):
     """E-12: copy_to_favorites and move_to_favorites called on a worker → the UI refresh
     reaches UIPort on the owner through the scheduler: copy → refresh_tray; move → a
-    thumbs_mark_active call whose first argument is the new favorites path (S6 F-11: the
+    thumbs_mark_active call whose first argument is the new favorites path (the
     refresh set_wp_throttled makes); 0 thread violations."""
     _require_on_class("copy_to_favorites", "move_to_favorites", "move_or_copy_file",
                       "is_in_favorites", "report_image_favorited")
@@ -154,8 +153,8 @@ def test_e13_history_round_trip(tmp_path, monkeypatch, scheduler, ui):
 
 def test_e14_copy_failure_alerts(tmp_path, monkeypatch, owner):
     """E-14: move_or_copy_file failing, called on a worker under ThreadScheduler → returns
-    False; UIPort.alert once (warning=True) on the owner; 0 thread violations (S6 F-12);
-    the engine method names no Gtk (SE F-9)."""
+    False; UIPort.alert once (warning=True) on the owner; 0 thread violations;
+    the engine method names no Gtk."""
     _require_on_class("move_or_copy_file")
     VE = _engine_cls()
     ui = ThreadCheckingUIPort(owner)

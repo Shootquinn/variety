@@ -1,15 +1,15 @@
-"""TN-01: the toast run's tools (TP-7.1f1; [Q-23]; plan rule 19; probe 7n, ER-7 §0b). No Qt
-import; no toast, no observer process and no read of the host's notification database.
+"""TN-01: the toast run's tools. No Qt import; no toast, no observer process and no read of
+the host's notification database.
 
-Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/toast_run.py` imports with
+Interface this suite fixes: `scripts/qt/toast_run.py` imports with
 no PySide6 and no Win32 call at module level, and holds:
 - `verdict(record) -> "SEEN" | "IMAGE" | "DELIVERED" | "NONE"` for one notification's observer
   record `{"token": str, "o1_texts": [str, ...], "o2_rows": int, "o3_crop": str | None}`:
   SEEN when a text of O1 holds the token; IMAGE when O1 read no text and O3 saved a crop;
   DELIVERED when neither holds and O2 found the entry; else NONE.
 - `run_verdict(verdicts) -> "PASS" | "FAIL"`: PASS when the list is not empty and every
-  verdict is SEEN (review S12 FIX-25: an IMAGE is a picture no script has read).
-- `stop_reason(state, toast_enabled) -> str | None` (S10 FIX-10), the one stop rule: None
+  verdict is SEEN (an IMAGE is a picture no script has read).
+- `stop_reason(state, toast_enabled) -> str | None`, the one stop rule: None
   when `state` is 5 (`QUNS_ACCEPTS_NOTIFICATIONS`) and `toast_enabled` (the `ToastEnabled`
   value, None when absent) is not 0; else a text that names the state or `ToastEnabled`.
 - `db_uri(path) -> str`: the SQLite URI of the notification database, `file:` form with
@@ -22,32 +22,33 @@ no PySide6 and no Win32 call at module level, and holds:
   rectangle integers). Neither `toast_run.py` nor `toast_observe.ps1` holds `ImageGrab` or
   `CopyFromScreen`.
 
-Added by review S10s FIX-6, FIX-7 (`[7.1f1] fix`):
+Diagnosis and counts:
 - `diagnose(case) -> "read" | "shown_unread" | "not_shown" | "blind"` for one case's record
   `{"notifications": [{"verdict": str}, ...], "window_changes": [{"t": seconds since the
   first `showMessage`, "own": bool}, ...], "beyond_enum": int, "observer": {"exit": int,
   "events": [{"kind": "done", "polls": int}, ...]} | None}`. `read`: a notification is SEEN.
   `shown_unread`: none SEEN and an entry with `own` False lies within `SHOW_S` × the number
   of notifications. `not_shown`: no such entry, `beyond_enum` above 0, a `done` event with
-  `polls` above 0, observer exit 0 and no `walk_errors` (S11: a walk that raised is kept
+  `polls` above 0, observer exit 0 and no `walk_errors` (a walk that raised is kept
   as `{"count": int, "first": [str, ...]}` and the case is not called `not_shown`).
   `blind`: any other record. A pure function.
 - `notification_counts(path) -> {"notifications": int, "max_order": int | None, "handlers":
   int, "python_handlers": [{"RecordId": int, "PrimaryId": str}, ...]}` through the same
   `mode=ro` URI.
 - `toast_run.py` does not hold `GetWindowText` (no window title is read by the walk).
-- `_write(path, record)` (S11): the record through `host_state.write_state`.
-- `host_state.retry(call)` (review S12 FIX-41): `call()` up to `host_state.WRITE_TRIES` (8)
-  times, `host_state.WRITE_RETRY_S` (0.25 s) apart, on `PermissionError` (MEASURED S11:
-  `os.replace` onto a record under OneDrive, `[WinError 5]`); the last error is raised.
+- `_write(path, record)`: the record through `host_state.write_state`.
+- `host_state.retry(call)`: `call()` up to `host_state.WRITE_TRIES` (8)
+  times, `host_state.WRITE_RETRY_S` (0.25 s) apart, on `PermissionError` (`os.replace` onto
+  a record under OneDrive raises `[WinError 5]`); the last error is raised.
   `host_state.write_state` runs its `os.replace` through it and leaves no `.tmp` file
   when it fails. `toast_run.py` holds neither constant.
 
-Added by review S12 FIX-23..FIX-27 (`[7.1f1] fix` 2; toast run 2 saved a crop of a
-`chrome.exe` window and printed PASS):
+Notification host filter (an unfiltered run saved a crop of a `chrome.exe` window and
+printed PASS):
 - `TOAST_PROCESS` `ShellExperienceHost.exe`, `TOAST_CLASS` `Windows.UI.Core.CoreWindow`
-  (MEASURED run 2, cases B and C) and `is_toast_host(window) -> bool`: the window's
-  `process` equals `TOAST_PROCESS` without case and its `class` equals `TOAST_CLASS`.
+  (the toast window's process and class in a recorded run) and
+  `is_toast_host(window) -> bool`: the window's `process` equals `TOAST_PROCESS` without case
+  and its `class` equals `TOAST_CLASS`.
 - `crop_choice(now, changed, own)` returns a window only when it passes `is_toast_host`.
 - `_crop(app, window, path)` takes the window record and raises `ValueError` before any
   `grabWindow` call for a window that fails `is_toast_host`.
@@ -73,7 +74,7 @@ OBSERVER = CLONE / "scripts" / "qt" / "toast_observe.ps1"
 TOKEN, OTHER = "9f3a1c7e", "0b5d2e44"
 FULL_GRAB_TEXT = ("ImageGrab", "CopyFromScreen")
 TITLE_READ_TEXT = "GetWindowText"
-# probe 7n (`cr_scratch/step7_logs/probes/p7n.out.txt:167`, `:179`)
+# the two tables of the Windows notification database, reduced
 SCHEMA = """
 CREATE TABLE [NotificationHandler] ( [RecordId] INTEGER PRIMARY KEY, [PrimaryId] TEXT NOT NULL
  COLLATE NOCASE, [WNSId] TEXT COLLATE NOCASE, [HandlerType] TEXT, [WNFEventName] INT64,
@@ -122,8 +123,8 @@ def title_reads(py_text):
             if TITLE_READ_TEXT in line]
 
 
-HOST = ("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow")  # MEASURED run 2, B and C
-# toast run 2 case A, reduced (`cr_scratch/step7_logs/S11_toast_run.json:330-586`): the 11
+HOST = ("ShellExperienceHost.exe", "Windows.UI.Core.CoreWindow")  # notification host window
+# a recorded toast run case, reduced: the 11
 # entries of other processes as (process, class, visible, cloaked, t)
 RUN2_A = [
     ("explorer.exe", "EdgeUiInputWndClass", True, 0, 1.98),
@@ -216,18 +217,18 @@ def _database(path):
 
 @pytest.mark.parametrize("case", ["verdict", "db_query", "no_full_grab"])
 def test_tn01_toast_tools(case, tmp_path, monkeypatch):
-    """TN-01 (RED-B). [verdict] four fixture observer records → SEEN, IMAGE, DELIVERED, NONE;
+    """TN-01. [verdict] four fixture observer records → SEEN, IMAGE, DELIVERED, NONE;
     a text of O1 without the token gives no SEEN and blocks IMAGE; the run verdict is PASS
     for a list of SEEN alone, FAIL with IMAGE, DELIVERED or NONE in the list and for an
-    empty list (S12 FIX-25);
+    empty list;
     `stop_reason`: (5, absent) and (5, 1) → None, (5, 0) → a text naming `ToastEnabled`,
-    (4, absent) → a text naming 4 (S10 FIX-10). `diagnose` (S10s FIX-7), one fixture case
+    (4, absent) → a text naming 4. `diagnose`, one fixture case
     per value: SEEN → `read`, also beside a NONE of the same case and with an unhealthy
     observer; an entry of the notification host at 1.2 s → `shown_unread`, also with IMAGE;
     own entries alone, or an entry past `SHOW_S` × titles → `not_shown` (the same entry
     inside the limit of two titles → `shown_unread`); `beyond_enum` 0, no `done` event,
-    `polls` 0, observer exit 1, no observer, a `walk_errors` count → `blind`. Review S12
-    FIX-23..FIX-27: run 2 case A reduced (11 entries of `chrome.exe` and `explorer.exe`) →
+    `polls` 0, observer exit 1, no observer, a `walk_errors` count → `blind`. Host
+    filter: a recorded case reduced (11 entries of `chrome.exe` and `explorer.exe`) →
     `not_shown`; with one visible, uncloaked host entry → `shown_unread`, also with the
     process name in another case; that entry cloaked, hidden, of another class, own or late
     → `not_shown`; with `notification_state` 4 → `blind`. `crop_choice`: a changed
@@ -236,16 +237,16 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     `chrome.exe` window → `ValueError`, 0 `grabWindow` calls, no file, no folder; on the
     host window → one five-argument call. `observer_handles`: a host handle in the walk, a
     host handle gone from it and a `chrome.exe` handle → the first alone; the newest
-    `HANDLES_LIMIT`. Review S12s FIX-43: a visible `explorer.exe` window of the host's
+    `HANDLES_LIMIT`. A visible `explorer.exe` window of the host's
     class fails `is_toast_host`, gives `not_shown` as a `window_changes` entry and None
     from `crop_choice`; `_crop` on it raises `ValueError` with 0 grabs; its handle is
     left out of `observer_handles`.
-    [db_query] a fixture SQLite file with the two tables of probe 7n and four `Payload` rows
-    (the token as UTF-8, as UTF-16-LE, another token, NULL) → rows 101 and 102 alone, with
-    the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds `mode=ro` with
-    `uri=True`; the file's bytes are unchanged; `notification_counts` (S10s FIX-6) → 4
+    [db_query] a fixture SQLite file with the two tables of the notification database and
+    four `Payload` rows (the token as UTF-8, as UTF-16-LE, another token, NULL) → rows 101
+    and 102 alone, with the handler's `PrimaryId`; the URI passed to `sqlite3.connect` holds
+    `mode=ro` with `uri=True`; the file's bytes are unchanged; `notification_counts` → 4
     rows, highest `Order` 4, 2 handlers, the one handler row naming `python`, through one
-    `mode=ro` connection; `_write` through `host_state.write_state` (S12 FIX-41) with an
+    `mode=ro` connection; `_write` through `host_state.write_state` with an
     `os.replace` that raises `PermissionError` twice → the record written with tuples as
     lists, 3 calls, 2 waits of `WRITE_RETRY_S`; with one that always raises → 8 calls, 7
     waits, `PermissionError`, no `.tmp` file left and the record as first written;
@@ -254,7 +255,7 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
     3 hits (a one-argument `grabWindow`, `ImageGrab`, `CopyFromScreen` in the observer text)
     and a five-argument `grabWindow` → 0; then the two scripts → 0 hits, with at least one
     `grabWindow` call in `toast_run.py`; one `GetWindowTextW` plant → 1 title read, and
-    `toast_run.py` → 0 (S10s FIX-7)."""
+    `toast_run.py` → 0."""
     if case == "no_full_grab":
         planted = ("pixmap = screen.grabWindow(0)\n"
                    "from PIL import ImageGrab\n"
@@ -320,7 +321,7 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
         got = [toast_run.diagnose(case) for _want, case in cases]
         assert got == [want for want, _case_record in cases], got
         assert sorted(set(got)) == sorted(toast_run.DIAGNOSES), toast_run.DIAGNOSES
-        # review S12 2 (b), cases 1-6: the notification host's window alone counts
+        # the notification host's window alone counts
         assert (toast_run.TOAST_PROCESS, toast_run.TOAST_CLASS) == HOST
         assert toast_run.is_toast_host(_window(1, *HOST)) is True
         assert toast_run.is_toast_host(_window(1, "chrome.exe", "Chrome_WidgetWin_1")) is False
@@ -360,7 +361,7 @@ def test_tn01_toast_tools(case, tmp_path, monkeypatch):
         many = [_window(100 + i, *HOST) for i in range(toast_run.HANDLES_LIMIT + 5)]
         assert toast_run.observer_handles([w["handle"] for w in many] + [gone["handle"]],
                                           many) == [w["handle"] for w in many[5:]]
-        # review S12s FIX-43: the host's class on a visible window of another process
+        # the host's class on a visible window of another process
         shell = _window(14, "explorer.exe", HOST[1], pid=701)
         other_app, raised = _GrabCounter(), False
         try:

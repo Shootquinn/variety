@@ -1,4 +1,4 @@
-"""PFS-01: sensitivity of the done Preferences tabs (TP-7.2a, `[7.2a1]`; TP-7.1c GM-05: the
+"""PFS-01: sensitivity of the done Preferences tabs (GM-05: the
 `sensitivity` entries of `tests/qt/glade_manifest.json`, each with its case list). The
 interface is in `tests/qt/_prefs.py`: `bindings.SENSITIVITY` holds `(dependent id,
 controller ids, predicate)`, and `Binder.evaluate()` is the one function that sets a
@@ -20,8 +20,8 @@ PREFERENCES = _prefs.CLONE / "variety" / "qt" / "preferences"
 
 def enable_calls(root):
     """`(file, line, name)` per call of `setEnabled` or `setDisabled` in a `*.py` file under
-    `root` other than `bindings.py` (review S14 FIX-81: `Binder.evaluate()` is the one
-    function that sets the enabled state of a Preferences control)."""
+    `root` other than `bindings.py` (`Binder.evaluate()` is the one function that sets the
+    enabled state of a Preferences control)."""
     found = []
     for path in sorted(root.rglob("*.py")):
         if path.name == "bindings.py":
@@ -36,23 +36,22 @@ def enable_calls(root):
 
 @pytest.mark.parametrize("case", ["done_tabs", "known_bad"])
 def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFS-01 (RED-B). [done_tabs] the manifest holds 23 `sensitivity` entries and each
+    """PFS-01. [done_tabs] the manifest holds 23 `sensitivity` entries and each
     dependent id has a tab. The dependents of `SENSITIVITY` on the done tabs equal the
     dependents of the manifest entries on the done tabs (Wallpaper: 0 entries, so 0 rows),
     and no row names a dependent of another tab; a row whose dependent sits on a tab of
     `_prefs.OPEN_TABS`, or is an id of a table row with the source `added`
-    (`text_size_percent`), is left out of the comparison (review S14 FIX-77, FIX-81); so
-    is a row with no controller, whose predicate gives False for `{}` (review S16 FIX-106;
-    [known_bad]: such a row disables the objects of its part's `dependents()` at each
-    `evaluate()` and no other).
+    (`text_size_percent`), is left out of the comparison; so is a row with no controller,
+    whose predicate gives False for `{}` ([known_bad]: such a row disables the objects of
+    its part's `dependents()` at each `evaluate()` and no other).
     With entries on a done tab, each case of
-    each entry, driven on the built dialog, gives the dependent's `isEnabled()`; from 7.2b
-    the dialog holds the rows of `_prefs.source_fixture` and a state of the sources table
+    each entry, driven on the built dialog, gives the dependent's `isEnabled()`; the
+    dialog holds the rows of `_prefs.source_fixture` and a state of the sources table
     is set by `_prefs.sources_driver`.
     [known_bad] a fixture dialog with a check box `ctl` and a line edit `dep`, a fixture
     entry and a fixture row: both cases hold through `Binder.connect()` and `evaluate()`;
     with the row dropped the case `ctl` False names `dep`; a case whose controller state is
-    no bool is named as having no driver. AST read (review S14 FIX-81; 12 f): a planted
+    no bool is named as having no driver. AST read: a planted
     `setEnabled` and a planted `setDisabled` in a fixture page module are named; under
     `variety/qt/preferences/` the two are called in `bindings.py` alone."""
     from variety.core.scheduler import ManualScheduler
@@ -93,7 +92,7 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
             assert _prefs.sens_failures([other], widgets.__getitem__) == [
                 "dep: no driver for ctl='no_selection'"]
 
-            # review S16 FIX-106: a row with no controller and a part with `dependents()`
+            # a row with no controller and a part with `dependents()`
             class Part:
                 def __init__(self):
                     self.boxes = [QCheckBox("a", top), QCheckBox("b", top)]
@@ -123,11 +122,11 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
     assert len(manifest["sensitivity"]) == 23, len(manifest["sensitivity"])
     wanted = _prefs.sens_entries(bindings.DONE_TABS)
     everywhere = {s["id"] for s in manifest["sensitivity"]}
-    # review S14 FIX-77, FIX-81: a row whose dependent sits on an open tab, or is an id of a
-    # table row with the source `added`, is no row of a done tab
+    # a row whose dependent sits on an open tab, or is an id of a table row with the source
+    # `added`, is no row of a done tab
     added = {name for row in bindings.TABLE if row.source == "added" for name in row.ids}
     open_ids = {s["id"] for s in _prefs.sens_entries(_prefs.OPEN_TABS)}
-    # review S16 FIX-106: a row with no controller is no manifest entry (the Fortune box of
+    # a row with no controller is no manifest entry (the Fortune box of
     # the quote source grid, off while its tool is missing); its predicate gives False
     constant = [row for row in bindings.SENSITIVITY if not row[1]]
     assert [row[2]({}) for row in constant] == [False] * len(constant), constant
@@ -138,14 +137,14 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
         assert [s["id"] for s in _prefs.sens_entries(("effects_box",))] == []
     if not wanted:
         return
-    # 7.2b: the entries of the sources table need the fixture rows and a driver
+    # the entries of the sources table need the fixture rows and a driver
     fx = _prefs.source_fixture(monkeypatch, tmp_path / "fixture")
     rig = _prefs.rig(tmp_path / "profile", conf=fx.conf, scheduler=ManualScheduler(),
                      slideshow=True)
     try:
         rig.scheduler.advance(bindings.LOADING_MS)
         find = _prefs.finder(rig.prefs)
-        # `[8.2a2]`: the four Customize entries hang on the chooser part
+        # the four Customize entries hang on the chooser part
         # `folder_chooser_copyto`; `test_pfs01_customize` drives each of their cases
         apart = _prefs.sens_entries(("customize_box",))
         driven = [s for s in wanted if s not in apart]
@@ -154,14 +153,14 @@ def test_pfs01_sensitivity(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFS-01, General (TP-7.2b; GM-05) ----------------------------------------------------------
-# `[7.2b1]`: the two entries a check box drives. The eight entries the `sources` selection and
-# the add menu drive join at `[7.2b2]`.
+# ---- PFS-01, General (GM-05) -------------------------------------------------------------------
+# The two entries a check box drives. The eight entries the `sources` selection and the add
+# menu drive follow below.
 
 
 @pytest.mark.parametrize("line", [1167, 1168])
 def test_pfs01_general(line, tmp_path, watchdog):  # noqa: F811
-    """PFS-01 General (RED-B; upstream `variety/PreferencesVarietyDialog.py:1166-1168`). The
+    """PFS-01 General (upstream `variety/PreferencesVarietyDialog.py:1166-1168`). The
     manifest entry of that upstream line (`change_interval_text` at `:1167`,
     `change_interval_time_unit` at `:1168`, controller `change_enabled`) has a row in
     `SENSITIVITY`, and each of its cases, driven on the built dialog, gives the
@@ -197,7 +196,7 @@ def test_pfs01_general(line, tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFS-01, General, the entries of the sources table and its menus (TP-7.2b, `[7.2b2]`) ------
+# ---- PFS-01, General, the entries of the sources table and its menus --------------------------
 
 SOURCE_LINES = {466: "add_menu_<name>", 504: "remove_menu_delete_files", 797: "use_button",
                 805: "edit_source", 807: "open_folder", 816: "edit_source",
@@ -206,7 +205,7 @@ SOURCE_LINES = {466: "add_menu_<name>", 504: "remove_menu_delete_files", 797: "u
 
 @pytest.mark.parametrize("line", sorted(SOURCE_LINES))
 def test_pfs01_general_sources(line, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFS-01 General (RED-B; upstream `variety/PreferencesVarietyDialog.py:464-466`,
+    """PFS-01 General (upstream `variety/PreferencesVarietyDialog.py:464-466`,
     `:504`, `:792-832`). The manifest entry of that upstream line has one row in
     `SENSITIVITY` whose controllers are the entry's, the dependent itself left out
     (`sources` for a selection state, `internet_enabled`). On the dialog built from
@@ -247,14 +246,14 @@ def test_pfs01_general_sources(line, tmp_path, monkeypatch, watchdog):  # noqa: 
         rig.close()
 
 
-# ---- PFS-01, Quotes (TP-7.3, `[7.3b]`; GM-05) --------------------------------------------------
+# ---- PFS-01, Quotes (GM-05) --------------------------------------------------------------------
 
 QUOTES_LINES = {1171: "quotes_change_interval_text", 1174: "quotes_change_interval_time_unit"}
 
 
 @pytest.mark.parametrize("line", sorted(QUOTES_LINES))
 def test_pfs01_quotes(line, tmp_path, watchdog):  # noqa: F811
-    """PFS-01 Quotes (RED-B; upstream `variety/PreferencesVarietyDialog.py:1170-1176`). The
+    """PFS-01 Quotes (upstream `variety/PreferencesVarietyDialog.py:1170-1176`). The
     manifest entry of that upstream line (`quotes_change_interval_text` at `:1171`,
     `quotes_change_interval_time_unit` at `:1174`, controller `quotes_change_enabled`) has
     one row in `SENSITIVITY`, and each of its cases, driven on the built dialog, gives the
@@ -288,11 +287,11 @@ def test_pfs01_quotes(line, tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFS-01, Downloading and Slideshow (TP-8.1, `[8.1b]`; GM-05) --------------------------------
+# ---- PFS-01, Downloading and Slideshow (GM-05) -------------------------------------------------
 
 
 def test_pfs01_downloading(tmp_path, watchdog):  # noqa: F811
-    """PFS-01 Downloading (RED-B; upstream `variety/PreferencesVarietyDialog.py:1221-1224`).
+    """PFS-01 Downloading (upstream `variety/PreferencesVarietyDialog.py:1221-1224`).
     `fetch_box` and `slideshow_box` are in `DONE_TABS`. The one manifest entry of
     `fetch_box` is the entry of upstream line 1222 (`clipboard_use_whitelist`, controller
     `clipboard_enabled`); it has one row in `SENSITIVITY`, and each of its cases, driven on
@@ -334,7 +333,7 @@ def test_pfs01_downloading(tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFS-01, Filtering (TP-8.2, `[8.2a1]`; GM-05) ------------------------------------------------
+# ---- PFS-01, Filtering (GM-05) -------------------------------------------------------------------
 
 # upstream line -> (dependent, controller); `variety/PreferencesVarietyDialog.py:1178-1192`
 FILTERING_LINES = {1179: ("desired_color", "desired_color_enabled"),
@@ -347,7 +346,7 @@ FILTERING_LINES = {1179: ("desired_color", "desired_color_enabled"),
 
 @pytest.mark.parametrize("line", sorted(FILTERING_LINES))
 def test_pfs01_filtering(line, tmp_path, watchdog):  # noqa: F811
-    """PFS-01 Filtering (RED-B; upstream `variety/PreferencesVarietyDialog.py:1178-1192`).
+    """PFS-01 Filtering (upstream `variety/PreferencesVarietyDialog.py:1178-1192`).
     `filtering_box` is in `DONE_TABS` and its manifest entries are the six lines of
     `FILTERING_LINES`. The entry of that upstream line has one row in `SENSITIVITY` with
     its one controller, and each of its cases, driven on the built dialog, gives the
@@ -377,7 +376,7 @@ def test_pfs01_filtering(line, tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFS-01, Customize (TP-8.2, `[8.2a2]`; GM-05) ------------------------------------------------
+# ---- PFS-01, Customize (GM-05) -------------------------------------------------------------------
 
 # upstream line -> dependent; `variety/PreferencesVarietyDialog.py:1246-1255`
 CUSTOMIZE_LINES = {1247: "folder_chooser_copyto", 1248: "copyto_use_default",
@@ -389,7 +388,7 @@ COPYTO_FOLDERS = ("no_folder", "the_default_folder", "another_folder")
 
 @pytest.mark.parametrize("line", sorted(CUSTOMIZE_LINES))
 def test_pfs01_customize(line, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFS-01 Customize (RED-B; upstream `variety/PreferencesVarietyDialog.py:1246-1255`),
+    """PFS-01 Customize (upstream `variety/PreferencesVarietyDialog.py:1246-1255`),
     with `customize.copyto_state` replaced. `customize_box` is in `DONE_TABS` and its
     manifest entries are the four lines of `CUSTOMIZE_LINES` on three dependents. The entry
     of that upstream line has one row in `SENSITIVITY` whose controllers are the entry's
@@ -447,7 +446,7 @@ def test_pfs01_customize(line, tmp_path, monkeypatch, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- PFV-01: visibility (TP-8.2, `[8.2a2]`; `tests/qt/glade_manifest.json:403`) ------------------
+# ---- PFV-01: visibility (`tests/qt/glade_manifest.json:403`) -------------------------------------
 
 
 def _pfv01_rig(tmp_path, monkeypatch):
@@ -466,7 +465,7 @@ def _pfv01_rig(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("dependent", sorted(_prefs.VISIBILITY_LINES))
 def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFV-01 (RED-B; upstream `variety/PreferencesVarietyDialog.py:1238-1271`), one case
+    """PFV-01 (upstream `variety/PreferencesVarietyDialog.py:1238-1271`), one case
     per dependent of the ten Customize `visibility` entries, on the built, unshown dialog
     with the Customize page current and `customize.copyto_state` replaced. The manifest
     lines of the dependent are those of `_prefs.VISIBILITY_LINES`, and `VISIBILITY` holds
@@ -513,7 +512,7 @@ def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: 
         for state in _prefs.COPYTO_STATES:
             box.setChecked(False)
             held["state"] = state
-            # `[8.3] fix 2` (review S17r-9): the chooser reads the state at `set_folder`
+            # the chooser reads the state at `set_folder`
             chooser.set_folder(chooser.get_folder())
             box.setChecked(True)
             got[state] = _prefs.shown(dialog, dependent)
@@ -536,7 +535,7 @@ def test_pfv01_visibility(dependent, tmp_path, monkeypatch, watchdog):  # noqa: 
 
 @pytest.mark.parametrize("case", ["complete", "known_bad"])
 def test_pfv01_visibility_complete(case, tmp_path, watchdog):  # noqa: F811
-    """PFV-01 (RED-B). [complete] the manifest holds 13 `visibility` lines; ten are the
+    """PFV-01. [complete] the manifest holds 13 `visibility` lines; ten are the
     lines of `_prefs.VISIBILITY_LINES`, each with a `VISIBILITY` row on its dependent; the
     three others are covered by the nodes of `_prefs.VISIBILITY_NODES` (`:121` PSP-01
     [status], `:313` PFW-01 [filters], `:328` QT-01 [sources]), each found in its file with

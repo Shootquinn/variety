@@ -6,7 +6,7 @@ DEFAULT_PROFILE_PATH = "~/.config/variety/"
 DEFAULT_PROFILES_ROOT = "~/.config/variety-profiles"
 
 __profile_path = DEFAULT_PROFILE_PATH
-# Roots of the last set_profile_path call (W2-SE2 F-3). A call without keywords restores
+# Roots of the last set_profile_path call. A call without keywords restores
 # upstream's, so the GTK shell and CHAR keep upstream values; the headless host passes the
 # Platform's known_folders() roots.
 __default_path = DEFAULT_PROFILE_PATH
@@ -22,7 +22,7 @@ def set_profile_path(profile_path, *, default=None, profiles=None):
     if not profile_path:
         profile_path = default
 
-    # D-13-5: a native absolute path, or one holding "/" or os.sep, is a path; anything
+    # DL-9: a native absolute path, or one holding "/" or os.sep, is a path; anything
     # else is a name, put under the profiles root
     if not (os.path.isabs(profile_path) or "/" in profile_path or os.sep in profile_path):
         profile_path = profiles.rstrip("/\\") + "/" + profile_path
@@ -52,7 +52,7 @@ def get_profile_wm_class():
 
 def _profile_key(p):
     # The formula of variety.platform.base.profile_key, held here because base.py cannot
-    # import this module (Util.py imports variety.platform); PK-01 pins the two equal (S12r)
+    # import this module (Util.py imports variety.platform); a test pins the two equal
     return os.path.normcase(os.path.abspath(os.path.expanduser(p)))
 
 

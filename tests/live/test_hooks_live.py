@@ -1,5 +1,5 @@
-r"""LH-01: live hooks on this host (TP-5.3, `[5.3b]`; `live_windows`, --run-live; gameplan zero:
-echo args; FC-7, FC-14; probe 5h). No desktop item is touched; the autouse `desktop_state`
+r"""LH-01: live hooks on this host (`live_windows`, --run-live; zero: each hook echoes its
+args). No desktop item is touched; the autouse `desktop_state`
 fixture still wraps each case. `.ps1` runs `powershell.exe` under the live lift only.
 
 Each fixture hook writes its argv and the four `VARIETY_*` values to `<tmp>\out.json`. The hook
@@ -7,9 +7,9 @@ folder is `<tmp>\h k\` (a space in the path). The `.bat` / `.cmd` hook copies `%
 into variables and has this interpreter write the JSON; the `.ps1` hook uses `$args` and
 `ConvertTo-Json`; the `.py` hook uses `sys.argv`.
 
-S12 FIX-12: arg 3 is `a&b %PATH% x^y "q"`. `"` and `^` arrive intact only through `VARIETY_*`
-(TP-5.3), so [bat] and [cmd] assert args 1, 2, 4 positionally and all four `VARIETY_*` values,
-and print the received `%~3`; [ps1] and [py] assert all four both ways. S12 FIX-10: [timeout]
+Arg 3 is `a&b %PATH% x^y "q"`. `"` and `^` reach a batch hook intact only through `VARIETY_*`,
+so [bat] and [cmd] assert args 1, 2, 4 positionally and all four `VARIETY_*` values,
+and print the received `%~3`; [ps1] and [py] assert all four both ways. [timeout]
 runs a `.bat` with `ping -n 12 127.0.0.1` (loopback only) at `timeout=2`.
 """
 

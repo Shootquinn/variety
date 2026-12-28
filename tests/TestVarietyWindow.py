@@ -17,8 +17,7 @@
 
 import unittest
 
-# TP-3.2 (tdd_method principle 6): `replace_clock_filter_offsets` lives on ImagingMixin
-# from [3.2a]; the name binds to it so the test body stays as upstream wrote it.
+# `replace_clock_filter_offsets` lives on ImagingMixin; the name binds to it so the test body stays as upstream wrote it.
 from variety.core.imaging import ImagingMixin as VarietyWindow
 
 

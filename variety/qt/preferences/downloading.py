@@ -1,4 +1,4 @@
-"""The Downloading page of Preferences (TP-8.1, `[8.1b2]`;
+"""The Downloading page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:2675-2922`; upstream
 `variety/PreferencesVarietyDialog.py:147-150` load, `:981-988` apply, `:1214-1219` the
 folder's error text, `:1221-1224` the clipboard state, `:76-78` the folder chooser).

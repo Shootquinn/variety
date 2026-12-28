@@ -1,22 +1,22 @@
-"""ImagingMixin: the imaging pipeline of VarietyEngine (TP-3.2, DR-2d; [3.2a]).
+"""ImagingMixin: the imaging pipeline of VarietyEngine.
 
-`class VarietyEngine(ImagingMixin, ...)` (S6r binding). The CSV `core/imaging`
-methods (`tests/core/method_allocation.csv`) move here from the GTK window
-with their bodies and run with the engine as `self`. Named edits (TP-3.2
-"Named edits at [3.2a]"): ImageMagick from `self.platform.tool_path("magick")`;
-None runs no magick command and logs one WARNING per call (D-14b-1, `[6.1a]`;
-DL-17); `self.platform.subprocess_kwargs()`
+`class VarietyEngine(ImagingMixin, ...)`. The CSV `core/imaging`
+methods (`tests/core/method_allocation.csv`) come from the GTK window
+with their bodies and run with the engine as `self`. Named edits:
+ImageMagick from `self.platform.tool_path("magick")`;
+None runs no magick command and logs one WARNING per call
+(DL-17); `self.platform.subprocess_kwargs()`
 on each of the four magick runs; clock font files from
 `self.platform.find_font_file`, keyed by `fontspec.parse` of the GTK font
 option; a font placeholder with no file means no clock command and no run
-(C-24, DL-3); display geometry and the Pictures folder from `self.platform`
-(W2-SE2 F-2, `[6.1b1]`); filter placeholders replaced inside each token after
-`shlex.split` (D-14b-4, DL-19); quotes drawn by the injected `self.quote_renderer` (P-1), one
+(DL-3); display geometry and the Pictures folder from `self.platform`;
+filter placeholders replaced inside each token after
+`shlex.split` (DL-19); quotes drawn by the injected `self.quote_renderer`, one
 WARNING per engine when it is None.
 
 Mixin bodies read engine fields (`options`, `platform`, `filters`, ...); the
-class name matches pylint's default `mixin-class-rgx` (MX-1), and IM-04
-checks that each `self.<name>(...)` call names an engine member (S8 F-14).
+class name matches pylint's default `mixin-class-rgx`, and IM-04
+checks that each `self.<name>(...)` call names an engine member.
 This module does not import `variety.core.engine`.
 """
 
@@ -43,7 +43,7 @@ class ImagingMixin:
 
     def get_magick_cmd(self):
         """Path of ImageMagick's `magick` from the platform, or None with one WARNING
-        (D-14b-1: no `convert` fallback; on Windows it is System32's FAT-to-NTFS tool)."""
+        (DL-17: no `convert` fallback; on Windows it is System32's FAT-to-NTFS tool)."""
         magick = self.platform.tool_path("magick")
         if magick is None:
             logger.warning("ImageMagick not found: no magick command runs")
@@ -64,7 +64,7 @@ class ImagingMixin:
         args = [magick, filename, "-scale", f"{w}x{h}^"]
 
         logger.info(lambda: f"Applying filter: {filter_str}")
-        # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+        # Placeholders replaced inside each token AFTER the split (DL-19): a path with
         # backslashes or spaces stays one token, verbatim
         basename = os.path.basename(filename)
         args.extend(
@@ -330,8 +330,8 @@ class ImagingMixin:
     def get_actual_copyto_folder(self, option=None):
         option = option or self.options.copyto_folder
         if option == "Default":
-            # the pictures folder (known_folders()["pictures"]); D-14b-3 removed the
-            # is_home_encrypted -> /usr/share/backgrounds branch
+            # the pictures folder (known_folders()["pictures"]); the upstream
+            # is_home_encrypted -> /usr/share/backgrounds branch is removed
             return self.platform.known_folders()["pictures"]
         else:
             return os.path.normpath(option)

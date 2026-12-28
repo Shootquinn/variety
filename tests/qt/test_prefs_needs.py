@@ -1,9 +1,8 @@
-"""RN-01, PFR-01 [absent]: a row whose page a capability leaves out (TP-8.1, `[8.1a]`; CAP-1;
-W2-SE2 F-4; review S14r). The rows of half `a` that TP-8.1 lists under
-`test_prefs_bindings.py` and `test_prefs_roundtrip.py` stand here, so that no file holds
-rows of both halves (review S1 section 6).
+"""RN-01, PFR-01 [absent]: a row whose page a capability leaves out. The
+capability rows of `test_prefs_bindings.py` and `test_prefs_roundtrip.py` stand here, so
+that no file holds rows of both halves.
 
-Interface this suite fixes (DECLARED, red stage S3), on top of `tests/qt/_prefs.py`:
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.Row` takes `needs=None`: the name of a `variety.platform.base.Capabilities`
   field.
 - `bindings.Binder(shell, find, table=None, sensitivity=None, caps=None)`: `caps` is the
@@ -87,7 +86,7 @@ def make(tmp_path, watchdog):  # noqa: F811
 
 @pytest.mark.parametrize("case", ["skipped", "active", "form"])
 def test_rn01_row_needs(case, make, monkeypatch):
-    """RN-01 (RED-B; `variety/qt/preferences/bindings.py:124-136`, `:285-328`,
+    """RN-01 (`variety/qt/preferences/bindings.py:124-136`, `:285-328`,
     `:452-471`). The file holds False for `wallpaper_auto_rotate` and
     `slideshow_favorites_enabled` (both default True). [skipped] `caps.slideshow` False:
     `rows()` is the first row alone; after `connect`, `load`, `show` of the skipped
@@ -134,7 +133,7 @@ def test_rn01_row_needs(case, make, monkeypatch):
         binder, clock = fx.binder, rig.scheduler
         assert binder.rows() == fx.rows, binder.rows()
         # signals blocked: a toggle of the connected box posts an apply, and `load()` flushes
-        # a pending apply into the file before it reads (S5)
+        # a pending apply into the file before it reads
         fx.widgets["check_s"].blockSignals(True)
         fx.widgets["check_s"].setChecked(True)
         fx.widgets["check_s"].blockSignals(False)
@@ -177,7 +176,7 @@ def test_rn01_row_needs(case, make, monkeypatch):
                 full.widgets["check_s"].isEnabled()) == (True, True, True)
 
 
-# ---- PFR-01 [absent] (TP-8.1, `[8.1a]`; CAP-1; `variety/qt/preferences/dialog.py:99`) -----------
+# ---- PFR-01 [absent] (`variety/qt/preferences/dialog.py:99`) ------------------------------------
 
 SLIDESHOW_OPTIONS = (
     "slideshow_sources_enabled", "slideshow_favorites_enabled", "slideshow_downloads_enabled",
@@ -205,8 +204,7 @@ def absent_conf(folder):
 
 
 def test_pfr01_absent_page(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 [absent] (RED-B from the commit that adds the 12 rows; at `0272278` no
-    Slideshow row exists). `build_prefs(slideshow=False)` on a file that holds a value
+    """PFR-01 [absent]. `build_prefs(slideshow=False)` on a file that holds a value
     other than the default for each of the 12 Slideshow options: the dialog has no
     `slideshow_box` page; each `TABLE` row on `slideshow_box` carries `needs="slideshow"`
     and is outside `binder.rows()`; one apply of `wallpaper_auto_rotate` writes once, logs
@@ -262,11 +260,11 @@ def test_pfr01_absent_page(tmp_path, monkeypatch, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- BC-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-20; Open BC-1) -----------------------------------
+# ---- BC-01 ----------------------------------------------------------------------------------------
 
 
 def test_bc01_no_post_after_close(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """BC-01 (RED-B at `8fc3167`: `Binder.post` has no closed state;
+    """BC-01 (`Binder.post` honors a closed state;
     `variety/qt/preferences/bindings.py:590-606`, `variety/qt/shell.py:177-183`). The dialog
     shown offscreen and active on a `ManualScheduler`, the focus in `clipboard_hosts`. On
     the open binder each of `post(FAST_MS)`, `changed(HOSTS_ROW)` and a sent

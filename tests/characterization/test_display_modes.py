@@ -1,4 +1,4 @@
-"""TP-1.3 test_display_modes.py (16 cases). All INV.
+"""Display-mode plugins (16 cases). All INV.
 
 Display patched to 1920x1080 (total 1920x1080 unless stated). The modes come
 from the three builtin display-mode plugins through `_subject.display_modes()`.

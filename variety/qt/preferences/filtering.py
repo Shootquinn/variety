@@ -1,4 +1,4 @@
-"""The Filtering page of Preferences (TP-8.2, `[8.2a1]`;
+"""The Filtering page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:2933-3375`; upstream
 `variety/PreferencesVarietyDialog.py:187-211` load, `:1031-1060` apply, `:1178-1192` the six
 enabled states).

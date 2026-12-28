@@ -1,27 +1,25 @@
-"""VarietyEngine: the toolkit-free engine of Variety (TP-3.1, DR-2c).
+"""VarietyEngine: the toolkit-free engine of Variety.
 
 `VarietyEngine(options, scheduler, ui_port, platform, *, quote_renderer=None)`
-implements `EngineFacade`. Methods move here from the GTK window by
-`tests/core/method_allocation.csv`, one half per commit: [3.1a1] state,
-config, queues, selection, tray state, quotes stepping; [3.1a2] lifecycle
-(`start`, first run, upgrade, config folder, thread loops, the set path,
-`on_quit`, `stop`); [3.1b] downloads, history, favorites ops, `move_or_copy_file`,
-`delete_files_of_source`, `server_options_thread`; [3.2a] imaging, inherited from
-`variety.core.imaging.ImagingMixin`; [3.2b1] the Platform-routed commands and
-`get`/`set_desktop_wallpaper`, inherited from `variety.core.commands.CommandsMixin`;
-[3.2b2] the command surface (`query`/`dispatch`, which `start` calls with
-`initial_run=True`) and the pause, quotes and URL commands, on the same mixin.
-The GTK window kept one-line forwarders until it left at `[8.4b]`.
+implements `EngineFacade`. Methods come from the GTK window `VarietyWindow` at `07dab4c` as
+`tests/core/method_allocation.csv` maps them: state, config, queues, selection, tray state,
+quotes stepping; lifecycle (`start`, first run, upgrade, config folder, thread loops, the set
+path, `on_quit`, `stop`); downloads, history, favorites ops, `move_or_copy_file`,
+`delete_files_of_source`, `server_options_thread`. Imaging is inherited from
+`variety.core.imaging.ImagingMixin`; the Platform-routed commands,
+`get`/`set_desktop_wallpaper`, the command surface (`query`/`dispatch`, which `start` calls
+with `initial_run=True`) and the pause, quotes and URL commands from
+`variety.core.commands.CommandsMixin`.
 
-Threading (W2-SE F-3): `variety.core.facade.ANY_THREAD` members may be used
+Threading: `variety.core.facade.ANY_THREAD` members may be used
 from any thread; every other member, and every `ui_port` call, runs on the
 owner thread of `scheduler`. A worker submits through
 `self.scheduler.call_soon` / `call_later`. The engine takes its Scheduler and
 Platform by constructor only (E-16): no process globals.
 
-`quote_renderer` (P-1): a callable `(quote, author, src, dst, options) -> None`
-that draws a quote onto an image; `variety.host.run` injects `QuoteWriter.make_renderer(platform)`
-([6.2]), the one builder. Used by `apply_quote` ([3.2a]).
+`quote_renderer`: a callable `(quote, author, src, dst, options) -> None`
+that draws a quote onto an image; `variety.host.run` injects `QuoteWriter.make_renderer(platform)`,
+the one builder. Used by `apply_quote`.
 """
 
 import dataclasses
@@ -67,8 +65,8 @@ def _finished(thread):
 
 
 def _throttled(seconds):
-    """`Util.throttle(seconds, trailing_call=True)` with its state on the engine instance
-    (W2-SE1 F-2, S6r): `_throttle_last[name]` and `_throttle_timer[name]`, set in
+    """`Util.throttle(seconds, trailing_call=True)` with its state on the engine instance:
+    `_throttle_last[name]` and `_throttle_timer[name]`, set in
     `__init__`. The trailing call starts through `self._timer`, so `stop()` cancels it."""
 
     def decorator(fn):
@@ -116,7 +114,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         self.platform = platform
         self.quote_renderer = quote_renderer
 
-        # Landed EngineFacade attributes (S4 R-2); start() and the loaders overwrite them.
+        # EngineFacade attributes; start() and the loaders overwrite them.
         self.running = False
         self.quote = None
         self.server_options = {}
@@ -135,10 +133,10 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         self._threads_lock = threading.Lock()
 
         # server_options_thread waits on it; set by stop() only, kept out of `events`
-        # (reload_config sets those) (SO-1, S6).
+        # (reload_config sets those).
         self._stop_event = threading.Event()
 
-        # Per-instance throttle state of `do_set_wp` (`_throttled`; W2-SE1 F-2).
+        # Per-instance throttle state of `do_set_wp` (`_throttled`).
         self._throttle_last = {}
         self._throttle_timer = {}
 
@@ -215,7 +213,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         self.scheduler.call_later(1000, _delayed)
 
     def stop(self, timeout=STOP_JOIN_S):
-        """Host lifecycle (TP-3.1, E-06): end the loops, cancel pending Timers and join every
+        """Host lifecycle: end the loops, cancel pending Timers and join every
         thread the engine started, within `timeout` seconds. Any thread; returns the names
         of threads still alive."""
         self.running = False
@@ -259,7 +257,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
 
     def _maybe_copy_script(self, script):
         """Copy a hook script, if missing, to the Variety profile path. On Windows the
-        commented `<script>.bat.example` (TP-5.3; no hook resolves it), never the bash script."""
+        commented `<script>.bat.example` (no hook resolves it), never the bash script."""
         if os.name == "nt":
             script += ".bat.example"
         target = os.path.join(self.scripts_folder, script)
@@ -271,7 +269,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             shutil.copyfile(varietyconfig.get_data_file("scripts", script), target)
 
     def _config_placeholders(self):
-        """Tokens of the shipped variety.conf (TP-5.4c): the profile path (ends in "/", the
+        """Tokens of the shipped variety.conf: the profile path (ends in "/", the
         upstream convention) and the platform's system wallpapers folder."""
         return {
             "${profile}": get_profile_path(expanded=False),
@@ -1228,7 +1226,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             )
 
     def show_notification(self, title, message="", icon=None, important=False):
-        """Any thread (W2-SE F-3); the UI shows it on the owner thread."""
+        """Any thread; the UI shows it on the owner thread."""
         self.scheduler.call_soon(self.ui_port.notify, title, message, icon, important)
 
     def _has_local_sources(self):
@@ -1644,7 +1642,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             elif folder_lower == "fetched":
                 folder = self.options.fetched_folder
 
-            # "others" matches every file; folderpath("") would be ".\" (D-14a-4)
+            # "others" matches every file; folderpath("") would be ".\" (DL-13)
             folder = "" if folder_lower == "others" else Util.folderpath(folder)
 
             if file_normpath.startswith(folder):

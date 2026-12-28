@@ -1,42 +1,41 @@
-"""AU-01, GEN-01, OC-01, TSP-01: the General page of Preferences, first half (TP-7.2b,
-`[7.2b1]`; `variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` time units; upstream
+"""AU-01, GEN-01, OC-01, TSP-01: the General page of Preferences, first half
+(`variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` time units; upstream
 `variety/PreferencesVarietyDialog.py:133-140` load, `:402-472` add menu, `:956-968` apply,
 `:1155-1168` autostart and the interval's sensitivity, `:1189-1192` internet toggle;
 `variety/platform/base.py:240`, `:247` autostart members; `variety/qt/shell.py:230-244` text
-size; [Q-20]). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`
-and shown offscreen alone (harness rules 16-18).
+size). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`
+and shown offscreen alone.
 
-Interface this suite fixes (DECLARED, red stage S13b; review S14 FIX-86), on top of
-`tests/qt/_prefs.py`:
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - The dialog is the `Shell`'s (`Shell.preferences()`; `rig.prefs`). `dialog.find(id)` gives
   the part of an id (`dialog.parts`), else the widget; `dialog.caps` is the platform's
   capabilities.
 - Page `general_tab_box` holds by `objectName`: `autostart`, `change_enabled`,
-  `change_on_start`, `internet_enabled` (`QCheckBox`; the GtkSwitch is a check box, A7),
+  `change_on_start`, `internet_enabled` (`QCheckBox`; the GtkSwitch is a check box),
   `change_interval_text` (`QLineEdit`), `change_interval_time_unit` (`QComboBox`; item texts
   seconds, minutes, hours, days with item data 1, 60, 3600, 86400) and
   `favorites_folder_chooser` (`QPushButton` under a `FolderChooser`, the part of that id).
-  The sources table and its buttons join at `[7.2b2]`, `add_button` at `[7.2b3]`
-  (`tests/qt/test_prefs_sources.py`).
-- Text size ([Q-20], no Glade origin), below `autostart`: `text_size_system` (`QCheckBox` "Use
+  The sources table, its buttons and `add_button` are tested in
+  `tests/qt/test_prefs_sources.py`.
+- Text size (no Glade origin), below `autostart`: `text_size_system` (`QCheckBox` "Use
   the Windows text size"), `text_size_label` (`QLabel` "Text size:", buddy of the slider),
   `text_size_percent` (`QSlider`, 100 to 225, single step 5, page step 25), `text_size_value`
   (`QLabel`, "<percent> %"). Box checked: the slider is disabled and shows the system
   percent. Box unchecked: the slider is enabled and holds `options.text_size_percent`. The
   enabled state is the `bindings.SENSITIVITY` row `("text_size_percent",
-  ("text_size_system",), <predicate>)` (review S14 FIX-81).
-- `bindings.TABLE` rows on `general_tab_box` at `[7.2b1]`: `change_enabled`,
+  ("text_size_system",), <predicate>)`.
+- `bindings.TABLE` rows on `general_tab_box`: `change_enabled`,
   `change_on_start`, `internet_enabled` (`check`), `change_interval` (`time`, `slow`, minimum
   5), `favorites_folder` (`part`), `text_size_system` and `text_size_percent` (source
   `added`), and one `custom` row with `attr` None, ids `("autostart",)`, source `platform`.
   `bindings.ADDED_OPTIONS` is `("text_size_system", "text_size_percent")`. A `custom` row's
   `load` and `save` take `(binder, options)`.
 - Autostart: `Binder.load()` checks the box with `platform.get_autostart(get_profile_path())`;
-  the row's `after` (after `reload_config`, only while `facade.running`; review S16 FIX-89)
+  the row's `after` (after `reload_config`, only while `facade.running`)
   calls `platform.set_autostart(checked, get_profile_path())` only when the box differs from
   the value loaded or last set (kept in `binder.state`).
 - `error_favorites` (`QLabel`, right of `favorites_folder_chooser`): the text rule of
-  upstream `:1207-1212` (FIX-90).
+  upstream `:1207-1212`.
 - `Binder.save()` writes `text_size_percent` only while `text_size_system` is unchecked and,
   after `reload_config` (the row's `after`), calls `shell.apply_text_size()`.
 - `Shell.options_changed()`: an open Preferences dialog shows `facade.options.change_enabled`
@@ -114,16 +113,16 @@ def banned_names(root):
 
 @pytest.mark.parametrize("case", ["load", "on", "unchanged", "ast"])
 def test_au01_autostart(case, make, tmp_path, monkeypatch):
-    """AU-01 (RED-B). [load] `autostart` shows `FakePlatform.get_autostart` of the process
+    """AU-01. [load] `autostart` shows `FakePlatform.get_autostart` of the process
     profile at each `reload()`. [on] box checked → one `set_autostart(True, <profile>)` at
-    the apply, after `Options.write` and `reload_config` (upstream `:1132-1139`; review S16
-    FIX-89); a second apply with the box as it is → no further call; with the engine not
+    the apply, after `Options.write` and `reload_config` (upstream `:1132-1139`); a second
+    apply with the box as it is → no further call; with the engine not
     running an apply writes the file and makes no platform call, and the next apply of a
     running engine makes it. [unchanged] an apply
     with the box untouched → one `write`, no `set_autostart`, for the stored value False and
     True. [ast] control first: a planted import of `get_autostart_file_path` and a planted
     `Util.is_home_encrypted()` are named; `variety/qt/**` holds neither name but the one
-    call of `is_home_encrypted` in `preferences/customize.py` (`[8.2a2]`, HE-1); the table
+    call of `is_home_encrypted` in `preferences/customize.py`; the table
     holds one row with ids `("autostart",)`, `attr` None and source `platform`."""
     from variety.qt.preferences import bindings
 
@@ -135,7 +134,7 @@ def test_au01_autostart(case, make, tmp_path, monkeypatch):
             "if Util.is_home_encrypted():\n    pass\n", encoding="utf-8")
         assert banned_names(planted) == [("planted.py", 1, "get_autostart_file_path"),
                                          ("planted.py", 2, "is_home_encrypted")]
-        # TP-8.2 HE-1 (review S8 F8-26; CZ-01 [copyto_state]): `customize.copyto_state`
+        # CZ-01 [copyto_state]: `customize.copyto_state`
         # keeps the upstream call (`variety/PreferencesVarietyDialog.py:1258`), once
         found = [(path, name) for path, _line, name in banned_names(QT)]
         assert found == [("preferences/customize.py", "is_home_encrypted")], found
@@ -209,19 +208,18 @@ def test_au01_autostart(case, make, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("case", ["units", "favorites"])
 def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
-    """GEN-01 (RED-B). [units] `change_interval_time_unit` holds seconds, minutes, hours,
+    """GEN-01. [units] `change_interval_time_unit` holds seconds, minutes, hours,
     days with 1, 60, 3600, 86400; a file with 7200 s shows "2" and hours, the default 300 s
     shows "5" and minutes. [favorites] a click on `favorites_folder_chooser` with
     `_blocking.get_existing_directory` replaced → `favorites_folder` in the file is the
     picked folder after 100 ms; a canceled pick (`""`) posts nothing; the least widths of
     the button and of the page body are equal for a path of 10 and of 300 characters, the
     tooltip holds the whole path, and at 640 x 312 the button shows the long path elided
-    in the middle, no wider than the button (review S16 FIX-88); a pick of a folder that
+    in the middle, no wider than the button; a pick of a folder that
     `os.access(folder, os.W_OK)` refuses shows "No write permissions" in `error_favorites`,
     right of the button, and is applied; a writable pick, Close and `reject` clear the label
-    (FIX-90; upstream `:1207-1212`, `:927`). The case [internet]
-    is `test_gen01_internet_menu` in `tests/qt/test_prefs_sources.py`, commit `[7.2b3]`
-    (review S14 FIX-78)."""
+    (upstream `:1207-1212`, `:927`). The case [internet]
+    is `test_gen01_internet_menu` in `tests/qt/test_prefs_sources.py`."""
     from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
 
     from variety.qt.preferences import bindings
@@ -263,7 +261,7 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     assert (len(asked), len(writes)) == (2, 1) and asked[1][0] is dialog, asked
     saved = os.path.expanduser(_prefs.file_options().favorites_folder)
     assert os.path.normcase(os.path.normpath(saved)) == os.path.normcase(str(picked)), saved
-    # review S16 FIX-88: the least width of the page does not follow the path; the button
+    # the least width of the page does not follow the path; the button
     # shows the path elided in the middle and the tooltip holds the whole path
     chooser, page = dialog.find("favorites_folder_chooser"), dialog.pages[PAGE]
     short, long = "C:\\" + "a" * 7, "C:\\" + "b" * 290 + "\\end123"
@@ -287,7 +285,7 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     chooser.set_folder(short)
     spin(timeout=0.05)
     assert button.text() == short and button.toolTip() == short, button.text()
-    # review S16 FIX-90 (upstream `:1207-1212`, `:927`): a picked folder that cannot be
+    # upstream `:1207-1212`, `:927`: a picked folder that cannot be
     # written shows "No write permissions" in `error_favorites`; a writable pick and a
     # close clear it; the pick is applied either way
     from PySide6.QtWidgets import QLabel
@@ -321,7 +319,7 @@ def test_gen01_general_controls(case, make, tmp_path, monkeypatch):
     assert (dialog.isVisible(), error.text()) == (False, "")
 
 
-# ---- FB-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-18; Open FB-1) -----------------------------------
+# ---- FB-01: folder button width ------------------------------------------------------------------
 
 FOLDERS = {10: "C:\\" + "a" * 7, 60: "C:\\" + "c" * 50 + "\\end123",
            300: "C:\\" + "b" * 290 + "\\end123"}
@@ -329,8 +327,8 @@ FOLDERS = {10: "C:\\" + "a" * 7, 60: "C:\\" + "c" * 50 + "\\end123",
 
 @pytest.mark.parametrize("case", ["hint", "dialog"])
 def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
-    """FB-01 (RED-B at `8fc3167`: `FolderButton.sizeHint()` is the hint of the whole path,
-    `variety/qt/dialogs/folder_chooser.py:71-72`). [hint] a `FolderButton` under a
+    """FB-01 (fails when `FolderButton.sizeHint()` is the hint of the whole path,
+    `variety/qt/dialogs/folder_chooser.py`). [hint] a `FolderButton` under a
     `FolderChooser`: `sizeHint().width()` is one value for folders of 10, 60 and 300
     characters and is over `minimumSizeHint().width()`; shown at its hint with the
     300-character folder the text is elided in the middle, its advance is at most the
@@ -379,7 +377,7 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
         dialog = rig.prefs
         choosers = {name: part for name, part in dialog.parts.items()
                     if isinstance(getattr(part, "button", None), FolderButton)}
-        # `[8.2a2]`: the copy-to chooser is one part under two ids
+        # the copy-to chooser is one part under two ids
         assert sorted(choosers) == ["copyto_folder_chooser", "favorites_folder_chooser",
                                     "fetched_folder_chooser", "folder_chooser_copyto",
                                     "slideshow_custom_chooser"], sorted(dialog.parts)
@@ -407,7 +405,7 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
 
 
 def test_oc01_engine_side_toggle(make, monkeypatch):
-    """OC-01 [change_enabled] (RED-B; S6r; W2-SE1 F-2; `variety/core/commands.py:329`).
+    """OC-01 [change_enabled] (`variety/core/commands.py:329`).
     Preferences open, the engine's `options.change_enabled` flipped,
     `ui_port.options_changed()` → the box shows the engine's value and no apply is posted (0
     `write` after 1,000 ms); a later apply of another control writes the engine's value."""
@@ -447,12 +445,12 @@ def _text_controls(dialog):
 @pytest.mark.parametrize("case", ["controls", "sensitivity", "live", "follow_again",
                                   "system_shown"])
 def test_tsp01_text_size(case, make, monkeypatch):
-    """TSP-01 (RED-B; [Q-20]; TP-7.1e). [controls] the four ids with their classes; the
+    """TSP-01. [controls] the four ids with their classes; the
     slider runs 100 to 225 with single step 5 and page step 25 and is the label's buddy;
     the box reads "Use the Windows text size" and is checked with default options; the
     value label reads "100 %". [sensitivity] `bindings.SENSITIVITY` holds one row for
-    `text_size_percent`, controller `text_size_system`, enabled while the box is unchecked
-    (review S14 FIX-81); box unchecked → the slider is enabled; checked → disabled.
+    `text_size_percent`, controller `text_size_system`, enabled while the box is unchecked;
+    box unchecked → the slider is enabled; checked → disabled.
     [live] box unchecked, slider to 150 → 100 ms later the application font is
     base × 1.5 with the dialog open, the file holds False and 150, and no General control
     in view is clipped. [follow_again] from that state, box checked → the font is base ×
@@ -528,8 +526,8 @@ def test_tsp01_text_size(case, make, monkeypatch):
                     and capture_screens._text_clipped(w)]
 
         # the layout follows the font change over several event passes: wait for it, 2 s at
-        # most (S17b: a fixed 50 ms left 9 widgets clipped in 1 of 4 full QT runs at
-        # `800562c`, with four built pages)
+        # most (a fixed 50 ms left 9 widgets clipped in 1 of 4 full QT runs with four
+        # built pages)
         spin(lambda: clipped() == [], timeout=2.0)
         assert clipped() == [], clipped()
         return

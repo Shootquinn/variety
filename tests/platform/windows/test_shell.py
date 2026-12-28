@@ -1,7 +1,6 @@
-r"""OP-01, ED-01, TB-01, TB-02: Windows shell actions (TP-5.2, `[5.2b]`; FC-6, FC-25;
-Step 5 open P-5, S1 ruling; probes 5g, 5i).
+r"""OP-01, ED-01, TB-01, TB-02: Windows shell actions.
 
-Interface fixed by this red stage (`variety/platform/windows/shell.py`; rule 11, by attribute):
+Interface (`variety/platform/windows/shell.py`; patched by attribute):
 - `open_path(path)`: `os.startfile(os.path.normpath(path))`; `open_url(url)`: scheme `http` or
   `https` → `os.startfile(url)`, any other → ValueError before any call.
 - `edit_file(path)`: `shell.subprocess.Popen(["notepad.exe", os.path.normpath(path)])`, then
@@ -51,7 +50,7 @@ def startfile(monkeypatch):
 
 @pytest.mark.parametrize("case", ["path", "http", "https", "scheme"])
 def test_op01_open(case, startfile):
-    """OP-01 (FC-6): [path] `C:/a/b.jpg` → `startfile("C:\\a\\b.jpg")`; [http], [https] →
+    """OP-01: [path] `C:/a/b.jpg` → `startfile("C:\\a\\b.jpg")`; [http], [https] →
     `startfile(url)`; [scheme] `file:///C:/x` and `javascript:x` → ValueError, no call."""
     _shell()
     p = _platform()
@@ -83,7 +82,7 @@ class _Proc:
 
 @pytest.mark.parametrize("case", ["wait", "oserror"])
 def test_ed01_edit_file(case, monkeypatch, startfile, caplog):
-    """ED-01 (P-5; probe 5i; CM-08): [wait] `Popen(["notepad.exe", "C:\\c\\variety.conf"])`,
+    """ED-01 (Notepad edit waits for the editor; CM-08): [wait] `Popen(["notepad.exe", "C:\\c\\variety.conf"])`,
     then `wait()` once, return after it; `os.startfile` never; [oserror] Popen raises
     FileNotFoundError → ERROR logged, no raise."""
     import types
@@ -137,7 +136,7 @@ class FakeShell32:
 
 @pytest.mark.parametrize("case", ["args", "rc", "aborted", "relative", "missing"])
 def test_tb01_trash(case, tmp_path, monkeypatch):
-    """TB-01 (FC-25; Wine `shellapi.h` 183-198, secondary): [args] wFunc 3, fFlags 0x0454,
+    """TB-01 (Wine `shellapi.h` 183-198, secondary): [args] wFunc 3, fFlags 0x0454,
     pFrom = path + `\\0\\0`, pTo NULL → True; [rc] rc 2 → False; [aborted] rc 0 with
     fAnyOperationsAborted 1 → False; [relative] `x.txt` → False, no call; [missing] absolute,
     absent → False, no call. Never raises."""
@@ -178,7 +177,7 @@ def test_tb01_trash(case, tmp_path, monkeypatch):
 
 
 def test_tb02_struct_layout():
-    """TB-02 (Wine `shellapi.h` 207, 227-236, 42-44, secondary; probe 5g): sizeof 56 and the
+    """TB-02 (Wine `shellapi.h` 207, 227-236, 42-44, secondary): sizeof 56 and the
     field offsets on 64-bit."""
     from variety.platform.windows import _win32
 

@@ -1,15 +1,15 @@
-"""Scheduling-site check (TP-2.2b RT-01..RT-04; gameplan 2.2).
+"""Scheduling-site check: no GObject, GLib or Gdk main-loop scheduling call in the tree.
 
 Usage: py scripts\\checks\\no_gobject_scheduling.py [paths...]
        py scripts\\checks\\no_gobject_scheduling.py --list-exempt
 
-Reports, by AST (TP-2.2b "Checker (S8)"), calls `<R>.<a>(` with receiver `R`
+Reports, by AST, calls `<R>.<a>(` with receiver `R`
 in {`GObject`, `GLib`} and `a` in {`timeout_add`, `timeout_add_seconds`,
 `idle_add`}; `Gdk.<a>(` with `a` in {`threads_add_idle`, `threads_add_timeout`,
 `threads_add_timeout_seconds`}; `Util.add_mainloop_task(`; and the decorator
 `@on_gtk` (bare or attribute). The receiver must be the bare name: aliased
 imports (`from gi.repository import GLib as G`,
-`from gi.repository.GLib import idle_add`) are not matched (accepted, S8). With no paths it scans the
+`from gi.repository.GLib import idle_add`) are not matched (a known limit). With no paths it scans the
 production tree (`variety/`, `jumble/`, `variety_lib/`), skips the exempt
 list, and reports each exempt entry absent from the tree. Prints one
 `hit: <path>:<line> <spelling>` per hit, one `exempt_missing: <entry>` per
@@ -35,8 +35,8 @@ CALLS = {
 } | {("Util", "add_mainloop_task")}
 DECORATOR = "on_gtk"
 
-# TP-2.2b RT-04. The shim definitions. The four GTK shell files and the GLib adapter class
-# left the tree and this list at `[8.4b]` (TP-8.4).
+# RT-04: the shim definitions. Empty since the four GTK shell files and the GLib adapter
+# class left the tree.
 EXEMPT_FILES = ()
 EXEMPT_DEFS = (
     ("variety/Util.py", "add_mainloop_task"),

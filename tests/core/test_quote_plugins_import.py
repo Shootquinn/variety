@@ -1,4 +1,4 @@
-"""QP-01: the three builtin quote plugins import on Windows (TP-5.4a commit 5, D-13-6/7; KIF-1).
+"""QP-01: the three builtin quote plugins import on Windows.
 `CustomUnixCommand.py`, `FortuneSource.py`, `UrbanDictionarySource.py` import
 `from locale import gettext` (POSIX-only); the fix imports `gettext` from `gettext`."""
 

@@ -1,4 +1,4 @@
-"""TA-10 [thread_kinds], Discovery (vi) and (vii) (review S23r F8-75): thread entries the
+"""TA-10 [thread_kinds], Discovery (vi) and (vii): thread entries the
 audit cannot resolve to a worker function. Seven entry names are a hit each by the matched
 word; a pool `start` whose argument is no function, method, lambda or call of a `QRunnable`
 or `QThread` subclass of the tree is a hit `start`. The last line, a call of `Job`, is none.

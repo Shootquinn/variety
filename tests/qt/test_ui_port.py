@@ -1,8 +1,7 @@
-"""UP-01: `variety.qt.ui_port.QtUIPort` (TP-6.3a a1; gameplan 6.3; Threading rule).
+"""UP-01: `variety.qt.ui_port.QtUIPort` (members run on the scheduler's owner thread).
 
-Interface this suite fixes (DECLARED, red stage S9b): `QtUIPort(scheduler)` (no engine,
-W2-SE1 N-2); every member asserts `threading.get_ident() == scheduler.owner_thread()`. From
-7.1a2 the module binds no `QMessageBox` (the alert box is `Shell.alert`'s, QAL-01); the
+Interface this suite fixes: `QtUIPort(scheduler)` (no engine); every member asserts
+`threading.get_ident() == scheduler.owner_thread()`. The module binds no `QMessageBox` (the alert box is `Shell.alert`'s, QAL-01); the
 stand-in is still set on the module, so a static box call that came back would be recorded.
 """
 
@@ -76,7 +75,7 @@ def test_up01_worker(port):
     assert _Box.calls == [], _Box.calls
 
 
-# ---- TR-10 (TP-8.4 `[8.4a]`; gameplan 8.4 Check; red stage S18) --------------------------------
+# ---- TR-10: thread checks survive `python -O` ---------------------------------------------------
 
 def test_tr10_runtime_check_optimized():
     """TR-10 [optimized]: a `child.py` child started with `-O` (`sys.flags.optimize` 1; an

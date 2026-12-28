@@ -1,17 +1,17 @@
-r"""From-source smoke for the Qt shell (TP-6.3a SM-01; DR-1; FC-20).
+r"""From-source smoke for the Qt shell (SM-01).
 
 Usage: from_source_smoke.py [--no-path-fix]
 
-Step 1: `<python> tests\_harness\child.py -m variety --version` with cwd = the clone → exit 0
-and stdout `variety <version>` (`variety_lib/varietyconfig.py`). Under `--no-path-fix` (SM-01
-[not_importable] only; S10 ruling 1) step 1 runs a bare `<python> -m variety --version` with no
+1. `<python> tests\_harness\child.py -m variety --version` with cwd = the clone → exit 0
+and stdout `variety <version>` (`variety_lib/varietyconfig.py`). Under `--no-path-fix` (the
+SM-01 [not_importable] known-bad only) step 1 runs a bare `<python> -m variety --version` with no
 `child.py`, no cwd and no `PYTHONPATH` change, so `variety` imports only from the caller's
 working directory (`child.py` puts the clone first on `sys.path` in every child).
-Step 2: `child.py -c <driver>` with `VARIETY_PLATFORM=fake`, `QT_QPA_PLATFORM=offscreen`: the
+2. `child.py -c <driver>` with `VARIETY_PLATFORM=fake`, `QT_QPA_PLATFORM=offscreen`: the
 driver creates the `QApplication`, arms `QTimer.singleShot(2000, QApplication.quit)` and calls
 `variety.qt.app.main(["--profile", <temp profile>])` → exit 0 within 60 s and `variety.log` in
 the temp profile (removed afterwards). The profile holds `.firstrun` before the start, so the
-run opens no first-run dialog (TP-7.1d; `variety/core/engine.py` `start`).
+run opens no first-run dialog (`variety/core/engine.py` `start`).
 Prints `step <n>: ok|FAIL <detail>` per step; exit 0 when both pass, else 1. Stdlib only.
 """
 
@@ -60,7 +60,7 @@ def step1(path_fix):
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", cwd=str(CLONE), env=_env(), timeout=STEP1_S)
         else:
-            # SM-01 [not_importable] known-bad (S10 ruling 1): bare interpreter, no child.py, no
+            # SM-01 [not_importable] known-bad: bare interpreter, no child.py, no
             # cwd; `variety` resolves from the caller's working directory only.
             r = subprocess.run([sys.executable, "-m", "variety", "--version"],
                                capture_output=True, text=True, encoding="utf-8",

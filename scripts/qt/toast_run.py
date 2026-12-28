@@ -1,5 +1,5 @@
-r"""Toast run: the one script that shows a notification on the desktop (TP-7.1f1; [Q-23];
-phase 3 plan rules 18, 19; TP-7.1b mechanisms (i), (iii)). A named run after its notice.
+r"""Toast run: the one script that shows a notification on the desktop. A named run after
+its notice.
 
 Usage: toast_run.py --out RECORD.json [--crop-dir DIR] [--dry-run] [--state-override N]
        toast_run.py --out WINDOWS.json --windows-only
@@ -10,22 +10,22 @@ engine, fake platform, temp profile) with the real `QSystemTrayIcon`. Every titl
 - A: `refresh_tray(TrayState(icon=None))`, then one `notify` (icon option "None").
 - B: one `notify`, then `refresh_tray(TrayState(icon="Light"))`.
 - C: two `notify` calls, then the refresh.
-- D: the calls of case A, after case C (review S12 FIX-28: the icon option "None" when
-  the notification is not the first of the process).
+- D: the calls of case A, after case C (the icon option "None" when the notification is
+  not the first of the process).
 
 Before case A it reads the notification state and stops with exit 4 and no notification when
 `stop_reason` gives a text: `SHQueryUserNotificationState` is not 5
 (`QUNS_ACCEPTS_NOTIFICATIONS`), or the value `ToastEnabled` of the HKCU key `TOAST_KEY` is
 present and 0 (absent is read as on). It changes no notification setting. The record is
 written before the first case and again at the end. The state is read again before each
-case into the case's `notification_state` (FIX-27).
+case into the case's `notification_state`.
 
-The notification host (review S12 FIX-23; MEASURED toast run 2, cases B and C). A toast is
+The notification host. A toast is
 a top-level window of class `TOAST_CLASS` owned by the process `TOAST_PROCESS`.
 `is_toast_host(window)` is the one predicate: `crop_choice`, `_crop`, the `shown_unread`
 branch of `diagnose` and `observer_handles` read windows that pass it and no other.
 
-The window walk (review S10s FIX-4). `_all_windows()` follows `FindWindowExW(None, previous,
+The window walk. `_all_windows()` follows `FindWindowExW(None, previous,
 None, None)` over every top-level window and keeps, per window: handle, class, owner process
 id and name, `IsWindowVisible`, `DwmGetWindowAttribute(DWMWA_CLOAKED)` and the rectangle. No
 window text is read. `EnumWindows` lists only top-level windows of desktop apps on Windows 8
@@ -53,18 +53,36 @@ Observers per notification, in this order (the record keeps each result):
   into `<crop dir>/<case>_crop.png`. No image of the whole desktop is taken. The grab copies
   a screen rectangle: a window that lies over the toast is in the picture.
 `verdict(record)`: SEEN (O1 read the token), IMAGE (O1 read no text, O3 saved a crop),
-DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN (FIX-25: an
+DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN (an
 IMAGE is a picture no script has read). `diagnose(case)` names what a case's record shows:
 `read`, `shown_unread`, `not_shown` or `blind`. The last stdout line holds the run verdict,
 the five verdicts and the four diagnoses.
 
 `--dry-run` replaces `showMessage` with a spy that makes no call, starts no observer, walks
 no window, takes no crop and sets `variety.qt.shell.tray_available` to return True (False
-offscreen, probe 7i); the spy records `isVisible()` and `icon().isNull()` at each call.
+offscreen); the spy records `isVisible()` and `icon().isNull()` at each call.
 `--state-override N` stands for both state reads and is accepted with `--dry-run` only, so a
 dry run makes no host read. Without `--dry-run` the script exits 2 when `QT_QPA_PLATFORM` is
-`offscreen`. `--windows-only` (probe 7p) runs the window walk once, writes the class counts
+`offscreen`. `--windows-only` runs the window walk once, writes the class counts
 and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
+
+Installed mode: `--installed <install folder> --profile <p>`, each
+refused without the other. The installed app raises each notification itself: a local image
+path sent to the running instance makes `process_urls` call `show_notification(_("Added to
+queue"), ...)` (`variety/core/commands.py:469-482`). The copies `<p>\tr2\Variety test <token>
+<label>.jpg` carry the token in the message. Per `installed_servers()` the script writes `icon`
+into `<p>\variety.conf` (`set_conf_icon`), starts `Variety.exe --profile <p>` (process 1: case
+A with `icon = None`; process 2: B, C, D with `icon = Light`), waits for `--get` exit 0, sends
+each case's `variety-cli.exe` calls (`installed_calls`; D sends `--set-option icon None`
+first), observes as above (O1, O2, O3), and quits the process. Every child gets
+`installed_env(profile)`: `TEMP`/`TMP` = `<p>\..\e2e_work\tmp`, `VARIETY_IPC_KEY_DIR` =
+`<p>\..\e2e_work\ipc` (the `e2e_installed.paths` layout), and from the base only the names of
+`BASE_ENV_VARS`, the e2e allow-list. The record adds `installed`,
+`servers` and per case `argv`, `server` and each call's exit; per notification O2's handler
+`PrimaryId`.
+`--dry-run --installed` writes the record with each case's `argv` and exits 0: no process, no
+observer, no window walk, no Qt import. The install and uninstall are `e2e_installed.py
+--install-only` / `--uninstall-only`.
 
 Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1, 2 and 1); 1 otherwise; 2 usage;
 4 stopped by the notification state. This module imports no Qt and makes no Win32 call at
@@ -74,7 +92,9 @@ import time (TN-01).
 import argparse
 import json
 import os
+import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -97,7 +117,7 @@ QUNS_ACCEPTS_NOTIFICATIONS = 5
 TOAST_KEY = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications"
 TOAST_VALUE = "ToastEnabled"
 DATABASE = ("Microsoft", "Windows", "Notifications", "wpndatabase.db")  # under %LOCALAPPDATA%
-TOAST_PROCESS = "ShellExperienceHost.exe"  # MEASURED toast run 2 (cases B, C)
+TOAST_PROCESS = "ShellExperienceHost.exe"  # the process that owns a toast window
 TOAST_CLASS = "Windows.UI.Core.CoreWindow"
 # case → the labels of its titles
 CASES = {"A": ("A",), "B": ("B",), "C": ("C1", "C2"), "D": ("D",)}
@@ -117,6 +137,243 @@ WALK_LIMIT = 20000  # windows in one walk
 CHANGES_LIMIT = 500  # `window_changes` entries kept per case
 HANDLES_LIMIT = 40  # handles in the observer's handle file
 DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
+FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
+INSTALLED_LABELS = ("A", "B", "C1", "C2", "D")
+# The allow-list of `scripts/win/e2e_installed.py` `BASE_ENV_VARS` (a test holds
+# the two equal): an installed exe gets only these
+# names from the base, plus `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`.
+BASE_ENV_VARS = (
+    "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT", "OS",
+    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "COMPUTERNAME", "USERNAME", "USERDOMAIN",
+    "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+    "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
+    "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH")
+CLIENT_TIMEOUT_S = 30
+SERVER_WAIT_S = 60
+SERVER_EXIT_S = 20
+SERVER_POLL_S = 0.25
+# The start line `_wait_primary` of `scripts/win/e2e_installed.py` waits for.
+PROFILE_LINE = "headless: profile"
+
+
+def desktop_guard():
+    """The live-test desktop wrapper (`tests/live/_desktop_state.py`), as
+    `scripts/win/frozen_smoke.py` uses it."""
+    from tests.live._desktop_state import preserved_desktop_state
+    return preserved_desktop_state()
+
+
+def _log_has(path, text):
+    try:
+        return text in Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _remove_log(path):
+    """Remove a server log before the next start; a held file is tried again 10 times 0.1 s
+    apart (OneDrive, indexer), then the error is raised."""
+    for _ in range(10):
+        try:
+            Path(path).unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.1)
+    Path(path).unlink(missing_ok=True)
+
+
+# ---- installed mode ------------------------------------------------------------------------
+
+def installed_copies(profile, token, source):
+    """{label: <profile>\\tr2\\Variety test <token> <label>.jpg}, byte copies of `source`."""
+    folder = Path(profile) / "tr2"
+    folder.mkdir(parents=True, exist_ok=True)
+    copies = {}
+    for label in INSTALLED_LABELS:
+        copies[label] = folder / ("%s.jpg" % (TITLE % (token, label)))
+        shutil.copyfile(source, copies[label])
+    return copies
+
+
+def installed_calls(install, profile, copies):
+    head = [str(Path(install) / "variety-cli.exe"), "--profile", str(profile)]
+    return {"A": [head + [str(copies["A"])]],
+            "B": [head + [str(copies["B"])]],
+            "C": [head + [str(copies["C1"]), str(copies["C2"])]],
+            "D": [head + ["--set-option", "icon", "None"], head + [str(copies["D"])]]}
+
+
+def installed_server_argv(install, profile):
+    return [str(Path(install) / "Variety.exe"), "--profile", str(profile)]
+
+
+def installed_servers():
+    """Per server process: the `icon` value of its conf at start and its cases."""
+    return [("None", ["A"]), ("Light", ["B", "C", "D"])]
+
+
+def installed_env(profile, base=None):
+    """`base` with the e2e work folder `<profile>\\..\\e2e_work`."""
+    base = os.environ if base is None else base
+    env = {name: value for name, value in base.items() if name.upper() in BASE_ENV_VARS}
+    work = Path(profile).parent / "e2e_work"
+    env["TEMP"] = env["TMP"] = str(work / "tmp")
+    env["VARIETY_IPC_KEY_DIR"] = str(work / "ipc")
+    return env
+
+
+def set_conf_icon(profile, value):
+    """`icon = <value>` once, top level (before the first section); other lines unchanged."""
+    conf = Path(profile) / "variety.conf"
+    lines = conf.read_text(encoding="utf-8").splitlines() if conf.is_file() else []
+    out, placed, in_section = [], False, False
+    for line in lines:
+        if not in_section and re.match(r"\s*\[", line):
+            in_section = True
+            out.append("icon = %s" % value)
+            placed = True
+        if not in_section and re.match(r"\s*icon\s*=", line):
+            continue
+        out.append(line)
+    if not placed:
+        out.append("icon = %s" % value)
+    conf.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def _client(argv, env):
+    try:
+        r = subprocess.run([str(a) for a in argv], env=env, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=CLIENT_TIMEOUT_S,
+                           stdin=subprocess.DEVNULL)
+        return r.returncode, (r.stderr or r.stdout or "").strip()[-200:]
+    except subprocess.TimeoutExpired:
+        return "timeout", ""
+
+
+def _handler_ids(database, token):
+    try:
+        return [row["PrimaryId"] for row in query_notifications(database, token)]
+    except sqlite3.Error as e:
+        return ["error: %s" % e]
+
+
+def _run_installed(app, args, record):
+    """The installed-mode cases (see the module docstring)."""
+    install, profile = Path(args.installed), Path(args.profile)
+    copies = installed_copies(profile, record["token"], FIXTURE)
+    calls = installed_calls(install, profile, copies)
+    env = installed_env(profile)
+    head = [str(install / "variety-cli.exe"), "--profile", str(profile)]
+    out = Path(args.out)
+    log = profile / "variety.log"
+    record["servers_run"] = []
+    for n, (icon, names) in enumerate(installed_servers(), 1):
+        set_conf_icon(profile, icon)
+        # a client sent before the server holds the instance lock
+        # becomes the primary; the first `--get` waits for this server's start line.
+        _remove_log(log)
+        server = subprocess.Popen(installed_server_argv(install, profile), env=env,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL)
+        run = {"icon": icon, "cases": names, "pid": server.pid, "started": False, "up": False,
+               "log": None}
+        record["servers_run"].append(run)
+        deadline = time.monotonic() + SERVER_WAIT_S
+        while time.monotonic() < deadline and server.poll() is None:
+            if _log_has(log, PROFILE_LINE):
+                run["started"] = True
+                break
+            _pump(app, SERVER_POLL_S)
+        while run["started"] and time.monotonic() < deadline and server.poll() is None:
+            if _client(head + ["--get"], env)[0] == 0:
+                run["up"] = True
+                break
+            _pump(app, 1.0)
+        try:
+            if run["up"]:
+                for name in names:
+                    _installed_case(app, name, record, args, calls[name], env)
+                    _write(args.out, record)
+        finally:
+            if run["started"]:
+                run["quit"] = _client(head + ["--quit"], env)[0]
+            else:  # no start line: a `--quit` client could take the lock itself
+                run["quit"] = None
+                if server.poll() is None:
+                    server.kill()
+            try:
+                run["exit"] = server.wait(timeout=SERVER_EXIT_S)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                run["exit"] = "killed"
+            if log.is_file():
+                kept = out.with_name("%s_server%d_variety.log" % (out.stem, n))
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(log, kept)
+                run["log"] = str(kept)
+
+
+def run_installed_guarded(app, args, record):
+    """`_run_installed` inside `desktop_guard()`. Returns 2 when the guard refuses
+    on enter (no server started, record written, `desktop` REFUSED), 5 when its restore or
+    verify fails on exit (`desktop` FAIL with `RESTORE_CMD`), else None (`desktop` PASS)."""
+    from tests.live._desktop_state import RESTORE_CMD, DesktopStateMismatch, StaleSnapshot
+
+    entered = False
+    try:
+        with desktop_guard():
+            entered = True
+            _run_installed(app, args, record)
+        record["desktop"] = {"result": "PASS"}
+    except (StaleSnapshot, DesktopStateMismatch) as e:
+        if not entered:
+            record["desktop"] = {"result": "REFUSED", "message": str(e)}
+            _write(args.out, record)
+            return 2
+        record["desktop"] = {"result": "FAIL", "message": str(e), "restore_cmd": RESTORE_CMD}
+        print("desktop: restore failed; run %s" % RESTORE_CMD, file=sys.stderr)
+        return 5
+    return None
+
+
+def _installed_case(app, name, record, args, argvs, env):
+    token, labels = record["token"], CASES[name]
+    titles = [TITLE % (token, label) for label in labels]
+    case = {"argv": argvs, "server": "None" if name == "A" else "Light", "calls": [],
+            "client_exits": [], "notifications": [], "observer": None,
+            "notification_state": read_notification_state()}
+    record["cases"][name] = case
+    observer = _Observer(token, SHOW_S * len(labels) + OBSERVER_MARGIN_S,
+                         Path(args.out).with_name("%s_%s_o1.jsonl" % (Path(args.out).stem, name)))
+    record["observers_started"] += 1
+    case["observer"] = {"ready": observer.ready(lambda s: _pump(app, s))}
+    before, listed = _all_windows(), _enum_handles()
+    case["windows_before"] = class_counts(before)
+    case["beyond_enum"] = len([w for w in before if w["handle"] not in listed])
+    case["window_changes"], case["window_changes_dropped"] = [], 0
+    case["walk_errors"] = {"count": 0, "first": []}
+    case["crop_errors"] = {"count": 0, "first": []}
+    case["o2_counts"] = {"before": _counts(database_path()), "after": None}
+    for argv in argvs:
+        rc, err = _client(argv, env)
+        case["client_exits"].append({"argv": argv[3:], "exit": rc, "error": err})
+        if "--set-option" not in argv:
+            at = time.monotonic()
+            case["calls"].extend({"title": t, "at": at} for t in titles)
+    try:
+        _observe(app, name, token, labels, titles, args, case, observer, before)
+    finally:
+        case["o2_counts"]["after"] = _counts(database_path())
+        case["observer"]["exit"] = observer.end()
+        case["observer"]["killed"] = observer.killed
+        case["observer"]["events"] = observer.events()
+        case["diagnose"] = diagnose(case)
+    for item in case["notifications"]:  # the after-case read, a third source
+        for value in _handler_ids(database_path(), item["token"]):
+            if value not in item.setdefault("primary_ids", []):
+                item["primary_ids"].append(value)
+    for call in case["calls"]:
+        del call["at"]
 
 
 # ---- tools (TN-01) ----------------------------------------------------------------------------
@@ -134,20 +391,20 @@ def verdict(record):
 
 
 def run_verdict(verdicts):
-    """PASS when every notification is SEEN (review S12 FIX-25)."""
+    """PASS when every notification is SEEN."""
     ok = bool(verdicts) and all(v == "SEEN" for v in verdicts)
     return "PASS" if ok else "FAIL"
 
 
 def is_toast_host(window):
     """True for a window record of the notification host: process `TOAST_PROCESS` (compared
-    without case) and class `TOAST_CLASS` (review S12 FIX-23)."""
+    without case) and class `TOAST_CLASS`."""
     return ((window.get("process") or "").lower() == TOAST_PROCESS.lower()
             and window.get("class") == TOAST_CLASS)
 
 
 def diagnose(case):
-    """What one case's record shows (review S10s FIX-7, S12 FIX-24, FIX-27). `read`: a
+    """What one case's record shows. `read`: a
     notification of the case is SEEN. `blind`: none is SEEN and the case's
     `notification_state` is present and not 5. `shown_unread`: a `window_changes` entry
     that passes `is_toast_host`, is visible, has `cloaked` 0 and is not `own` lies within
@@ -198,7 +455,7 @@ def window_changes(known, now):
 def crop_choice(now, changed, own):
     """O3's window: the first of `now` (walk order) whose handle is in `changed` and that
     passes `is_toast_host` and is visible, not cloaked, owned by a process outside `own` and
-    not empty; else None (review S12 FIX-23)."""
+    not empty; else None."""
     for window in now:
         if (window["handle"] in changed and is_toast_host(window) and window["visible"]
                 and not window["cloaked"] and window["pid"] not in own
@@ -208,7 +465,7 @@ def crop_choice(now, changed, own):
 
 
 def observer_handles(changed, now):
-    """The handle file's list (review S12 FIX-26): the handles of `changed` (oldest first)
+    """The handle file's list: the handles of `changed` (oldest first)
     whose window the walk `now` lists and `is_toast_host` passes, the newest
     `HANDLES_LIMIT`. A handle of a window that has gone is left out."""
     present = {window["handle"]: window for window in now}
@@ -249,7 +506,7 @@ def query_notifications(path, token):
 def notification_counts(path):
     """`{"notifications": rows of `Notification`, "max_order": its highest `Order` or None,
     "handlers": rows of `NotificationHandler`, "python_handlers": the handler rows whose
-    `PrimaryId` holds `python`}` (review S10s FIX-6). Read only; no `Payload` is read."""
+    `PrimaryId` holds `python`}`. Read only; no `Payload` is read."""
     db = sqlite3.connect(db_uri(path), uri=True)
     try:
         notifications, max_order = db.execute(
@@ -382,7 +639,7 @@ def _enum_handles():
 
 
 def _windows_only(out):
-    """Probe 7p (b): the walk alone. Class counts, no handle, no rectangle, no text."""
+    """The walk alone. Class counts, no handle, no rectangle, no text."""
     windows, listed = _all_windows(), _enum_handles()
     beyond = [w for w in windows if w["handle"] not in listed]
     shown = [w for w in beyond if w["visible"] and not w["cloaked"]]
@@ -461,7 +718,7 @@ class _Observer:
 
     def end(self):
         """Create the stop file, wait `OBSERVER_END_S` for the observer's own exit, kill only
-        after that (review S10s FIX-1)."""
+        after that."""
         self.stop_file.write_text("stop\n", encoding="utf-8")
         try:
             self.process.wait(timeout=OBSERVER_END_S)
@@ -475,8 +732,7 @@ class _Observer:
 
 def _crop(app, window, path):
     """O3: the window's rectangle alone, from the primary screen (physical pixels → Qt's
-    units). `ValueError` before any grab for a window that fails `is_toast_host` (review
-    S12 FIX-23)."""
+    units). `ValueError` before any grab for a window that fails `is_toast_host`."""
     if not is_toast_host(window):
         raise ValueError("no crop of a %r window of %r: not the notification host" % (
             window.get("class"), window.get("process")))
@@ -582,7 +838,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
     def rows(key):
         try:
-            return len(query_notifications(database, key))
+            return query_notifications(database, key)
         except sqlite3.Error as e:
             return "error: %s" % e
 
@@ -632,31 +888,55 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
     late = [rows(key) for key in keys]
     texts = observer.texts()
     for index, key in enumerate(keys):
-        counts = [n for n in ((early or [0] * len(keys))[index], late[index])
-                  if isinstance(n, int)]
-        item = {"token": key, "title": titles[index], "o1_texts": texts,
-                "o2_rows": max(counts, default=0),
-                "o2_reads": [(early or [None] * len(keys))[index], late[index]],
-                "o3_crop": crop or None}
-        item["verdict"] = verdict(item)
-        case["notifications"].append(item)
+        case["notifications"].append(notification_item(
+            key, titles[index], early[index] if early is not None else None, late[index],
+            texts, crop))
+
+
+def notification_item(key, title, early, late, texts, crop):
+    """One notification of a case from the O2 reads during the case: `early` and
+    `late` are row lists of `query_notifications`, an error text, or None (not read).
+    `o2_reads` holds the two row counts (or the error text, or None); `o2_rows` the larger
+    count; `primary_ids` the distinct `PrimaryId` values of both reads in read order."""
+    reads, counts, ids = [], [], []
+    for rows in (early, late):
+        if isinstance(rows, list):
+            reads.append(len(rows))
+            counts.append(len(rows))
+            for row in rows:
+                if row.get("PrimaryId") not in ids:
+                    ids.append(row.get("PrimaryId"))
+        else:
+            reads.append(rows)
+    item = {"token": key, "title": title, "o1_texts": texts, "o2_rows": max(counts, default=0),
+            "o2_reads": reads, "primary_ids": ids, "o3_crop": crop or None}
+    item["verdict"] = verdict(item)
+    return item
 
 
 def _write(path, record):
     """The record through `host_state.write_state`, which tries its `os.replace` again on
-    `PermissionError` (`host_state.retry`; review S12 FIX-41)."""
+    `PermissionError` (`host_state.retry`)."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     host_state.write_state(path, json.loads(json.dumps(record)))  # tuples as lists
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The [Q-23] toast run (TP-7.1f1).")
+    parser = argparse.ArgumentParser(description="Toast run.")
     parser.add_argument("--out", required=True)
     parser.add_argument("--crop-dir")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--state-override", type=int)
     parser.add_argument("--windows-only", action="store_true")
+    parser.add_argument("--installed")
+    parser.add_argument("--profile")
     args = parser.parse_args(argv)
+    if args.installed and not args.profile:
+        parser.error("--installed needs --profile")
+    if args.profile and not args.installed:
+        parser.error("--profile needs --installed")
+    if args.installed and args.windows_only:
+        parser.error("--installed is not accepted with --windows-only")
     if args.state_override is not None and not args.dry_run:
         parser.error("--state-override is accepted with --dry-run only")
     if args.windows_only and args.dry_run:
@@ -676,38 +956,66 @@ def main(argv=None):
               "notification_state": state, "toast_enabled": enabled,
               "stopped": stop_reason(state, enabled), "observers_started": 0, "verdict": None,
               "cases": {}}
-    if not args.dry_run:  # the host-state read of rule 19; the run restores nothing
+    if args.installed:
+        record["installed"] = str(args.installed)
+        record["profile"] = str(args.profile)
+        record["servers"] = installed_servers()
+    # The host-state read. The source mode restores nothing; the installed mode
+    # runs inside `desktop_guard()` (`run_installed_guarded`).
+    if not args.dry_run:
         record["host"] = {"captured": host_state.capture(), "differs": None}
     _write(args.out, record)  # the state file, before the first notification
     if record["stopped"]:
         print("toast_run: stopped, no notification shown: %s" % record["stopped"],
               file=sys.stderr)
         return 4
-    os.environ["VARIETY_PLATFORM"] = "fake"
+    if args.installed and args.dry_run:
+        copies = installed_copies(args.profile, record["token"], FIXTURE)
+        calls = installed_calls(args.installed, args.profile, copies)
+        for name in CASES:
+            record["cases"][name] = {"argv": calls[name],
+                                     "server": "None" if name == "A" else "Light"}
+        _write(args.out, record)
+        return 0
+    if not args.installed:
+        os.environ["VARIETY_PLATFORM"] = "fake"
     from PySide6.QtWidgets import QApplication
-
-    import variety.qt.shell as shell_mod
 
     app = QApplication.instance() or QApplication([str(SCRIPT)])
     app.setQuitOnLastWindowClosed(False)
     record["platform"] = app.platformName()
     if args.dry_run:
+        import variety.qt.shell as shell_mod
+
         shell_mod.tray_available = lambda: True
-    for name in CASES:
-        _run_case(app, name, record["token"], args, record)
+    guard_rc = None
+    if args.installed:
+        guard_rc = run_installed_guarded(app, args, record)
         _write(args.out, record)
-    counts = {name: len(record["cases"][name]["calls"]) for name in CASES}
+        if guard_rc == 2:
+            print("toast_run: desktop guard refused, no server started: %s"
+                  % record["desktop"]["message"], file=sys.stderr)
+            return 2
+    else:
+        for name in CASES:
+            _run_case(app, name, record["token"], args, record)
+            _write(args.out, record)
+    cases = record["cases"]
+    counts = {name: len(cases.get(name, {}).get("calls", [])) for name in CASES}
     if args.dry_run:
         _write(args.out, record)
         return 0 if counts == WANT_CALLS else 1
-    verdicts = [n["verdict"] for name in CASES for n in record["cases"][name]["notifications"]]
-    record["verdict"] = run_verdict(verdicts)
+    verdicts = [n["verdict"] for name in CASES
+                for n in cases.get(name, {}).get("notifications", [])]
+    record["verdict"] = run_verdict(verdicts) if len(verdicts) == 5 else "FAIL"
     record["host"]["differs"] = host_state.differs(record["host"]["captured"],
                                                    host_state.capture())
     _write(args.out, record)
     print("toast_run: %s %s; diagnose %s" % (
         record["verdict"], " ".join(verdicts),
-        " ".join("%s=%s" % (name, record["cases"][name]["diagnose"]) for name in CASES)))
+        " ".join("%s=%s" % (name, cases.get(name, {}).get("diagnose")) for name in CASES)))
+    if guard_rc == 5:  # a desktop restore failure stops the run
+        return 5
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
 
 

@@ -1,4 +1,4 @@
-"""`build_menu`: the context menu of a thumbnail (TP-8.3 `[8.3b2]`; upstream
+"""`build_menu`: the context menu of a thumbnail (upstream
 `variety/ThumbsManager.py` `create_menu` `:76-229`, `create_rating_menu` `:231-275`;
 manifest `tests/qt/thumbs_menu_spec.json`).
 
@@ -13,7 +13,7 @@ EXIF Rating` (the entries of `variety.qt.tray.fill_rating_menu`, disabled for a 
 cannot be written); `Copy to Favorites`, `Move to Favorites` (shown and labeled by
 `variety.qt.tray.favorites_labels` for `facade.determine_favorites_operation(file)`; the
 move also removes the row); `Delete to Trash` (`facade.move_to_trash(file)`, the existing
-command; no `Platform.trash` call here, C15); `Where is it from?` (enabled when
+command; no `Platform.trash` call here); `Where is it from?` (enabled when
 `facade.get_source(file)` is not None; `shell.show_preferences(file=file)`); `Close`
 (`shell.thumbs_hide(force=True)`).
 

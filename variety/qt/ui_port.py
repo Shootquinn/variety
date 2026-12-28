@@ -1,20 +1,19 @@
-"""`QtUIPort`: the UIPort of the Qt shell (TP-6.3a UP-01; TP-7.1a QSH-02;
-`variety/core/ui_port.py` `UIPort`, 15 members; W2-SE1 N-2, F-1, F-2).
+"""`QtUIPort`: the UIPort of the Qt shell (UP-01; QSH-02;
+`variety/core/ui_port.py` `UIPort`, 15 members).
 
 `QtUIPort(scheduler)` is built without the engine. Every member raises `AssertionError` from an
 `if` test unless it runs on the scheduler's owner thread (the GUI thread; Threading rule, the
-`ThreadCheckingUIPort` rule at the Qt layer; no `assert` statement, which `python -O` removes,
-S16r F-6).
+`ThreadCheckingUIPort` rule at the Qt layer; no `assert` statement, which `python -O` removes).
 
-The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and no other part
-(S6r, W2-SE1 F-1; `tray_icon` left at `[7.1b]`). All 15 members forward to the Shell and
+The port holds `shell`, None until `variety.qt.shell.Shell` attaches, and no other part.
+All 15 members forward to the Shell and
 return its value:
 `alert` passes `warning` as the Shell's third argument and `thumbs_add` passes `at_front` as
 its third. With no Shell attached each logs at INFO and returns its default (`add_sources` 0,
 `ask_privacy` False, as `HeadlessUIPort.ask_privacy`); `alert` shows no box (a box with no
 owner would hold the scheduler queue); `quit` still ends the application's event loop (the
 host's failed-start path, `variety/host.py` `_start`). `tray_available` and `NOTIFY_MS` are
-names of `variety/qt/shell.py` from `[7.1b]`.
+names of `variety/qt/shell.py`.
 """
 
 import logging

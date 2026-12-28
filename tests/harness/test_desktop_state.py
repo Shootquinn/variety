@@ -1,7 +1,6 @@
-r"""DS-01..DS-10, RB-01: capture-and-restore wrapper and restore script, mocked (TP-4.1c;
-gameplan Step Details "Capture-and-restore wrapper"; C-3; FC-2; S10 FIX-2..4).
+r"""DS-01..DS-10, RB-01: capture-and-restore wrapper and restore script, mocked.
 
-Interface fixed by the red stage (S9) and S10:
+Interface:
 - `tests/live/_desktop_state.py`: `preserved_desktop_state(items=("wallpaper", "style", "run",
   "history"))` context manager yielding the captured state; `StaleSnapshot`;
   `DesktopStateMismatch` (an AssertionError naming item, captured and found); `snapshot_path()`
@@ -9,15 +8,16 @@ Interface fixed by the red stage (S9) and S10:
   `compare_readback(expected, found)` → None when equal under `normcase(normpath(...))`, else a
   message naming both paths; `RESTORE_ORDER` (restore steps in order; DS-08's fault reorders
   it); `SETTLE_S` (Explorer settle time, 0 here). A captured `BackgroundType` other than 0
-  refuses entry with `DesktopStateMismatch` before the snapshot write (DS-10; S12r).
+  refuses entry with `DesktopStateMismatch` before the snapshot write (DS-10).
 - Snapshot JSON: `{"wallpaper": str, "WallpaperStyle": [value, type], "TileWallpaper": [value,
   type], "run": {name: [value, type]}, "history": {name: [value, type]}}` (`run` holds the
   `Variety*` values of `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; `history` holds
   `BackgroundType` and `BackgroundHistoryPath0..4` of `...\Explorer\Wallpapers`).
 - `scripts/win/restore_desktop_state.py`: `main(argv)` with `[--snapshot PATH]`: exit 0 restored
   and verified (file deleted), 1 verify failed or snapshot unreadable (file kept), 2 no
-  snapshot (`no snapshot:` on stderr). Runs as a plain script (S10 FIX-4).
-- Reads and writes go through `winreg.<name>` and `_win32.user32()` by attribute (rule 11);
+  snapshot (`no snapshot:` on stderr). Runs as a plain script.
+- Reads and writes go through `winreg.<name>` and `_win32.user32()` by attribute, so a fake can
+  replace them;
   `tests/harness/_fake_desktop.py` fakes both. LOCALAPPDATA is redirected to `tmp_path`.
 """
 
@@ -49,7 +49,7 @@ def desk(monkeypatch, tmp_path):
     try:
         monkeypatch.setattr(_ds(), "SETTLE_S", 0)
     except ImportError:
-        pass  # red stage: each case fails on its own import
+        pass  # module absent: each case fails on its own import
     return FakeDesktop(run={"Variety": ("C:\\v\\variety.exe", winreg.REG_SZ),
                             "OneDrive": ("C:\\od.exe /background", winreg.REG_SZ)}).install(
         monkeypatch)
@@ -64,8 +64,8 @@ def _set(desk, sub, name, value, typ=winreg.REG_SZ):
 
 
 def test_ds01_zero_noop_body(desk, tmp_path):
-    """DS-01 (RED-B; zero): no-op body → verify passes; the snapshot existed during the body
-    with every item; deleted after, and its directory `variety-test` absent (S14 FIX-1);
+    """DS-01 (zero): no-op body → verify passes; the snapshot existed during the body
+    with every item; deleted after, and its directory `variety-test` absent;
     state unchanged."""
     before = desk.state()
     snap = _snapshot(tmp_path)
@@ -88,7 +88,7 @@ def test_ds01_zero_noop_body(desk, tmp_path):
 
 
 def test_ds02_body_raises_restore_runs(desk, tmp_path):
-    """DS-02 (RED-B; known-bad 1): the body changes style and wallpaper and raises mid-way →
+    """DS-02 (known-bad 1): the body changes style and wallpaper and raises mid-way →
     restore runs, verify passes, the exception propagates, snapshot deleted."""
     before = desk.state()
     with pytest.raises(RuntimeError, match="mid-way"):
@@ -101,7 +101,7 @@ def test_ds02_body_raises_restore_runs(desk, tmp_path):
 
 
 def test_ds03_restore_skips_tile_verify_fails(desk, tmp_path):
-    """DS-03 (RED-B; known-bad 2): a restore whose TileWallpaper write is lost, body changed
+    """DS-03 (known-bad 2): a restore whose TileWallpaper write is lost, body changed
     it → verify fails naming TileWallpaper; snapshot kept."""
     ds = _ds()
     with pytest.raises(ds.DesktopStateMismatch, match="TileWallpaper"):
@@ -112,7 +112,7 @@ def test_ds03_restore_skips_tile_verify_fails(desk, tmp_path):
 
 
 def test_ds04_restore_writes_dword_verify_fails_on_type(desk, tmp_path):
-    """DS-04 (RED-B; known-bad 3; FC-2): a restore that writes WallpaperStyle back as
+    """DS-04 (known-bad 3): WallpaperStyle is REG_SZ. A restore that writes WallpaperStyle back as
     REG_DWORD → verify fails on type naming WallpaperStyle; snapshot kept."""
     ds = _ds()
     with pytest.raises(ds.DesktopStateMismatch, match="WallpaperStyle") as ei:
@@ -133,11 +133,11 @@ def _restore_main():
 
 @pytest.mark.parametrize("case", ["restore", "no_snapshot", "corrupt", "standalone"])
 def test_ds05_restore_script(case, desk, tmp_path, capsys):
-    """DS-05 (RED-B; C-3; S10 FIX-4): [restore] snapshot on disk, desktop changed → exit 0,
-    state equal to the snapshot, file deleted, its directory absent (S14 FIX-1);
+    """DS-05: [restore] snapshot on disk, desktop changed → exit 0,
+    state equal to the snapshot, file deleted, its directory absent;
     [no_snapshot] → exit 2 with `no snapshot:`;
     [corrupt] truncated JSON → exit 1, file kept, no write recorded; [standalone] the script
-    run as a plain command line (`py -I` fixture runner started through `child.py` (TP-5.1a),
+    run as a plain command line (`py -I` fixture runner started through `child.py`,
     backstop installed, clone root off
     `sys.path`) with an absent snapshot from `tmp_path` → exit 2, `no snapshot:`, no backstop
     line."""
@@ -192,7 +192,7 @@ def test_ds05_restore_script(case, desk, tmp_path, capsys):
 
 
 def test_ds06_run_values_restored(desk, tmp_path):
-    """DS-06 (RED-B): the body modifies the captured `Variety` Run value (value and type) and
+    """DS-06: the body modifies the captured `Variety` Run value (value and type) and
     adds `Variety-test` → `Variety` restored with its type, `Variety-test` deleted, other Run
     values untouched, verify passes."""
     before = desk.state()
@@ -204,7 +204,7 @@ def test_ds06_run_values_restored(desk, tmp_path):
 
 
 def test_ds07_stale_snapshot_touches_nothing(desk, tmp_path):
-    """DS-07 (RED-B; S1 ruling): a snapshot file present at entry → StaleSnapshot naming it and
+    """DS-07: a snapshot file present at entry → StaleSnapshot naming it and
     restore_desktop_state.py; the fake records no read or write; the file is left."""
     ds = _ds()
     snap = _snapshot(tmp_path)
@@ -219,7 +219,7 @@ def test_ds07_stale_snapshot_touches_nothing(desk, tmp_path):
 
 
 def test_ds08_history_restored_after_spi_set(desk, tmp_path, monkeypatch):
-    """DS-08 (RED-B; S10 FIX-3): the fake pushes every SPI set onto BackgroundHistoryPath0.
+    """DS-08: the fake pushes every SPI set onto BackgroundHistoryPath0.
     Body SPI-sets `C:\\b.jpg` → after exit `history` equals the capture with types,
     `BackgroundType` unchanged, verify passes, snapshot deleted. Then the fault (a restore that
     writes `history` before its SPI set, by reordering RESTORE_ORDER) → DesktopStateMismatch
@@ -243,7 +243,7 @@ def test_ds08_history_restored_after_spi_set(desk, tmp_path, monkeypatch):
 
 
 def test_ds09_restore_spi_fails_later_steps_run(desk, tmp_path):
-    """DS-09 (RED-B; S10 FIX-3): the restore's SPI set returns 0 → DesktopStateMismatch naming
+    """DS-09: the restore's SPI set returns 0 → DesktopStateMismatch naming
     `wallpaper`; style and tile writes recorded, `history` writes recorded after the failed
     set; snapshot kept."""
     ds = _ds()
@@ -262,7 +262,7 @@ def test_ds09_restore_spi_fails_later_steps_run(desk, tmp_path):
 
 
 def test_ds10_non_static_background_refused(desk, tmp_path):
-    """DS-10 (RED-B; S12r, W2-SE1 N-5): a captured `BackgroundType` 1 REG_DWORD (a background
+    """DS-10: a captured `BackgroundType` 1 REG_DWORD (a background
     that is not a static picture) → entry raises DesktopStateMismatch naming `BackgroundType`
     and 1; no snapshot file; the fake records no write; the body never runs."""
     ds = _ds()
@@ -280,7 +280,7 @@ def test_ds10_non_static_background_refused(desk, tmp_path):
 
 @pytest.mark.parametrize("case", ["equal_normcase", "mismatch_wp_b"])
 def test_rb01_compare_readback(case):
-    """RB-01 (RED-B; FC-26; gameplan 4.1 known-bad): [equal_normcase] `C:\\X\\wp_a.jpg` vs
+    """RB-01 (known-bad): [equal_normcase] `C:\\X\\wp_a.jpg` vs
     `c:/x/WP_A.JPG` → None; [mismatch_wp_b] `...\\wp_a.jpg` vs `...\\wp_b.jpg` → a message
     naming both paths."""
     compare = _ds().compare_readback

@@ -1,10 +1,10 @@
-"""TC-00: the thumbnail context menu spec against upstream (TP-8.3 `[8.3b]`; standard part F;
-`variety/ThumbsManager.py:76-275`).
+"""TC-00: the thumbnail context menu spec against upstream
+(`variety/ThumbsManager.py:76-275`).
 
-`tests/qt/thumbs_menu_spec.json` is written from upstream by hand (red stage S12). This node
-reads `variety/ThumbsManager.py` as text and by AST; nothing here imports it or a Qt module.
-The text comes through `tests/_harness/upstream_text.py` (harness rule 24, `[8.4a]`): the
-file at the tag `characterization-dr2`.
+`tests/qt/thumbs_menu_spec.json` is written from upstream by hand. This node reads
+`variety/ThumbsManager.py` as text and by AST; nothing here imports it or a Qt module. The
+text comes through `tests/_harness/upstream_text.py`: the file at the tag
+`characterization-dr2`.
 """
 
 import ast
@@ -69,7 +69,7 @@ def test_tc00_menu_spec_names_upstream():
     the top-level entries rise in spec order. The spec's label set equals the set upstream
     builds, read by AST; `create_menu` holds two `str()` loops (`SIZES`, `LIMITS`), the
     position loop reads `POSITION_NAMES` and the rating loop multiplies the star. The helper
-    names its tag when a path is not in it (rule 24)."""
+    names its tag when a path is not in it."""
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
     text = _upstream_text()
     lines = text.splitlines()

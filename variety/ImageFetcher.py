@@ -90,7 +90,7 @@ class ImageFetcher:
                 if cd_name:
                     local_name = cd_name
 
-            # MAX_PATH with room for ".partial" (TP-5.4b; S16 FIX-16)
+            # MAX_PATH with room for ".partial" and the files written next to it
             local_name = Util.fit_filename(to_folder, local_name, reserve=Util.PARTIAL_RESERVE)
             filename = os.path.join(to_folder, local_name)
             if os.path.exists(filename):
@@ -117,7 +117,7 @@ class ImageFetcher:
 
             try:
                 # closed before the rename: an open handle makes os.rename fail on Windows
-                # (WinError 32, S17)
+                # (WinError 32)
                 with Image.open(local_filepath_partial) as img:
                     size = img.size
             except Exception:

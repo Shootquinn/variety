@@ -1,4 +1,4 @@
-r"""Windows wallpaper set and read (TP-4.1b; DR-4, DR-5; survey §6).
+r"""Windows wallpaper set and read.
 
 `apply_wallpaper(path, mode)` writes `WallpaperStyle` and `TileWallpaper` as REG_SZ under
 `HKEY_CURRENT_USER\Control Panel\Desktop` (mode `os` leaves both), then sets the wallpaper with
@@ -7,7 +7,7 @@ A 0 return raises OSError; style values already written stay (the core's `do_set
 `read_wallpaper()` reads the path with SPI_GETDESKWALLPAPER into a MAX_PATH buffer and never
 raises: it returns None on an empty value or a 0 return (one WARNING).
 
-`winreg` and `_win32.user32()` are read by attribute at call time (Phase 2 harness rule 11):
+`winreg` and `_win32.user32()` are read by attribute at call time:
 tests fake them and the desktop guard sees every real call.
 """
 
@@ -20,12 +20,11 @@ from variety.platform.windows import _win32
 
 logger = logging.getLogger("variety.platform.windows.wallpaper")
 
-# SystemParametersInfoW actions: Learn "SystemParametersInfoW function (winuser.h)";
-# FC §3.1 CONFIRMED.
+# SystemParametersInfoW actions: Learn "SystemParametersInfoW function (winuser.h)".
 SPI_SETDESKWALLPAPER = 0x0014
 SPI_GETDESKWALLPAPER = 0x0073
-# fWinIni flags (FC-29): Learn names them without numbers; Wine include/winuser.h (secondary)
-# gives 1 and 2; Microsoft WinUser.h UNVERIFIED, no SDK on this host (FC4-2).
+# fWinIni flags: Learn names them without numbers; Wine include/winuser.h (secondary)
+# gives 1 and 2.
 SPIF_UPDATEINIFILE = 0x01
 SPIF_SENDCHANGE = 0x02
 # Learn "Maximum Path Length Limitation".
@@ -33,17 +32,16 @@ MAX_PATH = 260
 
 DESKTOP_KEY = "Control Panel\\Desktop"
 
-# Display mode → (WallpaperStyle, TileWallpaper), both REG_SZ (FC-2; probe 3b MEASURED).
-# Survey §6 DECLARED; Learn "Theme File Format" CONFIRMED for Fill, Fit, Stretch, Center, Tile
-# (FC §3.1). `spanned` 22/0 REG_SZ MEASURED by [Q-6] 2026-12-09 (Settings Span; q6_span.txt).
-# Mirror: tests/fixtures/win_style_values.json (WM-01, WM-08).
+# Display mode → (WallpaperStyle, TileWallpaper), both REG_SZ. Learn "Theme File Format"
+# gives Fill, Fit, Stretch, Center, Tile. `spanned` 22/0 REG_SZ is the value Windows writes
+# for Settings > Background > Span. Mirror: tests/fixtures/win_style_values.json.
 STYLES = {
     "zoom": ("10", "0"),       # Fill
     "scaled": ("6", "0"),      # Fit
     "stretched": ("2", "0"),   # Stretch
     "centered": ("0", "0"),    # Center
     "wallpaper": ("0", "1"),   # Tile
-    "spanned": ("22", "0"),    # Span, MEASURED [Q-6]
+    "spanned": ("22", "0"),    # Span
 }
 
 

@@ -1,5 +1,4 @@
-"""Qt thread audit (TP-8.4 TA-10, `[8.4a]`; S17r, W2-SE1 F-2, F-3; review S19; `[8.4] fix`:
-review S23 F8-74, S23r F8-75, W2-SE2 F-3).
+"""Qt thread audit (TA-10): no GUI call from a worker thread under `variety/qt`.
 
 Usage: qt_thread_audit.py [ROOT]
 ROOT: a folder or one `.py` file; default `variety/qt` of the clone this script is in. AST
@@ -14,7 +13,7 @@ names a function, a method of the class or a lambda. From a worker, to a fixed p
 subclass under ROOT, classes resolved by name through the `import` lines; (iii)
 `self.<attribute>.<name>(` to each method `<name>` of a class of the same module and of a
 class the module binds by `from <module under ROOT> import <Class>`. No method
-is skipped for its body: a base method that raises `NotImplementedError` is a worker (S19).
+is skipped for its body: a base method that raises `NotImplementedError` is a worker.
 (iv) At every call of an attribute named `list` the first argument is `<alias>.<name>` or
 `functools.partial(<alias>.<name>, ...)`, `<alias>` bound to `variety.core.thumbs` and `<name>`
 a function of `variety/core/thumbs.py`: the function joins the list, and its body is not
@@ -30,7 +29,7 @@ Thread entries the audit cannot resolve (reported for every file of ROOT, worker
 `QRunnable`. Each is a hit named by the matched word (`QRunnable.create` for the last).
 (vii) a `.start(` call with a first argument that is no function, method or lambda found
 above and no call of a class of ROOT with a `QRunnable` or `QThread` base: a hit
-`<receiver>.start`. A `pool.start(job)` with `job` a local is such a hit (DECLARED limit).
+`<receiver>.start`. A `pool.start(job)` with `job` a local is such a hit (a known limit).
 
 Hits inside a worker (nested `def` and `lambda` bodies are not read):
 (a) a call `<receiver>.<name>(` with `<name>` a method of a GUI class, unless the receiver's
@@ -65,8 +64,8 @@ CORE_THUMBS = "variety.core.thumbs"
 FORWARDERS = (("variety/qt/thumbs/window.py", "ThumbsWindow.list"),)
 ENTRY_NAMES = ("tryStart", "Timer", "moveToThread", "start_new_thread", "QtConcurrent")
 
-# {(function, receiver text, name): reason}; pinned by TA-10 [zero]. Ruled at S19; the four
-# `start` keys at S23r (Discovery (vii)). A reason holds no " (".
+# {(function, receiver text, name): reason}; pinned by TA-10 [zero]. The four `start` keys
+# come from Discovery (vii). A reason holds no " (".
 ALLOW = {
     ("QtScheduler._run_due", "self._waker.timer", "start"):
         "a QTimer interval in milliseconds, on the GUI thread",
@@ -78,6 +77,8 @@ ALLOW = {
         "ThumbsWindow.start takes the file list, on the GUI thread",
     ("Loader.post", "self._handles", "append"):
         "a collections.deque; the name is QTextEdit.append",
+    ("Loader.post", "self.scheduler", "cancel"):
+        "Scheduler.cancel under the queue lock, thread-safe; a stale post cancels its handle",
     ("AbstractAddByQueryDialog._validate", "self", "validate"):
         "the dialog's own validate(query), a plain method; the name is QAbstractSpinBox.validate",
     ("AddConfigurableDialog.validate", "self.source", "validate"):

@@ -1,4 +1,4 @@
-"""Write or verify the Step 1 baseline table (TP-1.2 procedure step 4; gate G-5).
+"""Write or verify the upstream test baseline table (class, test, result per node).
 
 Write:  py scripts\\checks\\write_baseline_csv.py --junit <core.xml> --out <baseline.csv>
         Joins tests/upstream_classes.csv (canonical) with the CORE run's JUnit

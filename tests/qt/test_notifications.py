@@ -1,13 +1,11 @@
-"""NT-01..NT-06: notifications of the Qt shell (TP-6.3b; TP-7.1b; DR-8 default; Design Notes
-DR-8; upstream `VarietyWindow.py:1681-1696` at `07dab4c`; probes 6e, 7i; Quinn 2026-12-23
-deltas (i), (iii); W2-SE1 F-1, F-6).
+"""NT-01..NT-06: notifications of the Qt shell (upstream `VarietyWindow.py:1681-1696` at
+`07dab4c`; notifications on by default; behaviors (i) and (iii) below).
 
-Interface this suite fixes (DECLARED; red stage S11 for NT-01..NT-03, red stages S5 and S7 for
-the 7.1b rows). `QtUIPort.notify` forwards to `Shell.notify(title, message, icon, important)`
+Interface this suite fixes. `QtUIPort.notify` forwards to `Shell.notify(title, message, icon, important)`
 (`variety/qt/shell.py`). `tray_available()` (`QSystemTrayIcon.isSystemTrayAvailable()`),
 `NOTIFY_MS` (5000), `HIDE_MARGIN_MS` (1000) and `PENDING_MAX` (8) are module names of
 `variety.qt.shell`, read at the call; every row here replaces `tray_available`. The port and
-its module hold none of them and the port has no `tray_icon` (S6r, FIX-17). `Shell.notify`
+its module hold none of them and the port has no `tray_icon`. `Shell.notify`
 reaches `Shell.tray_icon.showMessage(title, message, <MessageIcon>, NOTIFY_MS)`
 (`Information`, or `Warning` with `important=True`) only with the icon visible and holding an
 image (`qsystemtrayicon.cpp:391-397`, `qwindowssystemtrayicon.cpp:266-267` at Qt `v6.12.1`):
@@ -17,7 +15,7 @@ image (`qsystemtrayicon.cpp:391-397`, `qwindowssystemtrayicon.cpp:266-267` at Qt
   `scheduler.call_later(ms, <release>)`; the release calls `Tray.icon.hide()`, looked up at
   the call, when the user's choice is still None. A second notification inside the window
   cancels the pending release and posts a new one; a `refresh_tray` that turns the icon on
-  cancels it. One writer (F-6): a `refresh_tray(icon=None)` inside the window does not hide;
+  cancels it. One writer: a `refresh_tray(icon=None)` inside the window does not hide;
   the release does.
 - (iii) before the first `Shell.refresh_tray`: `notify` appends `(title, message, important)`
   to `Shell.pending` (a list, at most `PENDING_MAX` entries; a later arrival drops the oldest
@@ -27,10 +25,9 @@ image (`qsystemtrayicon.cpp:391-397`, `qwindowssystemtrayicon.cpp:266-267` at Qt
 - `tray_available()` False: `notify` logs the title at INFO and returns; `pending` stays
   empty.
 Every row takes its rig from `tests/qt/_builder.py` and replaces `showMessage` on the Shell's
-tray icon with a spy that records `isVisible()` and `icon().isNull()` at the call (S6 FIX-6);
-`show`, `hide` and `isVisible` are the real ones (probe 7i: offscreen `show()` sets
-`isVisible()` True; ruled S4). No native toast (harness rule 18; the platform is offscreen,
-`tests/qt/conftest.py`).
+tray icon with a spy that records `isVisible()` and `icon().isNull()` at the call;
+`show`, `hide` and `isVisible` are the real ones (offscreen `show()` sets `isVisible()`
+True). No native toast (the platform is offscreen, `tests/qt/conftest.py`).
 """
 
 import ast
@@ -45,7 +42,7 @@ from tests.qt._util import spin
 CLONE = Path(__file__).resolve().parents[2]
 QT_PKG = CLONE / "variety" / "qt"
 NATIVE = ("winotify", "ctypes", "winrt")
-NOTIFY_TEST_MS, MARGIN_TEST_MS = 150, 50  # NT-04, NT-05: the 6 s window as 200 ms (S6 FIX-8)
+NOTIFY_TEST_MS, MARGIN_TEST_MS = 150, 50  # NT-04, NT-05: the 6 s window as 200 ms
 WINDOW_S = (NOTIFY_TEST_MS + MARGIN_TEST_MS) / 1000.0
 
 
@@ -152,14 +149,14 @@ def _count_hides(monkeypatch, icon):
 
 @pytest.mark.parametrize("case", ["plain", "important"])
 def test_nt01_notify(case, port_spy):
-    """NT-01 (rewritten at 7.1b): after `refresh_tray(TrayState(icon="Light"))`, [plain]
+    """NT-01: after `refresh_tray(TrayState(icon="Light"))`, [plain]
     `notify("t", "m")` → one call `("t", "m", Information, 5000)` with `isVisible()` True and
     `icon().isNull()` False at the call; [important] `important=True` → `Warning`.
     `isVisible` is not patched."""
     from PySide6.QtWidgets import QSystemTrayIcon
 
     port, spy, shell_mod = port_spy
-    assert not hasattr(port, "tray_icon"), "the port holds no part (S6r FIX-17)"
+    assert not hasattr(port, "tray_icon"), "the port holds no part"
     assert shell_mod.NOTIFY_MS == 5000 and shell_mod.HIDE_MARGIN_MS == 1000
     port.refresh_tray(_state(icon="Light"))
     port.notify("t", "m", important=(case == "important"))
@@ -172,11 +169,9 @@ def test_nt01_notify(case, port_spy):
 @pytest.mark.parametrize("case", ["no_tray", "hidden"])
 def test_nt02_no_tray(case, rig_spy, monkeypatch, records):
     """NT-02 [no_tray] `tray_available()` False → INFO line with the title, spy not called (it
-    fails on any call), no raise; prints the real offscreen value (P-7 record; probes 6e, 7i:
-    False). [hidden] (rewritten at 7.1b; delta (i)) after `refresh_tray(TrayState(icon=None))`
-    the icon is hidden; `notify("t", "m")` → one spy call with `isVisible()` True and a
-    non-null icon at the call (the bundled Light icon). At `[7.1a2]`: the spy is not
-    called."""
+    fails on any call), no raise; prints the real offscreen value (False). [hidden] (behavior (i)) after
+    `refresh_tray(TrayState(icon=None))` the icon is hidden; `notify("t", "m")` → one spy call
+    with `isVisible()` True and a non-null icon at the call (the bundled Light icon)."""
     from PySide6.QtWidgets import QSystemTrayIcon
 
     r, spy, shell_mod = rig_spy
@@ -210,8 +205,7 @@ def test_nt04_transient_icon(case, rig_spy, monkeypatch):
     window; then `isVisible()` False. [restart] a second notification 30 ms after the first →
     two calls; one `hide()`, no earlier than one window after the second, none in the two
     windows that follow. [turned_on] `refresh_tray(icon="Light")` inside the window → visible
-    after the window; no `hide()` runs. [refresh_none] (S6r FIX-18; W2-SE1 F-6)
-    `refresh_tray(icon=None)` one third into the window → no `hide()` then, visible until the
+    after the window; no `hide()` runs. [refresh_none] `refresh_tray(icon=None)` one third into the window → no `hide()` then, visible until the
     window ends; one `hide()`, no earlier than the window; hidden after."""
     r, spy, shell_mod = rig_spy
     _short_window(monkeypatch, shell_mod)
@@ -308,7 +302,7 @@ def test_nt05_pending(case, rig_spy, monkeypatch, records):
     port.notify("Title-A", "1")
     port.notify("Title-B", "2", important=True)
     assert spy.calls == [], spy.calls
-    assert not icon.isVisible()  # no `show()` before the first refresh (TP-7.1a UNVERIFIED (2))
+    assert not icon.isVisible()  # no `show()` before the first refresh
     if case == "quit":
         class _Quit:
             calls = []

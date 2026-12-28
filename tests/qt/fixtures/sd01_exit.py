@@ -1,4 +1,4 @@
-"""SD-01 [exit] child (TP-8.4 `[8.4] fix 2`; review S23r F8-77; W2-SE2 F-1). Run as
+"""SD-01 [exit] child: thumbnail jobs end before the process exits. Run as
 `python tests/_harness/child.py tests/qt/fixtures/sd01_exit.py <profile> <record> [hard]`:
 offscreen, no window on the desktop.
 

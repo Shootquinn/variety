@@ -1,13 +1,12 @@
-"""Writes tests/qt/tray_expected_states.json (TP-6.4a; S14 D2-4; written S15b, moved into the
-clone at `[6.4a] fix`, S16 FIX-4).
+"""Writes tests/qt/tray_expected_states.json, the expected tray menu per state.
 
 The rules below are read from upstream: `variety/indicator.py` `create_menu` (I:<line>) and
 `VarietyWindow.py` at 07dab4c `update_favorites_menuitems`, `update_indicator` (V:<line>).
-Nothing here imports `variety.qt.tray`. States: `defaults`, `all_on` (the 6.4 capture) and
-`thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the History
+Nothing here imports `variety.qt.tray`. States: `defaults`, `all_on` (the tray capture) and
+`thumbs_history`: the values of `all_on` with the History
 thumbnail window showing, so `history` is checked (V:839) and `selector` and `downloads` are
 not (V:849, V:845); the state carries `thumbs_showing`. `thumbs_selector` and
-`thumbs_downloads` (review S19 F8-60): the same with the Wallpaper Selector and the Recent
+`thumbs_downloads`: the same with the Wallpaper Selector and the Recent
 Downloads window, each with its one entry checked.
 
 Usage: py scripts\\qt\\tray_expected_states.py <clone> [--check]
@@ -130,7 +129,7 @@ def rows(s, showing=None):
             put("visible", s["no_effects_visible"], "V:898")
             put("checked", s["no_effects_active"], "V:900")
         elif i == "scroll_tip":
-            put("visible", False, "S14 SC-1; tests/qt/glade_waivers.csv")
+            put("visible", False, "tests/qt/glade_waivers.csv scroll_tip")
         elif i == "slideshow":
             put("visible", False, "I:283; Capabilities.slideshow False in the capture fixture")
         elif s["quotes_visible"]:
@@ -161,7 +160,7 @@ def rows(s, showing=None):
 
 def dump():
     head = {
-        "about": "Expected tray state table (TP-6.4a; affordance_standard.md Terms; S14 D2-4). "
+        "about": "Expected tray state table. "
                  "Per 6.4 capture state, one row per indicator_menu_spec.json id: visible, "
                  "enabled, checked (null: not checkable), label (the text shown in that state), "
                  "and under source the upstream line that sets each: I:<n> = "
@@ -171,7 +170,7 @@ def dump():
                  "enabled is the upstream set_sensitive value; Qt reports a hidden QAction "
                  "disabled, and a sidecar lists visible entries only. rating is kind submenu "
                  "when deleteable (V:835-836). not_captured: submenus whose parent entry is "
-                 "hidden in that state (D2-2).",
+                 "hidden in that state.",
         "spec": "tests/qt/indicator_menu_spec.json",
         "file_basename": FILE_BASENAME,
     }
@@ -179,9 +178,9 @@ def dump():
     for k, v in head.items():
         lines.append(" %s: %s," % (json.dumps(k), json.dumps(v, ensure_ascii=False)))
     lines.append(' "states": {')
-    # `thumbs_history` (TP-8.3 CS-17; review S13 F8-44): the values of `all_on` with the
+    # `thumbs_history`: the values of `all_on` with the
     # History window showing; `thumbs_showing` is no `TrayState` field
-    # `thumbs_selector`, `thumbs_downloads` (review S19 F8-60; D3 tray A6): the same values
+    # `thumbs_selector`, `thumbs_downloads`: the same values
     # with the other two windows, one at a time (`ThumbsManager.py:479-480`)
     states = [("defaults", defaults, [{"menu": "&Quote", "rule": "V:892-893"}], None),
               ("all_on", all_on, [], None),

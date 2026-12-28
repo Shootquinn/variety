@@ -1,12 +1,12 @@
 """PFT-01, PFW-01, PSP-01: the Preferences dialog shell, the Wallpaper tab and
-`Shell.show_preferences` (TP-7.2a, `[7.2a2]`; `variety/data/ui/PreferencesVarietyDialog.ui:144`
+`Shell.show_preferences` (`variety/data/ui/PreferencesVarietyDialog.ui:144`
 `save`, `:169` `notebook`, `:735-960` `effects_box`, `:4425` `status_message`; upstream
 `variety/PreferencesVarietyDialog.py:84-90` Slideshow page and title, `:101-113` status
 message, `:303-317` filter check boxes, `:898-907` mode description;
 `variety/VarietyWindow.py:229-243` at `07dab4c`; `variety/indicator.py:244`;
-`variety/core/engine.py:1695`; review S12 FIX-29: `BaseDialog.footer`). The interface is in
+`variety/core/engine.py:1695`; `BaseDialog.footer`). The interface is in
 `tests/qt/_prefs.py`. Every dialog is built by `_builder.build_prefs` on a profile under
-`tmp_path`; a dialog is shown under the offscreen platform alone (harness rules 16-18).
+`tmp_path`; a dialog is shown under the offscreen platform alone.
 """
 
 import pytest
@@ -67,23 +67,21 @@ def _tops(stale=()):
 @pytest.mark.parametrize("case", ["pages", "scroll", "close_outside", "slideshow", "title",
                                   "empty_pages"])
 def test_pft01_dialog_shell(case, make, tmp_path):
-    """PFT-01 (RED-B). [pages] with the slideshow capability: 11 pages whose object names
+    """PFT-01. [pages] with the slideshow capability: 11 pages whose object names
     and titles equal the manifest's pages in upstream order (General ... Donate), the
     top-level named `preferences_variety_dialog`, and `effects_box` in `DONE_TABS`.
     [scroll] each page is a `QScrollArea` with `widgetResizable`; `notebook` sits in no
     scroll area; the dialog's `scroll` is None and its `QScrollArea`s are the pages alone
-    (`BaseDialog(..., scroll=False)`; review S12s FIX-54); the tab bar's two scroll buttons
-    report `autoFillBackground()` True with the background role `Window` (review S16
-    FIX-95). [close_outside] the dialog is a
-    `BaseDialog`; `save` (text "Close") and
+    (`BaseDialog(..., scroll=False)`); the tab bar's two scroll buttons
+    report `autoFillBackground()` True with the background role `Window`. [close_outside]
+    the dialog is a `BaseDialog`; `save` (text "Close") and
     `status_message` sit in no scroll area and in `footer`; `save` is the one
     `QPushButton` outside the pages; `status_message` is hidden with no message.
     [slideshow] `capabilities().slideshow` False → 10 pages in order, no `slideshow_box`
     widget; the dialog's `caps` equals the platform's capabilities.
     [title] a profile that is not the default → "Variety Preferences (Profile:
     <name>)"; the default profile → "Variety Preferences". [empty_pages] every page outside
-    `DONE_TABS` and `_prefs.OPEN_TABS` (review S14 FIX-77) holds no child widget, and the
-    seven pages of Step 8 are among them."""
+    `DONE_TABS` and `_prefs.OPEN_TABS` holds no child widget."""
     from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea, QWidget
 
     from variety.qt.preferences import bindings
@@ -99,7 +97,7 @@ def test_pft01_dialog_shell(case, make, tmp_path):
     if case == "slideshow":
         rig = make()
         assert rig.platform.capabilities().slideshow is False
-        assert rig.prefs.caps == rig.platform.capabilities()  # read once (review S14 FIX-68)
+        assert rig.prefs.caps == rig.platform.capabilities()  # read once
         notebook, pages = _pages(rig.prefs)
         want = [p for p in _prefs.PAGES if p[0] != "slideshow_box"]
         got = [(page.objectName(), notebook.tabText(i)) for i, page in enumerate(pages)]
@@ -125,7 +123,7 @@ def test_pft01_dialog_shell(case, make, tmp_path):
         areas = dialog.findChildren(QScrollArea)
         assert sorted(map(id, areas)) == sorted(map(id, pages)), [
             a.objectName() or type(a).__name__ for a in areas]
-        # review S16 FIX-95: the two scroll buttons of the tab bar fill their background
+        # the two scroll buttons of the tab bar fill their background
         # with the window role, so no tab label shows through a button
         from PySide6.QtGui import QPalette
         from PySide6.QtWidgets import QToolButton
@@ -158,17 +156,17 @@ def test_pft01_dialog_shell(case, make, tmp_path):
                                               if page.widget() is not None else [])]
                 for page in later}
         assert held == {page.objectName(): [] for page in later}, held
-        assert set(_prefs.STEP_8) <= set(held), sorted(held)
+        assert set(_prefs.UNBOUND_TABS) <= set(held), sorted(held)
 
 
 @pytest.mark.parametrize("case", ["modes", "description", "filters", "filters_refresh"])
 def test_pfw01_wallpaper_tab(case, make):
-    """PFW-01 (RED-B). [modes] the combo's (data, text) pairs equal (`id`, `title`) of
+    """PFW-01. [modes] the combo's (data, text) pairs equal (`id`, `title`) of
     `facade.get_display_modes()` in order, and the file's mode is current. [description]
     the label shows the description of the current mode; a second mode chosen → its
     description; a file whose mode id no mode has → no current item and an empty label
     (`:905-907`), and an apply of `wallpaper_auto_rotate` leaves that id in the file
-    (declared difference, review S14 FIX-59: upstream writes None, `:979`).
+    (upstream writes None, `:979`).
     [filters] one `QCheckBox` `filter_<name>` per `options.filters` entry,
     text `Texts.FILTERS.get(name, name)`, checked = the entry's flag (one flag set in the
     file first). [filters_refresh] 20 `reload()` → the same number of filter check boxes
@@ -232,29 +230,29 @@ def test_pfw01_wallpaper_tab(case, make):
 @pytest.mark.parametrize("case", ["once", "reload", "quotes_page", "first_run", "status",
                                   "shell_close"])
 def test_psp01_show_preferences(case, make, monkeypatch):
-    """PSP-01 (RED-B). [once] two `Shell.show_preferences()` → one dialog, visible, the
+    """PSP-01. [once] two `Shell.show_preferences()` → one dialog, visible, the
     `preferences` window of `Shell._windows`; hidden, a third request shows that one
-    (`focus_current=True` is SRC-01 [focus] from `[7.2b2]`; review S14 FIX-83).
+    (`focus_current=True` is SRC-01 [focus]).
     `Shell.preferences()` is that dialog and its `link_activated` has one receiver; the
     `prefs` of a rig built with its dialog is the `Shell`'s, unshown, with one receiver, and
     `show_preferences()` leaves it the one Preferences top-level; `preferences(create=False)`
-    with no dialog is None (review S14 FIX-65; W2-SE2 F-1). [reload]
+    with no dialog is None. [reload]
     visible, the file changed, a second
     request → the control keeps its state (raised, no reload); hidden, a request → the
     control shows the file's value; a change, the window closed and a request 50 ms later →
     the file holds the change after one `write`, the control shows it, and no second apply
-    follows (FIX-70: a load first runs a pending apply).
+    follows (a load first runs a pending apply).
     [quotes_page] the tray entry `quotes_preferences` →
-    the current page is `quotes_box` (declared difference QP-1). [first_run]
+    the current page is `quotes_box`. [first_run]
     `ui_port.show_preferences()` inside a scheduler callback shows the dialog and returns.
     [status] `facade.server_options` with a text for the running version and one for `*`,
     then `ui_port.server_status_changed()` → `status_message` shows the version's text,
     stripped; with the `*` text alone → that text, and the label is no Tab stop
-    (`NoFocus`); a text that holds a link → `TabFocus` (FIX-60); with none → hidden and
+    (`NoFocus`); a text that holds a link → `TabFocus`; with none → hidden and
     empty; a text
     that holds `%SMART_PROFILE_URL%` → hidden and empty (upstream `:94-98`; the port has
     no profile URL). The label wraps (`.ui:4433`), opens no link itself, and its
-    `linkActivated` reaches `Platform.open_url` once (review S12s FIX-56).
+    `linkActivated` reaches `Platform.open_url` once.
     [shell_close] the dialog visible with an apply pending, `Shell.close()` → 0 `write`, 0
     `reload_config`, 0 `trigger_download` after 1,000 ms, and no Preferences dialog in
     `QApplication.allWidgets()` once the deferred deletes have run."""
@@ -317,7 +315,7 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         rig.shell.show_preferences()
         assert _tops(stale) == [dialog] and dialog.isVisible()
         assert check.isChecked() is False
-        # a change, hide, a request inside the apply delay (review S14 FIX-70; W2-SE2 N-3)
+        # a change, hide, a request inside the apply delay
         writes = _prefs.count_writes(monkeypatch)
         clock.advance(bindings.LOADING_MS)
         check.setChecked(True)
@@ -349,7 +347,7 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         rig.engine.server_options = {"status_message": {
             "*": "See <a href=\"https://example.org/status\">the notes</a>"}}
         rig.port.server_status_changed()
-        assert status.focusPolicy() == Qt.FocusPolicy.TabFocus  # review S14 FIX-60
+        assert status.focusPolicy() == Qt.FocusPolicy.TabFocus  # a link makes it a Tab stop
         rig.engine.server_options = {"status_message": {"0.0.0-other": "Other"}}
         rig.port.server_status_changed()
         assert (status.isHidden(), status.text()) == (True, "")
@@ -378,7 +376,7 @@ def test_psp01_show_preferences(case, make, monkeypatch):
         assert left == [], left
 
 
-# ---- IT-01 (TP-8.1, `[8.1] fix 2`; review S8 F8-17; designer review 8.1 A3) ----------------------
+# ---- IT-01: italic labels ------------------------------------------------------------------------
 
 UI_FILE = _prefs.CLONE / "variety" / "data" / "ui" / _prefs.UI
 ITALIC = {"effects_box": ("wallpaper_mode_description", "display_mode_experimental_note"),
@@ -388,9 +386,8 @@ ITALIC = {"effects_box": ("wallpaper_mode_description", "display_mode_experiment
 
 @pytest.mark.parametrize("page", ["effects_box", "slideshow_box", "filtering_box"])
 def test_it01_italic_labels(page, make):
-    """IT-01 ([slideshow_box] RED-B at `8fc3167`: `label80` is upright; [effects_box] an
-    invariant with the known-bad `label_upright`; [filtering_box] RED-B until `[8.2a1]`
-    builds the page, review S8 F8-25, known-bad `label9_upright`). On a rig with the
+    """IT-01 ([slideshow_box] `label80` is italic; [effects_box] known-bad
+    `label_upright`; [filtering_box] known-bad `label9_upright`). On a rig with the
     slideshow capability the object names of the page's `QLabel`s whose `font().italic()`
     is True equal the page's entry of the hand list `ITALIC`; the `.ui` holds as many
     `<attribute name="style" value="italic"/>` lines as the list holds names
@@ -408,7 +405,7 @@ def test_it01_italic_labels(page, make):
     assert len(lines) == sum(len(names) for names in ITALIC.values()) == 4, len(lines)
 
 
-# ---- TV-01 (TP-8.2, `[8.2] fix`; review S13 F8-36; designer review 8.2 A1) -----------------------
+# ---- TV-01 ---------------------------------------------------------------------------------------
 
 FIT = (640, 312)
 

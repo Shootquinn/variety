@@ -1,7 +1,7 @@
-"""TN-02: the toast run, dry (TP-7.1f1; [Q-23]; plan rules 18, 19; TP-7.1b mechanism (i),
-(iii); probe 7i). Offscreen `child.py` children only: no toast, no observer process.
+"""TN-02: the toast run, dry. Offscreen `child.py` children only: no toast, no observer
+process.
 
-Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/toast_run.py`
+Interface this suite fixes: `scripts/qt/toast_run.py`
 - CLI `toast_run.py --out <json> [--dry-run] [--state-override N]`. `--dry-run` replaces
   `QSystemTrayIcon.showMessage` with a spy, starts no observer and grabs nothing.
   `--state-override N` stands for the `SHQueryUserNotificationState` read and is accepted
@@ -13,17 +13,17 @@ Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/toast_run.py`
 - Cases, each on a `Shell` from `tests/qt/_builder.py`, each title holding the run's token
   (8 hex digits) and the case letter: A `refresh_tray(TrayState(icon=None))`, then one
   `notify`; B one `notify`, then `refresh_tray(TrayState(icon="Light"))`; C two `notify`
-  calls, then the refresh; D (review S12 FIX-28) the calls of case A, after case C.
-- Each case holds `notification_state`: the state read before the case (FIX-27), or the
+  calls, then the refresh; D the calls of case A, after case C.
+- Each case holds `notification_state`: the state read before the case, or the
   `--state-override` value; and `icon_option`: the `TrayState.icon` of its `refresh_tray`
   call (None for A and D, `Light` for B and C).
 - The record at `--out`: `{"dry_run": bool, "token": str, "notification_state": int,
   "stopped": str | null, "observers_started": int, "verdict": "PASS" | "FAIL" | null,
   "cases": {"A" | "B" | "C" | "D": {"calls": [{"title": str, "message": str, "visible": bool,
   "icon_null": bool}, ...], ...}}}`; `visible` is the tray icon's `isVisible()` and
-  `icon_null` its `icon().isNull()` at the `showMessage` call (S10 FIX-6: the two
-  preconditions of NI-1). `--dry-run` sets `variety.qt.shell.tray_available` to return
-  True (probe 7i: `isSystemTrayAvailable()` is False offscreen). A
+  `icon_null` its `icon().isNull()` at the `showMessage` call (the two
+  preconditions of a shown toast). `--dry-run` sets `variety.qt.shell.tray_available` to
+  return True (`isSystemTrayAvailable()` is False offscreen). A
   stopped run holds `"cases": {}`. Exit 0 for a dry run that made the 1, 1, 2 and 1 calls.
 """
 
@@ -54,10 +54,10 @@ def _run(out, *extra):
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["dry", "dnd_stop"])
 def test_tn02_toast_run_dry(case, tmp_path):
-    """TN-02 (RED-B). [dry] `--dry-run --state-override 5` → exit 0; the spy holds 1, 1, 2
-    and 1 calls for A, B, C, D in that order (review S12 FIX-28: case D), each with
+    """TN-02. [dry] `--dry-run --state-override 5` → exit 0; the spy holds 1, 1, 2
+    and 1 calls for A, B, C, D in that order, each with
     `visible` True, `icon_null` False and a title holding the token and the case letter;
-    each case holds `notification_state` 5 (FIX-27); 0 observers started; no file but the
+    each case holds `notification_state` 5; 0 observers started; no file but the
     record under the output folder. Controls:
     `--state-override 5` without `--dry-run` → exit 2, and a run without `--dry-run`
     offscreen → exit 2, each with no record. [dnd_stop] `--dry-run --state-override 4` →

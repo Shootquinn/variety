@@ -1,5 +1,4 @@
-r"""CH-01: every host or member child goes through `tests/_harness/child.py` (TP-5.1a GS-06;
-phase 2 plan harness rule 13 (c)).
+r"""Child bootstrap check: every host or member child goes through `tests/_harness/child.py`.
 
 Usage: child_bootstrap.py [PATH ...]   (default: `tests` and `scripts/checks` under the clone root)
 
@@ -7,10 +6,10 @@ Stdlib only. AST over every `*.py` file under each PATH (a file PATH is checked 
 module is in scope when it calls `subprocess.run`, `Popen`, `check_output`, `call` or
 `check_call` with `sys.executable` among the call's arguments and holds one of `NEEDLES` in a
 string constant, or when such a call's argument list holds the adjacent string constants `"-m"`,
-`"variety"` (TP-6.3a CH-01; W2-SE1 F-5). A module in scope must also hold `child.py` in a string constant or import
+`"variety"`. A module in scope must also hold `child.py` in a string constant or import
 the name `child` (from `tests._harness`); otherwise each such call is a violation, printed as
 `<file>:<line>: subprocess.<name> with sys.executable runs a host or member without child.py`.
-`EXEMPT` names the modules unwrapped by rule (S4; S12r), each with its reason.
+`EXEMPT` names the modules that run children without the wrapper, each with its reason.
 
 Prints `checked: <n> (in scope: <m>)`: n modules with a `sys.executable` spawn call, m of them
 holding a needle (exempt modules excluded from both). Exits 1 on any violation, else 0. Exit 2 on a PATH that does not exist or a file that does not parse.
@@ -28,17 +27,17 @@ DEFAULT_ROOTS = ("tests", "scripts/checks")
 SPAWNERS = ("run", "Popen", "check_output", "call", "check_call")
 EXEMPT = {
     "tests/core/test_import_guard.py": "import-measuring child (AG-01, AG-03): runs no host "
-                                       "or member (S12r)",
+                                       "or member",
     "tests/platform/test_selector.py": "import-measuring child (PS-06): imports the selector "
-                                       "only (S12r)",
+                                       "only",
     "tests/checks/test_windows_bindings.py": "checker test: runs scripts/checks, not a host "
                                              "or member",
     "tests/checks/test_child_bootstrap_qt.py": "checker test (CH-02): runs scripts/checks, "
-                                               "not a host or member (TP-6.3a)",
+                                               "not a host or member",
     "tests/core/test_import_light.py": "import-measuring child (IL-01..IL-03): runs no host or "
-                                       "member; IL-02 names the gui-scripts entry (S11)",
+                                       "member; IL-02 names the gui-scripts entry",
     "tests/core/test_quote_writer.py": "import-measuring child (QW-03) and checker run (QW-08): "
-                                       "runs no host or member (Step 6 S8)",
+                                       "runs no host or member",
 }
 
 

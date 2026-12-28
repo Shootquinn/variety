@@ -1,7 +1,6 @@
-r"""LC-01: `live_variety.conf` and the live profile helper (TP-4.1b, `[4.1b2]`; W2-SE2 F-4 (c);
-FC-17; ER-4 §0 correction 2; S1 ruling AR-1).
+r"""LC-01: `live_variety.conf` and the live profile helper.
 
-Interface fixed by this red stage: `tests/live/_profile.py::make_live_profile(tmp_path, images)`
+Interface: `tests/live/_profile.py::make_live_profile(tmp_path, images)`
 copies `tests/live/fixtures/live_variety.conf` into a new profile directory under `tmp_path`,
 appends `[sources]` with one folder source at `images`, writes `.firstrun` and `.version`
 (= `varietyconfig.get_version()`), and returns the profile directory.
@@ -23,7 +22,7 @@ CLONE = Path(__file__).resolve().parents[2]
 
 
 def test_lc01_live_profile_options(tmp_path):
-    """LC-01 (RED-B: helper and live_variety.conf absent)."""
+    """LC-01: the helper copies `live_variety.conf` and the profile reads its options."""
     from tests.live._profile import make_live_profile
     from variety import profile
     from variety.Options import Options
@@ -56,7 +55,7 @@ def test_lc01_live_profile_options(tmp_path):
     }
     assert got == {
         "wallpaper_display_mode": "os",
-        "wallpaper_auto_rotate": True,  # TP-6.1a AR-1: pin removed, default (Options.py:671)
+        "wallpaper_auto_rotate": True,  # default (Options.py:671)
         "filters_enabled": [],
         "clock_enabled": False,
         "min_size_enabled": False,

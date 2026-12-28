@@ -1,15 +1,15 @@
-"""Add Wallhaven (TP-7.1d DL-01, DL-05; upstream `variety/AddWallhavenDialog.py:26-44`,
+"""Add Wallhaven (DL-01, DL-05; upstream `variety/AddWallhavenDialog.py:26-44`,
 `variety/data/ui/AddWallhavenDialog.ui`).
 
 `AddWallhavenDialog(api_key, scheduler, on_add, parent=None)`: Add Configurable with the API
 key rows `wallhaven_separator`, `title1`, `wallhaven_nsfw_notice`, `apikey_instruction` (the
 buddy of `apikey`) and `apikey`, which holds the stripped `api_key` at build. The key is
-read from `apikey` on the GUI thread in the `btn_ok` slot and handed to the worker (DECLARED,
-review S10s; upstream reads the entry on the worker, `:35`). `validate` writes nothing.
+read from `apikey` on the GUI thread in the `btn_ok` slot and handed to the worker (upstream
+reads the entry on the worker, `:35`). `validate` writes nothing.
 `api_key` is the key passed in until a valid run commits, on the GUI thread, and the typed
 key of that run after it; an error leaves it. The dialog holds no `Options` and writes no
-file: its opener writes `api_key` on the GUI thread (review S14 FIX-73, W2-SE2 F-8;
-upstream writes on the worker, `:36-41`). The empty label after the entry
+file: its opener writes `api_key` on the GUI thread (upstream writes on the worker,
+`:36-41`). The empty label after the entry
 (`AddWallhavenDialog.ui:227`) is not built (waiver row `wallhaven_apikey_spacer_label`).
 """
 

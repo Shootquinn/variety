@@ -1,4 +1,4 @@
-"""RT-02 known-bad: GLib.idle_add (S8 FIX-E). Parsed by the checker, never imported."""
+"""RT-02 known-bad: GLib.idle_add. Parsed by the checker, never imported."""
 from gi.repository import GLib
 
 

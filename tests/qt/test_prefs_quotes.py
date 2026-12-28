@@ -1,16 +1,16 @@
-"""QT-01, CK-01, OC-01 [quotes]: the Quotes and Clock pages of Preferences (TP-7.3, `[7.3a]`
-Clock, `[7.3b]` Quotes; `variety/data/ui/PreferencesVarietyDialog.ui:971-1792` Quotes,
+"""QT-01, CK-01, OC-01 [quotes]: the Quotes and Clock pages of Preferences
+(`variety/data/ui/PreferencesVarietyDialog.ui:971-1792` Quotes,
 `:1803-1997` Clock, `:64-83` the four adjustments; upstream
 `variety/PreferencesVarietyDialog.py:212-234` load, `:320-333` quote source check boxes,
 `:1063-1086` apply, `:1170-1176` the interval's sensitivity; `variety/platform/base.py:82-86`
-the `fortune` capability; N-2). Every dialog is built by `_builder.build_prefs` on a profile
+the `fortune` capability). Every dialog is built by `_builder.build_prefs` on a profile
 under `tmp_path`; no color or font dialog opens: `_blocking.get_color` is replaced.
 
-Interface this suite fixes (DECLARED, red stage S15c), on top of `tests/qt/_prefs.py` and
+Interface this suite fixes, on top of `tests/qt/_prefs.py` and
 `tests/qt/test_font_control.py`:
-- `bindings.KINDS` gains `value` and `text` (review S14 FIX-87; PB-01 [value], [text] in
-  `tests/qt/test_prefs_bindings.py`). `bindings.DONE_TABS` gains `clock_box` at `[7.3a]` and
-  `quotes_box` at `[7.3b]`.
+- `bindings.KINDS` holds `value` and `text` (PB-01 [value], [text] in
+  `tests/qt/test_prefs_bindings.py`). `bindings.DONE_TABS` holds `clock_box` and
+  `quotes_box`.
 - Page `quotes_box` holds by `objectName`: `quotes_enabled`, `quotes_change_enabled`,
   `quotes_text_shadow` (`QCheckBox`); `quotes_change_interval_text` (`QLineEdit`) and
   `quotes_change_interval_time_unit` (`QComboBox`, the units of the General page), a `time`
@@ -89,7 +89,7 @@ def _disabled_sources():
 @pytest.mark.parametrize("case", ["sources", "sources_write", "sources_refresh", "fortune_off",
                                   "color_text", "color_cancel", "sliders"])
 def test_qt01_quotes_tab(case, make, monkeypatch):
-    """QT-01 (RED-B). [sources] a file with `Fixture B` disabled, the `fortune` capability
+    """QT-01. [sources] a file with `Fixture B` disabled, the `fortune` capability
     True: `get_plugins` was asked with `IQuoteSource`; one check box per plugin, named
     `quote_source_<name>`, text the name, tooltip the description, `Fixture B` alone
     unchecked, each enabled. [sources_write] `quote_source_Fixture A` unchecked → after 100
@@ -101,13 +101,13 @@ def test_qt01_quotes_tab(case, make, monkeypatch):
     tooltip, the two fixture boxes are enabled; `SENSITIVITY` holds one row for
     `quotes_sources_grid` with no controller and a predicate that gives False, the part's
     `dependents()` is that box, and `Binder.evaluate()` disables it again after a
-    `setEnabled(True)` (review S16 FIX-106); an apply of `Fixture A` writes both names;
+    `setEnabled(True)`; an apply of `Fixture A` writes both names;
     with the name outside the file's list the box is disabled and checked, and an apply
     leaves the name out. [color_text] a click on `quotes_text_color` with
     `_blocking.get_color` replaced by one that returns (10, 200, 30): asked once with the
     white `QColor` of the default, the dialog and a title; 0 `write` at 99 ms, one at 100;
     the option is a sequence of three `int` 10, 200, 30 and the file's text `10 200 30`.
-    Review S18 FIX-120, FIX-117: the four corner pixels of the icon's pixmap have the color
+    The four corner pixels of the icon's pixmap have the color
     of the button palette's role `ButtonText` and its center pixel the option's color,
     before and after the pick; the accessible name is `Text color: <r>, <g>, <b>` of the
     held color; a palette with another `ButtonText` set on the button gives corners of that
@@ -151,7 +151,7 @@ def test_qt01_quotes_tab(case, make, monkeypatch):
         fortune = _dialogs.child(dialog, "quote_source_" + _prefs.FORTUNE, QCheckBox)
         assert (fortune.isEnabled(), fortune.isChecked(), fortune.toolTip()) == (
             False, not stored, fortune_text)
-        # review S16 FIX-106: `Binder.evaluate()` disables the box through one
+        # `Binder.evaluate()` disables the box through one
         # `SENSITIVITY` row with no controller; the grid part names the box
         grid = dialog.find("quotes_sources_grid")
         rows = [row for row in bindings.SENSITIVITY if row[0] == "quotes_sources_grid"]
@@ -223,7 +223,7 @@ def test_qt01_quotes_tab(case, make, monkeypatch):
             corners = {image.pixelColor(x, y).name() for x in (0, right) for y in (0, low)}
             return corners, image.pixelColor(right // 2, low // 2).name()
 
-        # review S18 FIX-120: a 1 px frame in the button palette's `ButtonText`; FIX-117
+        # a 1 px frame in the button palette's `ButtonText`; the center holds the option's color
         frame = button.palette().color(QPalette.ColorRole.ButtonText).name()
         assert frame != "#ffffff", frame
         assert swatch() == ({frame}, "#ffffff"), (swatch(), frame)
@@ -275,10 +275,10 @@ def _plain(text):
 
 @pytest.mark.parametrize("case", ["tooltip", "help"])
 def test_ck01_clock_tab(case, make):
-    """CK-01 (RED-B; `.ui:1803-1997`). [tooltip] `clock_enabled` is a `QCheckBox` whose
+    """CK-01 (`.ui:1803-1997`). [tooltip] `clock_enabled` is a `QCheckBox` whose
     text is the manifest label and whose tooltip equals the manifest tooltip of the entry
     with each of its two `~/.config/variety/` replaced by `get_profile_path()`, and holds
-    no `~/.config` (review S16 FIX-105).
+    no `~/.config`.
     [help] the labels `label52` (`:1852`) and `label11` (`:1961`) show the manifest
     strings: the plain text of each label equals the plain text of its manifest label, and
     the text of `label11` holds its two link targets; `label28` is the page heading."""
@@ -299,7 +299,7 @@ def test_ck01_clock_tab(case, make):
         entry = manifest["clock_enabled"]
         assert entry["tooltip"] and entry["line"] == 1827, entry
         assert box.text().replace("&", "") == entry["label"]
-        # review S16 FIX-105: the manifest keeps upstream's text; the Qt tooltip names the
+        # the manifest keeps upstream's text; the Qt tooltip names the
         # profile folder, where both files of the text are on Windows
         posix = "~/.config/variety/"
         assert entry["tooltip"].count(posix) == 2, entry["tooltip"]
@@ -319,7 +319,7 @@ def test_ck01_clock_tab(case, make):
 
 
 def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
-    """OC-01 [quotes] (RED-B; S6r; W2-SE1 F-2; `variety/VarietyWindow.py:238-245`;
+    """OC-01 [quotes] (`variety/VarietyWindow.py:238-245`;
     `variety/core/commands.py:598-620`). Preferences open, the engine's
     `options.quotes_enabled` and `options.quotes_change_enabled` flipped,
     `ui_port.options_changed()` → both boxes show the engine's values and no apply is
@@ -354,19 +354,18 @@ def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
         False, True, other.isChecked())
 
 
-# ---- SL-01 [helper], [font_quotes]; SW-01 (TP-8.1, `[8.1a]`; C8-1; FIX-121) ---------------------
-# Interface (DECLARED, red stage S3):
+# ---- SL-01 [helper], [font_quotes]; SW-01 ---------------------------------------------------------
+# Interface:
 # - `page.Page.slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1,
 #   indent=0)` builds one slider row in the columns `TITLE, LOW, TRACK, VALUE, HIGH` and
 #   returns the `QSlider`. Two `QSlider(` calls stand under `variety/qt/preferences/`: the
-#   helper in `page.py` and the text size row at `general.py:99` (one row, no end labels;
-#   review S4 F8-9).
+#   helper in `page.py` and the text size row at `general.py:99` (one row, no end labels).
 #   The value label `<name>_value` shows the option value: the position with `scale` 1,
 #   `position / scale` with two decimals otherwise.
 # - The value label's minimum width is the widest `horizontalAdvance` over the texts the
 #   slider's range can show, set at the build and at each `FontChange` of the label.
-# - `quotes.REDRAW_ON` holds `QEvent.Type.DevicePixelRatioChange` and, from `[8.4] fix 3`
-#   (review S27 F8-80; SW-02 in `tests/qt/test_prefs_filtering.py`), `EnabledChange`.
+# - `quotes.REDRAW_ON` holds `QEvent.Type.DevicePixelRatioChange` and `EnabledChange`
+#   (SW-02 in `tests/qt/test_prefs_filtering.py`).
 
 
 def slider_calls(path):
@@ -396,14 +395,14 @@ def _shown(rig, monkeypatch=None):
 
 @pytest.mark.parametrize("case", ["helper", "font_quotes"])
 def test_sl01_slider_helper(case, make, tmp_path):
-    """SL-01 (RED-B; `variety/qt/preferences/quotes.py:226-239`; probe 8b). [helper]
+    """SL-01 (`variety/qt/preferences/quotes.py:226-239`). [helper]
     control first: a scratch module with two `QSlider(` calls gives their two lines. Then
     `quotes.py`, and `slideshow.py` once it exists, hold no `QSlider(` call, `page.py`
     holds one and `Page` has `slider_row`; on the dialog shown offscreen the four Quotes
     sliders share x and right edge and their value labels share x (the asserts of CS-12
     (d)). [font_quotes] the dialog shown offscreen, the text factor set to 2.25 and applied
     live by `Shell.apply_text_size()`, then a wait of 2 s at most for the labels' font and
-    the page layout (harness rule 21): the four `<id>_value` labels share x and each
+    the page layout: the four `<id>_value` labels share x and each
     `minimumWidth()` is at least `fontMetrics().horizontalAdvance("100")` at the new font;
     with every slider at 0 and then at 100 the sliders keep one x and one right edge."""
     from tests.qt._util import spin
@@ -462,8 +461,8 @@ def test_sl01_slider_helper(case, make, tmp_path):
             edges.append({(s.x(), s.x() + s.width()) for s in sliders})
         assert len(edges[0]) == 1 and edges[0] == edges[1], edges
         # back at 1.0 the minimum is the one of the build: `QLabel.sizeHint` grows to the
-        # minimum size in force, so the width is measured with none (S5; N8-M1 read 45
-        # against 18 here before the fix)
+        # minimum size in force, so the width is measured with none (a width of 45
+        # against 18 here without that)
         rig.platform.set_text_scale(1.0)
         rig.shell.apply_text_size()
         spin(lambda: [label.minimumWidth() for label in labels] == built, timeout=2.0)
@@ -473,10 +472,10 @@ def test_sl01_slider_helper(case, make, tmp_path):
 
 
 def test_sw01_swatch_ratio_redraw(make):
-    """SW-01 [color_ratio] (RED-B; `variety/qt/preferences/quotes.py:76`, `:121-125`;
-    TP-8.1 UNVERIFIED (1): the event type). `QEvent.Type.DevicePixelRatioChange` sent to
+    """SW-01 [color_ratio] (`variety/qt/preferences/quotes.py:76`, `:121-125`).
+    `QEvent.Type.DevicePixelRatioChange` sent to
     `quotes_text_color`: the button's icon is drawn again, so its `cacheKey()` changes; an
-    event of a type outside `REDRAW_ON` (`ToolTipChange`; review S27 F8-80: `EnabledChange`
+    event of a type outside `REDRAW_ON` (`ToolTipChange`; `EnabledChange`
     is inside, SW-02) leaves it."""
     from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QApplication, QPushButton

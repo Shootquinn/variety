@@ -1,12 +1,12 @@
-"""OF-01: `Options` folders from host state (TP-6.1b `[6.1b1]`; W2-SE1 F-4, S20r; OF-1;
-`Options.py:22`, `:467`, `:736`, `:751` at `7826928`).
+"""OF-01: `Options` folders from host state (`Options.py:22`, `:467`, `:736`, `:751` at
+`7826928`).
 
-Interface fixed by this red stage: class attribute `Options.folders_provider` (None by
+Interface: class attribute `Options.folders_provider` (None by
 default); `Options` reads `pictures` and `system_wallpapers` through it and raises
 `RuntimeError` naming `folders_provider` when it is None; `variety.host.run` sets it to
 `platform.known_folders` after `get_platform()` and restores the previous value on return.
 `get_platform` is patched to raise on `variety.platform` and on the modules that bound the name
-(`variety.Options`, `variety.Util`; rule 11), so a body that still asks the process-global
+(`variety.Options`, `variety.Util`), so a body that still asks the process-global
 platform fails.
 """
 
@@ -15,7 +15,7 @@ import os
 import pytest
 
 from tests.core._engine_support import _options
-from tests.core.test_host import host_rig  # noqa: F401 - fixture (HM-01 rig; `loop=` S5)
+from tests.core.test_host import host_rig  # noqa: F401 - fixture (HM-01 rig)
 from variety.Options import Options
 
 
@@ -38,11 +38,11 @@ def _norm(p):
 
 @pytest.mark.parametrize("case", ["provider", "unset"])
 def test_of01_options_folders(case, tmp_path, monkeypatch):
-    """OF-01 (RED-B): [provider] `Options.folders_provider` = a stub callable, `get_platform`
+    """OF-01: [provider] `Options.folders_provider` = a stub callable, `get_platform`
     raising → `read()` of an empty config gives `slideshow_custom_folder` = the stub
     `pictures`, and `set_defaults()` gives the default folder source = the stub
     `system_wallpapers` (`read()` replaces the default `sources` with the config's and
-    `sources.txt`, `Options.py` `read`; S7); [unset] provider None → `read()` raises
+    `sources.txt`, `Options.py` `read`); [unset] provider None → `read()` raises
     RuntimeError naming `folders_provider`."""
     pictures = str(tmp_path / "stub" / "Pictures")
     walls = str(tmp_path / "stub" / "Wallpapers")
@@ -67,7 +67,7 @@ def test_of01_options_folders(case, tmp_path, monkeypatch):
 
 
 def test_of01_host_sets_provider(host_rig):
-    """OF-01 [host] (RED-B): `host.run` on the HM-01 recorder platform → inside `run_loop`
+    """OF-01 [host]: `host.run` on the HM-01 recorder platform → inside `run_loop`
     `Options.folders_provider()` returns the platform's `known_folders()`; after return the
     provider equals the value before the call."""
     sentinel = object()

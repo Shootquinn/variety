@@ -1,9 +1,9 @@
-"""TG-01, TO-01, TA-01: the thumbnail core tables (TP-8.3 `[8.3a]`; upstream
+"""TG-01, TO-01, TA-01: the thumbnail core tables (upstream
 `variety/ThumbsWindow.py:53-60`, `:277-302`, `:381-404`; `variety/ThumbsManager.py:33-59`,
 `:326-329`, `:348-349`, `:400-440`; `variety/VarietyWindow.py:212-228`;
 `variety/data/config/ui.conf:2-8`).
 
-Interface this suite fixes (DECLARED, red stage S12): `variety.core.thumbs`, no toolkit import.
+Interface this suite fixes: `variety.core.thumbs`, no toolkit import.
 - `POSITIONS` = `("bottom", "top", "left", "right")`; `SIZES` = 60 .. 300 in steps of 30;
   `UNLIMITED` = `"Unlimited"`; `LIMITS` = 10, 50, 100, 200, 500, 1000, 2000, `UNLIMITED`.
 - `strip_rect(area, position, breadth, total, bar=0)` → `(x, y, width, height)`. `area` is the
@@ -31,7 +31,7 @@ AREA_A = (0, 0, 1920, 1032)  # a primary display with a 48 px taskbar
 AREA_B = (1920, -52, 1920, 1080)  # a second display right of and above the first
 BREADTH = 120
 SHORT, LONG = 600, 5000
-BAR = 12  # a scroll bar's extent across the strip (review S19 F8-53)
+BAR = 12  # a scroll bar's extent across the strip
 
 # position -> area -> (rectangle at total 600, rectangle at total 5000), written out from
 # `ThumbsWindow.py:277-302` (`_calc_position`, `update_size`) and `:53-60` (a vertical
@@ -69,7 +69,7 @@ def _thumbs():
 @pytest.mark.parametrize("case", ["bottom", "top", "left", "right", "hover", "menu_origin",
                                   "limit"])
 def test_tg01_geometry_and_steps(case):
-    """TG-01 (RED-B). [bottom], [top], [left], [right]: `strip_rect` on the two areas at
+    """TG-01. [bottom], [top], [left], [right]: `strip_rect` on the two areas at
     breadth 120 and totals 600 and 5000 gives the rectangles of `RECTS`; a total equal to
     the area's length fills it. [hover] the eight points of `HOVER` and the point at
     `upper - page`. [menu_origin] above the pointer when `y - height >= 40`, else at it.
@@ -83,7 +83,7 @@ def test_tg01_geometry_and_steps(case):
             assert tuple(thumbs.strip_rect(area, case, BREADTH, LONG)) == long, area
             length = area[2] if case in ("bottom", "top") else area[3]
             assert tuple(thumbs.strip_rect(area, case, BREADTH, length)) == long, area
-            # review S19 F8-53 (Open SB-1): `bar` is the extent of the scroll bar along the
+            # `bar` is the extent of the scroll bar along the
             # strip. Below the area's length it adds nothing; past it the strip is `bar`
             # wider across and stays flush with its screen edge.
             assert tuple(thumbs.strip_rect(area, case, BREADTH, SHORT, bar=BAR)) == short, area
@@ -135,7 +135,7 @@ def _values(options):
 
 @pytest.mark.parametrize("case", ["defaults", "roundtrip", "bad", "keeps"])
 def test_to01_ui_conf(case, tmp_path, caplog):
-    """TO-01 (RED-B). [defaults] no file → bottom, 120, 200, and the file then holds the
+    """TO-01. [defaults] no file → bottom, 120, 200, and the file then holds the
     three keys with those values. [roundtrip] top, 180, 50 saved and loaded equal; the
     limit `Unlimited` the same. [bad] `thumbs_position = diagonal`, `thumbs_size = x`,
     `thumbs_limit = many`, one at a time → that key's default, the two others kept, one
@@ -194,7 +194,7 @@ NEW = FOLDER + "\\new.jpg"
 @pytest.mark.parametrize("case", ["history_front", "history_reload", "downloads_showing",
                                   "folder_match"])
 def test_ta01_add_rule(case):
-    """TA-01 (RED-B): `add_action`, the rule of the GTK port object
+    """TA-01: `add_action`, the rule of the GTK port object
     (`VarietyWindow.py:212-228`). [history_front] history showing, `at_front` → `front`;
     no window, or another kind showing → None. [history_reload] history showing, not
     `at_front` → `reload`; a file already listed still reloads. [downloads_showing]

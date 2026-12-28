@@ -1,11 +1,11 @@
-"""Shared helpers of the 7.2a rows (TP-7.2a; `tests/qt/test_prefs_bindings.py`,
+"""Shared helpers of the Preferences tests (`tests/qt/test_prefs_bindings.py`,
 `test_prefs_coverage.py`, `test_prefs_sensitivity.py`, `test_prefs_tabs.py`,
-`test_prefs_roundtrip.py`, and the Preferences rows of `test_builder.py`,
+`test_prefs_roundtrip.py`, and the Preferences cases of `test_builder.py`,
 `test_glade_trace.py`, `test_accessible.py`, `test_keys.py`). No test here.
 
-Interface the 7.2a suite fixes (DECLARED, red stage S13r).
+Interface the Preferences tests fix.
 
-`variety/qt/preferences/bindings.py` (`[7.2a1]`):
+`variety/qt/preferences/bindings.py`:
 - `FAST_MS` 100, `SLOW_MS` 1000, `LOADING_MS` 1000 (upstream `delayed_apply`,
   `delayed_apply_slow`, the load guard; `PreferencesVarietyDialog.py:938-944`, `:364-373`).
 - `Row(attr, ids, tab, kind, apply="fast", source="options", load=None, save=None,
@@ -16,11 +16,11 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
   `time`: `ids` is (the
   `QLineEdit`, the unit `QComboBox` whose item data is the unit in seconds: 1, 60, 3600,
   86400); `minimum` is the least number of seconds. `custom`: `load(binder, options)` sets
-  the widgets and `save(binder, options)` writes the option (review S14 FIX-86).
+  the widgets and `save(binder, options)` writes the option.
 - `TABLE` (the rows of the done tabs), `SENSITIVITY` (rows `(dependent id, controller ids,
   predicate)`; `predicate(values)` takes {controller id: its checked state} and returns the
-  dependent's enabled state), `DONE_TABS` (the notebook page ids whose controls are bound:
-  empty at `[7.2a1]`, `("effects_box",)` at `[7.2a2]`), `ADDED_OPTIONS` (empty).
+  dependent's enabled state), `DONE_TABS` (the notebook page ids whose controls are
+  bound), `ADDED_OPTIONS` (empty).
 - `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY)`: `find(id)` gives the widget
   (or `FolderChooser`) of an id. `load()`: a fresh `Options()` read, every row's widgets
   set, `evaluate()`; `loading` is True from the call until `LOADING_MS` later on
@@ -32,8 +32,8 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
   a newer post replaces the pending one; nothing is posted while `loading`. `cancel()`
   drops the pending apply; `close()` drops the pending apply and the load guard (`Shell.close`
   calls it); `flush()` runs a pending apply now, and `load()` starts with it. `options` is
-  the last `Options` read; `state` is a dict for the callables of `custom` rows. Kinds
-  from `[7.2a2] fix` (review S14 FIX-66, FIX-67): `part` (`find(ids[0])` has `load(value)`,
+  the last `Options` read; `state` is a dict for the callables of `custom` rows. Kind
+  `part` (`find(ids[0])` has `load(value)`,
   `save(current)` → the value to write, and `on_change`) in place of `folder`; a `custom`
   row's `load` and `save` take `(binder, options)`, its optional `after(binder, options)`
   runs after `reload_config`.
@@ -52,7 +52,7 @@ Interface the 7.2a suite fixes (DECLARED, red stage S13r).
   hide, `facade.trigger_download()`. Window close: hide and `trigger_download()` alone.
   Tab stops (KB-01): the tab bar is one; `notebook` and the pages are none
   (`QTabWidget.setFocusPolicy` also sets the policy of its focus proxy, the tab bar).
-- Wallpaper page (`[7.2a2]`): `wallpaper_auto_rotate` (`QCheckBox`),
+- Wallpaper page: `wallpaper_auto_rotate` (`QCheckBox`),
   `wallpaper_display_mode` (`QComboBox`, item data the mode id, text the title),
   `wallpaper_mode_description` (`QLabel`), one `QCheckBox` `filter_<name>` per
   `options.filters` entry, and the labels the manifest lists for the tab.
@@ -87,8 +87,8 @@ This module:
   `filters` (`for f in self.options.filters: f[0] = ...`,
   `variety/PreferencesVarietyDialog.py:1088-1089`). The option list stays the 57
   assignment targets (PO-01); a row of the table binds an `IN_PLACE` option with no row
-  in the file (ruled S12s FIX-51).
-- `OPEN_TABS` (review S14 FIX-77): the page ids whose controls are bound in part, outside
+  in the file.
+- `OPEN_TABS`: the page ids whose controls are bound in part, outside
   `DONE_TABS`. PFT-01 [empty_pages], PFC-01 [no_extra] and PFS-01 [done_tabs] accept
   widgets, rows and sensitivity rows on an open tab; PFC-01 [done_tabs] holds it apart
   from `DONE_TABS`.
@@ -98,19 +98,19 @@ This module:
 - `entries(done_tabs)`: the manifest entries and hand rows the trace expects of the dialog:
   those outside every tab, those of a done tab, and the page root of each other tab.
 - `filter_names(options)`: `{"filter_<name>": [the filter names]}` for the trace.
-  `repeated_names(options)` (7.2b): those and `add_menu_<name>`, the four names of
+  `repeated_names(options)`: those and `add_menu_<name>`, the four names of
   `ADD_FIXED` then the names of `Options.CONFIGURABLE_IMAGE_SOURCES`, sorted.
 - `sens_entries(done_tabs)`, `sens_failures(entries, find, drive=None)`: PFS-01.
-- 7.2b, the sources table: `ConfigSource`, `SOURCE_ROWS`, `ROW`, `SELECTIONS`,
+- The sources table: `ConfigSource`, `SOURCE_ROWS`, `ROW`, `SELECTIONS`,
   `MENU_ITEMS`, `source_fixture(monkeypatch, folder, downloaders=())`, `finder(dialog)`,
   `sources_view(dialog)`, `select_rows`, `selected_rows`, `table_rows`, `set_row_enabled`
   and `sources_driver(dialog, driven=None)`, each described at its definition.
-- 7.3 (TP-7.3; interface in `tests/qt/test_prefs_quotes.py` and
+- Quotes and fonts (interface in `tests/qt/test_prefs_quotes.py` and
   `tests/qt/test_font_control.py`): `QuoteJumble`, `QUOTE_SOURCES`, `FORTUNE`,
   `quote_names(jumble)`, `quote_fixture(rig)`, `repeated_names(options, jumble=None)` with
   the key `quote_source_<name>`, `value_labels(rows)`, `raw_option(conf, key)`,
   `plain(value)`, and the PFR-01
-  drivers `DRIVERS` with `PART_VALUES` (review S14 FIX-87; W2-SE2 N-9), each described at
+  drivers `DRIVERS` with `PART_VALUES`, each described at
   its definition.
 """
 
@@ -124,15 +124,13 @@ HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 OPTION_LIST = CLONE / "tests" / "qt" / "upstream_pref_options.txt"
 UI = "PreferencesVarietyDialog.ui"
 TOP = "preferences_variety_dialog"
-# TP-7.2a Behavior, Dialog: the titles in upstream order (`PreferencesVarietyDialog.ui:169`)
+# The page titles in upstream order (`PreferencesVarietyDialog.ui:169`)
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
-# `slideshow_box` left at `[8.1b1]`, `fetch_box` at `[8.1b2]`, `filtering_box` at `[8.2a1]`,
-# `customize_box` at `[8.2a2]`, the three static pages at `[8.2b]`
-STEP_8 = ()
+# Pages not yet bound; empty: every page is in `bindings.DONE_TABS`
+UNBOUND_TABS = ()
 IN_PLACE = {"filters": "effects_box"}
-# review S14 FIX-77: the page under construction. `[7.2b1]` and `[7.2b2]` bound controls of
-# General with `("general_tab_box",)` here; the page joined `bindings.DONE_TABS` at `[7.2b3]`.
+# Pages bound in part, outside `bindings.DONE_TABS`; empty: no page is under construction.
 OPEN_TABS = ()
 
 
@@ -223,8 +221,8 @@ def filter_names(options):
 
 
 def value_labels(rows):
-    """The names the A7 substitutions of the entries of `rows` allow with no entry of
-    their own: `<id>_value` per `GtkScale` (QSlider + value label) and, from TP-8.2,
+    """The names the widget substitutions of the entries of `rows` allow with no entry of
+    their own: `<id>_value` per `GtkScale` (QSlider + value label) and
     `<id>_browse` per `GtkFileChooserButton` (line edit + "Browse…" button)."""
     return ({row["id"] + "_value" for row in rows if row["class"] == "GtkScale"}
             | {row["id"] + "_browse" for row in rows if row["class"] == "GtkFileChooserButton"})
@@ -241,7 +239,7 @@ def repeated_names(options, jumble=None):
     names = filter_names(options)
     names["add_menu_<name>"] = list(ADD_FIXED) + sorted(
         s.get_source_name() for s in Options.CONFIGURABLE_IMAGE_SOURCES)
-    # 7.3: one check box per quote source of `facade.jumble`; none with no jumble
+    # one check box per quote source of `facade.jumble`; none with no jumble
     names["quote_source_<name>"] = [] if jumble is None else quote_names(jumble)
     return names
 
@@ -264,7 +262,7 @@ def sens_entries(done_tabs):
 def sens_failures(sens, find, drive=None):
     """One line per case of `sens` whose dependent's `isEnabled()` differs from the case
     after the controllers were set. A controller state that is no bool goes to
-    `drive(entry, controller, state)` (7.2b: `sources_driver`), which sets it and returns
+    `drive(entry, controller, state)` (e.g. `sources_driver`), which sets it and returns
     the id of the dependent to read, or None for the entry's id; with no `drive` such a
     state is one line itself."""
     out = []
@@ -285,7 +283,7 @@ def sens_failures(sens, find, drive=None):
     return out
 
 
-# ---- 7.2b: the sources fixture and the drivers of PFS-01 General (TP-7.2b, `[7.2b2]`) ----------
+# ---- the sources fixture and the drivers of PFS-01 General ----------------------------------------
 
 class ConfigSource:
     """A configurable image source of the fixture: the members the add menu, the sources
@@ -463,7 +461,7 @@ def sources_driver(dialog, driven=None):
     return drive
 
 
-# ---- 7.3: the quote sources fixture, the file's text and the PFR-01 drivers (TP-7.3) -----------
+# ---- the quote sources fixture, the file's text and the PFR-01 drivers -------------------------
 
 # (name, description) of the two fixture quote sources; the jumble also holds the real
 # `FortuneSource` class
@@ -572,7 +570,7 @@ def _drive_value(dialog, row, start):
     from PySide6.QtWidgets import QDoubleSpinBox
 
     widget, scale = dialog.find(row.ids[0]), getattr(row, "scale", 1)
-    if isinstance(widget, QDoubleSpinBox):  # TP-8.1 PB-01 [value_float]: a `float` option
+    if isinstance(widget, QDoubleSpinBox):  # PB-01 [value_float]: a `float` option
         assert widget.value() == float(start), (row.attr, widget.value(), start)
         widget.setValue(float(start) + 1.5)
         return float(start) + 1.5
@@ -592,7 +590,7 @@ def _drive_part(dialog, row, start):
     return PART_VALUES[row.attr]
 
 
-# PFR-01 from 7.3 (review S14 FIX-87; W2-SE2 N-9): one driver per kind. `DRIVERS[row.kind](
+# PFR-01: one driver per kind. `DRIVERS[row.kind](
 # dialog, row, start)` reads that the widgets of the row show `start`, the option's value
 # in the file, sets another value as a user change does, and returns the value the file is
 # to hold after the row's delay. The `part` driver loads `PART_VALUES[row.attr]` into the
@@ -601,8 +599,8 @@ DRIVERS = {"check": _drive_check, "combo": _drive_combo, "time": _drive_time,
            "text": _drive_text, "value": _drive_value, "part": _drive_part}
 
 
-# ---- 8.1: the Slideshow and Downloading pages (TP-8.1, `[8.1b]`) --------------------------------
-# Interface (DECLARED, red stage S3; `tests/qt/test_prefs_slideshow.py`,
+# ---- the Slideshow and Downloading pages ----------------------------------------------------------
+# Interface (`tests/qt/test_prefs_slideshow.py`,
 # `tests/qt/test_prefs_downloading.py`):
 # - `variety/qt/preferences/slideshow.py`: `screens()` → `[(name, width, height)]` over
 #   `QGuiApplication.screens()` in device pixels, read by the page at each load;
@@ -663,8 +661,8 @@ def refuse_access(monkeypatch, folder):
             path, mode, **kwargs))
 
 
-# ---- 8.2a: the form with `visible`, the Filtering and Customize pages (TP-8.2, `[8.2a]`) --------
-# Interface (DECLARED, red stage S7; `tests/qt/test_prefs_bindings.py` SN-01,
+# ---- the form with `visible`, the Filtering and Customize pages ---------------------------------
+# Interface (`tests/qt/test_prefs_bindings.py` SN-01,
 # `tests/qt/test_prefs_filtering.py`, `tests/qt/test_prefs_customize.py`):
 # - `bindings.VISIBILITY`: rows `(dependent id, controller ids, predicate)`, the shape of
 #   `SENSITIVITY`. `Binder(shell, find, table=None, sensitivity=None, caps=None,
@@ -735,8 +733,7 @@ def copyto_fixture(monkeypatch, state=COPYTO_OK):
 
 def file_answers(monkeypatch):
     """`_blocking.get_open_file` gives the next text of the returned list (`""`: the user
-    canceled). The function exists from `[8.2a2]` (review S8 F8-27): the replacement fails
-    where `_blocking` has none."""
+    canceled). The replacement fails where `_blocking` has no `get_open_file`."""
     from variety.qt import _blocking
 
     answers = []
@@ -749,8 +746,7 @@ def shown(dialog, name):
     """The explicit hide state of the one widget named `name` and of each parent up to its
     notebook page, on a dialog that is not shown: `isVisibleTo(<its page>)`. While the page
     is the current one this equals `isVisibleTo(dialog)`; the notebook hides every other
-    page, so there `isVisibleTo(dialog)` is False for every child (MEASURED S7,
-    `cr_scratch/step8_logs/S7/p_visible.out.txt`; TP-8.2 UNVERIFIED 1)."""
+    page, so there `isVisibleTo(dialog)` is False for every child."""
     from PySide6.QtWidgets import QWidget
 
     found = dialog.findChildren(QWidget, name)
@@ -774,8 +770,8 @@ def manifest_visibility():
     return [(v["line"], v["id"]) for v in _manifest()["visibility"]]
 
 
-# ---- 8.2b: the Tips, Changelog and Donate pages (TP-8.2, `[8.2b]`) ------------------------------
-# Interface (DECLARED, red stage S7; `tests/qt/test_prefs_static.py`):
+# ---- the Tips, Changelog and Donate pages ---------------------------------------------------------
+# Interface (`tests/qt/test_prefs_static.py`):
 # `variety/qt/preferences/static.py` with `build_tips`, `build_changelog`, `build_donate`
 # (`(dialog, page)` each) and `CHANGES`, the path of `data/ui/changes.txt`, read through
 # the module at each build. Each `GtkLinkButton` is a `LinkLabel` named by its Glade id
@@ -800,4 +796,4 @@ LINKS = {
     "linkbutton4": ("donate_box", PAYPAL, "Donate via PayPal")}
 BITCOIN = "bc1qgxlvmwe2pj5lvku6vm53edes3q7c3ykta7xyu4"  # `.ui:4383`
 TEXT_VIEWS = {"textview1": "tips_and_tricks_box", "textview2": "changelog_box"}
-SCROLLED_82 = ("tips_scrolled_window", "changes_scrolled_window")  # waiver rows, `[8.2b]`
+SCROLLED_82 = ("tips_scrolled_window", "changes_scrolled_window")  # waiver rows

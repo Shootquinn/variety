@@ -1,11 +1,11 @@
-"""MD-01..MD-13: image metadata on pyexiv2 (TP-2.4a; plan header rules 6-7).
+"""MD-01..MD-13: image metadata on pyexiv2.
 
 Every case works on a `tmp_path` copy of `tests/test.jpg` (no sidecar unless
 the row says so), `tests/test.svg` or `tests/fake_image.jpg`; no tracked file
 is opened for write. Imports of `variety.core.metadata` are inside the cases
 so a missing module fails each one.
 
-Declared API (2.4a red stage; frozen at the suite review):
+API under test:
 `variety.core.metadata.read(path) -> dict` (raises on any failure; `Util`
 falls back to the JSON sidecar), `write(path, info) -> bool` (False and an
 ERROR log on failure, temp file removed), `get_rating(path)`,
@@ -76,7 +76,7 @@ def _copy(src, dest_dir, name=None):
 
 
 def _jpg(tmp_path, sub="img"):
-    """Rule 6: a copy of test.jpg without its sidecar."""
+    """A copy of test.jpg without its sidecar; no tracked file is written."""
     return _copy(TEST_JPG, tmp_path / sub)
 
 
@@ -218,7 +218,7 @@ def test_md07_rating(tmp_path, case):
 
 
 def test_md08_delegate_signatures():
-    """MD-08 (INV): the 4 metadata functions keep their upstream signatures (NR-6)."""
+    """MD-08 (invariant): the 4 metadata functions keep their upstream signatures."""
     got = {n: str(inspect.signature(getattr(Util, n)))
            for n in ("read_metadata", "write_metadata", "get_rating", "set_rating")}
     assert got == {
@@ -255,7 +255,7 @@ def test_md09_concurrent_reads(tmp_path):
 
 @pytest.mark.parametrize("layer", ["core", "util"])
 def test_md10_open_target(tmp_path, caplog, layer):
-    """MD-10 (UNV-4): target held open: [core] write False, logged, target unchanged, no other file;
+    """MD-10: target held open: [core] write False, logged, target unchanged, no other file;
     [util] upstream fallback: True and the sidecar in tmp_path."""
     jpg = _jpg(tmp_path)
     before = Path(jpg).read_bytes()
@@ -281,7 +281,7 @@ def test_md10_open_target(tmp_path, caplog, layer):
 
 
 def test_md11_description_read_order(tmp_path):
-    """MD-11 (CR-1): first non-empty of COM, ImageDescription, UserComment, (XPComment), Caption,
+    """MD-11: first non-empty of COM, ImageDescription, UserComment, (XPComment), Caption,
     Xmp.dc.description; each deletion exposes the next target."""
     jpg = _jpg(tmp_path)
     _pyexiv2_set(jpg, comment="",
@@ -301,7 +301,7 @@ def test_md11_description_read_order(tmp_path):
     assert all(type(s) is str for s in steps), steps
 
 
-# ------------------------------------------------------------ description None vs "" on write (S16)
+# ------------------------------------------------------------ description None vs "" on write
 
 DESC = "проба2 проба2"
 _DESC_TAGS = ("Exif.Image.ImageDescription", "Exif.Photo.UserComment",
@@ -323,7 +323,7 @@ def _description_targets(path):
 
 @pytest.mark.parametrize("case", ["none", "empty"])
 def test_md12_description_none_vs_empty(tmp_path, case):
-    """MD-12 (S16): `description: None` clears COM only (GExiv2 `clear_comment`); `""` deletes the five targets."""
+    """MD-12: `description: None` clears COM only (GExiv2 `clear_comment`); `""` deletes the five targets."""
     jpg = _jpg(tmp_path)
     assert Util.write_metadata(jpg, {"description": None if case == "none" else ""}) is True
     assert not os.path.exists(jpg + ".metadata.json")
@@ -340,12 +340,12 @@ def test_md12_description_none_vs_empty(tmp_path, case):
         assert Util.read_metadata(jpg)["description"] is None
 
 
-# ------------------------------------------------------------ held target: bounded replace retry (S29)
+# ------------------------------------------------------------ held target: bounded replace retry
 
 
 @pytest.mark.parametrize("case", ["released", "held"])
 def test_md13_replace_retry(tmp_path, monkeypatch, case):
-    """MD-13 (S29, F8-83): a target held open by another handle. [released]: the hold ends after the
+    """MD-13: a target held open by another handle. [released]: the hold ends after the
     first replace, `set_rating` returns after 2 replace calls; [held]: the hold stays, `PermissionError`
     after `_REPLACE_TRIES` calls, file bytes unchanged, no temp file left."""
     from variety.core import metadata

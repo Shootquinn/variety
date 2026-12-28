@@ -1,6 +1,6 @@
-r"""CU-01: M5, `Util.collapseuser` with a native Windows home (TP-4.1a; D-13-1/2; W2-SE2 N-6).
+r"""CU-01: `Util.collapseuser` with a native Windows home.
 
-Behavior under test (`[4.1a] M5`): the pattern is `^` + the home split on `/` and `\`, each
+Behavior under test: the pattern is `^` + the home split on `/` and `\`, each
 part `re.escape`d, joined by `[\\/]`, then `([\\/])`; the match is replaced by `~` + the
 matched separator. A path equal to the home, or one whose prefix only resembles it, comes
 back unchanged (upstream requires the separator after the home).
@@ -29,7 +29,7 @@ CASES = {
 
 @pytest.mark.parametrize("case", list(CASES))
 def test_cu01_collapseuser_native_home(case, monkeypatch):
-    """CU-01 (RED-B: every case raises `re.error` on the unescaped native home today)."""
+    """CU-01: each case collapses as listed (an unescaped native home raises `re.error`)."""
     home, pairs = CASES[case]
     monkeypatch.setenv("USERPROFILE", home)
     monkeypatch.setenv("HOME", home)

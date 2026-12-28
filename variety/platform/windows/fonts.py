@@ -1,4 +1,4 @@
-r"""Windows `find_font_file` (TP-6.1a, `[6.1a]`; gameplan 6.1; probe 6c).
+r"""Windows `find_font_file`.
 
 `find_font_file(family, weight, style)`: `family` passes through `fontspec.windows_family`
 (`serif` → Times New Roman, `sans` → Segoe UI, `monospace` → Consolas). Candidates come from
@@ -15,7 +15,8 @@ A hive whose `Fonts` key is absent (`FileNotFoundError` from `OpenKey`) is skipp
 (Windows creates the HKCU key only for a per-user font). Any other registry `OSError` → one
 WARNING and None at once. `EnumValue` raising `OSError` ends that hive's list. Never raises.
 
-`winreg` and `os.path.isfile` are read through their modules at call time (rule 11).
+`winreg` and `os.path.isfile` are read through their modules at call time, so tests replace
+them by attribute.
 """
 
 import logging

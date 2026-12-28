@@ -1,7 +1,6 @@
-"""GM-01..GM-05, GW-01: the Glade manifest, its hand file and the waiver file (TP-7.1c;
-gameplan 7.1; SURVEY §5; standard part C; W2-SE1 F-9, F-10).
+"""GM-01..GM-05, GW-01: the Glade manifest, its hand file and the waiver file.
 
-Interface this suite fixes (DECLARED, red stage S7).
+Interface:
 - `py scripts\\qt\\glade_manifest.py [--check] [--manifest PATH] [--hand PATH]` reads the seven
   live `.ui` files of `variety/data/ui/` (`FILES`; `AddFlickrDialog.ui` is not read) and the
   hand file `tests/qt/glade_manifest_hand.json`, and writes `tests/qt/glade_manifest.json`.
@@ -14,7 +13,7 @@ Interface this suite fixes (DECLARED, red stage S7).
   `<signal>` element and `"name"` for a method `on_<id>_<signal>` of the dialog class, which
   `variety_lib/Builder.py:265-299` connects by name), `label`, `tooltip` (text or markup, null
   without one), `has_tooltip_only`, `tab_label` (true for the 11 objects under
-  `<child type="tab">` of the notebook, S8).
+  `<child type="tab">` of the notebook).
 - `sensitivity`: one entry per live `set_sensitive` call of `PreferencesVarietyDialog.py`:
   `line`, `id` (the dependent), `kind` (`widget`, `menu_item`, `folder_chooser`),
   `controllers` (`{controller id: [its states]}`, at least one id that is a manifest or hand
@@ -26,9 +25,9 @@ Interface this suite fixes (DECLARED, red stage S7).
   `source` (`<path from the clone>:<line>` or `:<first>-<last>`) and `symbol`, a text the
   source file holds inside those lines; a `repeated` row also carries `pattern` (with
   `<name>`) and `count_source`. `excluded_sites`: `{"site": "<path>:<line>", "reason"}`.
-- `tests/qt/glade_waivers.csv`: columns `Glade id,reason,NR-4 clause,approver,sub-task`. An id
-  is a manifest id, a hand id, an `id` of `tests/qt/indicator_menu_spec.json` (the tray menu,
-  S8) or `variety/qt/<file>:<line>:<call>`, the id of one finding of the boundary scans
+- `tests/qt/glade_waivers.csv`: columns `Glade id,reason,clause,approver,sub-task`. An id
+  is a manifest id, a hand id, an `id` of `tests/qt/indicator_menu_spec.json` (the tray menu)
+  or `variety/qt/<file>:<line>:<call>`, the id of one finding of the boundary scans
   (`tests/core/test_qt_boundary.py` `waivable`; the one copy of the pattern is `WAIVER_ID`
   there).
 """
@@ -58,33 +57,33 @@ TRAY_SPEC = CLONE / "tests" / "qt" / "indicator_menu_spec.json"
 UI = CLONE / "variety" / "data" / "ui"
 QT = CLONE / "variety" / "qt"
 PREFS_UI = "PreferencesVarietyDialog.ui"
-# The GTK sources are read through `upstream_text` (plan rule 24; TP-8.4, `[8.4a]`): the
-# files of `tests/checks/gtk_removal_list.txt` leave the tree at `[8.4b]`.
+# The GTK sources are read through `upstream_text`: the files of
+# `tests/checks/gtk_removal_list.txt` are no longer in the tree.
 PREFS = "variety/PreferencesVarietyDialog.py"
 REMOVAL_LIST = CLONE / "tests" / "checks" / "gtk_removal_list.txt"
 FILES = {"AboutVarietyDialog.ui": 3, "WelcomeDialog.ui": 10, "PrivacyNoticeDialog.ui": 10,
          "AddConfigurableDialog.ui": 14, "AddWallhavenDialog.ui": 17,
-         "EditFavoriteOperationsDialog.ui": 13, PREFS_UI: 306}  # ids per file, MEASURED S1
+         "EditFavoriteOperationsDialog.ui": 13, PREFS_UI: 306}  # ids per file
 PAGES = ["general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
          "fetch_box", "filtering_box", "customize_box", "tips_and_tricks_box", "changelog_box",
          "donate_box"]
 TAB_LABELS = ["general_tab_label", "effects_tab_label", "quotes_label", "clock_label",
               "slideshow_box_label", "fetch_tab_label", "filtering_tab_label",
               "customize_tab_label", "tips_and_tricks_tab_label", "changelog_label",
-              "donate_tab_label"]  # the objects under `<child type="tab">`, tabs 0-10 (S8 FIX-4)
-NO_ID = {"PrivacyNoticeDialog.ui": 4, "AddWallhavenDialog.ui": 4, PREFS_UI: 8}  # MEASURED S8
+              "donate_tab_label"]  # the objects under `<child type="tab">`, tabs 0-10
+NO_ID = {"PrivacyNoticeDialog.ui": 4, "AddWallhavenDialog.ui": 4, PREFS_UI: 8}  # objects without an id
 BY_NAME = ("AddConfigurableDialog.ui", "AddWallhavenDialog.ui",
            "EditFavoriteOperationsDialog.ui")  # `on_btn_ok_clicked`, `on_btn_cancel_clicked`
 DIALOG_MODULES = ["AboutVarietyDialog.py", "WelcomeDialog.py", "PrivacyNoticeDialog.py",
                   "AddConfigurableDialog.py", "AddWallhavenDialog.py",
                   "EditFavoriteOperationsDialog.py", "AbstractAddByQueryDialog.py",
                   "FolderChooser.py", "PreferencesVarietyDialog.py"]
-SITES = 21  # MEASURED S8: 17 call lines in `PreferencesVarietyDialog.py`, 4 in `FolderChooser.py`
+SITES = 21  # 17 call lines in `PreferencesVarietyDialog.py`, 4 in `FolderChooser.py`
 SENSITIVE = [466, 504, 797, 805, 807, 816, 829, 832, 1167, 1168, 1171, 1174, 1179, 1182, 1183,
              1186, 1189, 1192, 1222, 1247, 1248, 1252, 1255]  # 23 live calls; `:1224` a comment
 VISIBLE = [121, 313, 328, 1239, 1242, 1261, 1264, 1265, 1266, 1267, 1269, 1270, 1271]
 KINDS = {466: "menu_item", 504: "menu_item", 1247: "folder_chooser"}
-COLUMNS = ["Glade id", "reason", "NR-4 clause", "approver", "sub-task"]
+COLUMNS = ["Glade id", "reason", "clause", "approver", "sub-task"]
 GET_ACTIVE = re.compile(r"^self\.ui\.(\w+)\.get_active\(\)$")
 SOURCE = re.compile(r"^(.+):(\d+)(?:-(\d+))?$")
 
@@ -147,13 +146,13 @@ def test_gm02_counts(case):
     """GM-02 [ids] ids per file 3, 10, 10, 14, 17, 13, 306 (373), no id twice in a file, every
     entry with a line and a class; [tabs] the 11 pages in order, each its own tab;
     `status_message` has tab null, `filters_grid` tab 1; the 11 tab labels carry `tab_label`
-    true with tabs 0-10 in order and no other entry carries it (S8 FIX-4); [signals] 87
+    true with tabs 0-10 in order and no other entry carries it; [signals] 87
     `<signal>` handlers with
     28 handler names in Preferences, 1 in the six dialogs (`reset`), `on_btn_ok_clicked` and
     `on_btn_cancel_clicked` by name in the two add dialogs and Edit Favorite Operations;
     [tooltips] Preferences: 11 entries with tooltip text, 8 with `has_tooltip_only`, each a
     `GtkLinkButton`; the six small dialogs: 1 entry with tooltip text, in
-    `PrivacyNoticeDialog.ui` (S8 FIX-7)."""
+    `PrivacyNoticeDialog.ui`."""
     entries = _json(MANIFEST)["entries"]
     prefs = [e for e in entries if e["file"] == PREFS_UI]
     by_id = {e["id"]: e for e in prefs}
@@ -250,7 +249,7 @@ def test_gm04_hand_rows(case):
     `FolderChooser`s, the two `repeated` checkbox rows, the add and remove menus and, per
     `.ui` file, as many rows citing it as it holds `<object>` elements without an id, counted
     here by `xml.etree` (4 Privacy Notice, 4 Add Wallhaven, 8 Preferences, 0 in the other
-    four; S8 FIX-3), plus the About Close button and license label. [sites] every
+    four), plus the About Close button and license label. [sites] every
     `Gtk.<Class>(` and `FolderChooser(` call of the nine dialog modules (exactly 21) lies in
     a hand row's span or in `excluded_sites`, each with a reason; control: the hand file
     without its first `FolderChooser` row → that site is named."""
@@ -304,7 +303,7 @@ def test_gm05_state_lists(case):
     file, and cases that hold every combination of its controllers' states once. For the 15
     entries whose expression is `self.ui.<X>.get_active()` (`:816` and the 14 of
     `:1167`-`:1252`), `X` is a controller; where it is the only one, each case's `enabled`
-    equals `when[X]` (S8 FIX-6). [visibility] the list equals the AST's 13
+    equals `when[X]`. [visibility] the list equals the AST's 13
     `set_visible` calls."""
     manifest = _json(MANIFEST)
     if case == "visibility":
@@ -361,7 +360,7 @@ def waiver_rows(path=WAIVERS):
 
 def stale_code_rows(path=WAIVERS, root=QT):
     """The `variety/qt/<file>:<line>:<call>` ids of the waiver file that waive no finding of
-    the boundary scans over `root` (QB-03, QB-04; QB-05 from `[7.1e]`)."""
+    the boundary scans over `root` (QB-03, QB-04, QB-05)."""
     findings = boundary.waivable(root)
     out = []
     for row in waiver_rows(path)[1]:
@@ -375,7 +374,7 @@ def stale_code_rows(path=WAIVERS, root=QT):
 def test_gw01_waiver_file(case, tmp_path):
     """GW-01 [rows] the header is the five columns; every row has all five fields; every id
     is a manifest id, a hand id, an `id` of the tray-menu spec
-    (`tests/qt/indicator_menu_spec.json`; `scroll_tip` is one, S8 FIX-10) or a
+    (`tests/qt/indicator_menu_spec.json`; `scroll_tip` is one) or a
     `variety/qt/<file>:<line>:<call>` id (`boundary.WAIVER_ID`); `scroll_tip` is present.
     [stale] no code row of the committed file is stale; control: a copy with a row
     for `variety/qt/tray.py:1:resize`, a line that holds no such call → that id is named."""

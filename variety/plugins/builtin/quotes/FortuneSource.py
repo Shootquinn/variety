@@ -46,7 +46,7 @@ class FortuneSource(IQuoteSource):
         return False
 
     def get_random(self):
-        # port (TP-7.3 FT-01; N-2): the path `Platform.tool_path("fortune")` gives; no tool,
+        # port: the path `Platform.tool_path("fortune")` gives; no tool,
         # no quote
         tool = Util.tool_path("fortune")
         if tool is None:

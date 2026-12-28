@@ -35,7 +35,7 @@ class Options:
     IMAGE_SOURCES = []  # set by VarietyWindow at start
     CONFIGURABLE_IMAGE_SOURCES = []  # set by VarietyWindow at start
     CONFIGURABLE_IMAGE_SOURCES_MAP = {}  # set by VarietyWindow at start
-    # Host state (W2-SE1 F-4, TP-6.1b): a callable returning the platform's `known_folders()`;
+    # Host state: a callable returning the platform's `known_folders()`;
     # `variety.host.run` sets it and restores it on return; tests set it in the autouse
     # fixture `options_folders_provider` (`tests/_harness/plugin.py`)
     folders_provider = None
@@ -703,7 +703,7 @@ class Options:
 
         self.icon = "Light"
 
-        # Text size of the Qt windows and menus (TP-7.1e; [Q-20]): follow the OS setting,
+        # Text size of the Qt windows and menus: follow the OS setting,
         # or use the program's own percent (100..TEXT_SCALE_MAX * 100)
         self.text_size_system = True
         self.text_size_percent = 100

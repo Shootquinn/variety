@@ -1,4 +1,4 @@
-"""The Customize page of Preferences (TP-8.2, `[8.2a2]`;
+"""The Customize page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:3386-3889`; upstream
 `variety/PreferencesVarietyDialog.py:152-185` load, `:990-1029` apply, `:1226-1296` the
 handlers).
@@ -7,7 +7,7 @@ handlers).
 in a `page.indented()` column:
 - `label66` (Indicator Icon): `label71` with `icon` (the nine entries of `ICON_TEXTS`;
   `bindings.ICON_ROW`), then `icon_chooser`, a `QLineEdit` with the button
-  `icon_chooser_browse` (GtkFileChooserButton, A7): the button asks
+  `icon_chooser_browse` (GtkFileChooserButton): the button asks
   `_blocking.get_open_file(<the window>, "Select an icon", <the folder of the text>,
   IMAGES)` and puts a picked path in the line; `""` changes nothing. A change of the line's
   text posts the apply. The two are the `dependents()` of the part `icon_chooser`
@@ -16,10 +16,10 @@ in a `page.indented()` column:
   `bindings.FAVOPS_ROW`) and `edit_favorites_operations`, shown at index
   `bindings.FAVOPS_CUSTOM` (`:1242`): a click runs `EditFavoriteOperationsDialog` through
   `Shell.run_modal` with the held list as `a:b` lines; OK parses the text as upstream
-  (`:1232-1234`), holds the list and posts the apply. Declared difference EF-1: Cancel posts
-  no apply (upstream posts one after every run, `:1236`);
+  (`:1232-1234`), holds the list and posts the apply. Difference from upstream: Cancel
+  posts no apply (upstream posts one after every run, `:1236`);
 - `label10` (Login & Lock Screen Support): `change_lock_screen_box`, hidden by its
-  `VISIBILITY` row on a platform whose `capabilities().lock_screen` is False (LK-1; C9);
+  `VISIBILITY` row on a platform whose `capabilities().lock_screen` is False;
   `copyto_enabled`; `label26` with `copyto_folder_chooser` (a `FolderButton` under a
   `CopyToChooser`, the part of the ids `folder_chooser_copyto` and
   `copyto_folder_chooser`; `bindings.COPYTO_ROW`), `copyto_use_default` (sets the engine's
@@ -33,23 +33,23 @@ The enabled and visible states are rows of `bindings.SENSITIVITY` and `bindings.
 (`:1258-1263`). It is read through this module at each call, so a test and the capture rig
 replace it. `under_encrypted` keeps the upstream expression, `Util.is_home_encrypted()` and
 `folder.startswith(home + "/")`: on Windows `is_home_encrypted()` is True and no path starts
-with `home + "/"`, so the note stays hidden (HE-1). `can_read` keeps `st_mode | S_IROTH`,
-which is never zero (INV-DEFECT). A folder that does not exist gives `(False, False, True)`:
-the port's chooser can hold a folder that is gone.
+with `home + "/"`, so the note stays hidden. `can_read` keeps `st_mode | S_IROTH`,
+which is never zero (an upstream defect). A folder that does not exist gives
+`(False, False, True)`: the port's chooser can hold a folder that is gone.
 
 `CopyToChooser(button, default)` is a `FolderChooser` that is also a controller and a
 dependent of the form: `state()` gives the chooser, `dependents()` its button,
 `is_default()` whether the folder is `default()` (the engine's default folder) and `read()`
-the held triple. The chooser calls `copyto_state(folder)` at two places (review S17r-9;
-W2-SE1 F-5): in `set_folder` (the load, a chosen folder, `copyto_use_default`) and in
-`refresh()`, which the fix handler calls once after its command. A form evaluation reads the
-held triple and touches no file. The page sets its `on_change`: the form is evaluated again
-and the apply posted (upstream `on_copyto_changed`, `:1250-1272`).
+the held triple. The chooser calls `copyto_state(folder)` at two places: in `set_folder`
+(the load, a chosen folder, `copyto_use_default`) and in `refresh()`, which the fix handler
+calls once after its command. A form evaluation reads the held triple and touches no file.
+The page sets its `on_change`: the form is evaluated again and the apply posted
+(upstream `on_copyto_changed`, `:1250-1272`).
 
 `copyto_fix_permissions` (upstream `:1278-1296`): `Util.superuser_exec("chmod", mode,
 folder)` with `a+`, `r` when the held triple says the folder cannot be read and `w` when it
 cannot be written; then `refresh()` and `on_change`. `PlatformUnsupported` (the `win32`
-branch of `superuser_exec`; review S17r-10; W2-SE1 F-7) gives one WARNING without a
+branch of `superuser_exec`) gives one WARNING without a
 traceback and a notification that names the folder's Properties window. Another failure
 gives one notification whose text names `sudo chmod` (upstream `:1290-1294`).
 """
@@ -193,7 +193,7 @@ def build(dialog, page):
     line.setAccessibleName(_(ICON_TITLE))
     browse = button("Browse…", "icon_chooser_browse", icon_row)
     # the spare width goes to the line while it shows and to the trailing stretch while it
-    # is hidden, so `icon` keeps one x and one width in every state (review S13 F8-32)
+    # is hidden, so `icon` keeps one x and one width in every state
     icon_row.setStretchFactor(line, 1)
     icon_row.addStretch(0)
     dialog.parts["icon_chooser"] = IconFile(line, browse)

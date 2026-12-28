@@ -1,4 +1,4 @@
-"""FO-01: `favorites_operations` split at the last colon (TP-5.4a commit 1, M4; survey §9.2).
+"""FO-01: `favorites_operations` split at the last colon.
 `Options.py:166` splits each `folder:op` pair on every colon, so a drive letter splits."""
 
 import pytest

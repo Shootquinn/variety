@@ -1,10 +1,10 @@
-r"""WL-01, WL-02: live set and read-back on this host (TP-4.1c; `live_windows`, --run-live).
+r"""WL-01, WL-02: live set and read-back on this host (`live_windows`, --run-live).
 
 Each case runs inside `desktop_state` (tests/live/conftest.py), which captures the desktop
 before any change, snapshots it to disk, restores it in teardown and verifies with types.
-`WindowsPlatform()` is built directly (rule 12). The read-back path goes through
+`WindowsPlatform()` is built directly. The read-back path goes through
 `_read_wallpaper` (SPI_GETDESKWALLPAPER); style and tile through `winreg.QueryValueEx`.
-[spanned] checks the registry write of 22, not what Windows does with it (FC-1, FC-24).
+[spanned] checks the registry write of 22, not what Windows does with it.
 """
 
 import json
@@ -56,7 +56,7 @@ def test_wl01_set_and_read_back(mode, desktop_state, tmp_path):
 
 def test_wl02_zero_set_captured_state(desktop_state, tmp_path):
     """WL-02 (zero): set the captured path with the mode whose JSON pair equals the captured
-    pair (`scaled` for this host's 6/0, probe 3b), or `os` when none matches → read-back and
+    pair (`scaled` for a host at 6/0), or `os` when none matches → read-back and
     registry equal the captured state."""
     from tests.live._desktop_state import compare_readback
 

@@ -1,4 +1,4 @@
-"""H-07: network guard (Step Details, Network guard; S1 D-7; RFC 5737).
+"""Network guard (test addresses per RFC 5737).
 
 Each case asserts guard_installed() before touching a socket, so without the
 guard the case fails before any real connection is attempted.
@@ -13,7 +13,7 @@ from tests.harness._support import PLUGIN, harness, pytester_env
 
 
 def _getaddrinfo(violations):
-    # DNS on its own is traffic (S1 D-7, S5 FIX-3): a connect-only guard lets
+    # DNS on its own is traffic: a connect-only guard lets
     # this out.
     with pytest.raises(violations.NetworkBlocked):
         socket.getaddrinfo("example.com", 80)
@@ -68,8 +68,8 @@ def test_guard(expect_violation, case, blocked):
         case(violations)
 
 
-# ---------------------------------------------------------------- H-15
-# --run-network is a per-item opt-in (SE F-5). Inner tests only read guard and
+# ---------------------------------------------------------------- network opt-in
+# --run-network is a per-item opt-in. Inner tests only read guard and
 # environment state; none opens a socket, so a broken plugin cannot reach the
 # network from these cases.
 
@@ -122,7 +122,7 @@ _OPT_IN_CASES = {
 
 @pytest.mark.parametrize("case", list(_OPT_IN_CASES))
 def test_network_opt_in(pytester, monkeypatch, case):
-    """H-15: the guard is lifted, and PIP_NO_INDEX removed, only for the call
+    """The guard is lifted, and PIP_NO_INDEX removed, only for the call
     of an item marked `network` under --run-network; both return after it."""
     pytester_env(monkeypatch)
     monkeypatch.delenv("PIP_NO_INDEX", raising=False)

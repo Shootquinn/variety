@@ -1,5 +1,5 @@
-"""SRC-01, AM-01: the sources table and the add and remove menus of the General page (TP-7.2b,
-`[7.2b2]`; `variety/data/ui/PreferencesVarietyDialog.ui:105-116` `sources_model` and its three
+"""SRC-01, AM-01: the sources table and the add and remove menus of the General page
+(`variety/data/ui/PreferencesVarietyDialog.ui:105-116` `sources_model` and its three
 `delayed_apply` signals, `:430` `sources`, `:503-580` the five buttons; upstream
 `variety/PreferencesVarietyDialog.py:289-295` load, `:402-472` add menu, `:474-508` remove
 menu, `:510-541` toggle and the refresher rule, `:608-667` the image and folder pickers,
@@ -7,11 +7,10 @@ menu, `:510-541` toggle and the refresher rule, `:608-667` the image and folder 
 edit, open folder and use, `:792-839` selection and the row forms, `:890-896`, `:919-924`
 the add dialogs, `:966-976` the write; `variety/platform/base.py:254` `open_path`;
 `variety/VarietyWindow.py:2019-2027` at `07dab4c`). Every dialog is built by
-`_builder.build_prefs` on a profile under `tmp_path` and shown offscreen alone (harness rules
-16-18). The file's `[sources]` section and the three configurable sources come from
-`_prefs.source_fixture`.
+`_builder.build_prefs` on a profile under `tmp_path` and shown offscreen alone. The file's
+`[sources]` section and the three configurable sources come from `_prefs.source_fixture`.
 
-Interface this suite fixes (DECLARED, red stage S13c), on top of `tests/qt/_prefs.py` and
+Interface this suite fixes, on top of `tests/qt/_prefs.py` and
 `tests/qt/test_prefs_general.py`:
 - `sources`: a `QAbstractItemView` on `general_tab_box` over a model of three columns with
   the header texts Enabled, Type, Location. One row per `options.sources` entry whose type
@@ -20,8 +19,8 @@ Interface this suite fixes (DECLARED, red stage S13c), on top of `tests/qt/_pref
   column 2 the location, or `Texts.SOURCES[type][1]` for a type of `Texts.SOURCES`. Whole
   rows are selected, several at a time. `tabKeyNavigation()` is False. A load clears the
   selection. An entry of any other type is kept and written back after the rows.
-- `bindings.TABLE` holds one `part` row `sources` on `general_tab_box`, `fast` (review S14
-  FIX-79); the part's `save` writes the rows in table order (a `Texts.SOURCES` type with
+- `bindings.TABLE` holds one `part` row `sources` on `general_tab_box`, `fast`; the part's
+  `save` writes the rows in table order (a `Texts.SOURCES` type with
   `Texts.SOURCES[type][0]`), then the kept entries. A user change of a check cell, a row
   added, a row removed and a location edited each post the apply (`FAST_MS`).
 - A check cell set on for the type of a refresher of `Options.SIMPLE_DOWNLOADERS`: with
@@ -43,7 +42,7 @@ Interface this suite fixes (DECLARED, red stage S13c), on top of `tests/qt/_pref
   row's location. `AddWallhavenDialog` takes the stored key,
   `facade.options.wallhaven_api_key`, and writes nothing; after a valid run its opener
   calls `Binder.write("wallhaven_api_key", <the dialog's api_key>)`: one `Options.write`
-  on the GUI thread, then one `facade.reload_config()` (review S14 FIX-73, FIX-80). A link
+  on the GUI thread, then one `facade.reload_config()`. A link
   of either add dialog goes out through the Preferences dialog's `link_activated`.
 - `add_button.menu()`: a `QMenu` `add_menu`, a child of the button, with `toolTipsVisible()`;
   entries `add_menu_<name>` in the order Images, Folders, Sequential Albums (order by
@@ -55,7 +54,7 @@ Interface this suite fixes (DECLARED, red stage S13c), on top of `tests/qt/_pref
   "Add Images", <folder>, <filter with the six upstream patterns>)`; the files that are
   images go to `add_sources("image", ...)`. Folders and the two album entries:
   `_blocking.get_existing_directory(<dialog>, <the upstream title>, <folder>)`, one folder a
-  pick (DECLARED difference: upstream's chooser takes several). A configurable entry opens
+  pick (upstream's chooser takes several). A configurable entry opens
   the add dialog of that source; a valid run calls `add_sources(type, [final query])`.
 - `remove_sources.menu()`: a `QMenu` `remove_menu`, a child of the button, with
   `remove_menu_keep_files` and `remove_menu_delete_files`, texts in the singular with one
@@ -70,7 +69,7 @@ Interface this suite fixes (DECLARED, red stage S13c), on top of `tests/qt/_pref
   type and location equal the source's is the selection. `Shell.show_preferences(
   focus_current=True)` calls it with `facade.get_source()`; for None it calls
   `facade.show_notification("Current wallpaper is not in the image sources")` and shows no
-  dialog (review S14 FIX-83).
+  dialog.
 """
 
 import os
@@ -214,14 +213,14 @@ class _Refresher:
                                   "open_folder", "use", "remove", "add_dedupe", "focus",
                                   "refresh"])
 def test_src01_sources_table(case, make, tmp_path, monkeypatch):
-    """SRC-01 (RED-B). [load] the seven supported rows of the fixture file in order with
+    """SRC-01. [load] the seven supported rows of the fixture file in order with
     their flags, types and Location texts, the three header texts, no selection and the
-    four buttons disabled; the header does not highlight its sections (review S18 FIX-114)
+    four buttons disabled; the header does not highlight its sections
     and each cell's size hint is the base delegate's, wider by
-    2 x (`PM_FocusFrameHMargin` + 1) (FIX-113, branch S of M-5); shown at 640 x 312 the
-    table keeps its header and three rows (review S16 FIX-94) and no cell is painted cut
+    2 x (`PM_FocusFrameHMargin` + 1); shown at 640 x 312 the
+    table keeps its header and three rows and no cell is painted cut
     (`_cells_clipped` of the capture script, with its two controls under the application
-    style and `windows11`; review S18 FIX-109); an apply with nothing changed writes the
+    style and `windows11`); an apply with nothing changed writes the
     seven rows and then the entry of the unsupported type; Zero: a file with an empty
     `[sources]` section and
     `Options.parse_autosources` replaced (it appends `favorites` and `fetched` to any
@@ -237,7 +236,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     on a folder row opens nothing; `edit_source` with the row selected opens the dialog
     again and Cancel changes nothing. [edit_wallhaven] `edit_source` on the `wallhaven` row
     → one `add_wallhaven_dialog` with `mountains` in `query` and the engine options' key in
-    `apikey`; Cancel → no write. Opened again (review S14 FIX-80): a link of the dialog →
+    `apikey`; Cancel → no write. Opened again: a link of the dialog →
     one `open_url` on the platform; a new key and `peaks` typed, `btn_ok` → `validate` got
     the typed key, the dialog closes, one `Options.write` on the main thread holds the key,
     one `reload_config`, the row reads `peaks`; the row's apply is a second write 100 ms
@@ -249,7 +248,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     refresher downloader of the type `online`, `change_enabled` False and 600 s in the
     file, the disabled `online` row selected, Use → `change_enabled` checked, the interval
     shows 2 minutes, one `show_notification`, and a second write holds True, 120 and
-    `online` as the one enabled supported row (review S14 FIX-82).
+    `online` as the one enabled supported row.
     [remove] two removable rows
     selected, `remove_menu_keep_files` → both gone, no `delete_files_of_source`, one write;
     the `online` row selected, `remove_menu_delete_files` → one `delete_files_of_source`
@@ -261,7 +260,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
     page is current and the row of `facade.get_source()` is the selection, for a folder
     source, a source whose enabled flag differs and the favorites source; `get_source()`
     None with the dialog hidden → one `show_notification` with the upstream text and the
-    dialog stays hidden (FIX-83; upstream `VarietyWindow.py:2019-2023` at `07dab4c`).
+    dialog stays hidden (upstream `VarietyWindow.py:2019-2023` at `07dab4c`).
     [refresh] a load clears the
     selection and disables the four buttons; 20 loads → the same row count and the same
     number of widgets in `QApplication.allWidgets()`."""
@@ -295,7 +294,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
             rig.shell.show_preferences(focus_current=True)
             shown = [c for c in rig.engine.calls if c[0] == "show_notification"]
             assert len(asked) == 4 and [c[1][0] for c in shown] == [NOT_A_SOURCE], shown
-            assert dialog.isVisible() is False  # review S14 FIX-83: no dialog for no source
+            assert dialog.isVisible() is False  # no dialog for no source
             return
         writes = _prefs.count_writes(monkeypatch)
         new = tmp_path / "fixture" / "walls c"
@@ -335,9 +334,9 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         assert _prefs.selected_rows(view) == []
         assert _enabled(dialog) == {name: False for name in BUTTONS}
         assert _button(dialog, "add_button").isEnabled() is True
-        # review S18 FIX-114: no header label turns bold with a selection
+        # no header label turns bold with a selection
         assert view.horizontalHeader().highlightSections() is False
-        # review S18 FIX-113 (M-5, branch S): `windows11` paints a cell's text in 6 px less
+        # `windows11` paints a cell's text in 6 px less
         # than the base hint at PM_FocusFrameHMargin 2; the view's delegate adds two margins
         from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
@@ -354,7 +353,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
                 assert (got.width(), got.height()) == (want.width() + 2 * margin,
                                                        want.height()), (row, column)
         base.deleteLater()
-        # review S16 FIX-94: the table is never lower than its header and three rows
+        # the table is never lower than its header and three rows
         floor = (view.horizontalHeader().sizeHint().height()
                  + 3 * view.verticalHeader().defaultSectionSize() + 2 * view.frameWidth())
         assert view.verticalHeader().defaultSectionSize() > 0
@@ -363,7 +362,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         dialog.show()
         spin(timeout=0.05)
         assert view.height() >= floor, (view.height(), floor)
-        # review S18 FIX-109 (FIX-93): no cell is painted cut, read by the capture script's
+        # no cell is painted cut, read by the capture script's
         # key. Controls under each style: the Type column at half its hint lists its seven
         # cells; sized from a hint under its text it lists each cell wider than the column
         from tests.qt import test_capture_screens as capture_tests
@@ -439,7 +438,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
             assert spin(lambda: _closed(child))
             rig.scheduler.advance(bindings.SLOW_MS)
             assert len(writes) == 0 and _prefs.table_rows(view) == _want_rows(fx)
-            # review S14 FIX-80: the opener writes the key, on the main thread
+            # the opener writes the key, on the main thread
             import threading
 
             threads, counted = [], Options.write
@@ -538,7 +537,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
         now = _prefs.file_options()
         assert (now.change_enabled, now.change_interval) == (False, 600)
         assert _prefs.calls(rig, "show_notification") == 0
-        # review S14 FIX-82 (upstream `:766-770`): Use on a disabled row of a refresher type
+        # upstream `:766-770`: Use on a disabled row of a refresher type
         _prefs.select_rows(view, ["online"])
         use.click()
         box = _dialogs.child(dialog, "change_enabled", QCheckBox)
@@ -597,7 +596,7 @@ def test_src01_sources_table(case, make, tmp_path, monkeypatch):
 @pytest.mark.parametrize("case", ["items", "internet_off", "images", "folders", "configurable",
                                   "remove_menu"])
 def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
-    """AM-01 (RED-B). [items] the entries of `add_button.menu()` by name, in order: the four
+    """AM-01. [items] the entries of `add_button.menu()` by name, in order: the four
     fixed entries, `add_menu_separator` (a separator), then Local, Online, Wallhaven; each
     `text()` is the name and each `toolTip()` the upstream description; the menu is named
     `add_menu`, is a `QObject` descendant of the dialog and shows tooltips; every entry is
@@ -616,8 +615,8 @@ def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
     source with an empty `query`; `bad` → the source's error shows, the dialog stays, no
     row; `cats` → the dialog closes, one enabled `localsrc` row `cats`, selected, one
     write; the same query through a second dialog adds no row; the entry of Wallhaven opens
-    `add_wallhaven_dialog`, and a link of that dialog → one `open_url` on the platform
-    (review S14 FIX-80). [remove_menu] `remove_sources.menu()` is named `remove_menu`
+    `add_wallhaven_dialog`, and a link of that dialog → one `open_url` on the platform.
+    [remove_menu] `remove_sources.menu()` is named `remove_menu`
     and holds `remove_menu_keep_files` and `remove_menu_delete_files`: one folder row
     selected → the singular texts, the second entry disabled; a folder row and the `online`
     row → the plural texts, the second enabled."""
@@ -632,7 +631,7 @@ def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
     dialog = _loaded(rig)
     view = _prefs.sources_view(dialog)
     find = _prefs.finder(dialog)
-    if case != "remove_menu":  # `add_button` joins at `[7.2b3]`
+    if case != "remove_menu":  # the remove-menu case reads no `add_button` menu
         menu = _button(dialog, "add_button").menu()
         assert isinstance(menu, QMenu) and menu.objectName() == "add_menu", menu
     sources = [("Local", "Images from Local"), ("Online", "Images from Online"),
@@ -756,7 +755,7 @@ def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
         tops = _tops("add_wallhaven_dialog")
         assert len(tops) == 1 and tops[0].source is fx.sources["wallhaven"], tops
         assert tops[0].parentWidget() is dialog
-        # review S14 FIX-80: a link of the child dialog goes out through the opener
+        # a link of the child dialog goes out through the opener
         tops[0].link_activated.emit("https://wallhaven.cc/settings/account")
         opened = [c[1] for c in rig.platform.calls if c[0] == "open_url"]
         assert opened == [("https://wallhaven.cc/settings/account",)], opened
@@ -787,7 +786,7 @@ def test_am01_add_and_remove_menus(case, make, tmp_path, monkeypatch):
 
 
 def test_gen01_internet_menu(make):
-    """GEN-01 [internet] (RED-B; `[7.2b3]`; review S14 FIX-78; upstream
+    """GEN-01 [internet] (upstream
     `variety/PreferencesVarietyDialog.py:1189-1192`). On the sources of
     `_prefs.source_fixture` (Online and Wallhaven need the internet, Local does not):
     `internet_enabled` unchecked → the entries of Online and Wallhaven in the add menu are

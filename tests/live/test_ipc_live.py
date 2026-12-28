@@ -1,6 +1,5 @@
-r"""LI-01: live IPC round trip against the headless host (TP-5.1c, `[5.1c2]`; gameplan 5.1 live
-set; FC-17; LC-01). Live: `--run-live` only; every case runs inside `preserved_desktop_state`
-(autouse `desktop_state`, tests/live/conftest.py).
+r"""LI-01: live IPC round trip against the headless host (profile of LC-01). Live:
+`--run-live` only; every case runs inside `preserved_desktop_state` (autouse `desktop_state`, tests/live/conftest.py).
 
 Each case starts its own host, `child.py -m variety.headless --profile <tmp>` on the real
 WindowsPlatform, under the lift token the plugin issues to this `live_windows` item (GS-05), so
@@ -101,12 +100,11 @@ def _mutex_gone(profile):
 
 @pytest.mark.parametrize("case", ["get", "next", "set_option_pause_resume", "quit"])
 def test_li01_live_round_trip(case, live_host, desktop_state):
-    r"""LI-01: [get] `--get` prints the desktop wallpaper the host read at start (S9b
-    correction: with `change_on_start` false the engine's `current` is
-    `get_desktop_wallpaper()`, engine.py `self.current = current`, as upstream; MEASURED S9b:
-    the reply equalled SPI_GETDESKWALLPAPER); [next] `--next` returns "" and the host log
-    gains `Calling set_wallpaper with <images>\wp_a.jpg` (engine `set_wallpaper` INFO line,
-    quoted from the S9b run) within 20 s; [set_option_pause_resume]
+    r"""LI-01: [get] `--get` prints the desktop wallpaper the host read at start (with
+    `change_on_start` false the engine's `current` is `get_desktop_wallpaper()`, engine.py
+    `self.current = current`, as upstream; the reply equals SPI_GETDESKWALLPAPER); [next]
+    `--next` returns "" and the host log gains `Calling set_wallpaper with <images>\wp_a.jpg`
+    (engine `set_wallpaper` INFO line) within 20 s; [set_option_pause_resume]
     `--set-option change_on_start false`, `--pause`, `--resume` each return "" and the host
     log shows each dispatch; [quit] `--quit` → the host exits within 20 s with 0 and the mutex
     is gone."""

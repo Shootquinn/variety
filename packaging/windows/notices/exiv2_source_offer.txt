@@ -1,0 +1,12 @@
+Source of exiv2 and pyexiv2 (GPL)
+
+pyexiv2 2.16.1 is under the GNU General Public License version 3 (its LICENSE file, above).
+Its binding pyexiv2\lib\exiv2api.pyd is built from pyexiv2's exiv2api.cpp and links exiv2.dll
+(exiv2 0.28.9, GPL-2.0-or-later).
+
+Corresponding source:
+- pyexiv2 2.16.1, exiv2api.cpp and its build files: https://github.com/LeoHsiao1/pyexiv2/tree/v2.16.1
+- exiv2 0.28.9: https://github.com/Exiv2/exiv2/tree/v0.28.9
+
+The "Source code" section at the end of this file names the source archive of each of
+these components and where to copy it.

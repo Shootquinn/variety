@@ -1,8 +1,8 @@
-"""TP-01: the six thumbnail port members (TP-8.3 `[8.3a]`; `variety/qt/shell.py:308-324`;
+"""TP-01: the six thumbnail port members (`variety/qt/shell.py:308-324`;
 `variety/core/ui_port.py:70-95`; upstream `variety/VarietyWindow.py:212-256`, `:787-822`;
 `variety/ThumbsManager.py:334-357`, `:442-480`).
 
-Interface this suite fixes (DECLARED, red stage S12), on the rig of `tests/qt/_builder.py`
+Interface this suite fixes, on the rig of `tests/qt/_builder.py`
 with the facade members of `_thumbs.equip`:
 - The thumbnail window is the `thumbs` window of `Shell._windows` (`_thumbs.window`): a
   `variety.qt.thumbs.window.ThumbsWindow` with `kind`, `position` (a name of
@@ -16,7 +16,7 @@ with the facade members of `_thumbs.equip`:
   Each show and each hide calls `facade.update_indicator(auto_changed=False)` once.
 - `Shell.thumbs_showing(kind)` → bool.
 - `Shell.thumbs_add(kind, file, at_front)`, `thumbs_remove(file)`,
-  `thumbs_mark_active(file, position)`, `thumbs_repaint()` as TP-8.3 "Port members".
+  `thumbs_mark_active(file, position)`, `thumbs_repaint()`.
 Each member is called through `QtUIPort` on the GUI thread.
 """
 
@@ -99,7 +99,7 @@ INDICATOR = ((), {"auto_changed": False})
                                   "switch", "add_history_front", "add_history_reload",
                                   "add_downloads", "remove", "mark", "repaint", "not_showing"])
 def test_tp01_port_members(case, build, tmp_path):
-    """TP-01 (RED-B). [toggle_history] a toggle shows the files of `facade.used` in a
+    """TP-01. [toggle_history] a toggle shows the files of `facade.used` in a
     window of kind `history`; `thumbs_showing` is True for that kind alone; after a tray
     refresh History is checked and the two others are not; one
     `update_indicator(auto_changed=False)`; a second toggle hides and deletes the window,
@@ -152,12 +152,12 @@ def test_tp01_port_members(case, build, tmp_path):
         assert not set(got) & set(dark)
         assert _showing(rig) == _only("selector")
         assert _thumbs.calls(engine, "update_indicator") == [INDICATOR]
-        assert _tray_checks(rig) == _only("selector")  # review S13 F8-42
+        assert _tray_checks(rig) == _only("selector")  # the tray marks Selector checked
         port.thumbs_toggle("selector")
         _hidden(rig)
         assert _showing(rig) == _only(None)
         assert _tray_checks(rig) == _only(None)
-        # `[8.3] fix 2` (review S17r-12; W2-SE1 F-8): the walk over the table's rows is a
+        # The walk over the table's rows is a
         # member of `Sources`; `shell.py` holds no `_sources_of` and no `Options` name
         import ast
         from pathlib import Path
@@ -231,7 +231,7 @@ def test_tp01_port_members(case, build, tmp_path):
             _thumbs.window(rig.shell) is not None
             and _thumbs.window(rig.shell).model.files() == engine.used))
         assert _showing(rig) == _only("history")
-        # `[8.3] fix` (review S17r-1; D-12): each reload builds a window on the Shell's pool
+        # Each reload builds a window on the Shell's pool
         import variety.qt.shell as shell_mod
 
         pools = [_thumbs.window(rig.shell).loader.pool]
@@ -259,10 +259,14 @@ def test_tp01_port_members(case, build, tmp_path):
         port.thumbs_add("downloads", new)
         _thumbs.settle(rig.scheduler)
         assert second.model.files() == [new] + newest_first
-        # `[8.3] fix 2` (review S17r-13; D-11): a Downloads window over an empty folder is
+        # A Downloads window over an empty folder is
         # unshown; the first downloaded file shows it. Known-bad `add_no_show`.
         port.thumbs_toggle("downloads")
         _hidden(rig)
+        # `Loader.stop()` waits for nothing; a decode still running on the Shell pool
+        # holds its file open, and the remove below raised WinError 32 in 4 of 20 isolated
+        # runs. The node joins the pool before it empties the folder.
+        assert rig.shell.pool.waitForDone(10000)
         for name in os.listdir(engine.real_download_folder):
             os.remove(os.path.join(engine.real_download_folder, name))
         port.thumbs_toggle("downloads")

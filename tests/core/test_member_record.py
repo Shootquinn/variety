@@ -1,16 +1,14 @@
-r"""MR-01, MR-02: Platform member record over start → next → quit (TP-4.1b, `[4.1b2]`;
-W2-SE2 F-4 (b); ER-4 §0 probe 3e).
+r"""MR-01, MR-02: Platform member record over start → next → quit.
 
 MR-01 runs the headless host in a subprocess (HL-01 driver pattern) on FakePlatform
 (`VARIETY_PLATFORM=fake`) with a profile from `tests/live/_profile.py::make_live_profile`
 holding one image (a `tmp_path` copy of `tests/fixtures/wp_a.jpg`). The driver runs as
-`tests/_harness/child.py -c <driver>` (TP-5.1a, rule 13 (c); child.py installs its network
+`tests/_harness/child.py -c <driver>` (child.py installs its network
 hook, `net_backstop` and `desktop_backstop`), wraps every public Platform member, and wraps
 `VarietyEngine.start` so that after start it posts `next_wallpaper(manual=True)` to the owner,
 waits up to 15 s for FakePlatform `_apply_wallpaper`, then posts `on_quit` (engine calls; no
 IPC). The record is the wrapped names plus `FakePlatform.calls` names, written under
-`tmp_path` and printed (the `-rP` evidence run copies it to
-`cr_scratch\step4_logs\member_record_4_1b.txt`).
+`tmp_path` and printed (`-rP` shows it).
 
 MR-02 reads the same record (one host run per module) and checks every recorded name
 resolves on `WindowsPlatform` to a function with a body: not a sole `_todo(...)` call, not a
@@ -34,7 +32,7 @@ WP_A = CLONE / "tests" / "fixtures" / "wp_a.jpg"
 TIMEOUT_S = 30
 REQUIRED = {"known_folders", "get_wallpaper", "resolve_hook", "set_wallpaper",
             "display_geometry", "_apply_wallpaper"}
-# TP-6.1a AR-1: auto-rotate on asks for tool_path("magick"); tool_path and subprocess_kwargs
+# Auto-rotate on asks for tool_path("magick"); tool_path and subprocess_kwargs
 # leave FORBIDDEN and MR-02 finds their Windows bodies.
 FORBIDDEN = {"run_hook", "set_lock_screen"}
 
@@ -128,9 +126,9 @@ def _record(member_run):
 
 
 def test_mr01_member_record(member_run):
-    """MR-01 (RED-B: helper absent): exit 0 within 30 s; the host logs `engine.platform is
+    """MR-01: exit 0 within 30 s; the host logs `engine.platform is
     get_platform() True` (one cached instance, so the `Util` delegates reach the wrapped
-    object; S8 FIX-5); record ⊇ REQUIRED and ∩ FORBIDDEN empty; no backstop line in stderr."""
+    object); record ⊇ REQUIRED and ∩ FORBIDDEN empty; no backstop line in stderr."""
     r, record, log = member_run
     assert "net backstop:" not in log and "desktop backstop:" not in r.stderr, log
     assert r.returncode == 0, log
@@ -142,7 +140,7 @@ def test_mr01_member_record(member_run):
 
 
 def test_mr02_recorded_members_have_windows_bodies(member_run):
-    """MR-02 (RED-B: display_geometry and _apply_wallpaper skeleton or base raise): every
+    """MR-02: every
     recorded name resolves on WindowsPlatform to a function with a body."""
     from variety.platform.windows import WindowsPlatform
 
@@ -154,9 +152,9 @@ def test_mr02_recorded_members_have_windows_bodies(member_run):
     assert missing == [], missing
 
 
-# ---------------------------------------------------------------- [ipc_argv] ([5.1c2])
+# ---------------------------------------------------------------- [ipc_argv]
 
-# The live IPC argv set (gameplan 5.1; W2-SE1 N-3), each sent through `engine.dispatch`.
+# The live IPC argv set, each sent through `engine.dispatch`.
 IPC_ARGV = [["--get"], ["--next"], ["--set-option", "change_on_start", "false"], ["--pause"],
             ["--resume"], ["--quit"]]
 _OLD_DRIVE = '''    def drive():
@@ -204,10 +202,9 @@ def ipc_member_run(tmp_path_factory):
 
 
 def test_mr01_ipc_argv(ipc_member_run):
-    """MR-01 [ipc_argv] (TP-5.1c, c2): the driver sends the IPC argv set through
+    """MR-01 [ipc_argv]: the driver sends the IPC argv set through
     `engine.dispatch`; exit 0; record `member_record_5_1c.txt` written; every name is a
-    Platform member; no backstop line (TP-6.1a AR-1: the `tool_path` / `subprocess_kwargs`
-    assertion removed)."""
+    Platform member; no backstop line (`tool_path` and `subprocess_kwargs` may appear)."""
     from variety.platform.base import Platform
 
     r, record, log = ipc_member_run
@@ -221,8 +218,8 @@ def test_mr01_ipc_argv(ipc_member_run):
 
 
 def test_mr02_ipc_argv(ipc_member_run):
-    """MR-02 [ipc_argv] (TP-5.1c, c2): every name of the [ipc_argv] record has a Windows body
-    (no pending allowance: the instance and IPC bodies land at [5.1c1])."""
+    """MR-02 [ipc_argv]: every name of the [ipc_argv] record has a Windows body
+    (no pending allowance)."""
     from variety.platform.windows import WindowsPlatform
 
     r, record, log = ipc_member_run

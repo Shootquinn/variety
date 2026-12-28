@@ -1,4 +1,4 @@
-"""AD-01..AD-04: mechanical done criteria of the 2.2a adapter reorganization (TP-2.2a).
+"""AD-01..AD-04: mechanical checks of the adapter layout.
 
 Lives under tests/harness/, outside CHAR's frozen pathspec: it tests the
 adapter, which is meant to change. The checker is

@@ -1,4 +1,4 @@
-r"""In-memory desktop for the wrapper tests (TP-4.1c; harness rule 11). Not a test module.
+r"""In-memory desktop for the wrapper tests. Not a test module.
 
 `FakeDesktop.install(monkeypatch)` replaces `winreg.OpenKey`, `OpenKeyEx`, `CreateKey`,
 `CreateKeyEx`, `QueryValueEx`, `EnumValue`, `SetValueEx`, `DeleteValue`, `CloseKey` and
@@ -6,7 +6,7 @@ r"""In-memory desktop for the wrapper tests (TP-4.1c; harness rule 11). Not a te
 replaces the desktop guard's registry patches for the test). State: `keys[subkey][name] =
 (value, type)` for `Control Panel\Desktop`, the Run key and Explorer's `Wallpapers` key (seeded
 with `BackgroundType` 0 REG_DWORD and two history paths), `wallpaper` for SPI. An SPI set
-emulates Explorer (S10 FIX-3): the path goes onto `BackgroundHistoryPath0` and 0-3 shift down
+emulates Explorer: the path goes onto `BackgroundHistoryPath0` and 0-3 shift down
 to 1-4. `ops` records every call as `(name, detail)`. Faults for the known-bads: `drop_writes`
 (value names whose `SetValueEx` is ignored), `force_type` (value name → type written instead
 of the one asked) and `spi_set_fails` (an SPI set returns 0 and changes nothing).

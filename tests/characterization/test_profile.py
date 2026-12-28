@@ -1,4 +1,4 @@
-"""TP-1.3 test_profile.py (12 cases). All INV unless marked INV-DEFECT.
+"""Profile paths (12 cases). All INV; DELTAS.md records each change.
 
 Every test runs inside `_subject.profile_state()` with home `C:/Users/charuser`.
 """
@@ -39,7 +39,7 @@ def test_pr03_path_with_slash_kept_trailing_slash_added():
 
 
 def test_pr04_backslash_path_is_path():
-    """INV (D-13-5 fixed at [4.1a], DELTAS DL-9; was INV-DEFECT `..._treated_as_name`): a
+    """INV (DL-9; formerly `..._treated_as_name`): a
     native absolute path is a path; the trailing `/` rule is upstream's."""
     profile.set_profile_path("C:\\p\\q")
     assert profile.get_profile_path(expanded=False) == "C:\\p\\q/"
@@ -73,7 +73,7 @@ def test_pr07_is_default_false():
 
 def test_pr08_profile_id_literal():
     profile.set_profile_path("work")
-    # md5("C:\\Users\\charuser\\.config\\variety-profiles\\work")[:10], MEASURED at red
+    # md5("C:\\Users\\charuser\\.config\\variety-profiles\\work")[:10]
     assert profile.get_profile_id() == PROFILE_ID_WORK
 
 

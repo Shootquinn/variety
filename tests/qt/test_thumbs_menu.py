@@ -1,8 +1,7 @@
-"""TC-01: the thumbnail context menu (TP-8.3 `[8.3b]`, third point `b2`; standard part F;
-upstream `variety/ThumbsManager.py:76-275`, `:284-303`; favorites rule
-`variety/qt/tray.py:276-301`; C15, [Q-10]).
+"""TC-01: the thumbnail context menu (upstream `variety/ThumbsManager.py:76-275`,
+`:284-303`; favorites rule `variety/qt/tray.py:276-301`).
 
-Interface this suite fixes (DECLARED, red stage S12), added to the ones of
+Interface this suite fixes, added to the ones of
 `tests/qt/test_thumbs_port.py` and `tests/qt/test_thumbs_window.py`:
 - `ThumbsWindow.context_menu(file)` → the unshown `QMenu` of `variety.qt.thumbs.menu
   .build_menu` for that file. Each entry's `objectName()` is its id in
@@ -98,7 +97,7 @@ def _rows(menu):
 
 @pytest.mark.parametrize("case", CASES)
 def test_tc01_context_menu(case, build, tmp_path, monkeypatch):
-    """TC-01 (RED-B). [entries] for a file with metadata and the operation `both`, the
+    """TC-01. [entries] for a file with metadata and the operation `both`, the
     unshown menu's entries (labels, separators, submenus, in order) equal the spec, and
     the ids in order equal the spec's. [position], [size], [limit] with `ui.conf` top,
     180, 10: the one checked entry of each option submenu is that value; a pick writes
@@ -116,7 +115,7 @@ def test_tc01_context_menu(case, build, tmp_path, monkeypatch):
     `get_source` gives None; else a pick shows Preferences with the source's row
     selected. [close] a pick hides the window with force. [escape_amp] a base name
     `a&b.png` shows as written (`&&` in the text); `a_b.png` is unchanged.
-    [popup] (review S19 F8-56; invariant) `QMenu.popup` replaced by a recorder: a
+    [popup] (invariant) `QMenu.popup` replaced by a recorder: a
     `QContextMenuEvent` on a row of the unpinned preview of 40 files gives one `popup` at
     `core.thumbs.menu_origin` of the event's global position and the menu's hint height,
     pins the window, and 80 hover steps move nothing until the menu's `aboutToHide`; the
@@ -261,7 +260,6 @@ def test_tc01_context_menu(case, build, tmp_path, monkeypatch):
         menu = win.context_menu(file)
         assert menu.isVisible() is False
         # `both`: the tray's rule drops the move mnemonic; `expected` holds the rule
-        # (review S19 F8-62)
         want = _thumbs.expected(_thumbs.spec(), file, origin="Fixture Source",
                                 operation="both")
         assert ((), "Move to Favorites", "action") in want

@@ -1,4 +1,4 @@
-"""RQ-01: requirements-core.txt (TP-3.3; O-9, Manager §4 item 7)."""
+"""RQ-01: requirements-core.txt (the core runtime set without Qt and WinRT)."""
 
 import re
 from pathlib import Path
@@ -18,13 +18,14 @@ def _names(path):
 
 
 def test_rq01_requirements_core():
-    """RQ-01: requirements-core.txt exists; its names == requirements-windows.txt names
-    minus PySide6_Essentials (8); none of pygobject, pycairo, dbus-python, PySide6*,
-    shiboken6, winrt*."""
+    """RQ-01: requirements-core.txt exists; its names ==
+    requirements-windows.txt names minus PySide6_Essentials and shiboken6 (15); none of
+    pygobject, pycairo, dbus-python, PySide6*, shiboken6, winrt*."""
     core = CLONE / "requirements-core.txt"
     assert core.is_file(), "requirements-core.txt missing"
     names = _names(core)
-    expected = [n for n in _names(CLONE / "requirements-windows.txt") if n != "pyside6_essentials"]
-    assert sorted(names) == sorted(expected) and len(names) == 8, (names, expected)
+    expected = [n for n in _names(CLONE / "requirements-windows.txt")
+                if n not in ("pyside6_essentials", "shiboken6")]
+    assert sorted(names) == sorted(expected) and len(names) == 15, (names, expected)
     bad = [n for n in names if n in FORBIDDEN or n.startswith(FORBIDDEN_PREFIX)]
     assert bad == [], bad

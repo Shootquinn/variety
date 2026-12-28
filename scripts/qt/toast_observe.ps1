@@ -1,14 +1,14 @@
-# O1 of the toast run (TP-7.1f1; [Q-23]; phase 3 plan rule 19): UI Automation text of the toast.
+# O1 of the toast run: UI Automation text of the toast.
 # Usage: pwsh -NoProfile -File toast_observe.ps1 -Token <hex> -Seconds <n> -Out <file>
 #        [-StopFile <file>] [-HandleFile <file>]
 # Started by scripts\qt\toast_run.py before each case. Read only: it clicks nothing, moves no
 # window and takes no picture. It polls the children of the UI Automation root every 250 ms
-# until -Seconds have passed since its ready line or the file -StopFile exists (review S10s
-# FIX-1). A root child is read when it was not there at the start, or when its class is
+# until -Seconds have passed since its ready line or the file -StopFile exists. A root child
+# is read when it was not there at the start, or when its class is
 # Windows.UI.Core.CoreWindow (the shell shows a toast in a window of that class and may keep
 # one from an earlier toast). -HandleFile is a JSON list of window handles that toast_run.py
-# rewrites; each handle that is no root child is read through AutomationElement.FromHandle
-# (FIX-3). The Name of the window and of each element under it is read; the texts are written
+# rewrites; each handle that is no root child is read through AutomationElement.FromHandle.
+# The Name of the window and of each element under it is read; the texts are written
 # only when one of them holds the token, so no other window's text reaches the file. Each
 # event is one JSON line appended to -Out:
 #   {"kind":"ready","root_children":<n>,"classes":{<class>:<count>}}   the assemblies are loaded
@@ -20,7 +20,7 @@
 #    "max_poll_ms":<n>,"stopped":<bool>}
 # error_first: the first three distinct error messages, 200 characters each. core_reads: subtree
 # reads of a Windows.UI.Core.CoreWindow window. stopped: the loop ended on the stop file.
-# pwsh 7 loads UIAutomationClient and UIAutomationTypes by name (probe 7n).
+# pwsh 7 loads UIAutomationClient and UIAutomationTypes by name.
 param([Parameter(Mandatory)][string]$Token, [int]$Seconds = 20, [Parameter(Mandatory)][string]$Out,
       [string]$StopFile = "", [string]$HandleFile = "")
 $ErrorActionPreference = "Stop"

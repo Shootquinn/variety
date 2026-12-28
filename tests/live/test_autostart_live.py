@@ -1,9 +1,9 @@
-r"""LA-01: live autostart on this host (TP-5.2, `[5.2a]`; `live_windows`, --run-live; gameplan
-5.2 zero: install path, quoted, at most 260 characters).
+r"""LA-01: live autostart on this host (`live_windows`, --run-live; the Run value holds the
+install path, quoted, at most 260 characters).
 
 Each case runs inside `desktop_state` (tests/live/conftest.py), which captures the HKCU Run key
 with the desktop, restores it in teardown and verifies. `WindowsPlatform()` is built directly
-(rule 12). The expected data follow AS-02 for this interpreter: `"<pythonw.exe beside
+(live tests bypass the session FakePlatform). The expected data follow AS-02 for this interpreter: `"<pythonw.exe beside
 sys.executable, else sys.executable>" -m variety`, plus ` --profile "<normpath>"` for a
 non-default profile.
 """
@@ -53,7 +53,7 @@ def test_la01_live_autostart(case, desktop_state, tmp_path):
         profile = str(tmp_path / "profile")
         name = "Variety-" + instance.names(profile)[0].rsplit("-", 1)[1]
     with pytest.raises(FileNotFoundError):
-        _read(name)  # absent before the case (Step 5 open 5f: no value starts with Variety)
+        _read(name)  # absent before the case (the host Run key holds no value starting with Variety)
     p.set_autostart(True, profile)
     try:
         data, kind = _read(name)

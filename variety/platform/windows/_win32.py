@@ -1,4 +1,4 @@
-"""Win32 accessor for the Windows backend (Phase 2 harness rule 11).
+"""Win32 accessor for the Windows backend; tests replace the accessors by attribute.
 
 The one module under `variety/platform/windows/` that loads DLLs. Each accessor returns a
 lazily created `ctypes.WinDLL(name, use_last_error=True)` with `argtypes`/`restype` set.
@@ -43,7 +43,7 @@ class RECT(ctypes.Structure):
 
 class SHFILEOPSTRUCTW(ctypes.Structure):
     """SHFILEOPSTRUCTW (shellapi.h; Wine `shellapi.h` 227-236, secondary): natural alignment,
-    sizeof 56 on 64-bit (probe 5g). pFrom is a pointer to a double-NUL-terminated list."""
+    sizeof 56 on 64-bit. pFrom is a pointer to a double-NUL-terminated list."""
 
     _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p),
                 ("pTo", ctypes.c_void_p), ("fFlags", ctypes.c_ushort),

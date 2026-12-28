@@ -1,5 +1,5 @@
-"""The font control of Preferences (TP-7.3, `[7.3a]`; FS-1; standard A7: GtkFontButton → a
-button that shows the font and opens `QFontDialog`; upstream
+"""The font control of Preferences (GtkFontButton → a button that shows the font and opens
+`QFontDialog`; upstream
 `variety/PreferencesVarietyDialog.py:213-214`, `:217` `set_font_name`, `:1063-1066`
 `get_font_name`).
 
@@ -15,7 +15,7 @@ string.
 - A click asks `_blocking.get_font(<QFont of the shown font>, <the button's window>,
   <title>)`. A `QFont` makes the held string `fontspec.format` of its family, weight
   `bold` when `font.bold()`, style `italic` when `font.italic()` and `font.pointSize()`
-  (Pango's family comma with it, review S16 FIX-103), shows it and calls `on_change()` once.
+  (with Pango's comma after the family), shows it and calls `on_change()` once.
   None (the user canceled) changes nothing.
 - `name` (the text of the control's label) starts the button's accessible name:
   `<name>: <the shown font>`.

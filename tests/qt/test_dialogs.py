@@ -1,9 +1,8 @@
-"""DL-02, DL-03, DL-09, RF-01: the small dialogs (TP-7.1d; W2-SE1 F-3, F-4, N-5; harness
-rules 16, 18; DL-04..DL-08 are in `tests/qt/test_dialogs_add.py`, review S10s FIX-20).
-The interface is DECLARED in the docstring of `tests/qt/test_dialogs_open.py`; the
-builders are in `tests/qt/_dialogs.py`.
+"""DL-02, DL-03, DL-09, RF-01: the small dialogs (DL-04..DL-08 are in
+`tests/qt/test_dialogs_add.py`). The interface is stated in the docstring of
+`tests/qt/test_dialogs_open.py`; the builders are in `tests/qt/_dialogs.py`.
 
-Added here (DECLARED, red stage S10e2):
+Added here:
 - DL-02 [fields] reads program name, copyright, comments and website from the properties of
   `variety/data/ui/AboutVarietyDialog.ui:12-17` (the manifest entry of `about_variety_dialog`
   holds its `label` alone) and the license line from the hand row `about_license_label`,
@@ -16,7 +15,7 @@ Added here (DECLARED, red stage S10e2):
   `QColorDialog.getColor`, `QFontDialog.getFont`, a `QMessageBox` static of `STATICS`, and
   any `.exec(` or `.exec_(`; `app.exec()` inside `exec_app` of a file named `app.py` is the
   one allowed site. An `ImportFrom` of `variety.qt._blocking` (or of `._blocking`) is a hit
-  too (S10s FIX-15): a test replaces the module's name, so production reads it at the call.
+  too: a test replaces the module's name, so production reads it at the call.
 """
 
 import ast
@@ -68,18 +67,18 @@ def _plain(text):
 
 @pytest.mark.parametrize("case", ["fields", "tray", "shell_close"])
 def test_dl02_about(case, rig, caplog):
-    """DL-02 (RED-B). [fields] one label each equal to the `.ui` program name, copyright and
+    """DL-02 [fields] one label each equal to the `.ui` program name, copyright and
     comments; one label that holds the website as a link; `about_license_label` shows the
     hand row's sentence and links `gpl-3.0.html`; the dialog's buttons are `about_close`
     alone (no License, no Credits); the website label and `about_license_label` do not open
     links themselves (`openExternalLinks()` False), take the keyboard
     (`LinksAccessibleByKeyboard`, a focus policy with `TabFocus`) and `linkActivated` of the
-    website label reaches `Platform.open_url` once (S10s FIX-13); with a platform whose
+    website label reaches `Platform.open_url` once; with a platform whose
     `open_url` raises `OSError`, `Shell.open_url` raises nothing and logs one WARNING that
-    names the address, by a direct call and by `linkActivated` (S12 FIX-32). [tray] a trigger of the
+    names the address, by a direct call and by `linkActivated`. [tray] a trigger of the
     tray `about` entry shows the one About dialog of `Shell._windows`; a second trigger
-    leaves that one dialog (no spy: S10s FIX-12).
-    [shell_close] (W2-SE1 F-3) About open, `Shell.close()` → once the deferred deletes have
+    leaves that one dialog (no spy).
+    [shell_close] About open, `Shell.close()` → once the deferred deletes have
     run no widget named `about_variety_dialog` is left and `Shell._windows` is empty."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
@@ -207,7 +206,7 @@ def _host_child(profile, button):
 @pytest.mark.parametrize("case", ["welcome_blocks", "privacy_false", "privacy_close",
                                   "reject_host"])
 def test_dl03_first_run(case, rig, tmp_path):
-    """DL-03 (RED-B). [welcome_blocks] `ui_port.show_welcome()`, called inside a scheduler
+    """DL-03 [welcome_blocks] `ui_port.show_welcome()`, called inside a scheduler
     callback as `engine.start` calls it, returns only after the driver has ended the dialog,
     and a callback posted while the dialog was open runs after the call returns (the queue
     is held, `hold_queue=True`). [privacy_false] `internet_enabled` unchecked, accept →
@@ -311,8 +310,8 @@ def blocking_calls(path):
 
 
 def test_dl09_blocking_calls_in_one_module(tmp_path):
-    """DL-09 (RED-B; rule 16; W2-SE1 N-5). Controls first: 6 plants → 6 hits (the sixth an
-    `ImportFrom` of `variety.qt._blocking`, S10s FIX-15; `from variety.qt import _blocking`
+    """DL-09: no blocking dialog call outside `variety/qt/_blocking.py`. Controls first: 6
+    plants → 6 hits (the sixth an `ImportFrom` of `variety.qt._blocking`; `from variety.qt import _blocking`
     is none); `app.exec()`
     inside `exec_app` is a hit in a file of another name and the one allowed site in
     `app.py`. Then `variety/qt/**` outside `_blocking.py`, and
@@ -362,7 +361,7 @@ def _cycle(name, rig):
         _dialogs.child(dialog, "about_close", QAbstractButton).click()
         assert spin(lambda: not dialog.isVisible())
         return
-    if name in _dialogs.D1:
+    if name in _dialogs.INFO:
         top, button, call = {
             "welcome": ("welcome_dialog", "continue_button", rig.port.show_welcome),
             "privacy": ("PrivacyNoticeDialog", "accept_button", rig.port.ask_privacy)}[name]
@@ -389,7 +388,7 @@ def _cycle(name, rig):
 
 @pytest.mark.parametrize("name", list(_dialogs.DIALOGS))
 def test_rf01_open_close(name, rig):
-    """RF-01 (RED-B; the refresh-N rule): one open and close, then 19 more;
+    """RF-01 (refresh N times): one open and close, then 19 more;
     `len(QApplication.allWidgets())` and `threading.active_count()` after the 20th equal
     the values after the first, the deferred deletes run before each read."""
     _dialogs.cls_of(name)

@@ -1,4 +1,4 @@
-"""`QtScheduler`: the Scheduler on the Qt GUI thread (TP-6.3a QS-01; Threading rule;
+"""`QtScheduler`: the Scheduler on the Qt GUI thread (QS-01; Threading rule;
 `variety/core/scheduler.py` `Scheduler`, `Handle`, `SchedulerStopped`).
 
 Build it on the GUI thread; `start()` makes the calling thread the owner. `call_soon` and
@@ -6,20 +6,20 @@ Build it on the GUI thread; `start()` makes the calling thread the owner. `call_
 with `ThreadScheduler` and emit a queued signal to a `QObject` on the GUI thread. The slot runs
 every due handle in `(due, seq)` order, then arms one single-shot `QTimer` for the next due
 handle: `Qt.TimerType.PreciseTimer` when it is less than `PRECISE_BELOW_MS` (1,000) ahead (the
-default `CoarseTimer` fired a 50 ms timer at 48.5 ms, MEASURED S10), `CoarseTimer` otherwise
-(TP-7.1e QS-03; W2-SE1 N-1: Qt registers a `PreciseTimer` on Windows as a 1 ms multimedia
+default `CoarseTimer` fired a 50 ms timer at 48.5 ms), `CoarseTimer` otherwise
+(QS-03; Qt registers a `PreciseTimer` on Windows as a 1 ms multimedia
 timer whatever the interval, `qeventdispatcher_win.cpp:364-368`, and the 2 s text-size poll
 keeps one handle pending for the life of the process). The type is set at each arming; a
 timer that fires before the due time re-arms. `cancel` marks the
 handle; it never runs. `stop(timeout)` drops every pending handle; later posts raise
 `SchedulerStopped`. A raising callback is logged and the loop goes on (`_Queue._run`).
 
-Run to completion (TP-7.1a QS-02; SCH-1): the drain is not reentrant. While a callback runs,
+Run to completion (QS-02): the drain is not reentrant. While a callback runs,
 `_draining` is True; a wake or a timer shot delivered by a nested event loop (a modal `exec`
 inside the callback) returns at once, and the handles it would have run wait for the callback
 to return. The outer drain then runs every due handle and arms the timer. `_draining` is
 cleared in a `finally`; a drain that an exception ends before the timer is armed posts one
-wake when the queue is not empty. Count rule (QS-02 [idle]; S6 C-12): the drains that pass
+wake when the queue is not empty. Count rule (QS-02 [idle]): the drains that pass
 the guard = submissions + timer shots + at most one per such exception; an idle queue with
 a handle 10 s ahead runs no drain. `in_callback()` returns `_draining` (a method of this
 class; the `Scheduler` Protocol has no such member): `Shell.run_modal` reads it (QSH-06).
@@ -69,7 +69,7 @@ class QtScheduler(_Queue):
         return self._owner
 
     def in_callback(self):
-        """True while a scheduler callback runs on the GUI thread (S6r, W2-SE1 F-4)."""
+        """True while a scheduler callback runs on the GUI thread."""
         return self._draining
 
     def start(self):
@@ -108,7 +108,7 @@ class QtScheduler(_Queue):
         return self._submit(delay_ms, fn, args)
 
     def _drain(self):
-        """GUI thread: one drain at a time (SCH-1). A call that arrives while a callback runs
+        """GUI thread: one drain at a time. A call that arrives while a callback runs
         returns; the running drain picks up what it would have run."""
         if self._draining:
             return

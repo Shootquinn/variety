@@ -1,6 +1,5 @@
 """ML-01: one module lock around the pyexiv2 entry points of `variety/core/metadata.py`
-(TP-5.1c, `[5.1c2]`; W2-SE2 N-3; pyexiv2 thread safety UNVERIFIED, so the lock removes the
-question).
+(pyexiv2 thread safety is undocumented, so the lock removes the question).
 
 `metadata._open` (the one bytes → `pyexiv2.ImageData` point) is replaced by a recorder that
 tracks concurrent entries, sleeps 50 ms and raises; 4 threads call `read`, `write`,
@@ -13,7 +12,7 @@ import time
 
 
 def test_ml01_metadata_lock(monkeypatch, tmp_path):
-    """ML-01 (RED-B: no lock → max concurrency 4): max concurrent `_open` entries is 1."""
+    """ML-01: max concurrent `_open` entries is 1 (4 without the lock)."""
     from variety.core import metadata
 
     state = {"now": 0, "max": 0}

@@ -1,4 +1,4 @@
-"""Qt suite configuration (TP-6.3a; Manager §4 item 15; marker ruling R-3).
+"""Qt suite configuration.
 
 - Every item under tests/qt/ carries the `qt` marker, applied here by directory (the
   `tests/characterization/conftest.py` pattern); CORE (`-m "not qt ..."`) never runs them.
@@ -38,7 +38,7 @@ def qapp():
     yield app
 
 
-# ---- teardown (TP-8.1 HT-01; phase 3 plan harness rule 22) ------------------------------------
+# ---- teardown (HT-01) -------------------------------------------------------------------------
 WIDGET_LINE = "qt widgets alive at session end: %d"
 
 

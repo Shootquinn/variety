@@ -1,11 +1,10 @@
-"""DL-01: six dialogs × open, accept path, dismiss path (TP-7.1d; upstream
+"""DL-01: six dialogs × open, accept path, dismiss path (upstream
 `AboutVarietyDialog.py:25`, `WelcomeDialog.py:22`, `PrivacyNoticeDialog.py:22`,
 `AbstractAddByQueryDialog.py:24-93`, `AddWallhavenDialog.py:26-44`,
 `AddConfigurableDialog.py:30-44`, `EditFavoriteOperationsDialog.py:62-64`;
 `VarietyWindow.py:185-200`, `:2414-2443` at `07dab4c`).
 
-Interface the 7.1d suite fixes (DECLARED, red stage S10e2; `tests/qt/_dialogs.py` holds the
-table and the builders):
+Interface this suite fixes (`tests/qt/_dialogs.py` holds the table and the builders):
 - Package `variety/qt/dialogs/`. Every widget's `objectName` is its Glade id; the top-level's
   is the id of the `.ui` root object. A widget with no Glade id and no hand row has no
   `objectName`.
@@ -33,11 +32,10 @@ table and the builders):
   `set_source(source)`; `commit` calls `on_add(source.get_source_type(), final_query,
   edited_row)` when the query is not empty. `add_wallhaven.AddWallhavenDialog(api_key,
   scheduler, on_add, parent=None)` adds `apikey`, which shows the passed key; `api_key` is
-  that key until a valid run, then the typed key. The dialog writes no option (review S14
-  FIX-73).
+  that key until a valid run, then the typed key. The dialog writes no option.
 - A `BaseDialog` built with a `BaseDialog` parent sends its `link_activated` to the
-  parent's (FIX-74). At its first show a `BaseDialog` that was never resized takes
-  `_dialogs.first_show_size(dialog)` (FIX-75).
+  parent's. At its first show a `BaseDialog` that was never resized takes
+  `_dialogs.first_show_size(dialog)`.
 - `edit_favorite_operations.EditFavoriteOperationsDialog(text, parent=None)`: `text` (a
   `QPlainTextEdit`), `reset`, `btn_ok`, `btn_cancel`; `result_text()` is the text when the
   dialog was accepted, else None.
@@ -217,7 +215,7 @@ def _dl01_edit(case, rig):
 @pytest.mark.parametrize("case", CASES)
 @pytest.mark.parametrize("name", list(_dialogs.DIALOGS))
 def test_dl01(name, case, rig, monkeypatch):
-    """DL-01 (RED-B), the table of TP-7.1d. About: [open] shown, not modal, one label equal
+    """DL-01, the dialog table. About: [open] shown, not modal, one label equal
     to `get_version()`; [accept] `about_close` → hidden; [dismiss] Esc → hidden, a second
     `show_about()` shows the same instance and the application holds one About dialog.
     Welcome (through `QtUIPort.show_welcome`): [open] shown, modal; [accept]
@@ -230,9 +228,8 @@ def test_dl01(name, case, rig, monkeypatch):
     calls and `api_key` the stored key (a typed key is not kept); [dismiss] `btn_cancel` →
     the same. Edit Favorite Operations: [open] `text` holds the passed value; [accept]
     `btn_ok` → `result_text()` is the edited text; [dismiss] `btn_cancel` → None. Each
-    [open] case: the shown dialog has the size of `_dialogs.first_show_size` (review S14
-    FIX-75)."""
-    _dialogs.cls_of(name)  # the red-stage reason: no `variety.qt.dialogs` package
+    [open] case: the shown dialog has the size of `_dialogs.first_show_size`."""
+    _dialogs.cls_of(name)  # fails when the `variety.qt.dialogs` package is missing
     if name == "about":
         _dl01_about(case, rig)
     elif name == "welcome":

@@ -1,7 +1,7 @@
-r"""NP-01: no POSIX paths in the Core-boundary list or the shipped `variety.conf` (TP-5.4c,
-`[5.4c]`; gameplan 5.4 zero and known-bads).
+r"""NP-01: no POSIX paths in the Core-boundary list or the shipped `variety.conf`; zero and
+known-bad cases.
 
-Checker `scripts/checks/no_posix_paths.py [PATH ...]` (5.4c production): scans the given files,
+Checker `scripts/checks/no_posix_paths.py [PATH ...]`: scans the given files,
 or with no PATH the Core-boundary list (`boundary_files()` from the sibling `core_boundary.py`)
 plus `variety/data/config/variety.conf`. In `.py` files it reads string constants (docstrings
 excluded); in other files every line. A hit is a value matching `^/(usr|etc|home|tmp|var|opt|bin)/`
@@ -18,12 +18,12 @@ import pytest
 
 CLONE = Path(__file__).resolve().parents[2]
 CHECKER = CLONE / "scripts" / "checks" / "no_posix_paths.py"
-OPEN = "1e747dd"  # Step 5 <open> (Phase 2 branch base)
+OPEN = "1e747dd"  # branch base of the Core-boundary work
 CONF = "variety/data/config/variety.conf"
 
 
 def _run(*paths):
-    assert CHECKER.is_file(), "checker missing: %s (5.4c implement)" % CHECKER
+    assert CHECKER.is_file(), "checker missing: %s" % CHECKER
     return subprocess.run([sys.executable, str(CHECKER), *map(str, paths)],
                           capture_output=True, text=True, cwd=CLONE, timeout=120)
 
@@ -74,7 +74,7 @@ def test_np01_no_posix_paths(case, tmp_path):
         assert r.returncode == 1 and _hits(r), (r.stdout, r.stderr)
 
 
-# ---------------------------------------------------------------- CL-01 (TP-6.3a a2)
+# ---------------------------------------------------------------- CL-01
 
 PARSER = CLONE / "variety" / "VarietyOptionParser.py"
 
@@ -97,7 +97,7 @@ def _help_strings():
 
 
 def test_cl01_cli_help():
-    """CL-01 (S20 N-1): `--profile` and `--set-option` help holds no `~/.config`;
+    """CL-01: `--profile` and `--set-option` help holds no `~/.config`;
     `no_posix_paths.EXCLUSIONS` holds no `VarietyOptionParser.py` key; NP-01 [zero] still 0."""
     helps = _help_strings()
     assert set(helps) == {"--profile", "--set-option"}, helps
@@ -113,13 +113,13 @@ def test_cl01_cli_help():
     assert _hits(r) == [] and r.returncode == 0, (r.stdout, r.stderr)
 
 
-# ---------------------------------------------------------------- NP-02 (TP-7.2a)
+# ---------------------------------------------------------------- NP-02
 
 TEXTS = "variety/Texts.py"
 
 
 def test_np03_texts_tip():
-    """NP-03 (TP-7.3, `[7.3b]`; `variety/Texts.py:82`; RED-B): no tip of `Texts.TIPS` holds
+    """NP-03 (`variety/Texts.py:82`): no tip of `Texts.TIPS` holds
     `~/.config`; the tip on `favorite_quotes.txt` names
     `{PROFILE_PATH}pluginconfig/quotes/`, the placeholder the sentence before it uses
     (upstream `variety/PreferencesVarietyDialog.py:335-342` substitutes it);
@@ -146,8 +146,8 @@ LEGACY = "variety/plugins/builtin/display_modes/LegacyDisplayModesPlugin.py"
 
 
 def test_np02_legacy_mode_text(tmp_path, monkeypatch):
-    """NP-02 (TP-7.2a; `LegacyDisplayModesPlugin.py:23-24`; `scripts/checks/no_posix_paths.py:
-    31-34`; RED-B): no string constant of the plugin module holds `~/.config`;
+    """NP-02 (`LegacyDisplayModesPlugin.py:23-24`; `scripts/checks/no_posix_paths.py:
+    31-34`): no string constant of the plugin module holds `~/.config`;
     `no_posix_paths.EXCLUSIONS` holds no key for the module; the checker over the tree
     exits 0 with no hit; the description the Wallpaper tab shows for the mode `os` names
     the `scripts` folder of the profile in use (`variety.profile.get_profile_path()`)."""

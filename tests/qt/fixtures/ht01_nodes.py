@@ -1,4 +1,4 @@
-"""Fixture file of HT-01 (TP-8.1; harness rule 22). Run by an inner pytest run only: the name
+"""Fixture file of HT-01 (widget teardown). Run by an inner pytest run only: the name
 matches no `python_files` pattern, so a session collects it only when its path is given.
 
 Three nodes. Each builds a `build_prefs` rig (Preferences dialog built) on a

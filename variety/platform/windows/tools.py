@@ -1,9 +1,9 @@
-r"""Windows `tool_path` and `subprocess_kwargs` (TP-6.1a, `[6.1a]`; DR-13, D-14b-1, CV-1).
+r"""Windows `tool_path` and `subprocess_kwargs`.
 
 `tool_path(name)`:
 - a `name` whose basename, case-insensitive, without `.exe`, is `convert` → None with no
   lookup: on Windows `convert` reaches `%WINDIR%\System32\convert.exe`, the FAT-to-NTFS
-  converter (ER-4 §0 correction 3; probe 6a).
+  converter.
 - `magick`: (1) `shutil.which("magick")`, skipping a hit in `%WINDIR%\System32`; (2) the
   bundled file, frozen `<dirname(sys.executable)>\imagemagick\magick.exe` or from source
   `<clone>\vendor\imagemagick\magick.exe`, when it exists; (3) None.
@@ -11,10 +11,10 @@ r"""Windows `tool_path` and `subprocess_kwargs` (TP-6.1a, `[6.1a]`; DR-13, D-14b
 An `OSError` or `ValueError` from a lookup gives one WARNING and None. Never raises.
 
 `subprocess_kwargs()` → a new `{"creationflags": subprocess.CREATE_NO_WINDOW}` per call
-(0x08000000, probe 6b): no console window for a child of the windowed app.
+(0x08000000): no console window for a child of the windowed app.
 
 `shutil`, `sys`, `subprocess` and `os.path.isfile` are read through their modules at call
-time (rule 11), so tests replace them by attribute.
+time, so tests replace them by attribute.
 """
 
 import logging

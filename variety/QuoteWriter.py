@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License along
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
-"""Pillow quote renderer (TP-6.2, `[6.2]`; AC-5; DR-14, DR-17).
+"""Pillow quote renderer.
 
 `QuoteWriter.make_renderer(platform)` returns the engine's `quote_renderer`
 `(quote, author, src, dst, options) -> None` (`variety/core/engine.py`). It runs on the calling
@@ -29,9 +29,9 @@ scheduler. Layout follows upstream `write_quote_on_surface` (PangoCairo, `07dab4
   `margin / 2` below the quote; with `quotes_text_shadow` a black 20 % copy at that origin and
   the text 2 px up and left of it.
 Font: `options.quotes_font` through `fontspec.parse` and `platform.find_font_file`; size in
-pixels `round(points * 96 / 72)` (PangoCairo's default resolution, TP-6.2); no file →
+pixels `round(points * 96 / 72)` (PangoCairo's default resolution); no file →
 `ImageFont.load_default(size)` and one WARNING. Line height is the font's ascent + descent.
-Glyphs use Pillow's BASIC layout (no `raqm` dependency, TP-6.2).
+Glyphs use Pillow's BASIC layout (no `raqm` dependency).
 """
 
 import logging

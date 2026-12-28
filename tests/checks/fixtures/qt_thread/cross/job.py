@@ -1,4 +1,4 @@
-"""TA-10 [indirect], Discovery (v) and (iii) through imports (review S23 F8-74, S23r F8-75):
+"""TA-10 [indirect], Discovery (v) and (iii) through imports:
 the worker calls `touch`, bound by `from .helpers import touch`; `helpers.mark`, bound by
 `from . import helpers`; and `self.loader.work()`, the method of a class bound by
 `from .helpers import Loader`. The three live in `helpers.py`, and each calls a widget

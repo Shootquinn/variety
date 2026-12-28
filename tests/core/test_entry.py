@@ -1,5 +1,5 @@
-"""MN-01, SP-01: the `python -m variety` entry and the script entry (TP-6.3a a1; W2-SE1 F-1;
-PyPA entry-points specification, `gui_scripts`)."""
+"""MN-01, SP-01: the `python -m variety` entry and the script entry (PyPA
+entry-points specification, `gui_scripts`)."""
 
 import ast
 import tomllib
@@ -43,7 +43,7 @@ def test_sp01_gui_script():
 
 
 def test_en01_main_reaches_qt_host(monkeypatch):
-    """EN-01 [main] (TP-8.4 `[8.4b]`; S17r N-5; `variety/__init__.py:62-66`): `variety.main()`
+    """EN-01 [main] (`variety/__init__.py:62-66`): `variety.main()`
     calls `variety.qt.app.main` once with no argument, and a `SystemExit(7)` that function
     raises leaves `variety.main()` with code 7 (the real one ends in `sys.exit`,
     `variety/qt/app.py:51`). Both modules are stand-ins: no PySide6 import, and a

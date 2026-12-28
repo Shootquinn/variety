@@ -1,4 +1,4 @@
-"""TP-1.3 test_misc.py (9 cases). All INV unless marked INV-DEFECT."""
+"""Jumble plugin loading and builtin plugins (9 cases). All INV; DELTAS.md records each change."""
 
 import importlib
 
@@ -76,16 +76,16 @@ def test_m03_get_plugins_by_active():
     assert (names(j.get_plugins(active=True)), names(j.get_plugins(active=False))) == (["Alpha"], ["Beta"])
 
 
-# ------------------------------------------------------------------ M-04 (2) INV-DEFECT
+# ------------------------------------------------------------------ M-04 (2)
 
-# MEASURED at red on this host (S7a ruling 2c): the builtin quote set minus
+# Upstream at 07dab4c on Windows loads the builtin quote set minus
 # CustomUnixCommand (class CliSource), FortuneSource, UrbanDictionarySource.
 LOADED_QUOTE_SOURCES = {"GoodreadsSource", "LocalFilesSource", "QuotationsPageSource"}
 NOT_LOADING = ["CustomUnixCommand", "FortuneSource", "UrbanDictionarySource"]
 
 
 def test_m04_builtin_quote_sources_loaded_on_windows():
-    """INV (D-13-6/7 fixed at [5.4a], DL-14): all six builtin quote plugins load."""
+    """INV (DL-14): all six builtin quote plugins load."""
     j = Jumble([str(_subject.BUILTIN_PLUGINS)])
     j.load()
     assert {p["class"].__name__ for p in j.get_plugins(IQuoteSource)} == (
@@ -93,7 +93,7 @@ def test_m04_builtin_quote_sources_loaded_on_windows():
 
 
 def test_m04_gettext_import_ok():
-    """INV (D-13-6/7 fixed at [5.4a], DL-14): the three plugins import `gettext` from `gettext`."""
+    """INV (DL-14): the three plugins import `gettext` from `gettext`."""
     outcome = {}
     for name in NOT_LOADING:
         try:

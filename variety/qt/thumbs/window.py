@@ -1,11 +1,11 @@
-"""`ThumbsWindow`: the thumbnail strip's top-level (TP-8.3 `[8.3a3]`, `[8.3b1]`; upstream
+"""`ThumbsWindow`: the thumbnail strip's top-level (upstream
 `variety/ThumbsWindow.py`, `variety/ThumbsManager.py:308-322`, `:343-394`).
 
 A frameless top-level that takes no focus (upstream `set_decorated(False)`,
 `set_accept_focus(False)`, `ThumbsWindow.py:46-47`), with the title of its kind and the
 Variety icon. It holds a `QListView` on a `ThumbsModel`, painted by `ThumbsDelegate`, and a
 `Loader` on the scheduler and the pool it is given. `Shell` builds it (QB-02) and passes its
-scheduler and its `QThreadPool` (`[8.3] fix`): `ThumbsWindow(scheduler, pool, kind, options,
+scheduler and its `QThreadPool`: `ThumbsWindow(scheduler, pool, kind, options,
 folders=None, parent=None)`.
 
 - `kind`: `history`, `downloads`, `selector` or None (the Preferences preview). `position`,
@@ -18,7 +18,7 @@ folders=None, parent=None)`.
 - Place: the window's rectangle is `core.thumbs.strip_rect` of the primary screen's
   available geometry and the model's total, set at the start and after each change of the
   total (upstream `:277-302`). A strip longer than the screen is wider across by the
-  extent of its scroll bar (`strip_rect(..., bar=)`; review S19 F8-54), so the viewport's
+  extent of its scroll bar (`strip_rect(..., bar=)`), so the viewport's
   extent across stays `across` and no row is cut by the bar.
 - `start(files)`: the rows are the first `limit` files; one decode job a row, at the
   strip's breadth × the device pixel ratio; the window shows when it has a row (upstream
@@ -29,7 +29,7 @@ folders=None, parent=None)`.
 - `add(file)`: one row at the front with its decode job. `remove(file)`.
 - A left click on a row pins the window and calls `on_click(row, file)`; `close()` calls
   `on_close()`. `Shell` sets both.
-- `context_menu(file)` (`[8.3b2]`): the unshown `QMenu` that `menu_builder(file)` gives
+- `context_menu(file)`: the unshown `QMenu` that `menu_builder(file)` gives
   (`Shell` sets it to `variety.qt.thumbs.menu.build_menu`); a right click on a row pins
   the window, pauses the hover scroll until the menu closes and opens the menu at
   `core.thumbs.menu_origin` of the pointer (upstream `ThumbsManager.py:323-331`).
@@ -153,7 +153,7 @@ class ThumbsWindow(QWidget):
         self.all_files.insert(0, file)
         self.model.add(file, True)
         self._load([file])
-        if self.model.rowCount():  # review S17r-13: a window over no file is unshown
+        if self.model.rowCount():  # a window over no file is unshown
             self.show()
 
     def remove(self, file):
@@ -183,8 +183,7 @@ class ThumbsWindow(QWidget):
 
     def _place(self, *_args):
         """The window's rectangle for the rows of this moment. A strip longer than the
-        screen is wider across by its scroll bar, so the viewport keeps `across` (review
-        S19 F8-54)."""
+        screen is wider across by its scroll bar, so the viewport keeps `across`."""
         total = max(self.model.total(), self.model.rowCount() and 1)
         rect = core_thumbs.strip_rect(work_area(), self.position, self.breadth, total,
                                       bar=self._bar_extent())

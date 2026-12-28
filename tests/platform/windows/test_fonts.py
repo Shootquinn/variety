@@ -1,7 +1,7 @@
-r"""FF-01, FF-03: Windows `find_font_file` (TP-6.1a, `[6.1a]`; gameplan 6.1; `fontspec.py:40`,
-`:106-108`; probe 6c).
+r"""FF-01, FF-03: Windows `find_font_file` (`fontspec.py:40`, `:106-108`).
 
-Interface fixed by this red stage (`variety/platform/windows/fonts.py`; rule 11, by attribute):
+Interface (`variety/platform/windows/fonts.py`; module calls by attribute, so a fake can
+replace them):
 - `fonts.find_font_file(family, weight, style)`; `WindowsPlatform.find_font_file` returns it,
   cached per `(family, weight, style)` for the instance.
 - `fonts.winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts", ...)` for
@@ -11,14 +11,14 @@ Interface fixed by this red stage (`variety/platform/windows/fonts.py`; rule 11,
 - `%WINDIR%` and `%LOCALAPPDATA%` from `os.environ` at call time; file existence by
   `os.path.isfile` on the real files the tests create under `tmp_path`.
 - A registry `OSError` other than the end of `EnumValue` → one WARNING on a `variety` logger and
-  None. The fake HKCU key exists with no values unless a case gives it some (probe 6c: HKCU 0
-  values on this host). A hive whose `OpenKey` raises `FileNotFoundError` is skipped with no
-  log and the lookup goes on to the next hive (S4 FIX-1).
+  None. The fake HKCU key exists with no values unless a case gives it some (a stock Windows
+  host holds no HKCU font values). A hive whose `OpenKey` raises `FileNotFoundError` is skipped
+  with no log and the lookup goes on to the next hive.
 - The weight word is the `fontspec` weight with hyphens removed, compared case-folded:
-  `semi-bold` matches `Semibold` (S4 FIX-2; `fontspec.py:27-29`).
+  `semi-bold` matches `Semibold` (`fontspec.py:27-29`).
 
 FF-03 reads the real registry (read only: `OpenKey`, `EnumValue`, `QueryValueEx`; no guard
-layer blocks a read) and prints both paths for ER-6.
+layer blocks a read) and prints both paths.
 """
 
 import logging
@@ -58,7 +58,7 @@ class FakeWinreg:
     def __init__(self, hkcu=(), hklm=(), open_error=None, open_errors=None):
         self.tables = {self.HKEY_CURRENT_USER: list(hkcu), self.HKEY_LOCAL_MACHINE: list(hklm)}
         self.open_error = open_error
-        self.open_errors = dict(open_errors or {})  # hive -> exception (S4 FIX-1)
+        self.open_errors = dict(open_errors or {})  # hive -> exception raised by OpenKey
         self.calls = []
 
     def OpenKey(self, hive, sub_key, reserved=0, access=0x20019):
@@ -121,7 +121,7 @@ def tree(tmp_path, monkeypatch):
     return make
 
 
-# HKLM values (probe 6c: REG_SZ, bare file names, `<Family> Bold (TrueType)` form). Bold and
+# HKLM values (Windows form: REG_SZ, bare file names, `<Family> Bold (TrueType)`). Bold and
 # bold-italic names come before the regular name so a prefix match picks the wrong file.
 HKLM = [
     ("Arial Bold Italic (TrueType)", "arialbi.ttf"),
@@ -132,7 +132,7 @@ HKLM = [
     ("Cambria & Cambria Math (TrueType)", "cambria.ttc"),
     ("Gone (TrueType)", "gone.ttf"),
     ("Gone Regular (OpenType)", "gone.otf"),
-    ("Segoe UI Semibold (TrueType)", "seguisb.ttf"),  # S4 FIX-2 (S3 correction 8)
+    ("Segoe UI Semibold (TrueType)", "seguisb.ttf"),  # one-word weight `Semibold`
 ]
 HKLM_FILES = ("arialbi.ttf", "arialbd.ttf", "ariali.ttf", "arial.ttf", "times.ttf",
               "cambria.ttc", "gone.otf", "seguisb.ttf")  # gone.ttf absent ([missing_file])
@@ -154,16 +154,16 @@ def _same(a, b):
 
 @pytest.mark.parametrize("case", FF01_CASES)
 def test_ff01_find_font_file(case, fonts, tree, monkeypatch, caplog):
-    """FF-01 (RED-B: `_todo`, `backend.py:103-104`; `fonts.py` absent): faked HKCU/HKLM `Fonts`
+    """FF-01: faked HKCU/HKLM `Fonts`
     tables, WINDIR and LOCALAPPDATA under `tmp_path`. [regular] [bold] [italic] (style italic
     and oblique) [bold_italic] → the HKLM file in `<WINDIR>\\Fonts`; [user_relative] HKCU bare
     name → `<LOCALAPPDATA>\\Microsoft\\Windows\\Fonts\\<name>`; [user_absolute] HKCU absolute
     data → as is; [missing_file] first match absent, a second match (`Regular`) present → the
     second; [generic] `Serif` → Times New Roman; [no_match] → None; [collection] `Cambria &
     Cambria Math` → `cambria.ttc` for `Cambria Math`; [registry_error] `OpenKey` raising
-    PermissionError → None, one WARNING, no raise; [hkcu_absent] (S4 FIX-1) `OpenKey` on HKCU
+    PermissionError → None, one WARNING, no raise; [hkcu_absent] `OpenKey` on HKCU
     raising FileNotFoundError, HKLM `Arial (TrueType)` → `<WINDIR>\\Fonts\\arial.ttf`, no
-    WARNING; [semibold] (S4 FIX-2) HKLM `Segoe UI Semibold (TrueType)` → `seguisb.ttf` for
+    WARNING; [semibold] HKLM `Segoe UI Semibold (TrueType)` → `seguisb.ttf` for
     `("Segoe UI", "semi-bold", "normal")`."""
     caplog.set_level(logging.DEBUG)
     hkcu = []
@@ -224,8 +224,7 @@ def test_ff01_find_font_file(case, fonts, tree, monkeypatch, caplog):
 
 
 def test_ff04_miss_not_cached(fonts, tree, monkeypatch):
-    """FF-04 (TP-7.3, `[7.3a]`; N-6; RED-B: `WindowsPlatform.find_font_file` caches a miss,
-    `variety/platform/windows/backend.py:104-109`): faked `Fonts` tables with no `Newfont`
+    """FF-04: a miss is not cached. Faked `Fonts` tables with no `Newfont`
     value → None; the HKLM table gains `Newfont (TrueType)` and its file exists (a font
     installed while Variety runs) → the second call of the same platform object returns
     that file, and a third call returns it again."""
@@ -244,9 +243,9 @@ def test_ff04_miss_not_cached(fonts, tree, monkeypatch):
 
 
 def test_ff03_real_registry_read():
-    """FF-03 (RED-B; probe 6c; read only): on this host `("Serif", "normal", "normal")` and
+    """FF-03 (read only): on this host `("Serif", "normal", "normal")` and
     `("Sans", "bold", "normal")` each resolve to an existing `.ttf`, `.ttc` or `.otf` file;
-    both paths printed for ER-6."""
+    both paths printed."""
     p = _platform()
     got = {spec: p.find_font_file(*spec)
            for spec in (("Serif", "normal", "normal"), ("Sans", "bold", "normal"))}

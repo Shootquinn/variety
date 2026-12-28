@@ -1,4 +1,4 @@
-"""TR-10 [optimized] child (TP-8.4 `[8.4a]`). Run as `python -O tests/_harness/child.py
+"""TR-10 [optimized] child. Run as `python -O tests/_harness/child.py
 <this file>`: offscreen, no window. Builds a `QtUIPort` and a `ThumbsModel` on the GUI thread,
 then calls `QtUIPort.notify` and `ThumbsModel.deliver` from a second thread. Prints one JSON
 line: `optimize` (`sys.flags.optimize`), `assert_removed` (an

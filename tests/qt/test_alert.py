@@ -1,12 +1,12 @@
-"""QAL-01: the alert form (TP-7.1a; SWE S1 ruling "Alert form"; `variety/qt/ui_port.py` `alert`;
-callers `variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1542-1546`).
+"""QAL-01: the alert form (`variety/qt/ui_port.py` `alert`; callers
+`variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1542-1546`).
 
-Interface this suite fixes (DECLARED, red stage S3): `Shell.alert(title, message,
+Interface this suite fixes: `Shell.alert(title, message,
 important=False)` builds one `QMessageBox` (window title, text, OK only; icon `Warning` when
 `important`, else `Information`), appends it to `Shell.alerts`, calls `open()` and returns None.
 The box leaves `Shell.alerts` when it emits `finished`. `QtUIPort.alert(title, message,
-warning=...)` forwards to it. Boxes are shown under the offscreen platform only (harness rule
-18); every row arms the watchdog (rule 16).
+warning=...)` forwards to it. Boxes are shown under the offscreen platform only; every row
+arms the watchdog.
 """
 
 import pytest
@@ -51,7 +51,7 @@ def test_qal01_returns(rig):
     second = shell.alerts[1]
     assert second.isVisible() and second.icon() == QMessageBox.Icon.Warning, second.icon()
     assert second.standardButtons() == QMessageBox.StandardButton.Ok, second.standardButtons()
-    shell.close()  # S4 FIX-2: the Shell owns every alert box
+    shell.close()  # the Shell owns every alert box
     assert _boxes() == [], _boxes()
     assert shell.alerts == [], shell.alerts
 
@@ -127,10 +127,10 @@ def _widget_census():
 
 
 def test_qal01_cycles(rig):
-    """QAL-01 [cycles] (S6 FIX-1; AB-2): 20 alerts, each closed by OK, then 3 left open and
+    """QAL-01 [cycles]: 20 alerts, each closed by OK, then 3 left open and
     `Shell.close()`. Once the deferred deletes have run, `QApplication.allWidgets()` holds no
-    `QMessageBox` and as many widgets as before the first alert. At `ea13e32`: 20 boxes and
-    100 widgets left after the 20 alerts (`S6_p_alert_cycles.out.txt`)."""
+    `QMessageBox` and as many widgets as before the first alert. Known-bad: boxes that are
+    never deleted leave 20 boxes and 100 widgets after the 20 alerts."""
     from PySide6.QtWidgets import QMessageBox
 
     shell = rig.shell

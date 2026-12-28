@@ -1,17 +1,16 @@
-"""E-01, E-02, SIG-1, E-07, E-08, E-16, E-17, E-18 [partition, any_thread]: engine
-extraction, half [3.1a1] (TP-3.1).
+"""E-01, E-02, E-07, E-08, E-16, E-17, E-18 [partition, any_thread] and the signature check:
+engine extraction, state and constructor rows.
 
 `variety/core/engine.py` holds `VarietyEngine(options, scheduler, ui_port,
 platform, *, quote_renderer=None)`, which implements `EngineFacade`.
 VarietyWindow keeps one-line forwarders. The engine takes its Scheduler and
-Platform by constructor only (E-16, W2-SE F-1).
+Platform by constructor only (E-16).
 
 Engine attribute names these tests rely on: `options`, `scheduler`,
 `ui_port`, `platform`, `quote_renderer`.
 
-Halves (TP-3.1 split, S4; fallback applied at S5, size over 1,500): `[3.1a1]` here;
-`[3.1a2]` E-03, E-04, E-05, E-06, E-18 [quotes] in
-`tests/core/test_engine_threads.py`. Shared helpers in `tests/core/_engine_support.py`.
+E-03, E-04, E-05, E-06 and E-18 [quotes] are in `tests/core/test_engine_threads.py`.
+Shared helpers in `tests/core/_engine_support.py`.
 """
 
 import ast
@@ -32,7 +31,7 @@ from tests.core._engine_support import (
 )
 from variety.platform import get_platform
 
-# TP-2.1 "Signatures frozen at S6": TrayState fields, in order.
+# Frozen TrayState fields, in order.
 TRAY_STATE_FIELDS = [
     "file", "auto_changed", "deleteable", "favs_op", "has_source", "origin_label",
     "origin_enabled", "author_label", "can_prev", "can_fast_forward", "has_downloaders",
@@ -41,7 +40,7 @@ TRAY_STATE_FIELDS = [
     "quote_favorites_exist", "no_effects_visible", "no_effects_active", "icon",
 ]
 
-# Step 2 S14 ruling (W2-SE F-3): EngineFacade members any thread may use.
+# EngineFacade members any thread may use.
 ANY_THREAD_EXPECTED = {
     "banned", "config_folder", "current", "jumble", "options", "quote",
     "real_download_folder", "running", "server_options", "used",
@@ -51,19 +50,19 @@ ANY_THREAD_EXPECTED = {
 
 # E-16: process-global accessors core code must not call (scheduler.py defines them).
 GLOBAL_CALLS = {"current", "current_scheduler", "set_current", "get_platform"}
-# E-16 (TP-6.1b; W2-SE2 F-2, W2-SE1 F-4): the `Util` platform delegates are process-global
+# E-16: the `Util` platform delegates are process-global
 # reads too (`Util.py:517-529`, `:722-723`); the scan set adds `variety/Options.py`.
 UTIL_DELEGATES = {"get_primary_display_size", "get_multimonitor_display_size",
                   "get_xdg_pictures_folder"}
 OPTIONS_PY = CORE.parent / "Options.py"
 QUOTE_WRITER_PY = CORE.parent / "QuoteWriter.py"
-# E16-02 (TP-7.2a; TP-8.4 `[8.4b]`): `QuoteWriter.write_quote`, the seam of the GTK window,
+# `QuoteWriter.write_quote`, the seam of the GTK window,
 # left with the window, and `E16_KEPT` with it: the scan reads all of `variety/QuoteWriter.py`.
 
 
 def e16_scope(options_py=OPTIONS_PY):
     """E-16 scan set: `variety/core/**` minus `scheduler.py`, plus `variety/Options.py` (or the
-    given copy of it) and `variety/QuoteWriter.py` (TP-7.2a, E16-02)."""
+    given copy of it) and `variety/QuoteWriter.py`."""
     return _core_modules(exclude=("scheduler.py",)) + [Path(options_py), QUOTE_WRITER_PY]
 
 
@@ -102,8 +101,8 @@ def scan_no_window(paths):
 def scan_process_globals(paths):
     """E-16: calls of `current`/`current_scheduler`/`set_current`/`get_platform`, any use
     of `on_owner`, imports of those names under any alias (`... import get_platform as gp`),
-    and `global` statements (S6r, W2-SE1 F-1, F-5); calls `Util.<delegate>()` of the three
-    `Util` platform delegates (TP-6.1b)."""
+    and `global` statements; calls `Util.<delegate>()` of the three `Util` platform
+    delegates."""
     hits = []
     for path in paths:
         tree = ast.parse(Path(path).read_text(encoding="utf-8"), filename=str(path))
@@ -134,7 +133,7 @@ def _engine_scanned(paths):
     assert ENGINE_PY in paths, "variety/core/engine.py missing: the checker's scope has no engine"
 
 
-# ================================================================ [3.1a1] rows
+# ================================================================ state and constructor rows
 
 
 def test_e01_constructor_signature():
@@ -162,8 +161,8 @@ def test_e02_landed_facade_members_exist(tmp_path, monkeypatch, scheduler, ui):
 
 
 def test_sig1_signatures_equal_facade():
-    """SIG-1: landed member signatures equal EngineFacade's (names, kinds, defaults);
-    TrayState fields equal the TP-2.1 list."""
+    """Landed member signatures equal EngineFacade's (names, kinds, defaults);
+    TrayState fields equal `TRAY_STATE_FIELDS`."""
     VE = _engine_cls()
     facade = importlib.import_module("variety.core.facade").EngineFacade
     _attrs, methods = _landed_facade()
@@ -189,10 +188,9 @@ def test_e07_no_global_window():
 def test_e16_no_process_globals_zero():
     """E-16 [zero]: no current()/current_scheduler()/set_current()/get_platform() call, no
     `Util` platform delegate call and no on_owner in variety/core except scheduler.py (the
-    headless host left core at [5.1b] for variety/host.py; TP-5.1b, S6 FIX-4) and in
-    variety/Options.py (TP-6.1b; RED-B until `[6.1b]`: `Options.py` `get_platform`, the
-    `imaging.py` delegate calls); engine.py and Options.py scanned. From 7.2a the set
-    holds `variety/QuoteWriter.py`; from `[8.4b]` the scan has no kept hit (TP-8.4)."""
+    headless host lives in variety/host.py, outside core) and in variety/Options.py;
+    engine.py and Options.py scanned. The set holds `variety/QuoteWriter.py`; the scan has
+    no kept hit."""
     paths = e16_scope()
     _engine_scanned(paths)
     assert OPTIONS_PY in paths and QUOTE_WRITER_PY in paths
@@ -202,7 +200,7 @@ def test_e16_no_process_globals_zero():
 def test_e16_planted_global_flagged():
     """E-16 [planted] (known-bad): a planted core module with an aliased `current` import
     and `current_scheduler().call_soon(f)`, an aliased `get_platform` import and a function
-    with `global _x` → each flagged by E-16's checker (S6r)."""
+    with `global _x` → each flagged by E-16's checker."""
     bad = CORE / "_bad_global.py"
     assert not bad.exists(), "%s left over from an earlier run" % bad
     try:
@@ -233,7 +231,7 @@ def test_e16_planted_global_flagged():
 
 @pytest.mark.parametrize("case", ["planted_delegate", "planted_options"])
 def test_e16_01_scope(case, tmp_path):
-    """E16-01 (TP-6.1b; W2-SE1 F-4, W2-SE2 F-2; known-bad): [planted_delegate] a planted
+    """E-16 scope (known-bad): [planted_delegate] a planted
     core module calling `Util.get_primary_display_size()` → flagged; [planted_options] a
     scratch copy of `variety/Options.py` with one `get_platform()` call inserted, passed as the
     scope's Options file → the inserted line flagged, naming the copy."""
@@ -289,7 +287,8 @@ def test_e17_adapter_one_scheduler_one_platform(tmp_path):
 
 
 def test_e18_partition():
-    """E-18 [partition]: facade.ANY_THREAD == the 17 names of the S14 ruling, all EngineFacade members."""
+    """E-18 [partition]: facade.ANY_THREAD == the 17 names of `ANY_THREAD_EXPECTED`, all
+    EngineFacade members."""
     facade = importlib.import_module("variety.core.facade")
     members = set(typing.get_protocol_members(facade.EngineFacade))
     any_thread = set(facade.ANY_THREAD)
@@ -372,10 +371,10 @@ def test_e08_reload_config(case, tmp_path, monkeypatch, scheduler, ui):
     assert _thread_violations() == []
 
 
-# ---------------------------------------------------------------- E16-02 (TP-7.2a; GP-2)
+# ---------------------------------------------------------------- E-16 over QuoteWriter.py
 
 def test_e16_02_quote_writer(tmp_path):
-    """E16-02 (TP-7.2a opening row; GP-2; edited for TP-8.4 `[8.4b]`). Control first: a
+    """E-16 over `variety/QuoteWriter.py`. Control first: a
     scratch copy of the file with a planted `get_platform()` call → the scan reports that
     one hit; the file as it is → none. Then: `e16_scope()` holds the file, so E-16 [zero]
     scans all of it, and the file defines no `write_quote` (it left with its one caller,

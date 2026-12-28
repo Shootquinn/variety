@@ -1,6 +1,5 @@
-"""Glade trace: manifest entries against the widgets of a Qt dialog (TP-7.1c GT-01; standard
-A2, A7; NR-4). No PySide6 import: the widgets are sidecar-shaped dicts (`objectName`, `class`),
-the list `scripts/qt/capture_screens.py` `sidecar_widgets` writes.
+"""Glade trace: manifest entries against the widgets of a Qt dialog (GT-01). No PySide6
+import: the widgets are sidecar-shaped dicts (`objectName`, `class`), the list `scripts/qt/capture_screens.py` `sidecar_widgets` writes.
 
 `trace(entries, widgets, waivers, names=None) -> (missing, extra, wrong_class)`.
 - `entries`: entries of `tests/qt/glade_manifest.json` and rows of
@@ -18,8 +17,8 @@ the list `scripts/qt/capture_screens.py` `sidecar_widgets` writes.
 - `wrong_class`: sorted `(id, Gtk class, Qt class)` of the widgets whose Qt class is not in
   `A7[Gtk class]`, the entry not waived.
 
-`A7` is the one copy of the standard's A7 substitution table (`tests/qt/affordance_standard.md`
-A7 cites it): Gtk class → the Qt classes allowed without a waiver. `SIGNALS` maps a Gtk signal
+`A7` is the one copy of the Gtk-to-Qt substitution table: Gtk class → the Qt classes
+allowed without a waiver. `SIGNALS` maps a Gtk signal
 to the Qt signal GT-02 [handlers] expects; a dict gives it by Qt class. `NON_WIDGET` holds the
 classes that need no widget; `needs_widget(cls)` also takes `GtkCellRenderer*` by prefix.
 """
@@ -47,7 +46,7 @@ A7 = {
     "GtkMenu": ("QMenu",),
     "GtkMenuItem": ("QAction",),
     "GtkSeparatorMenuItem": ("QAction",),
-    # the substitutions of standard A7
+    # Gtk classes with no direct Qt equivalent and their substitutes
     "GtkSwitch": ("QCheckBox",),
     "GtkFileChooserButton": ("QLineEdit",),  # with a "Browse…" button
     "GtkColorButton": ("QPushButton",),  # a swatch that opens `QColorDialog`

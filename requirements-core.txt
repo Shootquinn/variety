@@ -1,13 +1,23 @@
-# Core runtime dependencies (TP-3.3 RQ-01; O-9): requirements-windows.txt minus
-# PySide6_Essentials. No toolkit: no pygobject, pycairo, dbus-python, PySide6*, shiboken6,
-# winrt*. Installed only by scripts/checks/check_clean_venv_import.py into a transient venv
-# from vendor\wheelhouse (--no-index). Unpinned; 9.1 pins.
-beautifulsoup4
-lxml
-configobj
-requests
-pillow
-httplib2
-packaging
-# Metadata backend (Q-3: pyexiv2, GPLv3), replaces GExiv2
-pyexiv2
+# Core runtime dependencies: requirements-windows.txt minus
+# PySide6_Essentials and shiboken6 (15). No toolkit: no pygobject, pycairo, dbus-python,
+# PySide6*, shiboken6, winrt*. Installed only by scripts/checks/check_clean_venv_import.py into
+# a transient venv from vendor\wheelhouse (--no-index). Pinned to the same versions.
+beautifulsoup4==4.15.0
+lxml==6.2.1
+configobj==5.0.9
+requests==2.34.2
+pillow==13.0.0
+httplib2==0.32.1
+packaging==26.4
+# Metadata backend (pyexiv2, GPLv3), replaces GExiv2
+pyexiv2==2.16.1
+# Dependencies: beautifulsoup4
+soupsieve==4.1.4
+typing_extensions==4.16.0
+# Dependencies: requests
+certifi==2026.11.20
+charset_normalizer==3.5.3
+idna==3.20
+urllib3==2.8.0
+# Dependency: httplib2
+pyparsing==3.3.3

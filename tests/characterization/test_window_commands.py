@@ -1,4 +1,4 @@
-"""TP-1.4b command dispatch (C-01..C-07). All cases INV.
+"""Command dispatch (C-01..C-07). All cases INV.
 
 Source: variety/VarietyWindow.py process_command (:2476-2566) and
 variety/VarietyOptionParser.py. Every handler, Options.set_options and

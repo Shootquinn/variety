@@ -1,4 +1,4 @@
-"""Harness violations and the process-wide violation log (TP-1.2 rules 1, 2).
+"""Harness violations and the process-wide violation log (network and subject guards).
 
 Violations derive from BaseException: upstream wraps gi calls in
 `except Exception` and bare `except:` (Util.py:517, :585, :849;
@@ -26,19 +26,19 @@ class NetworkBlocked(HarnessViolation):
 
 
 class SubjectFieldMissing(HarnessViolation):
-    """A strict characterization subject field was read before it was set (TP-1.4)."""
+    """A strict characterization subject field was read before it was set."""
 
 
 class ThreadRuleViolation(HarnessViolation):
-    """A UIPort or EngineFacade member was called off the Scheduler's owner thread (TP-2.1 rule 5)."""
+    """A UIPort or EngineFacade member was called off the Scheduler's owner thread."""
 
 
 class SchedulerMissing(HarnessViolation):
-    """Work reached the session's guard scheduler: the test set no scheduler (TP-2.2b rule 8)."""
+    """Work reached the session's guard scheduler: the test set no scheduler."""
 
 
 class LiveBlocked(HarnessViolation):
-    """A registry write, desktop-changing process or SPI set outside a lifted live item (TP-4.0 rule 9)."""
+    """A registry write, desktop-changing process or SPI set outside a lifted live item."""
 
 
 def record(kind, detail):

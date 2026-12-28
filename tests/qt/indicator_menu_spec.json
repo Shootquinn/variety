@@ -1,5 +1,5 @@
 {
- "about": "Tray menu spec (TP-6.4a TM-01, TM-02): upstream variety/indicator.py create_menu (:59-312, 416 lines) in display order. id: the upstream Indicator attribute (null for an unnamed separator); path: submenu labels; label: the _() string with GTK _ mnemonics as Qt &; kind: action|check|separator|submenu; dynamic: TrayState fields that change the entry (core/ui_port.py:19-48); source: indicator.py line of the item's constructor (separators: the append line); when: a Capabilities field the entry needs.",
+ "about": "Tray menu spec (TM-01, TM-02): upstream variety/indicator.py create_menu (:59-312, 416 lines) in display order. id: the upstream Indicator attribute (null for an unnamed separator); path: submenu labels; label: the _() string with GTK _ mnemonics as Qt &; kind: action|check|separator|submenu; dynamic: TrayState fields that change the entry (core/ui_port.py:19-48); source: indicator.py line of the item's constructor (separators: the append line); when: a Capabilities field the entry needs.",
  "source_file": "variety/indicator.py",
  "source_lines": 416,
  "entries": [

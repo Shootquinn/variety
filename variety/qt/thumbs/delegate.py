@@ -1,4 +1,4 @@
-"""`ThumbsDelegate`: one thumbnail of the strip (TP-8.3 `[8.3b1]`; upstream
+"""`ThumbsDelegate`: one thumbnail of the strip (upstream
 `variety/ThumbsWindow.py:203-245`, `:345-360`).
 
 A row is as long as its thumbnail (`ThumbsModel.SizeRole`, 0 before the delivery and for a
@@ -9,7 +9,7 @@ The active row (`ThumbsModel.ActiveRole`) gets a bar along its top edge on a hor
 strip and along its left edge on a vertical one, whatever the window's position (upstream
 `valign` `START`, `halign` `START`, `:346-353`). The bar is `mark_thickness(breadth)` thick:
 5 px at breadth 120, upstream's fixed 5. Its color is the palette's `Highlight`; upstream
-paints a fixed orange (`:360`), declared difference MK-2.
+paints a fixed orange (`:360`).
 """
 
 from PySide6.QtCore import QRect, QSize, Qt

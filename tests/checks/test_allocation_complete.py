@@ -1,4 +1,4 @@
-"""AL-01..AL-09: allocation CSV, protocols and the measured outside surface agree (TP-2.1).
+"""AL-01..AL-09: allocation CSV, protocols and the measured outside surface agree.
 
 `tests/core/method_allocation.csv` columns: kind, method, survey_class,
 destination, subtask, note.
@@ -6,7 +6,7 @@ destination, subtask, note.
   a mixed method (`method` repeats).
 - kind `facade`: one row per name in the measured outside surface (AL-08
   scanner, five access paths, 62 names) plus one per engine attribute read by
-  a method that moves to Qt (3, S4). Destination `EngineFacade.<name>`, or an
+  a method that moves to Qt (3). Destination `EngineFacade.<name>`, or an
   exclusion (`qt/<module>`, `deleted: <reason>`, ...) whose `note` gives the
   reason.
 
@@ -31,7 +31,7 @@ SURFACE = CLONE / "scripts" / "checks" / "facade_surface.py"
 FACADE = CLONE / "variety" / "core" / "facade.py"
 FIELDS = ["kind", "method", "survey_class", "destination", "subtask", "note"]
 
-# SE B-2's homeless list (step0_systems_engineer_review.md B-2), expanded.
+# Methods with no obvious home in the split (engine, Qt or deleted); each needs a named row.
 HOMELESS = (
     "start", "register_clipboard", "update_indicator", "server_options_thread", "first_run",
     "perform_upgrade", "show_welcome_dialog", "show_privacy_dialog", "on_quit",
@@ -137,7 +137,8 @@ def test_al06_facade_rows_match_protocol():
 
 
 def test_al07_named_rows():
-    """AL-07: the rows SE B-2 and F-9 name exist with the required destinations."""
+    """AL-07: the rows of `HOMELESS` and the named methods exist with the required
+    destinations."""
     rows = [r for r in _rows() if r["kind"] == "method"]
     by = {}
     for r in rows:
@@ -145,7 +146,7 @@ def test_al07_named_rows():
     problems = []
     for m in ("register_clipboard", "quote_copy_to_clipboard"):
         if not any(r["subtask"] == "6.3" for r in by.get(m, [])):
-            problems.append("%s: no row moving at 6.3" % m)
+            problems.append("%s: no row with subtask 6.3" % m)
     if not any(r["destination"] == "UIPort.alert" for r in by.get("move_or_copy_file", [])):
         problems.append("move_or_copy_file: no UIPort.alert row (:2068)")
     if not any(r["destination"] in ("UIPort.alert", "UIPort.confirm")
@@ -214,7 +215,7 @@ def test_al09_removed_name_reported(tmp_path):
     if not FACADE.is_file():
         pytest.fail("variety/core/facade.py missing")
     rows = _rows()
-    # The victim comes from the scanner's union (S4 FIX-4): a CSV facade row outside the union
+    # The victim comes from the scanner's union: a CSV facade row outside the union
     # (the Qt-side reads) would not be reported. First union name that is an EngineFacade
     # member with a facade row, so both removals bite.
     union = _union()

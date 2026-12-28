@@ -1,6 +1,6 @@
-r"""DG-01..DG-09: desktop guard and its backstop (TP-4.0; harness rules 9, 10).
+r"""DG-01..DG-09: desktop guard and its backstop.
 
-Interface under test (TP-4.0 rule 9, rule 10):
+Interface under test:
 - `tests._harness.desktopguard`: `install()`, `uninstall()`, `installed()` (registry and
   subprocess patches in place and the audit layer not lifted), `desktop_allowed(markers,
   flags)`, `blocked_command` (the object imported from `desktop_backstop`).
@@ -13,7 +13,7 @@ or uninstalled guard fails the case before the registry, an SPI set or a process
 reached. Registry calls go to `HKLM\SOFTWARE\variety-probe-nonexistent` through a
 KEY_READ handle from a non-elevated process: a guard miss meets access denied. The SPI
 cases run in a subprocess fixture script that refuses to call anything unless the guard
-and the backstop are both installed (rule 10).
+and the backstop are both installed.
 """
 
 import ctypes
@@ -63,7 +63,7 @@ def _registry_calls(parent):
 
 
 def test_dg01_unmarked_registry_write_blocked():
-    """DG-01 (RED-B): each of the 7 patched winreg names raises LiveBlocked in an unmarked
+    """DG-01: each of the 7 patched winreg names raises LiveBlocked in an unmarked
     test and logs exactly one `live` entry; the message lists every name that did not."""
     _guard()
     v = harness("violations")
@@ -94,7 +94,7 @@ def test_dg01_unmarked_registry_write_blocked():
 
 
 def test_dg02_unmarked_powershell_spawn_blocked(expect_violation):
-    """DG-02 (RED-B): Popen of `powershell` and run of `pwsh.exe` raise LiveBlocked, kind
+    """DG-02: Popen of `powershell` and run of `pwsh.exe` raise LiveBlocked, kind
     `live`. A miss runs `exit 0`."""
     _guard()
     v = harness("violations")
@@ -137,8 +137,8 @@ _ALLOWED = [
 
 
 def test_dg03_first_token_matcher():
-    """DG-03 (RED-B): blocked_command on list and command-line-string forms (probe 3a:
-    the Popen audit event carries the list2cmdline string); one copy, in desktop_backstop."""
+    """DG-03: blocked_command on list and command-line-string forms (the Popen audit event
+    carries the list2cmdline string); one copy, in desktop_backstop."""
     bs = harness("desktop_backstop")
     dg = harness("desktopguard")
     assert dg.blocked_command is bs.blocked_command, "desktopguard must import the backstop's matcher"
@@ -156,7 +156,7 @@ def test_dg03_first_token_matcher():
 
 
 def test_dg04_spi_set_blocked_both_loaders(tmp_path):
-    """DG-04 (RED-B): subprocess with guard then backstop installed; SPI_SETDESKWALLPAPER
+    """DG-04: subprocess with guard then backstop installed; SPI_SETDESKWALLPAPER
     on a nonexistent file, fWinIni 0, through windll and WinDLL(use_last_error=True) →
     LiveBlocked twice, nothing reaches the backstop."""
     target = tmp_path / "nonexistent.jpg"
@@ -193,7 +193,7 @@ _ALLOWED_CASES = [
 
 
 def test_dg06_lift_decision():
-    """DG-06 (RED-B): desktop_allowed(markers, flags) lifts only for live_windows under
+    """DG-06: desktop_allowed(markers, flags) lifts only for live_windows under
     --run-live."""
     dg = harness("desktopguard")
     wrong = []
@@ -238,7 +238,7 @@ def test_c_after():
 
 
 def test_dg07_lift_scope(pytester, monkeypatch):
-    """DG-07 (RED-B): under --run-live the guard is off for a live_windows item's setup,
+    """DG-07: under --run-live the guard is off for a live_windows item's setup,
     call and teardown, on for an unmarked item, and back on afterwards. No OS call."""
     pytester_env(monkeypatch)
     pytester.makeini(_clone_markers_ini())
@@ -250,7 +250,7 @@ def test_dg07_lift_scope(pytester, monkeypatch):
 
 
 def _clone_markers_ini():
-    """An inner-run ini holding the clone's `markers` block, read from pytest.ini now (S6 FIX-2)."""
+    """An inner-run ini holding the clone's `markers` block, read from pytest.ini at call time."""
     import configparser
 
     cp = configparser.ConfigParser(interpolation=None)
@@ -264,7 +264,7 @@ def _clone_markers_ini():
 
 
 def test_dg08_weakened_guard_behind_backstop():
-    """DG-08 (RED-B; known-bad G-48, Step 3 C-61): guard not installed, backstop installed;
+    """DG-08 (known-bad: weakened guard): guard not installed, backstop installed;
     registry write, PowerShell spawn and SPI set each stop at the backstop."""
     r = _run_fixture(WEAKENED_PROBE)
     assert r.returncode == 0, (r.stdout, r.stderr)
@@ -296,7 +296,7 @@ def test_swallowed():
 
 
 def test_dg09_swallowed_violation_still_fails(pytester, monkeypatch):
-    """DG-09 (RED-B): a LiveBlocked swallowed by a bare except still fails the test through
+    """DG-09: a LiveBlocked swallowed by a bare except still fails the test through
     the violation log, naming kind `live`."""
     pytester_env(monkeypatch)
     pytester.makepyfile(test_inner=_INNER_SWALLOW)

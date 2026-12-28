@@ -1,43 +1,43 @@
-"""The `tests/qt` builder (TP-7.1a BL-01; W2-SE1 N-4; phase 3 plan harness rule 17).
+"""The `tests/qt` builder.
 
 The one fake engine and the one rig for every row that builds a `Shell`, and for
 `scripts/qt/capture_screens.py`.
 - `ENGINE_EXTRAS`: the public names of `FakeEngine` that are no `EngineFacade` member.
 - `FakeEngine(scheduler=None)`: reading an `EngineFacade` method gives a recorder that appends
   `(name, args, kwargs)` to `calls` and returns None; the facade's attributes read as None; any
-  other public name raises `AttributeError` (S16r F-1 e). `query(argv)` returns `""` and
+  other public name raises `AttributeError`. `query(argv)` returns `""` and
   `dispatch(argv, initial_run)` is recorded: the pair `variety.host.make_ipc_handler` calls.
 - `build(profile, *, platform=None, scheduler=None, engine=None, slideshow=False)` → a rig
   with `app` (the running `QApplication`), `scheduler` (a started `QtScheduler`), `engine`,
   `platform` (`FakePlatform` rooted at `profile`; `lock_screen` False as
   `WindowsPlatform.capabilities()`, `slideshow` as passed), `port` (`QtUIPort`), `shell`
   (`Shell(engine, port, platform, scheduler, app)`), `profile` and `close()` (`shell.close()`,
-  then `scheduler.stop(1)`). In a test `profile` is a folder under `tmp_path`. From `[7.1e]`
-  (rule 17; W2-SE1 F-12) a collaborator passed in is used as given: the `Shell` applies the
+  then `scheduler.stop(1)`). In a test `profile` is a folder under `tmp_path`. A
+  collaborator passed in is used as given: the `Shell` applies the
   text factor in `__init__`, so a row sets the platform's factor, the scheduler and the
   engine's options before the build. A scheduler passed in is neither started nor stopped
   by the rig.
 - `MODES`: three display modes (`id`, `title`, `description`), the first `os`, one `zoom`.
 - `PrefsEngine(scheduler, options, modes)`: a `FakeEngine` with `running` True, `options`,
-  `server_options` {} and `get_display_modes()` → the modes (TP-7.2a BL-02).
+  `server_options` {} and `get_display_modes()` → the modes.
 - `build_prefs(profile, *, conf="", modes=MODES, scheduler=None, slideshow=False,
   dialog=True, default_profile=False)` → the rig of `build` on a `PrefsEngine`, plus `conf`
   (`<profile>/variety.conf`, written with the text `conf` before the first `Options` read)
   and `prefs` (`shell.preferences()`, the Shell's dialog, unshown; None with
-  `dialog=False`; review S14 FIX-65). It sets
+  `dialog=False`). It sets
   the process profile path to `profile`, as the default profile with
   `default_profile=True`. `close()` closes the shell (which destroys the dialog), stops a
   scheduler the rig started and puts the three profile globals back; a second `close()`
   does nothing. `Options.folders_provider` is the rig platform's `known_folders` from the
-  build until `close()`, which puts the earlier object back (FIX-71). `fortune=False`
-  (TP-7.3) is the platform's `fortune` capability, read by the dialog at its build.
-  `lock_screen=False` (TP-8.2 LS-01) is the platform's `lock_screen` capability. The
-  engine's `get_actual_copyto_folder(option=None)` (TP-8.2 CZ-01; upstream
+  build until `close()`, which puts the earlier object back. `fortune=False`
+  is the platform's `fortune` capability, read by the dialog at its build.
+  `lock_screen=False` is the platform's `lock_screen` capability. The
+  engine's `get_actual_copyto_folder(option=None)` (upstream
   `VarietyWindow.py:1529`) gives `rig.copyto_default` (`<profile>/Copyto default`; the
   build does not make it) for `Default`, the normalized folder for another text, and reads
   `options.copyto_folder` with no argument.
 - `SHELLS`: each `Shell` `build` returned (and so each of `build_prefs`), read and emptied by
-  the autouse teardown of `tests/qt/conftest.py` (harness rule 22; HT-01).
+  the autouse teardown of `tests/qt/conftest.py`.
 No `WindowsPlatform` is built here.
 """
 
@@ -50,7 +50,7 @@ from variety.core.facade import EngineFacade
 MEMBERS = frozenset(typing.get_protocol_members(EngineFacade))
 ATTRIBUTES = frozenset(EngineFacade.__annotations__) & MEMBERS
 ENGINE_EXTRAS = ("calls", "scheduler", "query", "dispatch")
-# every `Shell` `build` made since the last teardown (harness rule 22; `tests/qt/conftest.py`)
+# every `Shell` `build` made since the last teardown (`tests/qt/conftest.py`)
 SHELLS = []
 
 
@@ -96,7 +96,7 @@ def build(profile, *, platform=None, scheduler=None, engine=None, slideshow=Fals
         engine = FakeEngine(scheduler)
     if platform is None:
         platform = FakePlatform(str(profile))
-        # S6 FIX-4 (C-17): the capabilities of `WindowsPlatform.capabilities()`
+        # The capabilities of `WindowsPlatform.capabilities()`
         platform.set_capabilities(lock_screen=False, slideshow=slideshow)
     port = QtUIPort(scheduler)
     shell = Shell(engine, port, platform, scheduler, app)

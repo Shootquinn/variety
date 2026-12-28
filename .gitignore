@@ -41,6 +41,7 @@ debian/variety/
 # PyInstaller
 *.manifest
 *.spec
+!packaging/windows/variety.spec
 
 # Installer logs
 pip-log.txt

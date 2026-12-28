@@ -1,22 +1,22 @@
-"""Shared helpers of the 7.1d rows (TP-7.1d; `tests/qt/test_dialogs_open.py`,
+"""Shared helpers of the dialog tests (`tests/qt/test_dialogs_open.py`,
 `test_dialogs.py`, `test_glade_trace.py`, `test_accessible.py`, `test_keys.py`). No test here.
 
-The interface the 7.1d suite fixes (DECLARED, red stage S10e2) is in the docstring of
+The dialog interface these tests fix is in the docstring of
 `tests/qt/test_dialogs_open.py`. This module holds the one copy of:
 - `DIALOGS`: capture name → (module under `variety.qt.dialogs`, class, top-level `objectName`,
   `.ui` file, half).
 - `FakeSource`: the collaborator of the two add dialogs. `STORED_KEY`: the key `make` hands to
-  Add Wallhaven (review S14 FIX-73: the dialog takes the key and holds no `Options`).
-- `make(name, rig, **over)`: one built, unshown dialog. The three top-level classes of d1 are
+  Add Wallhaven (the dialog takes the key and holds no `Options`).
+- `make(name, rig, **over)`: one built, unshown dialog. The three top-level classes are
   built with no argument (in production `shell.py` alone builds them; a test builds one to
   read it); a child dialog is built as its parent's module builds it.
 - `no_writes(monkeypatch)`: `Options.write` replaced by a recorder of the calling thread.
-- `first_show_size(dialog)`: the size a dialog takes at its first show (review S14 FIX-75):
+- `first_show_size(dialog)`: the size a dialog takes at its first show:
   `sizeHint()` bounded by the screen's available size less `PM_TitleBarHeight` in height.
 - `child(top, name, cls=None)`: the one widget of `top` with that `objectName`, else an
   `AssertionError` naming it.
 - `drive(name, action)`: a `QTimer` that calls `action(dialog)` once, when a visible top-level
-  with `objectName` `name` exists (harness rule 16: the row arms the watchdog first).
+  with `objectName` `name` exists (the test arms the watchdog first).
 - `census()`: `(len(QApplication.allWidgets()), threading.active_count())` once the deferred
   deletes have run.
 - `entries(name)`: the manifest entries of the dialog's `.ui` file and the hand rows whose
@@ -25,7 +25,7 @@ The interface the 7.1d suite fixes (DECLARED, red stage S10e2) is in the docstri
   as `{"objectName", "class"}`; `class` is the first PySide6 class of the widget's MRO (a
   dialog subclass reads `QDialog`); a name that starts with `qt_` (a Qt-internal child) reads
   as no name. The children of a `QTabBar` (the two scroll buttons Qt builds, named without
-  `qt_`) are left out: they have no Glade origin (review S12s FIX-52).
+  `qt_`) are left out: they have no Glade origin.
 """
 
 import json
@@ -38,20 +38,20 @@ HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 WAIVERS = CLONE / "tests" / "qt" / "glade_waivers.csv"
 
 DIALOGS = {
-    "about": ("about", "AboutDialog", "about_variety_dialog", "AboutVarietyDialog.ui", "d1"),
-    "welcome": ("welcome", "WelcomeDialog", "welcome_dialog", "WelcomeDialog.ui", "d1"),
+    "about": ("about", "AboutDialog", "about_variety_dialog", "AboutVarietyDialog.ui", "info"),
+    "welcome": ("welcome", "WelcomeDialog", "welcome_dialog", "WelcomeDialog.ui", "info"),
     "privacy": ("privacy", "PrivacyNoticeDialog", "PrivacyNoticeDialog",
-                "PrivacyNoticeDialog.ui", "d1"),
+                "PrivacyNoticeDialog.ui", "info"),
     "add_configurable": ("add_configurable", "AddConfigurableDialog", "add_configurable_dialog",
-                         "AddConfigurableDialog.ui", "d2"),
+                         "AddConfigurableDialog.ui", "edit"),
     "add_wallhaven": ("add_wallhaven", "AddWallhavenDialog", "add_wallhaven_dialog",
-                      "AddWallhavenDialog.ui", "d2"),
+                      "AddWallhavenDialog.ui", "edit"),
     "edit_favorite_operations": ("edit_favorite_operations", "EditFavoriteOperationsDialog",
                                  "edit_favorite_operations_dialog",
-                                 "EditFavoriteOperationsDialog.ui", "d2"),
+                                 "EditFavoriteOperationsDialog.ui", "edit"),
 }
-D1 = tuple(name for name, row in DIALOGS.items() if row[4] == "d1")
-D2 = tuple(name for name, row in DIALOGS.items() if row[4] == "d2")
+INFO = tuple(name for name, row in DIALOGS.items() if row[4] == "info")
+EDIT = tuple(name for name, row in DIALOGS.items() if row[4] == "edit")
 FAVORITE_TEXT = "Downloaded:Copy\nOthers:Move"
 
 
@@ -117,7 +117,7 @@ def make(name, rig, *, added=None, api_key=STORED_KEY, source=None, text=FAVORIT
     def on_add(*args):
         added.append(args)
 
-    if name in D1:
+    if name in INFO:
         return cls()
     if name == "edit_favorite_operations":
         return cls(text, parent)

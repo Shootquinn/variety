@@ -1,10 +1,10 @@
-r"""F1-01: the Run value data launches Variety from source (TP-6.3a a2; W2-SE1 F-1; P-4;
-`variety/platform/windows/autostart.py` `value_data`).
+r"""The Run value data launches Variety from source
+(`variety/platform/windows/autostart.py` `value_data`).
 
 `value_data(profile, default)` for the default profile → `"<pythonw.exe>" -m variety`; split with
 `shlex.split(posix=False)`, quotes stripped; `[<that interpreter>, child.py, "-m", "variety",
 "--version"]` with cwd = the clone, `VARIETY_PLATFORM=fake`, `QT_QPA_PLATFORM=offscreen`, no
-lift (armed) → exit 0 ≤ 30 s (`pythonw.exe` has no stdout: exit code only, S20r premise 3).
+lift (armed) → exit 0 ≤ 30 s (`pythonw.exe` has no stdout: exit code only).
 """
 
 import os
@@ -18,7 +18,7 @@ TIMEOUT_S = 30
 
 
 def test_f101_run_data_launches(tmp_path):
-    """F1-01: exit 0 ≤ 30 s; stderr holds no `desktop backstop:` and no
+    """Exit 0 ≤ 30 s; stderr holds no `desktop backstop:` and no
     `No module named variety.__main__`."""
     from variety.platform.windows import autostart
 

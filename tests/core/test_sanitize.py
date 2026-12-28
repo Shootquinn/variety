@@ -1,13 +1,12 @@
-r"""SN-01..SN-03, FL-01, FL-02: file-name sanitizer and path length (TP-5.4b, `[5.4b]`; FC-26;
-probe 5j).
+r"""SN-01..SN-03, FL-01, FL-02: file-name sanitizer and path length.
 
 - `Util.sanitize_filename`: upstream character filter, then trailing `.` and space stripped
   (empty → `_`), then `_` prefixed when `ntpath.isreserved` is True.
 - `Util.fit_filename(folder, name, reserve=0)`: folder longer than 248 (`MAX_PATH` − 12) →
   ValueError; `len(join(folder, name)) > 259 − reserve` → stem cut to fit, extension kept.
   Wired at `ImageFetcher.fetch` and `Downloader._local_filepath` with `reserve=8`: both paths
-  are first written as `<path>.partial` (S16 FIX-16). `Util.find_unique_name(filename,
-  max_len=259)` keeps `<stem>_<i><ext>` within `max_len`. `LongPathsEnabled` is 0 (5j), so no
+  are first written as `<path>.partial`. `Util.find_unique_name(filename,
+  max_len=259)` keeps `<stem>_<i><ext>` within `max_len`. `LongPathsEnabled` is 0, so no
   `\\?\` prefix.
 """
 
@@ -21,10 +20,10 @@ from variety.Util import Util
 
 MAX_PATH_LEN = 259
 MAX_DIR_LEN = 248
-PARTIAL_LEN = MAX_PATH_LEN - Util.PARTIAL_RESERVE  # 237 (S16 FIX-16, S18 FIX-17)
+PARTIAL_LEN = MAX_PATH_LEN - Util.PARTIAL_RESERVE  # 237 = 259 - 22
 
 # SN-01: upstream `Util.sanitize_filename` output at `characterization-dr2` (`Util.py:296-298`),
-# computed from the tag's body (S15).
+# computed from the tag's body.
 SN01 = [
     ("wallhaven-dgeqoj.jpg", "wallhaven-dgeqoj.jpg"),
     ("photo-1500530855697-b586d89ba3ee.jpg", "photo-1500530855697-b586d89ba3ee.jpg"),
@@ -137,7 +136,7 @@ def _valid(name):
 def test_fl02_wiring(case, tmp_path, monkeypatch):
     """FL-02: a URL whose last segment is 400 characters: [fetcher] `ImageFetcher.fetch` into a
     150-character folder → written file exists, path ≤ 237 (259 − `PARTIAL_RESERVE` 22), sanitized;
-    [fetcher_dup] (S16 FIX-16) a file without metadata already at the fitted name → the
+    [fetcher_dup] a file without metadata already at the fitted name → the
     `find_unique_name` branch, a new file, path ≤ 237; [downloader]
     `Downloader._local_filepath` with that folder as `target_folder` → ≤ 237, sanitized."""
     folder = _folder(tmp_path, 150)
@@ -157,7 +156,7 @@ def test_fl02_wiring(case, tmp_path, monkeypatch):
                 f.write(b"not an image")
         got = ImageFetcher.fetch(url, folder, verbose=False)
         assert got is not None and os.path.isfile(got), got
-        # metadata written next to the .partial survives the fit (S17)
+        # metadata written next to the .partial survives the fit
         assert (Util.read_metadata(got) or {}).get("imageURL") == url, got
         if existing:
             assert got != existing and got.endswith("_1.jpg"), got

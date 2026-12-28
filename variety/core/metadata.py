@@ -1,7 +1,6 @@
-"""Image metadata on pyexiv2 (DR-2b, TP-2.4a; replaces GExiv2 `VarietyMetadata`).
+"""Image metadata on pyexiv2 (replaces GExiv2 `VarietyMetadata`).
 
-API frozen at S12 (TP-2.4 "Declared API, `variety.core.metadata`"):
-`read(path) -> dict` raises on any backend failure; `write(path, info) -> bool`
+API: `read(path) -> dict` raises on any backend failure; `write(path, info) -> bool`
 never raises (False, ERROR log, temp file removed); `get_rating(path)` and
 `set_rating(path, rating)` raise on backend failure; `_open(path)` is the one
 bytes -> `pyexiv2.ImageData` point; `COMMENT_READ_ORDER` is the description
@@ -11,12 +10,12 @@ stays in `variety.Util`.
 Files are read as bytes (`pyexiv2.Image(path)` fails on a non-ASCII directory)
 and written back through a temp file in the same directory and `os.replace`.
 The replace is tried up to `_REPLACE_TRIES` times, `_REPLACE_WAIT` seconds apart, on
-`PermissionError` only (F8-83, review S29): a sync client or the indexer holds a
+`PermissionError` only: a sync client or the indexer holds a
 just-written file in a OneDrive folder for a moment, and `os.replace` onto a held
 target raises winerror 5. The last error is re-raised.
 
-`read`, `write`, `get_rating` and `set_rating` run under one module `threading.RLock`
-(TP-5.1c ML-01; W2-SE2 N-3): from [5.1c2] IPC requests reach the engine from the server
+`read`, `write`, `get_rating` and `set_rating` run under one module `threading.RLock`:
+IPC requests reach the engine from the server
 thread while the scheduler and worker threads also touch metadata.
 """
 
@@ -207,7 +206,7 @@ def write(path, info):
                 if k == "headline":
                     iptc["Iptc.Application2.Headline"] = v
                 elif k == "description":
-                    comment = v  # None: COM only (GExiv2 clear_comment); "": the five (S16)
+                    comment = v  # None: COM only (GExiv2 clear_comment); "": the five
                     clear_com = True
                 elif k == "keywords":
                     if not isinstance(v, (list, tuple)):

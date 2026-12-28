@@ -1,4 +1,4 @@
-"""Folder chooser (TP-7.1d DL-08; upstream `variety/FolderChooser.py:27-89`).
+"""Folder chooser (DL-08; upstream `variety/FolderChooser.py:27-89`).
 
 `FolderChooser(button, on_change=None, error=None)` turns a button of a dialog into a folder
 control: the
@@ -8,20 +8,20 @@ button shows a folder icon and `Util.collapseuser(folder)` with the folder as to
 system's folder dialog (`:64-89`); the module name is read at the call, so a test replaces it
 (DL-09). A path sets the folder and calls `on_change()` once; `""` (the user canceled)
 changes nothing. The button's accessible name is "Choose a folder" and its accessible
-description the folder. It is a part of a `part` row of the Preferences bindings (review S14
-FIX-66): `load(value)` sets the folder with `~` expanded, `save(current)` returns the folder
-(`current` while none is set). `error` (review S16 FIX-90) is an optional label of the
+description the folder. It is a part of a `part` row of the Preferences bindings:
+`load(value)` sets the folder with `~` expanded, `save(current)` returns the folder
+(`current` while none is set). `error` is an optional label of the
 dialog: after a pick it reads "No write permissions" while `os.access(folder, os.W_OK)` is
 False and is empty otherwise (upstream `variety/PreferencesVarietyDialog.py:1207-1212`);
-`clear_error()` empties it (upstream `close`, `:927`). `access` (`[8.1b1]`) is an optional
+`clear_error()` empties it (upstream `close`, `:927`). `access` is an optional
 `os.access` mode: `save(current)` returns `current` while the folder fails
 `os.access(folder, access)` (upstream `:1099-1100`, the slideshow folder with `os.R_OK`).
 
-`FolderButton(parent=None)` (review S16 FIX-88) is the push button of a chooser on a page
+`FolderButton(parent=None)` is the push button of a chooser on a page
 that scrolls. `set_path(text)` gives it the path to show: the button shows it whole while it
 is wide enough and elided in the middle at any smaller width, at the call and at each
 resize. `sizeHint()` is the hint of `HINT_CHARS` average characters and `minimumSizeHint()`
-the hint of `MIN_CHARS`, whatever the path (review S8 F8-18), so the folder changes the
+the hint of `MIN_CHARS`, whatever the path, so the folder changes the
 width of no page and of no dialog; the tooltip holds the folder.
 A button that was never given a size shows the whole path. `FolderChooser.set_folder` calls
 `set_path` on a button that has it and `setText` on any other button.

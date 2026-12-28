@@ -1,4 +1,4 @@
-"""Fixture dialog for CS-01, CS-02, CS-04 (TP-6.4b; the About dialog replaces it at 7.1).
+"""Fixture dialog for CS-01, CS-02, CS-04.
 
 `build(state)` → a 320 × 160 `QDialog` (`about_stub`) for `state` "defaults" or "all_on":
 `lbl_title`, `chk_option` (checked in `all_on`), `btn_extra` (enabled in `all_on`), `lbl_note`,

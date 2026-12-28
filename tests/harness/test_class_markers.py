@@ -1,4 +1,4 @@
-"""HX-01: a class marker in an upstream test's source must agree with the class map (TP-2.4b; SE N-2).
+"""HX-01: a class marker in an upstream test's source must agree with the class map.
 
 Known-bad, inner pytester run: an upstream-named `tests/TestFake.py` whose test
 carries `@pytest.mark.network` in source, mapped to another class, fails

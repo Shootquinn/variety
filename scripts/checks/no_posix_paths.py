@@ -1,4 +1,4 @@
-r"""NP-01 checker (TP-5.4c, `[5.4c]`): no POSIX paths in the Core-boundary list or the shipped
+r"""NP-01 checker: no POSIX paths in the Core-boundary list or the shipped
 `variety.conf`.
 
 Usage: no_posix_paths.py [PATH ...]
@@ -19,35 +19,35 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from core_boundary import CLONE, boundary_files  # sibling module (S14 C-49)
+from core_boundary import CLONE, boundary_files  # sibling module
 
 CONF = CLONE / "variety" / "data" / "config" / "variety.conf"
 
 POSIX = re.compile(r"(?:^|[\s|=:\"'])/(?:usr|etc|home|tmp|var|opt|bin)/|~/\.config")
 
-# (repo path, exact constant value or line text) -> reason. Each is listed by the S19 [zero]
-# run; reviewed by the SWE at S20 (TP-5.4c).
+# (repo path, exact constant value or line text) -> reason. Each entry is a site the [zero]
+# run lists that is not a POSIX path the core uses on Windows.
 EXCLUSIONS = {
     # variety/profile.py:5
     ('variety/profile.py',
      '~/.config/variety/'):
-        'DEFAULT_PROFILE_PATH: upstream default (TP-5.4c); Windows roots come from known_folders() (4.1a)',
+        'DEFAULT_PROFILE_PATH: upstream default; Windows roots come from known_folders()',
     # variety/profile.py:6
     ('variety/profile.py',
      '~/.config/variety-profiles'):
-        'DEFAULT_PROFILES_ROOT: upstream default (TP-5.4c); Windows roots come from known_folders() (4.1a)',
+        'DEFAULT_PROFILES_ROOT: upstream default; Windows roots come from known_folders()',
     # variety/profile.py:81
     ('variety/profile.py',
      '~/.config/autostart'):
-        'Linux .desktop autostart path; Windows autostart is the Run key (5.2a)',
+        'Linux .desktop autostart path; Windows autostart is the Run key',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/'):
-        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/.ecryptfs/'):
-        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py',
     # variety/data/config/variety.conf:213
     ('variety/data/config/variety.conf',
      '# quotes_unix_cmd = /bin/python3 ~/scripts/life_calendar.py'):

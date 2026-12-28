@@ -1,7 +1,7 @@
-"""QS-01: `variety.qt.scheduler.QtScheduler` (TP-6.3a a1; Threading rule;
+"""QS-01: `variety.qt.scheduler.QtScheduler` (the contract of
 `variety/core/scheduler.py` `Scheduler`, `Handle`, `SchedulerStopped`, `ThreadScheduler`).
 
-Interface this suite fixes (DECLARED, red stage S9b): `QtScheduler()` is built on the GUI
+Interface this suite fixes: `QtScheduler()` is built on the GUI
 thread; `start()` makes the calling thread the owner; `call_soon`, `call_later(delay_ms, ...)`
 from any thread post to a `QObject` on the GUI thread by a queued signal; callbacks run when
 the GUI thread processes events (`_util.spin`).
@@ -37,7 +37,7 @@ def test_qs01_order(sched):
 
 def test_qs01_later(sched):
     """QS-01 [later]: `call_later(50, f)` runs no earlier than 49 ms (monotonic; Qt timers are
-    millisecond-granular; `QtScheduler` uses `PreciseTimer`, S10 FIX-2)."""
+    millisecond-granular; `QtScheduler` uses `PreciseTimer` for short delays)."""
     ran = []
     t0 = time.monotonic()
     sched.call_later(50, lambda: ran.append(time.monotonic() - t0))
@@ -81,12 +81,12 @@ def test_qs01_stop(sched):
         sched.call_soon(lambda: ran.append("after"))
 
 
-# ---- QS-02 (TP-7.1a; SCH-1) -------------------------------------------------------------------
-# Interface this suite fixes (DECLARED, red stage S3): `QtScheduler._drain` holds `_draining`
+# ---- QS-02: drain reentrancy guard -------------------------------------------------------------
+# Interface this suite fixes: `QtScheduler._drain` holds `_draining`
 # (False outside a drain). A wake or a timer shot that arrives while it is True returns at once.
 # The outer drain runs every handle that fell due while a callback ran (`_run_due`), arms the
 # timer for the next one and clears the flag in a `finally`; it posts a wake only when an
-# exception ended it before the timer was armed and handles are left (S6 C-12). Drains that
+# exception ended it before the timer was armed and handles are left. Drains that
 # pass the guard = submissions + timer shots + at most one per such exception (QS-02 [idle]).
 
 def _nest(ms):
@@ -100,7 +100,7 @@ def _nest(ms):
 
 def test_qs02_nested(sched):
     """QS-02 [nested]: A posts B with `call_soon`, then spins a nested `QEventLoop` for 50 ms →
-    order `A-enter, A-exit, B` (at `f0fece5`: `A-enter, B, A-exit`, MEASURED S16r)."""
+    order `A-enter, A-exit, B` (without the guard: `A-enter, B, A-exit`)."""
     order = []
 
     def a():
@@ -168,10 +168,10 @@ def test_qs02_raises(sched):
 
 
 def test_qs02_idle(sched, monkeypatch):
-    """QS-02 [idle] (S6 FIX-2, C-12; invariant at `ea13e32`): one handle 10 s ahead and
+    """QS-02 [idle]: one handle 10 s ahead and
     nothing due → in 300 ms at most 3 drains pass the guard (1 as built: the submission).
-    Known-bad: a wake after every drain with a handle pending, 21,330 drains
-    (`cr_scratch/step7_logs/S5_drain_count.txt`). The handle is then cancelled."""
+    Known-bad: a wake after every drain with a handle pending gives 21,330 drains.
+    The handle is then cancelled."""
     from variety.qt.scheduler import QtScheduler
 
     drains, real = [], QtScheduler._run_due
@@ -189,12 +189,12 @@ def test_qs02_idle(sched, monkeypatch):
 
 
 def test_qs03_timer_type(sched):
-    """QS-03 (RED-B; TP-7.1e, timer type; W2-SE1 N-1; red at `ea13e32`: `PreciseTimer` for
-    both): one handle 2,000 ms ahead → the scheduler's one `QTimer` is active with type
-    `CoarseTimer`; that handle cancelled, then one handle 50 ms ahead → after the drain the
-    timer's type is `PreciseTimer`, and the callback runs no earlier than 49 ms after the
-    post (the bound of QS-01 [later]). The rule: `PreciseTimer` for a handle less than
-    1,000 ms ahead, `CoarseTimer` otherwise."""
+    """QS-03 (timer type; known-bad: `PreciseTimer` for both): one handle 2,000 ms ahead →
+    the scheduler's one `QTimer` is active with type `CoarseTimer`; that handle cancelled,
+    then one handle 50 ms ahead → after the drain the timer's type is `PreciseTimer`, and
+    the callback runs no earlier than 49 ms after the post (the bound of QS-01 [later]).
+    The rule: `PreciseTimer` for a handle less than 1,000 ms ahead, `CoarseTimer`
+    otherwise."""
     from PySide6.QtCore import Qt
 
     timer = sched._waker.timer

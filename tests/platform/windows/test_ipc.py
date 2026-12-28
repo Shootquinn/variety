@@ -1,16 +1,13 @@
-r"""NM-01, SID-01, MX-01, PP-01, PP-02, AK-01, CR-01, QD-01, SV-01, ER-01 (`[5.1c1]`), DP-01
-(`[5.1c2]`; appended at that commit) and PP-02 [host], PP-03, ER-04 (`[5.1c] fix`, S21 2;
-W2-SE1 F-3): single instance and IPC on Windows (TP-5.1c; gameplan 5.1; FC-3, FC-4, FC-18,
-FC-30; probes 5b-5e).
+r"""NM-01, SID-01, MX-01, PP-01, PP-02, AK-01, CR-01, QD-01, SV-01, ER-01, DP-01,
+PP-02 [host], PP-03, ER-04: single instance and IPC on Windows.
 
-Win32 goes through `_win32` accessors read at call time (rule 11), so the mocked rows replace
-`_win32.kernel32` / `_win32.advapi32` with fakes (`monkeypatch.setattr(..., raising=False)`:
-the accessors land at [5.1c1]). Pipe rows use real `AF_PIPE` listeners in-process (pipes are not
-blocked, rule 14) with the SID replaced by `S-1-5-21-1-2-3-1001`, a per-test profile under
+Win32 goes through `_win32` accessors read at call time, so the mocked rows replace
+`_win32.kernel32` / `_win32.advapi32` with fakes (`monkeypatch.setattr(..., raising=False)`).
+Pipe rows use real `AF_PIPE` listeners in-process (the harness does not block pipes) with the SID replaced by `S-1-5-21-1-2-3-1001`, a per-test profile under
 `tmp_path` and `VARIETY_IPC_KEY_DIR` = `tmp_path`, so nothing is written under
 `%LOCALAPPDATA%`. Round trips that need the instance mutex replace `instance.mutex_exists`.
 
-Interfaces this suite fixes (S7, for the SWE suite review):
+Interfaces this suite pins:
 - `variety.platform.windows.instance`: `user_sid() -> str` (`OpenProcessToken`,
   `GetTokenInformation(TokenUser)` size query then fill, `ConvertSidToStringSidW`, `LocalFree`,
   `CloseHandle`; `ctypes.get_last_error()`), `profile_id(profile) -> 16 hex`,
@@ -294,7 +291,7 @@ class _HostScheduler:
 
 
 def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, capsys):
-    """PP-02 [host] (S21 2; W2-SE1 F-3): primary key A, client key B → `ipc_send` raises
+    """PP-02 [host]: primary key A, client key B → `ipc_send` raises
     `OSError` naming the refusal; `host.run` as the second process writes one stderr line and
     returns 2."""
     import variety.host as host
@@ -330,13 +327,13 @@ def test_pp02_wrong_key_host(sid, keydir, mutex_present, tmp_path, monkeypatch, 
 
 @pytest.mark.parametrize("case", [
     "recv",
-    # S4 FIX-4: the chained BrokenPipeError keeps a memoryview over a BytesIO in
+    # The chained BrokenPipeError keeps a memoryview over a BytesIO in
     # `Connection.send`; its release can still report an unraisable BufferError.
     pytest.param("send", marks=pytest.mark.filterwarnings(
         "ignore::pytest.PytestUnraisableExceptionWarning")),
 ])
 def test_pp03_no_reply(case, sid, keydir, mutex_present, tmp_path, monkeypatch):
-    """PP-03 (S21 2; W2-SE1 F-3, modified at S20r; [recv]/[send] S2r): a listener that accepts
+    """PP-03: a listener that accepts
     with the right key and closes without a reply (the `Server._loop` stop path) → `ipc_send`
     raises `OSError` naming "no reply". [recv] the listener reads the argv then closes: the
     client write precedes the close, cause `EOFError` at recv. [send] the listener closes before
@@ -381,7 +378,7 @@ def test_pp03_no_reply(case, sid, keydir, mutex_present, tmp_path, monkeypatch):
         else:
             assert isinstance(e.value.__cause__, BrokenPipeError), repr(e.value.__cause__)
             assert e.value.__cause__.winerror == 232, e.value.__cause__.winerror
-            # S4 FIX-4: drop the chained traceback (frames of `Connection.send` hold the
+            # Drop the chained traceback (frames of `Connection.send` hold the
             # buffer view) and collect here, inside this test.
             cause = e.value.__cause__
             cause.__traceback__ = None
@@ -435,7 +432,7 @@ class _Clock:
         return self.t
 
     def sleep(self, s):
-        self.t = round(self.t + s, 6)  # 50 × 0.1 lands on 5.0, not 4.999… (S9)
+        self.t = round(self.t + s, 6)  # 50 × 0.1 lands on 5.0, not 4.999…
 
 
 class _Conn:
@@ -573,8 +570,8 @@ def test_er01_raises_lines():
     assert bad == [], docs
 
 
-def test_er04_raises_lines_s21():
-    """ER-04 (S21 2; W2-SE1 F-3; ERR-1): the `base.py` `ipc_send` docstring holds a `Raises`
+def test_er04_raises_lines():
+    """ER-04: the `base.py` `ipc_send` docstring holds a `Raises`
     line naming `OSError`; `set_lock_screen` and `resolve_hook` each hold a line starting
     `Raises` or `Never raises`."""
     tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))
@@ -589,9 +586,9 @@ def test_er04_raises_lines_s21():
     assert lines["resolve_hook"], docs["resolve_hook"]
 
 
-# ---------------------------------------------------------------- DP-01 ([5.1c2])
+# ---------------------------------------------------------------- DP-01
 
-# The 24 option dests of `process_command` (survey §7; VarietyOptionParser.py lines).
+# The 24 option dests of `process_command` (VarietyOptionParser.py lines).
 IPC_DESTS = [
     (["--quit"], "VarietyOptionParser.py:95"),
     (["--set-option", "change_on_start", "false"], ":254-258"),

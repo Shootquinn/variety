@@ -1,4 +1,4 @@
-r"""Desktop guard (TP-4.0 harness rule 9; gameplan Step 4 open precondition; SE F-4).
+r"""Desktop guard: blocks registry, subprocess and Win32 desktop changes in test runs.
 
 Three layers, each logging violation kind `live` and raising `LiveBlocked`:
 - registry: module patches on `winreg.SetValueEx`, `SetValue`, `CreateKey`, `CreateKeyEx`,
@@ -9,13 +9,13 @@ Three layers, each logging violation kind `live` and raising `LiveBlocked`:
   attribute;
 - audit (one `sys.addaudithook` hook; acts only while the guard is installed and not lifted;
   audit hooks cannot be removed, so it stays registered for the process):
-  - `ctypes.call_function` at a blocked-address table row (rule 14) with a first argument
+  - `ctypes.call_function` at a blocked-address table row with a first argument
     outside the row's allowed set: `user32!SystemParametersInfoW` outside `{0x0073}`;
-    loader independent (probe 3a);
+    loader independent (`windll` and `WinDLL` give the same pointer);
   - the registry events `winreg.CreateKey`, `winreg.SetValue`, `winreg.DeleteKey`,
-    `winreg.DeleteValue` (GS-2 (a)): a `winreg` name bound before the patch stops here;
-  - the process events `os.system`, `os.startfile`, `os.startfile/2`, `os.spawn`, `os.exec`
-    (GS-2 (b)), logged as violation kind `process`.
+    `winreg.DeleteValue`: a `winreg` name bound before the patch stops here;
+  - the process events `os.system`, `os.startfile`, `os.startfile/2`, `os.spawn`, `os.exec`,
+    logged as violation kind `process`.
 
 The plugin installs the guard at configure, lifts it for an item marked `live_windows` in a
 run given `--run-live` across setup, call and teardown (`desktop_allowed`), and uninstalls

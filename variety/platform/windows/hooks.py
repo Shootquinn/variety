@@ -1,23 +1,23 @@
-r"""Hook runners on Windows (TP-5.3, `[5.3]`; FC-7, FC-14, FC-B2; probes 5h, 5k; S12 FIX-10).
-`subprocess` is used by attribute (rule 11, PO-1).
+r"""Hook runners on Windows.
+`subprocess` is used by attribute, so tests replace it.
 
 `run_hook(path, args, *, timeout)` never raises:
 - `.bat`, `.cmd`: one command string `cmd.exe /d /s /c ""<path>" <E>"`, `<E>` =
   `subprocess.list2cmdline(args)` with `^` before each of `( ) % ! ^ " < > & |`. `/s` and the
-  outer quote pair let a hook path with a space run (5h). `"` and `^` arrive intact only
+  outer quote pair let a hook path with a space run. `"` and `^` arrive intact only
   through the `VARIETY_*` variables.
 - `.ps1`: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File <path> <args>`; rc not in
-  (0, 3) → `Get-ExecutionPolicy -List` once, its output logged at WARNING (FC-14).
+  (0, 3) → `Get-ExecutionPolicy -List` once, its output logged at WARNING.
 - `.py`: source `[sys.executable, path, *args]`; frozen: the first `py.exe`, else `python.exe`, on
   `PATH` outside `%LOCALAPPDATA%\Microsoft\WindowsApps`; `sys.executable` is never used when
-  frozen (FC-B2). None found → WARNING, `HookResult(None, "", False)`.
+  frozen. None found → WARNING, `HookResult(None, "", False)`.
 - Other extensions (`.sh`, none) → WARNING, `HookResult(None, "", False)`.
 - Four args → `VARIETY_WALLPAPER`, `VARIETY_AUTO`, `VARIETY_ORIGINAL`, `VARIETY_DISPLAY_MODE` in a
   copy of the environment.
-- Every run: `Popen` with pipes, `errors="replace"` (S14 FIX-13: undecodable output in the
+- Every run: `Popen` with pipes, `errors="replace"` (undecodable output in the
   ANSI code page would kill the reader thread) and `CREATE_NO_WINDOW`, `communicate(timeout)`. On timeout the
   tree is killed with `taskkill /F /T /PID` and the pipes drained with a 5 s bound:
-  `subprocess.run(timeout=)` waits for grandchildren holding the pipe (5k: 11.2 s for a 2 s
+  `subprocess.run(timeout=)` waits for grandchildren holding the pipe (11.2 s for a 2 s
   timeout). OSError → WARNING, `HookResult(-1, "", False)`.
 """
 

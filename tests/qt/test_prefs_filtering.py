@@ -1,10 +1,10 @@
-"""FL-01: the Filtering page of Preferences (TP-8.2, `[8.2a]`;
-`variety/data/ui/PreferencesVarietyDialog.ui:2933-3375`; upstream
+"""FL-01: the Filtering page of Preferences
+(`variety/data/ui/PreferencesVarietyDialog.ui:2933-3375`; upstream
 `variety/PreferencesVarietyDialog.py:187-211` load, `:1031-1060` apply, `:1178-1192` the six
 `set_sensitive` lines). Every dialog is built by `_builder.build_prefs` on a profile under
 `tmp_path`; no color dialog opens: `_blocking.get_color` is replaced.
 
-Interface this suite fixes (DECLARED, red stage S7), on top of `tests/qt/_prefs.py` (8.2a):
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.DONE_TABS` holds `filtering_box`. Page `filtering_box` holds by `objectName`:
   the six `QCheckBox` `landscape_enabled`, `min_size_enabled`, `lightness_enabled`,
   `desired_color_enabled`, `min_rating_enabled`, `name_regex_enabled`; the three `QComboBox`
@@ -14,7 +14,7 @@ Interface this suite fixes (DECLARED, red stage S7), on top of `tests/qt/_prefs.
 - `min_size`: the load selects the first entry not below the stored value, the last when
   every entry is below; the save writes `int` of the entry's text.
 - `desired_color`: a stored None shows (160, 160, 160), and every apply writes the three
-  components the control holds. SW-02 (review S27 F8-80): the swatch frame is the button
+  components the control holds. SW-02: the swatch frame is the button
   palette's `ButtonText` in the group of the button's enabled state, drawn again at each
   `EnabledChange`.
 - `name_regex` is a `text` row with `apply="fast"`.
@@ -64,7 +64,7 @@ def _reload(rig, text):
 @pytest.mark.parametrize("case", ["min_size", "lightness", "min_rating", "desired_color",
                                   "name_regex"])
 def test_fl01_filtering_tab(case, make, monkeypatch):
-    """FL-01 (RED-B). [min_size] the entries are `50`, `80`, `100`; a stored 60 shows `80`,
+    """FL-01. [min_size] the entries are `50`, `80`, `100`; a stored 60 shows `80`,
     30 shows `50`, 100 shows `100` and 500 (read back as 100, `variety/Options.py:255`)
     shows `100`; the entry `80` chosen writes the `int` 80 and `50` the `int` 50; the combo
     and `min_size_label` are disabled until `min_size_enabled` is checked. [lightness] the
@@ -75,8 +75,8 @@ def test_fl01_filtering_tab(case, make, monkeypatch):
     is `None`; the first apply (the box `desired_color_enabled` checked) writes `160 160
     160`; with `_blocking.get_color` replaced, a click on the swatch asks once with that
     color as the start, and the picked (10, 200, 30) is written 100 ms later; a canceled
-    pick writes nothing; `label9` is disabled with the box unchecked and checked (review S8
-    F8-25; `.ui:3179`). [name_regex] the row is `text` with `apply` `fast`; with
+    pick writes nothing; `label9` is disabled with the box unchecked and checked
+    (`.ui:3179`). [name_regex] the row is `text` with `apply` `fast`; with
     `name_regex_enabled` True in the file the line holds `.*`; one key typed posts the
     apply: 0 `write` at 99 ms, one at 100 ms, and the file holds the text."""
     from PySide6.QtGui import QColor
@@ -190,7 +190,7 @@ def test_fl01_filtering_tab(case, make, monkeypatch):
 
 
 def test_sw02_swatch_enabled_redraw(make):
-    """SW-02 (RED-B; review S27 F8-80, D4 row C1; `variety/qt/preferences/quotes.py`
+    """SW-02 (`variety/qt/preferences/quotes.py`
     `REDRAW_ON`, `ColorControl.eventFilter`, `_show`). A dialog loaded with
     `desired_color_enabled` off. `ring(button)` is pixel (0, 0) of the button icon's pixmap
     in mode `Normal`. (1) `ButtonText` of the button's palette differs between the groups

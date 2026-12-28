@@ -1,4 +1,4 @@
-r"""BW-01 checker (TP-4.0 harness rule 11): Windows bindings by attribute access at call time.
+r"""BW-01 checker: Windows bindings by attribute access at call time.
 
 Usage: windows_bindings.py [PATH ...]
 

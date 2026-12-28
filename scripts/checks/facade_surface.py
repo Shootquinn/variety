@@ -1,4 +1,4 @@
-"""AL-08 scanner: the VarietyWindow surface read from outside it at 07dab4c (TP-2.1).
+"""AL-08 scanner: the VarietyWindow surface read from outside it at 07dab4c.
 
 Usage: py scripts\\checks\\facade_surface.py [--csv <method_allocation.csv>]
        [--facade <variety/core/facade.py>]

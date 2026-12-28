@@ -1,4 +1,4 @@
-"""TP-1.4b wallpaper argument contract (WP-01..WP-06). INV unless labelled INV-DEFECT.
+"""Wallpaper argument contract (WP-01..WP-06). All INV; DELTAS.md records each change.
 
 Source: variety/VarietyWindow.py set_desktop_wallpaper (:2784-2810) and
 get_desktop_wallpaper (:2733-2765). The scripts are never run: `subprocess`
@@ -96,9 +96,9 @@ def test_wp06_get_desktop_wallpaper(output, expected):
 
 
 def test_wp06_file_uri():
-    """WP-06[file] (INV, D-14b-5 fixed at [4.1b], DELTAS DL-10; was INV-DEFECT, ruled S9b): a
+    """WP-06[file] (INV, DL-10): a
     `file:` URI is parsed with `url2pathname(..., require_scheme=True)`, so
-    `file:///C:/wp/current.jpg` → `C:\\wp\\current.jpg` (probe 3d, MEASURED)."""
+    `file:///C:/wp/current.jpg` → `C:\\wp\\current.jpg`."""
     s = _subject.make_engine_subject()
     script = s.options.get_wallpaper_script
     _subject.patch_executable([script])

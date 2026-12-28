@@ -1,4 +1,4 @@
-"""Thread-rule fakes (TP-2.1 "Fixture API"; header rule 5).
+"""Thread-rule fakes.
 
 `ThreadCheckingUIPort(scheduler)`: a UIPort with every protocol member. A
 call on the scheduler's owner thread is recorded in `calls` as
@@ -13,7 +13,7 @@ time. Names in `any_thread` (`variety.core.facade.ANY_THREAD` for the engine)
 pass from any thread.
 
 A harness module: `tests/core/conftest.py` exposes both as fixtures, and
-`_subject.py` `ui` rebinds to `ThreadCheckingUIPort` at 3.1.
+`_subject.py` `ui` rebinds to `ThreadCheckingUIPort`.
 """
 
 import functools

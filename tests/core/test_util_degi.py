@@ -1,4 +1,4 @@
-"""UG-01..UG-06: `variety/Util.py` without gi (TP-2.4b; DELTAS U-2).
+"""UG-01..UG-06: `variety/Util.py` without gi.
 
 UG-01 reads `Util.py` by AST, function bodies included. UG-02 is its
 known-bad: the same checker on a planted source under `tmp_path`. UG-06 runs
@@ -53,7 +53,7 @@ def test_ug03_pictures_folder():
 
 
 def test_ug04_icon_name():
-    """UG-04 (O-7): `get_file_icon_name` → "folder" for any path."""
+    """UG-04: `get_file_icon_name` → "folder" for any path."""
     from variety.Util import Util
     assert [Util.get_file_icon_name(p) for p in ("/xxx/yyy/zzz", "~", "~/Pictures")] == [
         "folder"] * 3

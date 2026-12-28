@@ -1,4 +1,4 @@
-"""Shared helpers for the harness tests (TP-1.2). Not a test module.
+"""Shared helpers for the harness tests. Not a test module.
 
 Harness modules are imported inside each test, not at module level, so that a
 missing module fails each case on its own instead of erroring the file.
@@ -15,7 +15,7 @@ TESTS = CLONE / "tests"
 TEST_JPG = TESTS / "test.jpg"
 PLUGIN = "tests._harness.plugin"
 
-# Upstream test files (ruling g): never edited, never imported by name here.
+# Upstream test files: never edited, never imported by name here.
 UPSTREAM_GLOBS = ("Test*.py", "test_lint.py")
 
 

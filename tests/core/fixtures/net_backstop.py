@@ -1,10 +1,10 @@
-"""Network backstop for HL-01 and the HL-03 probe (TP-3.3; S16 F-26, C-61).
+"""Network backstop for HL-01 and the HL-03 probe.
 
 `install()` adds a `sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect`. A
 non-loopback event writes `net backstop: <event> <host>` to stderr and raises
 `BackstopBlocked` (an OSError) before the lookup or connect runs. Audit hooks run in
 registration order and the first raise aborts the event, so installed after
-the network hook of `tests/_harness/child.py` (which absorbed `run_guarded.py` at `[5.1a]`)
+the network hook of `tests/_harness/child.py` (which absorbed `run_guarded.py`)
 it fires only on an event the hook let through. `_host` and `_loopback` are the one copy;
 `child.py` imports them.
 """

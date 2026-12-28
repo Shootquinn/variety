@@ -1,8 +1,8 @@
-"""PS-01..PS-09: `get_platform()` selection, the session check, lazy and platform-free modules (TP-2.3).
+"""PS-01..PS-09: `get_platform()` selection, the session check, lazy and platform-free modules.
 
 Selection: `VARIETY_PLATFORM=fake` → FakePlatform; `=windows` → WindowsPlatform;
 unset on win32 → WindowsPlatform; unset elsewhere → `PlatformUnsupported`
-naming NR-1; other values → ValueError. Cached; `reset_platform()`.
+("supports Windows only"); other values → ValueError. Cached; `reset_platform()`.
 `tests/conftest.py` sets `VARIETY_PLATFORM=fake` at session start when it is
 unset (a run started with another value keeps it, so PS-07 can fire), and an
 autouse session check fails every item except `live_windows` unless
@@ -32,7 +32,7 @@ MEMBERS_21 = (
     "open_path", "open_url", "edit_file", "trash", "known_folders", "tool_path",
     "subprocess_kwargs", "display_geometry", "find_font_file", "text_scale", "capabilities",
 )
-# One argument tuple per member, for the skeleton loop (PS-03; S14 arities: profile paths).
+# One argument tuple per member, for the skeleton loop (PS-03); profile-scoped members take a profile path.
 ARGS = {
     "get_wallpaper": (),
     "set_wallpaper": ("C:/w.jpg", "zoom"),
@@ -72,7 +72,7 @@ def reselect(monkeypatch):
     `reselect` requests `monkeypatch`, so its teardown runs first, while the
     test's env and `sys.platform` are still patched. That is safe only because
     `reset_platform()` clears the cache and never selects; the next
-    `get_platform()` selects under the restored env (TP-2.3 Spec notes, S10).
+    `get_platform()` selects under the restored env.
     """
     pkg = _pkg()
     pkg.reset_platform()
@@ -94,15 +94,15 @@ def test_ps02_cached_until_reset(reselect):
     assert reselect.get_platform() is not a
 
 
-# Members whose Windows body has landed (Phase 2 owner table, TP-4.1b); the rest still raise.
+# Members with a Windows body; any member outside this tuple must raise NotImplementedError.
 WINDOWS_BODIES = ("known_folders", "get_wallpaper", "set_wallpaper", "resolve_hook",
-                  "set_lock_screen", "display_geometry", "capabilities",  # [4.1b]
-                  "acquire_instance", "ipc_serve", "ipc_send",  # [5.1c1]
-                  "get_autostart", "set_autostart",  # [5.2a]
-                  "open_path", "open_url", "edit_file", "trash",  # [5.2b]
-                  "run_hook",  # [5.3a]
-                  "tool_path", "subprocess_kwargs", "find_font_file",  # [6.1a]
-                  "text_scale")  # [7.1e]
+                  "set_lock_screen", "display_geometry", "capabilities",  # desktop
+                  "acquire_instance", "ipc_serve", "ipc_send",  # single instance, IPC
+                  "get_autostart", "set_autostart",  # autostart
+                  "open_path", "open_url", "edit_file", "trash",  # shell
+                  "run_hook",  # hooks
+                  "tool_path", "subprocess_kwargs", "find_font_file",  # tools, fonts
+                  "text_scale")  # text size
 
 
 def test_ps03_windows_skeleton(reselect, monkeypatch):
@@ -110,7 +110,7 @@ def test_ps03_windows_skeleton(reselect, monkeypatch):
     WINDOWS_BODIES raises NotImplementedError when called; each name in WINDOWS_BODIES resolves
     to a function with a body (the MR-02 rule, `tests/_harness/member_body.py`) and is not
     called: a real `set_wallpaper("C:/w.jpg", "zoom")` reaches `winreg.SetValueEx` and the
-    desktop guard; the bodies have their own rows (S8 FIX-2)."""
+    desktop guard; the bodies have their own tests."""
     from tests._harness.member_body import has_body
 
     assert set(ARGS) == set(MEMBERS_21) and len(MEMBERS_21) == 21
@@ -136,11 +136,11 @@ def test_ps03_windows_skeleton(reselect, monkeypatch):
 
 
 def test_ps04_non_windows_host(reselect, monkeypatch):
-    """PS-04 (known-bad): sys.platform linux, VARIETY_PLATFORM unset → PlatformUnsupported naming NR-1."""
+    """PS-04 (known-bad): sys.platform linux, VARIETY_PLATFORM unset → PlatformUnsupported ("supports Windows only")."""
     monkeypatch.delenv("VARIETY_PLATFORM", raising=False)
     monkeypatch.setattr(sys, "platform", "linux")
     reselect.reset_platform()
-    with pytest.raises(reselect.PlatformUnsupported, match="NR-1"):
+    with pytest.raises(reselect.PlatformUnsupported, match="supports Windows only"):
         reselect.get_platform()
 
 
@@ -171,7 +171,7 @@ def test_plain():
 
 def test_ps07_session_check_fires(pytester, monkeypatch):
     """PS-07 (known-bad): an inner session started with VARIETY_PLATFORM=windows, no live_windows marker,
-    errors with the session check's message (UNV-6: the inner run sees the env before the check)."""
+    errors with the session check's message (the inner run sees the env before the check)."""
     pytester_env(monkeypatch)
     monkeypatch.setenv("VARIETY_PLATFORM", "windows")
     pytester.makeconftest((CLONE / "tests" / "conftest.py").read_text(encoding="utf-8"))

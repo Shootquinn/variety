@@ -1,17 +1,16 @@
-"""QSH-01..QSH-03, QSH-05, QSH-06: the Qt shell owner (TP-7.1a; QO-1; W2-SE1 F-1, F-2, F-4;
-`variety/qt/app.py` `run_loop`; `variety/core/ui_port.py` `UIPort`; `variety/host.py`
-`make_ipc_handler`).
+"""QSH-01..QSH-03, QSH-05, QSH-06: the Qt shell owner (`variety/qt/app.py` `run_loop`;
+`variety/core/ui_port.py` `UIPort`; `variety/host.py` `make_ipc_handler`).
 
-Interface this suite fixes (DECLARED, red stage S3; the S6r rows at S7):
+Interface this suite fixes:
 - `variety.qt.shell.Shell(facade, ui_port, platform, scheduler, app)`, built on the GUI thread
   after the port. The module binds `ClipboardWatcher`, `Tray` and `QSystemTrayIcon` as module
   names and calls each once: `Shell.watcher` (on `app.clipboard()`), `Shell.tray`,
   `Shell.tray_icon`. It builds `Tray(facade, platform, scheduler, tray_icon, shell)` and sets
   `ui_port.shell` to itself. The `Tray` holds the icon (`Tray.icon`) and the Shell
-  (`Tray.shell`) and no port; the port holds no `tray` (S6r, `[7.1a2] fix` 2) and no
-  `tray_icon` (`[7.1b]`). `Shell.close()` calls `Tray.close()`, which cancels the tray's
+  (`Tray.shell`) and no port; the port holds no `tray` and no
+  `tray_icon`. `Shell.close()` calls `Tray.close()`, which cancels the tray's
   pending scheduler handles and hides the tray icon, then closes the watcher; a second call
-  does nothing. After `Shell.close()` no handle that a part posted is pending (S8 FIX-1).
+  does nothing. After `Shell.close()` no handle that a part posted is pending.
 - `Shell` members the port forwards to, one per `UIPort` member (15): `notify(title, message,
   icon, important)`, `refresh_tray(state)`, `alert(title, message, important)`,
   `thumbs_mark_active(file, position)`, `thumbs_add(kind, file, at_front)`,
@@ -19,14 +18,14 @@ Interface this suite fixes (DECLARED, red stage S3; the S6r rows at S7):
   `server_status_changed()`, `add_sources(source_type, locations)`, `show_welcome()`,
   `ask_privacy()`, `show_preferences()`, `quit()`.
 - `Shell` members the tray entries call: `show_preferences(page=None, focus_current=False)`,
-  `show_about()`, `thumbs_toggle(kind)`, `thumbs_showing(kind)` (False until 8.3).
+  `show_about()`, `thumbs_toggle(kind)`, `thumbs_showing(kind)`.
 - `QtUIPort.shell` is None until a `Shell` attaches (an attribute: UP-01 [members] holds the
   port's public methods at the 15 of `UIPort`). With a `Shell`, each of the 15 members checks
   the GUI thread, calls the `Shell` member once and returns its value. With none, each logs at
   INFO on the `variety` logger and returns its default (`add_sources` 0, `ask_privacy` False).
 - `variety.qt.app` binds `Shell`; `run_loop(engine, ui, platform, app, scheduler)` builds
   `Shell(engine, ui, platform, scheduler, app)`, calls `exec_app(app)`, then `shell.close()`.
-- `variety.qt._blocking.run_modal(dialog)` returns `dialog.exec()` (harness rule 16, DL-09).
+- `variety.qt._blocking.run_modal(dialog)` returns `dialog.exec()` (DL-09).
   `Shell.run_modal(dialog, *, hold_queue=False)` is its one caller in `variety/qt/**`: inside a
   scheduler callback (`QtScheduler.in_callback()` True) it raises `RuntimeError` before the
   dialog shows, unless `hold_queue=True`; it returns the dialog's code (QSH-06).
@@ -75,7 +74,7 @@ def test_qsh01_parts(tmp_path, monkeypatch):
     """QSH-01 [parts]: `Shell(...)` from the builder calls `ClipboardWatcher`, `Tray` and
     `QSystemTrayIcon` once each and holds the results; the tray icon is hidden; the `Tray`
     holds that icon and the Shell and has no `ui_port` attribute; the port holds the Shell and
-    no `tray` attribute (S6r, W2-SE1 F-1); the Shell has the 15 members the port forwards to.
+    no `tray` attribute; the Shell has the 15 members the port forwards to.
     The tray entries reach the Shell: Preferences `show_preferences()`, Quote Preferences
     `show_preferences(page="quotes_box")`, Where is it from?
     `show_preferences(focus_current=True)`, Donate `show_preferences(page="donate_box")` and
@@ -96,8 +95,8 @@ def test_qsh01_parts(tmp_path, monkeypatch):
             return built[_name][-1]
 
         monkeypatch.setattr(shell_mod, name, make)
-    # `build_prefs`: from `[7.2a2]` `show_preferences` builds the dialog, which reads the
-    # `variety.conf` of the process profile (TP-7.2a BL-02; harness rule 15)
+    # `build_prefs`: `show_preferences` builds the dialog, which reads the
+    # `variety.conf` of the process profile
     r = _builder.build_prefs(tmp_path / "profile", dialog=False)
     try:
         shell, port = r.shell, r.port
@@ -114,7 +113,7 @@ def test_qsh01_parts(tmp_path, monkeypatch):
         assert not hasattr(tray, "ui_port"), tray.ui_port
         assert not shell.tray_icon.isVisible()
         assert port.shell is shell and not hasattr(port, "tray"), vars(port)
-        assert not hasattr(port, "tray_icon"), vars(port)  # S6r FIX-17, from `[7.1b]`
+        assert not hasattr(port, "tray_icon"), vars(port)  # the Shell holds the tray icon
         assert tray.facade is r.engine and tray.platform is r.platform
         assert tray.scheduler is r.scheduler
         missing = [m for m in _members() if not callable(getattr(shell, m, None))]
@@ -156,7 +155,7 @@ def test_qsh01_parts(tmp_path, monkeypatch):
 
 
 def test_qsh01_close(rig, monkeypatch):
-    """QSH-01 [close] (S8 FIX-1): a refresh with `auto_changed` and the icon option "None",
+    """QSH-01 [close]: a refresh with `auto_changed` and the icon option "None",
     then a notification, leave two pending handles (the 2 s re-enable and the hold release)
     and a visible icon. `close()` leaves none of the collected handles pending and hides the
     tray icon before it closes the watcher; a second `close()` calls nothing."""
@@ -319,7 +318,7 @@ def _port_calls(port, state):
 
 def test_qsh02_forward(port):
     """QSH-02 [forward]: with a recording Shell attached, each member of
-    `typing.get_protocol_members(UIPort)` (15; S6r, W2-SE1 F-2) reaches the Shell once with
+    `typing.get_protocol_members(UIPort)` (15) reaches the Shell once with
     its arguments on the GUI thread; `add_sources` and `ask_privacy` return the Shell's
     values; the port shows no box and does not quit by itself. Known-bad: a call from a
     worker thread raises `AssertionError` and does not reach the Shell."""
@@ -374,7 +373,7 @@ def test_qsh02_unattached(port, caplog):
     assert silent == [], "members with no INFO record: %r" % silent
     assert returned["ask_privacy"] is False and returned["add_sources"] == 0, returned
     assert port.shell is None
-    assert _Box.calls == [], _Box.calls  # S4 FIX-3, C-6: `alert` shows no box
+    assert _Box.calls == [], _Box.calls  # `alert` shows no box
     assert _Quit.calls == ["quit"], _Quit.calls  # and `quit` still ends the loop
 
 
@@ -500,7 +499,7 @@ def test_qsh05_order(watchdog):  # noqa: F811
                                       ("dispatch", ["--previous"])], order
 
 
-# ---- QSH-06 (S6r; W2-SE1 F-4) -----------------------------------------------------------------
+# ---- QSH-06 -----------------------------------------------------------------------------------
 
 def test_qsh06_run_modal(rig, watchdog):  # noqa: F811
     """QSH-06: `Shell.run_modal(dialog)` inside a posted callback raises `RuntimeError` and the
@@ -567,7 +566,7 @@ def test_qsh06_run_modal(rig, watchdog):  # noqa: F811
     assert out["c_in_callback"] is False and scheduler.in_callback() is False
 
 
-# ---- SD-01 (TP-8.3 `[8.3a3]`; SD-1; W2-SE2 N-6; review S13 F8-40) ------------------------------
+# ---- SD-01 ------------------------------------------------------------------------------------
 
 class _Window:
     """A stand-in for a window of `Shell._windows`: records each call in `log`."""
@@ -586,7 +585,7 @@ class _Window:
 
 
 def _sd01_deadline(tmp_path, caplog, monkeypatch):
-    """SD-01 [deadline] (review S17r F-1 (e), (f); `[8.3] fix`). `THUMBS_STOP_MS` 200 and one
+    """SD-01 [deadline]. `THUMBS_STOP_MS` 200 and one
     decode held on an event that a `threading.Timer` sets after 3.0 s."""
     import gc
 
@@ -655,7 +654,7 @@ SD01_EXIT_STDERR = ("Fatal Python error", "QThread: Destroyed",
 
 
 def _sd01_exit(tmp_path):
-    """SD-01 [exit] (review S23r F8-77; W2-SE2 F-1, F-2 (c)): one child run of
+    """SD-01 [exit]: one child run of
     `tests/qt/fixtures/sd01_exit.py` through `tests/_harness/child.py` (offscreen)."""
     import subprocess
     import sys
@@ -684,24 +683,24 @@ def _sd01_exit(tmp_path):
 
 @pytest.mark.parametrize("case", ["shutdown", "no_handles", "deadline", "exit"])
 def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
-    """SD-01 (RED-B). [shutdown] `BaseDialog.shutdown()` exists and returns None;
+    """SD-01. [shutdown] `BaseDialog.shutdown()` exists and returns None;
     `PreferencesDialog.shutdown()` calls `binder.close()` once; `Shell.close()` calls
     `shutdown()`, then `hide()`, then `deleteLater()`, once each, on every window of
     `_windows` (two stand-ins and the Preferences dialog); the source of `Shell.close`
     holds no `preferences` name, attribute or string. [no_handles] `Shell.close()` during
-    a History load of 40 files (from `[8.3b1]` with the pointer inside the strip and a
-    hover handle pending; review S13 F8-40): the window's pool has no active thread, the
+    a History load of 40 files (with the pointer inside the strip and a
+    hover handle pending): the window's pool has no active thread, the
     scheduler holds no pending handle (the loader's and the binder's among them), no
     delivery and no ERROR record arrives after. Known-bad `shutdown_skipped`
-    (`Shell.close` without the `shutdown()` call) fails [no_handles] at `[8.3a3]`.
-    [deadline] (`[8.3] fix`; review S17r) with `THUMBS_STOP_MS` 200 and one decode held for
+    (`Shell.close` without the `shutdown()` call) fails [no_handles].
+    [deadline] with `THUMBS_STOP_MS` 200 and one decode held for
     3.0 s: the Shell's pool is a child of the application; `Shell.close()` returns in under
     2 s; `tray.close` ran before the one `pool.waitForDone(200)`; one WARNING record whose
     arguments hold the active thread count 1; the Shell's references dropped and
     `gc.collect()` return in under 0.5 s with the job still running on a pool the
     application holds; the node then joins that pool and deletes it. Known-bads
     `close_unbounded`, `pool_unparented`, `tray_after_wait`.
-    [exit] (`[8.4] fix 2`; review S23r F8-77; invariant) a child process with
+    [exit] (invariant) a child process with
     `THUMBS_STOP_MS` 200 and one `DecodeJob` and one `ListJob` both held for 2.0 s: the
     deadline passes, the child stops its scheduler and calls `sys.exit(3)`. The exit code is
     3; `Shell.close()` took under 2 s; each job wrote its end stamp after the stamp written
@@ -765,10 +764,10 @@ def test_sd01_shutdown(case, tmp_path, caplog, monkeypatch):
         r.shell.thumbs_toggle("history")
         assert _thumbs.pump(r.scheduler, lambda: _thumbs.window(r.shell) is not None)
         win = _thumbs.window(r.shell)
-        pool, delivered = r.shell.pool, []  # `[8.3] fix` (review S17r-5): the Shell's pool
+        pool, delivered = r.shell.pool, []  # the Shell's pool
         assert win.loader.pool is pool
         win.model.dataChanged.connect(lambda *args: delivered.append(args[0].row()))
-        # `[8.3b1]` (review S13 F8-40): the pointer inside the strip, one hover handle of the
+        # The pointer inside the strip, one hover handle of the
         # window pending at the close
         _thumbs.pointer(win, "enter", 0.9)
         _thumbs.pointer(win, "move", 0.9)

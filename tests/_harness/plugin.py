@@ -1,35 +1,36 @@
-"""Phase 0 pytest plugin (TP-1.2).
+"""Test harness pytest plugin.
 
 Loaded by tests/conftest.py (`pytest_plugins`) and by pytester inner runs with
 `-p tests._harness.plugin`. Provides:
 
 - the network guard, installed at configure time for every run; under
   --run-network it is lifted only for the call phase of items marked
-  `network` (SE F-5);
-- the desktop guard (TP-4.0 rule 9), installed at configure time for every
+  `network`;
+- the desktop guard, installed at configure time for every
   run; under --run-live it is lifted for an item marked `live_windows` across
   its setup, call and teardown (`desktopguard.desktop_allowed`);
-- the child lift token (TP-5.1a, rule 13 (d)): for that same lifted item the plugin writes a
+- the child lift token: for that same lifted item the plugin writes a
   fresh `secrets.token_hex(16)` to `<session base temp>/lift/<uuid>.tok` at the start of its
   setup and sets `VARIETY_TEST_LIFT=<file>|<token>`; at the end of its teardown it deletes the
   file and the variable (`tests/_harness/child.py` lifts only on a live file); a
-  `VARIETY_TEST_LIFT` inherited at configure is removed (S6 FIX-1);
-- the host-roots layer (rule 15, S8b FIX-6): writes under `<LOCALAPPDATA>/variety`,
+  `VARIETY_TEST_LIFT` inherited at configure is removed;
+- the host-roots layer: writes under `<LOCALAPPDATA>/variety`,
   `<APPDATA>/variety`, `<APPDATA>/variety-profiles` raise `LiveBlocked`; installed at
   configure, never lifted;
 - PIP_NO_INDEX=1 in os.environ from configure, so pip in a test's subprocess
-  cannot reach an index; removed only while the guard is lifted (SE F-5);
+  cannot reach an index; removed only while the guard is lifted;
 - opt-in flags --run-network, --run-live, --run-irreversible and the pure
   decision function skip_reason(markers, flags);
 - --min-passed N: the run fails when fewer than N tests pass;
 - the violation phase wrappers: a test whose violation log is non-empty at the
   end of its setup, call or teardown phase fails (call) or errors (setup,
   teardown) with HarnessViolation, even if upstream swallowed the exception;
-  the log is cleared only at a phase end (S7a FIX-1);
+  the log is cleared only at a phase end;
 - the fixture expect_violation(kind);
-- class-map application for upstream items (tests/upstream_classes.csv);
+- class-map application for upstream items (tests/upstream_classes.csv), then the
+  by-node-id xfail marks of `NODE_XFAILS` (upstream defects);
 - a module-scoped cwd restore (TestUtil.setUpClass chdirs and never returns);
-- the `Options.folders_provider` fixture (TP-6.1b): the run plays the host that sets it;
+- the `Options.folders_provider` fixture: the run plays the host that sets it;
 - exclusion of the helper tests.TestDownloader.test_download_one_for.
 """
 
@@ -47,6 +48,25 @@ from tests._harness.class_map import CLASSES, as_dict, load_map
 
 MAP_RELPATH = Path("tests") / "upstream_classes.csv"
 HELPER = ("tests.TestDownloader", "test_download_one_for")
+# Upstream test with a known defect: the body stays unedited; the node is marked xfail.
+NET1_NODE = "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one"
+NET1_REASON = (
+    "upstream defect: tests/TestDownloader.py:23 imports the module variety.Util and :44 "
+    "calls Util.is_image, a method of the class Util (AttributeError after a download); without "
+    "a download the MagicMock source's max_downloads_per_hour of 1 fails it at 'Tried "
+    "download_one 5 times' (AssertionError)")
+NODE_XFAILS = {NET1_NODE: {"raises": (AttributeError, AssertionError), "reason": NET1_REASON}}
+
+
+def add_node_xfails(items, table=None):
+    """Add `xfail(strict=True, raises=..., reason=...)` to each item whose node id is in
+    `table` (default `NODE_XFAILS`)."""
+    table = NODE_XFAILS if table is None else table
+    for item in items:
+        spec = table.get(item.nodeid)
+        if spec is not None:
+            item.add_marker(pytest.mark.xfail(strict=True, raises=spec["raises"],
+                                              reason=spec["reason"]))
 
 PIP_ENV = "PIP_NO_INDEX"
 _ENV_ABSENT = object()
@@ -58,7 +78,7 @@ _DESKTOPKEY = pytest.StashKey[bool]()
 
 
 def pytest_addoption(parser):
-    g = parser.getgroup("variety-harness", "Variety Phase 0 harness")
+    g = parser.getgroup("variety-harness", "Variety harness")
     g.addoption("--run-network", action="store_true", default=False,
                 help="run `network` tests; the network guard is lifted for those items only")
     g.addoption("--run-live", action="store_true", default=False,
@@ -93,11 +113,11 @@ LIFT_ENV = "VARIETY_TEST_LIFT"
 
 
 def pytest_configure(config):
-    # Rule 13 (d), S6 FIX-1: a lift token is valid only as issued by this session's plugin for
+    # A lift token is valid only as issued by this session's plugin for
     # a live item; one inherited from a parent session or a shell is dropped.
     os.environ.pop(LIFT_ENV, None)
     netguard.install()
-    hostroots.install()  # rule 15 (S8b FIX-6): never lifted
+    hostroots.install()  # never lifted
     # An in-process inner run (pytester) finds the guard installed and leaves it to the outer run.
     config.stash[_DESKTOPKEY] = not desktopguard.installed()
     desktopguard.install()
@@ -175,7 +195,7 @@ def pytest_collection_modifyitems(session, config, items):
     if missing:
         raise pytest.UsageError(
             "upstream tests missing from %s:\n  %s" % (MAP_RELPATH.as_posix(), "\n  ".join(missing)))
-    # HX-01 (SE N-2, S17): a class marker in source must equal the map class.
+    # HX-01: a class marker in source must equal the map class.
     source_classes = set(CLASSES) - {"offline"}
     conflicts = []
     for it in upstream:
@@ -196,11 +216,12 @@ def pytest_collection_modifyitems(session, config, items):
         if cls == "posix_path":
             it.add_marker(pytest.mark.xfail(
                 strict=True, reason="posix_path: assumes POSIX paths (5.4)"))
+    add_node_xfails(upstream)
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_protocol(item, nextitem):
-    """Desktop guard lift (rule 9): setup, call and teardown of a `live_windows` item under
+    """Desktop guard lift: setup, call and teardown of a `live_windows` item under
     --run-live; the wrapper under test restores the desktop in teardown."""
     allowed = desktopguard.desktop_allowed({m.name for m in item.iter_markers()},
                                            _flags(item.config))
@@ -218,7 +239,7 @@ def pytest_runtest_protocol(item, nextitem):
 
 
 def _issue_lift_token(config):
-    """Rule 13 (d): token file under the session base temp; VARIETY_TEST_LIFT names it."""
+    """Child lift token: token file under the session base temp; VARIETY_TEST_LIFT names it."""
     folder = Path(config._tmp_path_factory.getbasetemp()) / "lift"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / ("%s.tok" % uuid.uuid4().hex)
@@ -351,10 +372,10 @@ def harness_cwd_restore():
 
 @pytest.fixture(autouse=True)
 def options_folders_provider():
-    """TP-6.1b: tests play the host, which sets `Options.folders_provider` (`variety.host.run`).
+    """Tests play the host, which sets `Options.folders_provider` (`variety.host.run`).
     The provider asks `get_platform()` at each call, so an item reads its own FakePlatform
-    folders (CHAR `_subject.make_options` unchanged, no REBIND). Restored after the item.
-    In this plugin (S7) so pytester inner runs with `-p tests._harness.plugin` get it too."""
+    folders (CHAR `_subject.make_options` unchanged). Restored after the item.
+    In this plugin so pytester inner runs with `-p tests._harness.plugin` get it too."""
     import variety.platform as platform_pkg
     from variety.Options import Options
 

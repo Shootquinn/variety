@@ -50,8 +50,8 @@ class TestUtil(unittest.TestCase):
         self.assertEqual(["a", "b", "c", "d", "e"], Util.split("a\nb,c ,,d\n   e"))
 
     def test_metadata(self):
-        # Phase 1 rewrite (TP-2.4a; plan rule 7): temp copies, no tracked file written.
-        # test.jpg is copied without its sidecar (rule 6); test.svg with it.
+        # Rewritten upstream test: temp copies, no tracked file written.
+        # test.jpg is copied without its sidecar; test.svg with it.
         with tempfile.TemporaryDirectory() as d:
             jpg = shutil.copy("test.jpg", d)
             svg = shutil.copy("test.svg", d)
@@ -81,7 +81,7 @@ class TestUtil(unittest.TestCase):
             self.assertEqual(info, Util.read_metadata(svg))
 
     def test_read_write_rating(self):
-        # Phase 1 rewrite (TP-2.4a; plan rule 7): on a temp copy of test.jpg.
+        # Rewritten upstream test: on a temp copy of test.jpg.
         with tempfile.TemporaryDirectory() as d:
             jpg = shutil.copy("test.jpg", d)
             self.assertTrue(os.path.exists(jpg))
@@ -109,7 +109,7 @@ class TestUtil(unittest.TestCase):
                 pass  # OK
 
     def test_find_unique_name(self):
-        # OS-neutral rewrite (TP-5.4b, P-8): existing files in a temporary folder
+        # OS-neutral rewrite: existing files in a temporary folder
         with tempfile.TemporaryDirectory() as d:
             fstab = os.path.join(d, "fstab")
             bashrc = os.path.join(d, "bash.bashrc")
@@ -119,7 +119,7 @@ class TestUtil(unittest.TestCase):
             self.assertEqual(os.path.join(d, "bash_1.bashrc"), Util.find_unique_name(bashrc))
 
     def test_folderpath(self):
-        # OS-neutral rewrite (TP-5.4b, P-8): paths built with os.sep
+        # OS-neutral rewrite: paths built with os.sep
         self.assertEqual(os.sep, Util.folderpath(os.sep))
         abc = os.path.join(os.sep, "a", "b", "c")
         self.assertEqual(abc + os.sep, Util.folderpath(abc))
@@ -175,13 +175,13 @@ class TestUtil(unittest.TestCase):
             self.assertEqual(32, len(x))
 
     def test_get_file_icon_name(self):
-        # TP-2.4b (O-7): the icon name is the constant "folder" (Gio removed).
+        # The icon name is the constant "folder" (Gio removed).
         self.assertEqual("folder", Util.get_file_icon_name("/xxx/yyy/zzz"))  # nonexistent
         self.assertEqual("folder", Util.get_file_icon_name("~"))
         self.assertEqual("folder", Util.get_file_icon_name("~/Pictures"))
 
     def test_get_xdg_pictures_folder(self):
-        # TP-2.4b (DELTAS U-2): the Platform pictures folder (FakePlatform under pytest).
+        # The Platform pictures folder (FakePlatform under pytest).
         from variety.platform import get_platform
 
         self.assertEqual(get_platform().known_folders()["pictures"], Util.get_xdg_pictures_folder())

@@ -1,4 +1,4 @@
-"""H-12: every upstream test has exactly one class (ruling f).
+"""Every upstream test has exactly one class.
 
 check_class_map(rows, collected_ids) -> list of error strings; rows are dicts
 with keys nodeid, class, evidence (tests/upstream_classes.csv).
@@ -33,7 +33,7 @@ def _two_classes(check, rows, ids):
     bad = copy.deepcopy(rows)
     first = bad[0]
     other = "network" if first["class"] != "network" else "offline"
-    bad.append({"nodeid": first["nodeid"], "class": other, "evidence": "H-12 planted"})
+    bad.append({"nodeid": first["nodeid"], "class": other, "evidence": "planted"})
     errs = check(bad, ids)
     assert any(first["nodeid"] in e for e in errs), errs
 
@@ -48,7 +48,7 @@ def _missing_from_map(check, rows, ids):
 def _stale_in_map(check, rows, ids):
     bad = copy.deepcopy(rows)
     stale = "tests/TestNoSuch.py::TestNoSuch::test_gone"
-    bad.append({"nodeid": stale, "class": "offline", "evidence": "H-12 planted"})
+    bad.append({"nodeid": stale, "class": "offline", "evidence": "planted"})
     errs = check(bad, ids)
     assert any(stale in e for e in errs), errs
 

@@ -1,1 +1,1 @@
-"""Phase 1 core tests (TP-2.1 onward)."""
+"""Core tests: engine, commands, imaging and the toolkit-free modules."""

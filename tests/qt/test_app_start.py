@@ -1,15 +1,14 @@
-"""AP-01, N2-01: `variety.qt.app.main` on `variety.host.run` (TP-6.3a a1; gameplan 6.3;
-W2-SE1 N-2; `variety/host.py` `run`).
+"""AP-01 and the engine start order: `variety.qt.app.main` on `variety.host.run` (`variety/host.py` `run`).
 
-Interface this suite fixes (DECLARED, red stage S9b): `variety.qt.app` binds `host` (the
+Interface this suite fixes: `variety.qt.app` binds `host` (the
 `variety.host` module) and has `main(argv=None)`, `run_loop(engine, ui, platform, app,
 scheduler)` (builds the parts that need the engine, then `exec_app(app)`; `host.run` calls its
-`run_loop` argument as `run_loop(engine, ui, platform)`, S16r F-1) and `exec_app(app)`
+`run_loop` argument as `run_loop(engine, ui, platform)`) and `exec_app(app)`
 (`app.exec()`; the rows replace it). `main` reuses `QApplication.instance()` when one exists,
 starts a `QtScheduler`, calls
 `host.run(argv, scheduler=..., make_ui=..., run_loop=..., quiet_stream=True)` and leaves by
 `sys.exit` with its result. In-process runs replace `variety.Util.Util.start_force_exit_thread`
-(the engine's 15 s `os.kill`; the class `engine.py` imports) with a no-op (S10 FIX-1).
+(the engine's 15 s `os.kill`; the class `engine.py` imports) with a no-op.
 """
 
 import threading
@@ -32,7 +31,7 @@ def test_ap01_order(monkeypatch):
     """AP-01 [order]: `host.run` once with a `QtScheduler` started on the GUI thread,
     `make_ui()` → `QtUIPort`, `quiet_stream=True`; `run_loop(object(), <that port>,
     <FakePlatform>)` builds a `Shell` on that port, which holds the `Tray`, and calls `exec_app`
-    once (S16r F-1; S6r, W2-SE1 F-1); `main` exits 0."""
+    once; `main` exits 0."""
     app_mod = _app()
     from variety.platform import get_platform
     from variety.qt.scheduler import QtScheduler
@@ -60,7 +59,7 @@ def test_ap01_order(monkeypatch):
     assert len(calls) == 1, calls
     assert calls[0][0] == ["--profile", "x"] and calls[0][1].get("quiet_stream") is True, calls
     assert len(execs) == 1, execs
-    assert isinstance(ports[0].shell.tray, Tray), ports[0].shell  # S6r: no `port.tray`
+    assert isinstance(ports[0].shell.tray, Tray), ports[0].shell  # no `port.tray`
 
 
 @pytest.fixture
@@ -68,8 +67,7 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
     """`go(order)`: `app.main(["--profile", <tmp>])` in-process on FakePlatform; `run_loop`
     arms `QTimer.singleShot(500, engine.on_quit)`; `order` records run_loop, exec and
     engine.start. Returns (exit code, seconds, engine.stop results, new threads alive). The
-    profile holds `.firstrun` before the start (review S10s FIX-19): from `[7.1d1]` a new
-    profile opens the Welcome and Privacy Notice dialogs inside `engine.start`; the first
+    profile holds `.firstrun` before the start: a new profile opens the Welcome and Privacy Notice dialogs inside `engine.start`; the first
     run through the host is DL-03 [reject_host]."""
     from PySide6.QtCore import QTimer
 
@@ -88,8 +86,8 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
         QTimer.singleShot(500, engine.on_quit)
         try:
             return real_run_loop(engine, ui, platform, app, scheduler)
-        finally:  # S16 FIX-2: the tray the engine's port holds, as run_loop leaves it
-            tray = engine.ui_port.shell.tray  # S6r: the port holds the Shell, no part
+        finally:  # the tray the engine's port holds, as run_loop leaves it
+            tray = engine.ui_port.shell.tray  # the port holds the Shell, no part
             state["tray"] = (tray, tray is not None and tray.icon.isVisible())
 
     def exec_app(app):
@@ -132,7 +130,7 @@ def live_main(tmp_path, monkeypatch, host_state):  # noqa: F811
 def test_ap01_start_quit(live_main):
     """AP-01 [start_quit]: `main` exits 0 (`SystemExit(0)`) ≤ 20 s after
     `engine.on_quit`; `engine.stop()` ran; no thread the run started is alive. The engine's
-    port holds a `Tray` whose icon is hidden when `run_loop` returns (S16 FIX-2)."""
+    port holds a `Tray` whose icon is hidden when `run_loop` returns."""
     from variety.qt.tray import Tray
 
     code, took, state, alive = live_main()
@@ -147,7 +145,7 @@ def test_ap01_start_quit(live_main):
 
 
 def test_n201_engine_start_inside_exec(live_main):
-    """N2-01 (W2-SE1 N-2): order run_loop, exec, engine.start."""
+    """Engine start order: run_loop, exec, engine.start."""
     code, _took, state, _alive = live_main()
     assert state["order"][:3] == ["run_loop", "exec", "engine.start"], state["order"]
     assert code == 0, (code, state)

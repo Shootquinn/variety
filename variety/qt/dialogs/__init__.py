@@ -1,4 +1,4 @@
-"""The dialogs of the Qt shell (TP-7.1d; upstream `variety/*Dialog.py`, `variety/FolderChooser.py`
+"""The dialogs of the Qt shell (upstream `variety/*Dialog.py`, `variety/FolderChooser.py`
 and the `.ui` files of `variety/data/ui`).
 
 Every widget's `objectName` is its Glade id (or its hand-row id in
