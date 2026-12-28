@@ -61,12 +61,13 @@ def _sources(profile):
 
 def test_profile_wallhaven(e2e, tmp_path):
     """[profile_wallhaven] one enabled source, `wallhaven|nature`; the folder source off;
-    `download_folder` = `cr_scratch\\step9_logs\\<spawn>\\ac8_downloaded` (S8);
-    `internet_enabled = True` once (S17b ruling; `raise_errors` refuses a key twice)."""
-    folder = CLONE.parent / "cr_scratch" / "step9_logs" / "S99" / "ac8_downloaded"
-    assert e2e.LOG_ROOT == CLONE.parent / "cr_scratch" / "step9_logs"
-    assert e2e.ac8_folder("S99") == folder
-    profile = e2e.ac8_profile(tmp_path / "p", "S99")
+    `download_folder` = `<LOG_ROOT>\\<run id>\\ac8_downloaded`, `LOG_ROOT` by default
+    `build\\e2e` in the clone; `internet_enabled = True` once (`raise_errors` refuses a key
+    twice)."""
+    folder = CLONE / "build" / "e2e" / "R99" / "ac8_downloaded"
+    assert e2e.LOG_ROOT == CLONE / "build" / "e2e"
+    assert e2e.ac8_folder("R99") == folder
+    profile = e2e.ac8_profile(tmp_path / "p", "R99")
     cfg, sources = _sources(profile)
     assert cfg["download_folder"] == str(folder)
     assert cfg["internet_enabled"] == "True"
@@ -110,9 +111,9 @@ def test_log_scan(e2e):
             "being used by another process\n")
     found = e2e.scan_log(held)
     assert found["id"] == "A-03" and found["verdict"] == "FAIL"
-    assert "RP-2" in found["found"] and "WinError 32" in found["found"]
+    assert "held-file lines" in found["found"] and "WinError 32" in found["found"]
     found = e2e.scan_log("INFO: x\nOSError: [WinError 5] Access is denied\n")
-    assert found["verdict"] == "FAIL" and "RP-2" in found["found"]
+    assert found["verdict"] == "FAIL" and "held-file lines" in found["found"]
     clean = "INFO: 2026-12-27 10:00:00,000: _run_host() 'headless: profile p'\n"
     assert e2e.scan_log(clean)["verdict"] == "PASS"
 
@@ -120,7 +121,7 @@ def test_log_scan(e2e):
 def test_fallback(e2e, tmp_path):
     """[fallback] `source="unsplash"` writes one enabled `unsplash` source and no enabled
     Wallhaven source (D9-15, on an SWE ruling)."""
-    profile = e2e.ac8_profile(tmp_path / "p", "S99", source="unsplash")
+    profile = e2e.ac8_profile(tmp_path / "p", "R99", source="unsplash")
     _cfg, sources = _sources(profile)
     enabled = [s for s in sources if s[0] == "True"]
     assert len(enabled) == 1 and enabled[0][1] == "unsplash", enabled

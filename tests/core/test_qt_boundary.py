@@ -450,7 +450,7 @@ def test_qb03_fixed_sizes(tmp_path):
                        ("planted.py", 11, "resizeSection"),
                        ("planted.py", 12, "setDefaultSectionSize")], planted
     rows = tmp_path / "waivers.csv"
-    rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
+    rows.write_text("Glade id,reason,clause,approver,sub-task\n"
                     "scroll_tip,r,c,a,6.4a\n"
                     "variety/qt/planted.py:2:resize,r,c,a,7.1a\n"
                     "variety/qt/planted.py:1:resize,r,c,a,7.1a\n"
@@ -521,7 +521,7 @@ def test_qb05_one_font_writer(tmp_path):
                                            "e.setStyleSheet(\"font-family: Arial\")\n",
                                  encoding="utf-8")
     rows = tmp_path / "waivers.csv"
-    rows.write_text("Glade id,reason,NR-4 clause,approver,sub-task\n"
+    rows.write_text("Glade id,reason,clause,approver,sub-task\n"
                     "variety/qt/planted.py:7:setPixelSize,r,c,a,7.1e\n", encoding="utf-8")
     planted = [f for f in font_findings(root, waivers(rows)) if f[0] == "planted.py"]
     assert [(line, text) for _file, line, text in planted] == [

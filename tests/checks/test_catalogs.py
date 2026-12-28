@@ -116,7 +116,7 @@ def test_cat01_u86(tmp_path):
     msgid = _const(CLONE / "variety" / "qt" / "preferences" / "customize.py", "UNSUPPORTED")
     control = _control(tmp_path, msgid, "Nicht unterstützt")
     assert [k for k, t in control.items() if t._catalog.get(msgid)], \
-        "control: a translated U8-6 id was not seen"
+        "control: a translated id was not seen"
     real = _real(tmp_path)
     translated = sorted(k for k, t in real.items() if t._catalog.get(msgid))
     assert translated == [], translated

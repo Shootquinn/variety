@@ -130,7 +130,7 @@ def rows(s, showing=None):
             put("visible", s["no_effects_visible"], "V:898")
             put("checked", s["no_effects_active"], "V:900")
         elif i == "scroll_tip":
-            put("visible", False, "S14 SC-1; tests/qt/glade_waivers.csv")
+            put("visible", False, "tests/qt/glade_waivers.csv scroll_tip")
         elif i == "slideshow":
             put("visible", False, "I:283; Capabilities.slideshow False in the capture fixture")
         elif s["quotes_visible"]:
@@ -161,7 +161,7 @@ def rows(s, showing=None):
 
 def dump():
     head = {
-        "about": "Expected tray state table (TP-6.4a; affordance_standard.md Terms; S14 D2-4). "
+        "about": "Expected tray state table. "
                  "Per 6.4 capture state, one row per indicator_menu_spec.json id: visible, "
                  "enabled, checked (null: not checkable), label (the text shown in that state), "
                  "and under source the upstream line that sets each: I:<n> = "
@@ -171,7 +171,7 @@ def dump():
                  "enabled is the upstream set_sensitive value; Qt reports a hidden QAction "
                  "disabled, and a sidecar lists visible entries only. rating is kind submenu "
                  "when deleteable (V:835-836). not_captured: submenus whose parent entry is "
-                 "hidden in that state (D2-2).",
+                 "hidden in that state.",
         "spec": "tests/qt/indicator_menu_spec.json",
         "file_basename": FILE_BASENAME,
     }

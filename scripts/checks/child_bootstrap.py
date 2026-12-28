@@ -28,17 +28,17 @@ DEFAULT_ROOTS = ("tests", "scripts/checks")
 SPAWNERS = ("run", "Popen", "check_output", "call", "check_call")
 EXEMPT = {
     "tests/core/test_import_guard.py": "import-measuring child (AG-01, AG-03): runs no host "
-                                       "or member (S12r)",
+                                       "or member",
     "tests/platform/test_selector.py": "import-measuring child (PS-06): imports the selector "
-                                       "only (S12r)",
+                                       "only",
     "tests/checks/test_windows_bindings.py": "checker test: runs scripts/checks, not a host "
                                              "or member",
     "tests/checks/test_child_bootstrap_qt.py": "checker test (CH-02): runs scripts/checks, "
-                                               "not a host or member (TP-6.3a)",
+                                               "not a host or member",
     "tests/core/test_import_light.py": "import-measuring child (IL-01..IL-03): runs no host or "
-                                       "member; IL-02 names the gui-scripts entry (S11)",
+                                       "member; IL-02 names the gui-scripts entry",
     "tests/core/test_quote_writer.py": "import-measuring child (QW-03) and checker run (QW-08): "
-                                       "runs no host or member (Step 6 S8)",
+                                       "runs no host or member",
 }
 
 

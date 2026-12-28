@@ -37,6 +37,7 @@ Interface fixed by this red stage (DECLARED, S7):
 import importlib.util
 import re
 import struct
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -133,23 +134,23 @@ class FakeSteps:
 def rig(tmp_path, monkeypatch, capsys):
     """(module, fake steps, run) with run(sign_dir=None) -> (rc, stdout)."""
     sg = _load()
-    root = tmp_path / "cr_scratch" / "step9_logs" / "S12"
+    root = tmp_path / "sign_root"
     sign_dir = root / "sign"
     sign_dir.mkdir(parents=True)
     installer = tmp_path / "dist" / "installer" / "VarietySetup-0.9.2.exe"
     installer.parent.mkdir(parents=True)
     installer.write_bytes(_pe())
     host = tmp_path / "host_before.txt"
-    host.write_text("## Step 9: Cert:\\CurrentUser\\My (store count; code-signing certificates: "
+    host.write_text("## Cert:\\CurrentUser\\My (store count; code-signing certificates: "
                     "thumbprint, subject)\nstore count 0\ncode-signing count 0\n## END\n",
                     encoding="utf-8")
     fake = FakeSteps(sign_dir)
     monkeypatch.setattr(sg, "SIGN_ROOT", root)
     monkeypatch.setattr(sg, "step", fake)
 
-    def run(sdir=None):
+    def run(sdir=None, extra=()):
         rc = sg.main(["--installer", str(installer), "--sign-dir", str(sdir or sign_dir),
-                      "--host-before", str(host)])
+                      "--host-before", str(host)] + list(extra))
         return rc, capsys.readouterr().out
 
     return sg, fake, run
@@ -266,13 +267,33 @@ def test_sig01_cert_swap(rig):
 
 def test_sig01_sign_dir(rig, tmp_path):
     r"""[sign_dir] a `--sign-dir` outside `SIGN_ROOT` → exit 2, refused before any step; the
-    module's own `SIGN_ROOT` (read before the rig replaces it) is `Path.home() / "cr_tmp" /
-    "S12"` (S8 T-6)."""
-    assert _load().SIGN_ROOT == Path.home() / "cr_tmp" / "S12"
+    module's own `SIGN_ROOT` (read before the rig replaces it) is `variety-sign` in the system
+    temp folder."""
+    assert _load().SIGN_ROOT == Path(tempfile.gettempdir()) / "variety-sign"
     _sg, fake, run = rig
-    for outside in (tmp_path / "elsewhere", tmp_path / "cr_scratch" / "step9_logs" / "S11"):
+    for outside in (tmp_path / "elsewhere", tmp_path / "other" / "R11"):
         outside.mkdir(parents=True, exist_ok=True)
         rc, out = run(outside)
         assert rc == 2, out
         assert out.startswith("refused:"), out
         assert fake.calls == [], fake.calls
+
+
+def test_sig01_sign_root(rig, tmp_path):
+    r"""[sign_root] the module default `SIGN_ROOT` is `variety-sign` in the system temp folder;
+    `--sign-root R --sign-dir R\sign` runs the steps; with `--sign-root R` a `--sign-dir`
+    outside `R` (the rig's own folder) → exit 2, refused before any step."""
+    assert _load().SIGN_ROOT == Path(tempfile.gettempdir()) / "variety-sign"
+    _sg, fake, run = rig
+    root = tmp_path / "given_root"
+    sign_dir = root / "sign"
+    sign_dir.mkdir(parents=True)
+    fake.sign_dir = sign_dir
+    rc, out = run(sign_dir, ["--sign-root", str(root)])
+    assert rc == 0, out
+    assert "new_cert" in fake.names(), fake.names()
+    fake.calls.clear()
+    rc, out = run(tmp_path / "sign_root" / "sign", ["--sign-root", str(root)])
+    assert rc == 2, out
+    assert out.startswith("refused:"), out
+    assert fake.calls == [], fake.calls

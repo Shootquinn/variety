@@ -31,11 +31,11 @@ EXCLUSIONS = {
     # variety/profile.py:5
     ('variety/profile.py',
      '~/.config/variety/'):
-        'DEFAULT_PROFILE_PATH: upstream default (TP-5.4c); Windows roots come from known_folders() (4.1a)',
+        'DEFAULT_PROFILE_PATH: upstream default; Windows roots come from known_folders()',
     # variety/profile.py:6
     ('variety/profile.py',
      '~/.config/variety-profiles'):
-        'DEFAULT_PROFILES_ROOT: upstream default (TP-5.4c); Windows roots come from known_folders() (4.1a)',
+        'DEFAULT_PROFILES_ROOT: upstream default; Windows roots come from known_folders()',
     # variety/profile.py:81
     ('variety/profile.py',
      '~/.config/autostart'):

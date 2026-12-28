@@ -87,15 +87,14 @@ def _bound(tmp_path):
 
 
 def _timed():
-    # patch_time targets: variety.core.engine from [3.1a1]; variety.core.imaging from
-    # [3.2a]; VarietyWindow (from [3.1a1]) dropped at [3.2b2] with the import.
+    # patch_time targets: variety.core.engine and variety.core.imaging.
     return [sys.modules["variety.core.engine"], sys.modules["variety.core.imaging"]]
 
 
 def _earlier():
     # Overrides another helper (or a later author) put on the same module objects first.
-    # [3.2b1] (C-27): the `os` override left with patch_executable, which now sets a
-    # FakePlatform `resolve_hook` stand-in and replaces no module object.
+    # patch_executable sets a FakePlatform `resolve_hook` stand-in and replaces no module
+    # object, so no `os` override is made here.
     for m in _timed():
         _subject._patch(m, "time", _subject._Proxy(m.time, monotonic=lambda: 7.0))
 
@@ -105,10 +104,10 @@ def test_earlier_overrides_kept():
     _subject.patch_executable([HOOK])
     _subject.patch_magick(MAGICK)
     _subject.patch_time(1.8e9)
-    # [3.2b1]: patch_executable sets the FakePlatform resolve_hook stand-in.
+    # patch_executable sets the FakePlatform resolve_hook stand-in.
     assert get_platform().resolve_hook("set_wallpaper", script=HOOK) == HOOK
     assert get_platform().resolve_hook("set_wallpaper", script=r"C:\hooks\other") is None
-    # [3.2a]: patch_magick sets FakePlatform tool_path; it replaces no module object.
+    # patch_magick sets FakePlatform tool_path; it replaces no module object.
     assert get_platform().tool_path("magick") == MAGICK
     for m in _timed():
         assert m.time.monotonic() == 7.0

@@ -453,7 +453,7 @@ IG10_RUNTIME_SKIP = {
 
 def removal_list():
     """The clone-relative posix paths of `tests/checks/gtk_removal_list.txt`, in file order."""
-    assert IG10_LIST.is_file(), "tests/checks/gtk_removal_list.txt missing ([8.4a])"
+    assert IG10_LIST.is_file(), "tests/checks/gtk_removal_list.txt missing"
     return [line.strip() for line in IG10_LIST.read_text(encoding="utf-8").splitlines()
             if line.strip()]
 

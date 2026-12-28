@@ -177,7 +177,8 @@ def check_3_qt(args, decisions):
     if "qt_error" in info:
         reasons.append("import PySide6.QtWidgets failed: %s" % info["qt_error"])
     if info.get("addons"):
-        reasons.append("PySide6_Addons %s is installed (P-5: Essentials only)" % info["addons"])
+        reasons.append("PySide6_Addons %s is installed (the project uses Essentials only)"
+                       % info["addons"])
     if reasons:
         return False, "; ".join(reasons)
     return True, "PySide6 %s; PySide6_Addons absent" % info["qt"]
@@ -270,7 +271,7 @@ PILLOW_CODE = (
 def check_6_metadata(args, decisions):
     backend = decisions.get("metadata_backend")
     if not backend:
-        return False, "backend undecided (metadata_backend is null; Q-3 open)"
+        return False, "backend undecided (metadata_backend is null)"
     if backend not in BACKENDS:
         return False, "unknown backend %r (expected one of %s)" % (backend, sorted(BACKENDS))
     if not TEST_JPG.is_file():

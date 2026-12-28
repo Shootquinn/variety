@@ -33,7 +33,7 @@ def _two_classes(check, rows, ids):
     bad = copy.deepcopy(rows)
     first = bad[0]
     other = "network" if first["class"] != "network" else "offline"
-    bad.append({"nodeid": first["nodeid"], "class": other, "evidence": "H-12 planted"})
+    bad.append({"nodeid": first["nodeid"], "class": other, "evidence": "planted"})
     errs = check(bad, ids)
     assert any(first["nodeid"] in e for e in errs), errs
 
@@ -48,7 +48,7 @@ def _missing_from_map(check, rows, ids):
 def _stale_in_map(check, rows, ids):
     bad = copy.deepcopy(rows)
     stale = "tests/TestNoSuch.py::TestNoSuch::test_gone"
-    bad.append({"nodeid": stale, "class": "offline", "evidence": "H-12 planted"})
+    bad.append({"nodeid": stale, "class": "offline", "evidence": "planted"})
     errs = check(bad, ids)
     assert any(stale in e for e in errs), errs
 

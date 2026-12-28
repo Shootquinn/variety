@@ -159,7 +159,7 @@ def test_nt01_notify(case, port_spy):
     from PySide6.QtWidgets import QSystemTrayIcon
 
     port, spy, shell_mod = port_spy
-    assert not hasattr(port, "tray_icon"), "the port holds no part (S6r FIX-17)"
+    assert not hasattr(port, "tray_icon"), "the port holds no part"
     assert shell_mod.NOTIFY_MS == 5000 and shell_mod.HIDE_MARGIN_MS == 1000
     port.refresh_tray(_state(icon="Light"))
     port.notify("t", "m", important=(case == "important"))

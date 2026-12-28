@@ -130,7 +130,7 @@ def _inside(path, root):
 
 def check_work(work):
     if _inside(work, CLONE):
-        raise BuildError("work folder %s is inside the clone %s (BLD-1)" % (work, CLONE))
+        raise BuildError("work folder %s is inside the clone %s" % (work, CLONE))
 
 
 def check_magick():

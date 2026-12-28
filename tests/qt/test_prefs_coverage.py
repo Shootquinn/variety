@@ -101,27 +101,28 @@ TEXT_SIZE_IDS = ("text_size_system", "text_size_label", "text_size_percent", "te
 
 def waiver_gaps(ids, rows):
     """The ids of `ids` with no row in `rows` (dicts of `glade_waivers.csv`) whose approver
-    names Quinn, sorted."""
-    held = {row["Glade id"] for row in rows if "Quinn" in row["approver"]}
+    names the project owner, sorted."""
+    held = {row["Glade id"] for row in rows if "project owner" in row["approver"]}
     return sorted(set(ids) - held)
 
 
 def test_pfc01_added_options():
-    """PFC-01 [added] (RED-B). Control first: four fixture rows → no gap; one row removed →
-    its id is named; a row whose approver does not name Quinn → its id is named. Then
+    """PFC-01 [added]. Control first: four fixture rows → no gap; one row removed → its id is
+    named; a row whose approver does not name the project owner → its id is named. Then
     `bindings.ADDED_OPTIONS` equals (`text_size_system`, `text_size_percent`); each name is
     bound on `general_tab_box` with the source `added` and is no row of the option list;
-    each of the four control ids has a waiver row whose approver names Quinn, with the
-    clause "no added features" and the sub-task 7.2b1."""
+    each of the four control ids has a waiver row whose approver names the project owner,
+    with the clause "no added features" and the sub-task 7.2b1."""
     import csv
 
     from tests.qt import _dialogs
     from variety.qt.preferences import bindings
 
-    fixture = [{"Glade id": name, "approver": "Quinn 2026-12-23"} for name in TEXT_SIZE_IDS]
+    fixture = [{"Glade id": name, "approver": "project owner 2026-12-23"}
+               for name in TEXT_SIZE_IDS]
     assert waiver_gaps(TEXT_SIZE_IDS, fixture) == []
     assert waiver_gaps(TEXT_SIZE_IDS, fixture[1:]) == ["text_size_system"]
-    other = fixture[:3] + [{"Glade id": "text_size_value", "approver": "SWE S14"}]
+    other = fixture[:3] + [{"Glade id": "text_size_value", "approver": "code review"}]
     assert waiver_gaps(TEXT_SIZE_IDS, other) == ["text_size_value"]
     assert tuple(bindings.ADDED_OPTIONS) == ("text_size_system", "text_size_percent")
     table = _prefs.bound(bindings.TABLE)
@@ -133,7 +134,7 @@ def test_pfc01_added_options():
         rows = list(csv.DictReader(f))
     assert waiver_gaps(TEXT_SIZE_IDS, rows) == []
     mine = [row for row in rows if row["Glade id"] in TEXT_SIZE_IDS]
-    assert {(row["NR-4 clause"], row["sub-task"]) for row in mine} == {
+    assert {(row["clause"], row["sub-task"]) for row in mine} == {
         ("no added features", "7.2b1")}, mine
 
 

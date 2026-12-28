@@ -77,7 +77,7 @@ def _run_spec(monkeypatch):
         return make
 
     def collect_submodules(package, *a, **k):
-        raise AssertionError("spec called collect_submodules(%r) (review §S6r P-1)" % package)
+        raise AssertionError("spec called collect_submodules(%r)" % package)
 
     hooks = types.ModuleType("PyInstaller.utils.hooks")
     hooks.collect_submodules = collect_submodules

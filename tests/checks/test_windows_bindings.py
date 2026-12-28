@@ -33,7 +33,7 @@ ACCESSOR = (
 
 
 def _run(*paths):
-    assert CHECKER.is_file(), "checker missing: %s ([4.0] implement)" % CHECKER
+    assert CHECKER.is_file(), "checker missing: %s" % CHECKER
     return subprocess.run([sys.executable, str(CHECKER), *map(str, paths)],
                           capture_output=True, text=True, cwd=CLONE, timeout=120)
 

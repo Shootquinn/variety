@@ -77,7 +77,7 @@ def _wrap(name, fn):
     def rec(*args, **kwargs):
         if name not in called:
             called.add(name)
-            _dump()  # rewritten on each new name: a force-exit kill skips `finally` (C-53)
+            _dump()  # rewritten on each new name: a force-exit kill skips `finally`
         return fn(*args, **kwargs)
     return rec
 
@@ -119,7 +119,7 @@ def _env(tmp_path):
 
 def _require_host():
     assert (CLONE / "variety" / "headless.py").is_file(), \
-        "No module named 'variety.headless' ([5.1b])"
+        "No module named 'variety.headless'"
 
 
 def test_hl01_headless_host(tmp_path):
@@ -213,7 +213,7 @@ def test_hp01_host_profile_roots(case, tmp_path):
 
 
 def _guarded(tmp_path, module, *args):
-    assert CHILD.is_file(), "missing: %s ([5.1a])" % CHILD
+    assert CHILD.is_file(), "missing: %s" % CHILD
     report = tmp_path / "guard_report.json"
     r = subprocess.run([sys.executable, str(CHILD), "--net-report", str(report), "-m", module,
                         *args], capture_output=True, text=True, cwd=tmp_path,

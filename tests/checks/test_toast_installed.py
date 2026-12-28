@@ -70,7 +70,7 @@ def _e2e():
 @pytest.fixture
 def paths(tmp_path):
     install = tmp_path / "Programs" / "VarietyE2E"
-    profile = tmp_path / "S99" / "e2e_profile"
+    profile = tmp_path / "R99" / "e2e_profile"
     profile.mkdir(parents=True)
     return install, profile
 
@@ -116,7 +116,7 @@ def test_case_commands(paths, monkeypatch):
     assert env["VARIETY_IPC_KEY_DIR"] == str(work / "ipc")
     assert env["TEMP"] == env["TMP"] == str(work / "tmp")
     assert not [n for n in LOCALE_VARS if n in env]
-    e2e_paths = _e2e().paths("S99")
+    e2e_paths = _e2e().paths("R99")
     env = tr.installed_env(e2e_paths["profile"])
     assert env["VARIETY_IPC_KEY_DIR"] == str(e2e_paths["work"] / "ipc")
     assert env["TEMP"] == env["TMP"] == str(e2e_paths["work"] / "tmp")

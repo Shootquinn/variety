@@ -44,7 +44,7 @@ from variety.core import engine as engmod, fontspec, imaging
 from variety.platform import get_platform
 
 platform = get_platform()
-platform.get_wallpaper = lambda *, script=None: image  # S6: the fixture, not the desktop file
+platform.get_wallpaper = lambda *, script=None: image  # the fixture, not the desktop file
 state = {"runs": [], "applied": [], "geometry": list(platform.display_geometry().primary),
          "magick": platform.tool_path("magick")}
 spec = fontspec.parse("Serif 70")
@@ -64,7 +64,7 @@ class _Sub:
         rec["rc"] = r.returncode
         if r.returncode == 0:
             # Size read when the output is written: a later pass (the clock thread's first
-            # refresh) can replace the wallpaper and clean the file up before the quit (S7).
+            # refresh) can replace the wallpaper and clean the file up before the quit.
             try:
                 from PIL import Image
                 with Image.open(rec["argv"][-1]) as im:

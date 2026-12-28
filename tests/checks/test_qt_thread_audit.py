@@ -89,7 +89,7 @@ def _command(root):
 
 def _audit(root):
     """One child run per root a session: (exit code, hits, allowed, workers, counts)."""
-    assert AUDIT.is_file(), "scripts/checks/qt_thread_audit.py missing ([8.4a] implement)"
+    assert AUDIT.is_file(), "scripts/checks/qt_thread_audit.py missing"
     key = str(root)
     if key not in _runs:
         r = subprocess.run(_command(root), capture_output=True, text=True, timeout=120,

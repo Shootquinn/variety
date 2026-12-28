@@ -1,17 +1,20 @@
 r"""End to end on the installed build (TP-9.3a; E2E-1; rule 32; C-3; notice N9-5).
 
-Usage: e2e_installed.py --installer PATH --spawn ID [--install-only | --uninstall-only]
+Usage: e2e_installed.py --installer PATH --run-id ID [--temp-root DIR] [--log-root DIR]
+                        [--install-only | --uninstall-only]
                         [--known-bad stopped] [--ac8 [--ac8-source unsplash]]
 
-`--ac8` (TP-9.3b; notice N9-7): install, `ac8_profile` (internet on in this profile only, one
-Wallhaven source, `download_folder` = `ac8_folder(spawn)` inside OneDrive), start; A-01 an image
-in that folder in 180 s, A-02 `--set` it with `--get` and the SPI read-back, I-01, A-03 the log
-scan (RP-2); after the uninstall A-04 (E-11..E-16) and `NET` (`ac8_net`: URL hosts of the fetch
-lines inside `AC8_HOSTS` and `SERVER_OPTIONS_HOST`).
+`--ac8`: install, `ac8_profile` (internet on in this profile only, one Wallhaven source,
+`download_folder` = `ac8_folder(run_id)` under the log root), start; A-01 an image in that
+folder in 180 s, A-02 `--set` it with `--get` and the SPI read-back, I-01, A-03 the log scan for
+held-file lines; after the uninstall A-04 (E-11..E-16) and `NET` (`ac8_net`: URL hosts of the
+fetch lines inside `AC8_HOSTS` and `SERVER_OPTIONS_HOST`).
 
-Folders (E2E-1): install `%LOCALAPPDATA%\Programs\VarietyE2E`; profile
-`<TEMP_ROOT>\<spawn>\e2e_profile`; work `<TEMP_ROOT>\<spawn>\e2e_work` (`tmp`, `ipc`, `p2`, `p3`,
-install and uninstall logs); record and log copies under `<LOG_ROOT>\<spawn>`.
+Folders: install `%LOCALAPPDATA%\Programs\VarietyE2E`; profile
+`<TEMP_ROOT>\<run id>\e2e_profile`; work `<TEMP_ROOT>\<run id>\e2e_work` (`tmp`, `ipc`, `p2`,
+`p3`, install and uninstall logs); record and log copies under `<LOG_ROOT>\<run id>`.
+`TEMP_ROOT` defaults to `variety-e2e` in the system temp folder and `LOG_ROOT` to `build\e2e`
+in the clone (ignored by git); `--temp-root` and `--log-root` replace them.
 
 Order: E-01 guard (rule 32; refusal → exit 2 before `desktop_guard`, nothing created); inside
 `desktop_guard()` (`tests/live/_desktop_state.py` `preserved_desktop_state`): E-02 install,
@@ -41,6 +44,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import winreg
 from ctypes import wintypes
@@ -53,8 +57,8 @@ if str(CLONE) not in sys.path:
 
 from variety_lib import varietyconfig  # noqa: E402
 
-TEMP_ROOT = Path.home() / "cr_tmp"
-LOG_ROOT = CLONE.parent / "cr_scratch" / "step9_logs"
+TEMP_ROOT = Path(tempfile.gettempdir()) / "variety-e2e"
+LOG_ROOT = CLONE / "build" / "e2e"
 LIVE_CONF = CLONE / "tests" / "live" / "fixtures" / "live_variety.conf"
 FIXTURES = CLONE / "tests" / "fixtures"
 QUOTES_DIR = CLONE / "variety" / "plugins" / "builtin" / "quotes"
@@ -118,11 +122,11 @@ def default_profile():
     return Path(os.environ["APPDATA"]) / "variety"
 
 
-def paths(spawn):
-    base = Path(TEMP_ROOT) / spawn
+def paths(run_id):
+    base = Path(TEMP_ROOT) / run_id
     work = base / "e2e_work"
     return {"profile": base / "e2e_profile", "work": work, "p2": work / "p2", "p3": work / "p3",
-            "log": Path(LOG_ROOT) / spawn}
+            "log": Path(LOG_ROOT) / run_id}
 
 
 # ------------------------------------------------------------------ seams (real host)
@@ -292,12 +296,13 @@ def seed_profile(profile, *, firstrun=True):
 # ------------------------------------------------------------------ AC-8 (TP-9.3b; D9-8; D9-15)
 
 
-def ac8_folder(spawn):
-    """One folder inside OneDrive, so A-03 keeps the held-file case (S8 RP-2 pick)."""
-    return Path(LOG_ROOT) / spawn / "ac8_downloaded"
+def ac8_folder(run_id):
+    """The download folder under the log root; a log root inside a synced folder (OneDrive)
+    keeps the held-file case A-03 scans for."""
+    return Path(LOG_ROOT) / run_id / "ac8_downloaded"
 
 
-def ac8_profile(profile, spawn, *, source="wallhaven"):
+def ac8_profile(profile, run_id, *, source="wallhaven"):
     """`seed_profile`, then `internet_enabled = True` (this profile only, S17b ruling),
     `download_folder`, the folder source off and one enabled downloader source."""
     profile = seed_profile(profile)
@@ -310,7 +315,7 @@ def ac8_profile(profile, spawn, *, source="wallhaven"):
             continue
         head.append(ln)
     line = "True|wallhaven|nature" if source == "wallhaven" else "True|unsplash|Unsplash.com"
-    head += ["internet_enabled = True", "download_folder = %s" % ac8_folder(spawn), "",
+    head += ["internet_enabled = True", "download_folder = %s" % ac8_folder(run_id), "",
              "[sources]", "src1 = False|folder|%s" % (profile / "images"),
              "src2 = False|favorites|The Favorites folder",
              "src3 = False|fetched|The Fetched folder", "src4 = %s" % line, ""]
@@ -350,10 +355,10 @@ _RP2_RE = re.compile(r"PermissionError|WinError 5\b|WinError 32\b")
 
 
 def scan_log(text):
-    """A-03 (RP-2 record): no `PermissionError`, `WinError 5` or `WinError 32` line."""
+    """A-03: no held-file line (`PermissionError`, `WinError 5` or `WinError 32`)."""
     hits = [ln for ln in str(text).splitlines() if _RP2_RE.search(ln)]
     return entry("A-03", "variety.log scan", "PermissionError / WinError 5 / WinError 32 lines",
-                 "none (RP-2)", ("RP-2: %d line(s); first: %s" % (len(hits), hits[0].strip()[:300])
+                 "none", ("held-file lines: %d; first: %s" % (len(hits), hits[0].strip()[:300])
                                  if hits else "0 lines"), "FAIL" if hits else "PASS")
 
 
@@ -371,7 +376,7 @@ def ac8_net(lines):
     other = sorted(h for h in counts if h not in AC8_HOSTS and h != SERVER_OPTIONS_HOST)
     found = "hosts %s" % json.dumps(dict(sorted(counts.items())))
     if other:
-        found += "; outside N9-7: %s" % ", ".join(other)
+        found += "; outside the allowed hosts: %s" % ", ".join(other)
     return entry("NET", "variety.log fetch-line hosts", "URL hosts",
                  "%s; %s recorded" % (", ".join(AC8_HOSTS), SERVER_OPTIONS_HOST), found,
                  "FAIL" if other else "PASS")
@@ -412,7 +417,7 @@ I_CHECKS = [
     _i(2, "args", ["{profile}\\images\\wp_c.jpg"], "after --next, --get = the queued path"),
     _i(3, "set_options", ["--set-option", "change_interval", "60"],
        "variety.conf change_interval = 60 in 5 s"),
-    _i(4, "trash", ["--trash"], "Recycle Bin item (E2T-01, S17)", irreversible=True),
+    _i(4, "trash", ["--trash"], "Recycle Bin item (E2T-01)", irreversible=True),
     _i(5, "favorite", ["--favorite"], "<p>\\Favorites\\<current name> exists"),
     _i(6, "movefavorite", ["--move-to-favorites"],
        "after --set <p>\\images\\wp_a.jpg: the current file left <p>\\images and is in "
@@ -426,18 +431,18 @@ I_CHECKS = [
     _i(12, "resume", ["--resume"], "variety.conf change_enabled = True in 5 s"),
     _i(13, "toggle_pause", ["--toggle-pause"], "variety.conf change_enabled flipped in 5 s"),
     _i(14, "toggle_no_effects", ["--toggle-no-effects"],
-       "a Calling do_set_wp line after the call's Received command line in 5 s (S14 S-1)"),
+       "a Calling do_set_wp line after the call's Received command line in 5 s"),
     _i(15, "history", ["--history"], "a visible window in 10 s; again → hidden in 10 s"),
     _i(16, "downloads", ["--downloads"], "a visible window in 10 s; again → hidden in 10 s"),
     _i(17, "selector", ["--selector"], "a visible window in 10 s; again → hidden in 10 s"),
     _i(18, "preferences", ["--preferences"],
        "Preferences visible in 10 s; WindowPattern.Close → gone in 10 s"),
     _i(19, "quotes_fast_forward", ["--quotes-fast-forward"],
-       "a Calling do_set_wp line after the call's Received command line in 5 s (S14 S-1)"),
+       "a Calling do_set_wp line after the call's Received command line in 5 s"),
     _i(20, "quotes_next", ["--quotes-next"],
-       "a Calling do_set_wp line after the call's Received command line in 5 s (S14 S-1)"),
+       "a Calling do_set_wp line after the call's Received command line in 5 s"),
     _i(21, "quotes_previous", ["--quotes-previous"],
-       "a Calling do_set_wp line after the call's Received command line in 5 s (S14 S-1)"),
+       "a Calling do_set_wp line after the call's Received command line in 5 s"),
     _i(22, "quotes_toggle_pause", ["--quotes-toggle-pause"],
        "variety.conf quotes_change_enabled flipped in 5 s"),
     _i(23, "quotes_save_favorite", ["--quotes-save-favorite"],
@@ -756,8 +761,8 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
 
     for cid in RUN_ORDER:
         if cid == "I-04":
-            out.append(entry("I-04", "--trash", _BY_ID["I-04"]["observable"], "E2T-01 (S17)",
-                             "skipped and counted ([Q-15]; no --run-irreversible)", "SKIPPED"))
+            out.append(entry("I-04", "--trash", _BY_ID["I-04"]["observable"], "E2T-01",
+                             "skipped and counted (no --run-irreversible)", "SKIPPED"))
             continue
         if cid == "I-02":
             # P-S16-5 (S16b): `process_urls` inserts the file only when it is neither the
@@ -1096,11 +1101,11 @@ def uninstall(work):
                  "PASS" if rc == 0 and not left else "FAIL")
 
 
-def cleanup(spawn):
-    p = paths(spawn)
+def cleanup(run_id):
+    p = paths(run_id)
     for key in ("profile", "work"):
         shutil.rmtree(p[key], ignore_errors=True)
-    base = Path(TEMP_ROOT) / spawn
+    base = Path(TEMP_ROOT) / run_id
     with contextlib.suppress(OSError):
         if base.is_dir() and not any(base.iterdir()):
             base.rmdir()
@@ -1237,17 +1242,17 @@ def _copy_log(profile, dest):
     return False
 
 
-def e2t_finish(process, profile, work, spawn):
-    """E2T-01 end (P-S17-3, S17b): I-01 when started, the app log kept before cleanup, E-11,
-    E-12..E-15, E-16. Returns (entries, kept path or None)."""
+def e2t_finish(process, profile, work, run_id):
+    """E2T-01 end: I-01 when started, the app log kept before cleanup, E-11, E-12..E-15, E-16.
+    Returns (entries, kept path or None)."""
     entries = []
     if process is not None:
         entries.append(stop(process, profile, work))
-    kept = Path(LOG_ROOT) / spawn / "e2t_variety.log"
+    kept = Path(LOG_ROOT) / run_id / "e2t_variety.log"
     kept = kept if _copy_log(profile, kept) else None
     entries.append(uninstall(work))
     entries.extend(residue_checks())
-    entries.append(cleanup(spawn))
+    entries.append(cleanup(run_id))
     return entries, kept
 
 
@@ -1336,12 +1341,12 @@ def ac8_body(args, p, entries, record):
     for sub in ("tmp", "ipc"):
         (work / sub).mkdir(parents=True, exist_ok=True)
     source = args.ac8_source or "wallhaven"
-    folder = ac8_folder(args.spawn)
+    folder = ac8_folder(args.run_id)
     record.update(ac8_source=source, ac8_folder=str(folder))
     if folder.exists():
         entries.append(_fail("A-01", "download folder exists before the run: %s" % folder))
         return
-    ac8_profile(profile, args.spawn, source=source)
+    ac8_profile(profile, args.run_id, source=source)
     record["internet_enabled"] = _conf(profile, "internet_enabled")
     entries.append(install(args.installer, work))
     if entries[-1]["verdict"] != "PASS":
@@ -1417,7 +1422,9 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--installer", required=True)
-    ap.add_argument("--spawn", required=True)
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--temp-root")
+    ap.add_argument("--log-root")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--install-only", action="store_true")
     mode.add_argument("--uninstall-only", action="store_true")
@@ -1429,7 +1436,12 @@ def main(argv=None):
         ap.error("--ac8-source needs --ac8")
     if args.ac8 and (args.install_only or args.uninstall_only or args.known_bad):
         ap.error("--ac8 runs alone")
-    p = paths(args.spawn)
+    global TEMP_ROOT, LOG_ROOT
+    if args.temp_root:
+        TEMP_ROOT = Path(args.temp_root)
+    if args.log_root:
+        LOG_ROOT = Path(args.log_root)
+    p = paths(args.run_id)
     refusal = guard(install_dir(), p["profile"], p["work"], argv,
                     check_existing=not args.uninstall_only)
     if refusal:
@@ -1440,7 +1452,7 @@ def main(argv=None):
     tag = "known_bad" if args.known_bad else ("install_only" if args.install_only else
                                               "uninstall_only" if args.uninstall_only else
                                               "ac8" if args.ac8 else "e2e")
-    record = {"installer": str(args.installer), "spawn": args.spawn, "mode": tag,
+    record = {"installer": str(args.installer), "run_id": args.run_id, "mode": tag,
               "started": datetime.datetime.now().astimezone().isoformat()}
     entries = [entry("E-01", "rule 32 guard", "uninstall key, install folder, Start menu "
                      "folder, Variety* Run values; argument paths", "absent; no real folder",
@@ -1475,7 +1487,7 @@ def main(argv=None):
                         shutil.copyfile(p["work"] / "uninstall.log",
                                         p["log"] / ("%s_uninstall.log" % tag))
                     entries.extend(residue_checks())
-                    entries.append(cleanup(args.spawn))
+                    entries.append(cleanup(args.run_id))
         record["desktop"] = "PASS"
     except (StaleSnapshot, DesktopStateMismatch) as e:
         if not entered:

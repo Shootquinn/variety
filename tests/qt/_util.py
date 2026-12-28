@@ -50,7 +50,7 @@ def offscreen_screen_args(config):
     config = str(config)
     if ":" in config:
         raise ValueError("offscreen config path %r holds a colon; pass a path relative to "
-                         "the clone (probe 7d)" % config)
+                         "the clone" % config)
     return ["-platform", "offscreen:configfile=" + config]
 
 

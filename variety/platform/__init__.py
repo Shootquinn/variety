@@ -32,8 +32,8 @@ def _select():
         return WindowsPlatform()
     if value == "":
         raise PlatformUnsupported(
-            "no Platform backend for sys.platform %r: Variety for Windows supports Windows only"
-            " (NR-1); set VARIETY_PLATFORM=fake for tests" % sys.platform)
+            "no Platform backend for sys.platform %r: Variety for Windows supports Windows only;"
+            " set VARIETY_PLATFORM=fake for tests" % sys.platform)
     raise ValueError("VARIETY_PLATFORM=%r: expected 'fake' or 'windows'" % value)
 
 

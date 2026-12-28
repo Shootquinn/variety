@@ -318,12 +318,12 @@ def test_gt02_preferences_whole_dialog(tmp_path, watchdog):  # noqa: F811
               % (len(rows), len(walked), len(missing), len(extra), len(wrong)))
         assert (missing, extra, wrong) == ([], [], []), (missing, extra, wrong)
         with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
-            held = {row["Glade id"]: (row["NR-4 clause"], row["approver"], row["sub-task"])
+            held = {row["Glade id"]: (row["clause"], row["approver"], row["sub-task"])
                     for row in csv.DictReader(f)}
-        # review S8 F8-29: the two rows land at `[8.2b]`, approver "SWE S8"
+        # the two rows carry the approver "code review"
         for name in _prefs.SCROLLED_82:
             assert name in found or held.get(name) == (
-                "no removed features", "SWE S8", "8.2b"), (name, held.get(name))
+                "no removed features", "code review", "8.2b"), (name, held.get(name))
     finally:
         rig.close()
 

@@ -284,7 +284,7 @@ def test_fsm01_defender_denied(rig):
     host.defender = {"status": "denied", "detections": []}
     rc, _record, out = go()
     assert rc == 0, out
-    assert "defender: UNVERIFIED (access denied)" in out.splitlines(), out
+    assert "defender: unverified (access denied)" in out.splitlines(), out
 
 
 def test_fsm01_cleanup(rig, monkeypatch):

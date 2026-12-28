@@ -23,7 +23,7 @@ switch ($Step) {
         @{ status = "$($s.Status)" } | ConvertTo-Json -Compress
     }
     "new_cert" {
-        $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Variety signability test (Step 9)" -CertStoreLocation Cert:\CurrentUser\My
+        $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Variety signability test" -CertStoreLocation Cert:\CurrentUser\My
         @{ thumbprint = $c.Thumbprint; stores = @(Get-StoreNames (Find-Thumbprint $c.Thumbprint)) } | ConvertTo-Json -Compress
     }
     "sign" {

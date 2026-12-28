@@ -21,7 +21,7 @@ Steps, in order:
    `EXIT_WAIT_S`;
 5. `sac`: CodeIntegrity 3033 or 3077 events since step 1 naming a path under DIR → FAIL;
 6. `defender`: `scripts\win\defender_read.ps1` (`Get-MpThreatDetection`); a detection naming a
-   path under DIR → FAIL; access denied → line `defender: UNVERIFIED (access denied)`.
+   path under DIR → FAIL; access denied → line `defender: unverified (access denied)`.
 
 Every process gets `TEMP` and `TMP` = `<work>\tmp`, `QT_QPA_PLATFORM=offscreen` and
 `VARIETY_IPC_KEY_DIR=<work>\ipc`, and no `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG` (a
@@ -379,11 +379,11 @@ def main(argv=None):
     d = defender_read()
     s = steps["defender"] = {"status": d.get("status"), "detections": d.get("detections")}
     if d.get("status") == "denied":
-        print("defender: UNVERIFIED (access denied)")
-        s["result"] = "UNVERIFIED"
+        print("defender: unverified (access denied)")
+        s["result"] = "unverified"
     elif d.get("status") != "ok":
-        print("defender: UNVERIFIED (%s)" % d.get("status"))
-        s.update(result="UNVERIFIED", raw=d.get("raw") or d.get("error"))
+        print("defender: unverified (%s)" % d.get("status"))
+        s.update(result="unverified", raw=d.get("raw") or d.get("error"))
     else:
         named = [r for det in d["detections"] for r in (det.get("resources") or [])
                  if _under(_resource_path(r), dist)]

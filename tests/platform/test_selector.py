@@ -140,7 +140,7 @@ def test_ps04_non_windows_host(reselect, monkeypatch):
     monkeypatch.delenv("VARIETY_PLATFORM", raising=False)
     monkeypatch.setattr(sys, "platform", "linux")
     reselect.reset_platform()
-    with pytest.raises(reselect.PlatformUnsupported, match="NR-1"):
+    with pytest.raises(reselect.PlatformUnsupported, match="supports Windows only"):
         reselect.get_platform()
 
 

@@ -26,7 +26,7 @@ Interface this suite fixes (DECLARED, red stage S7).
   `source` (`<path from the clone>:<line>` or `:<first>-<last>`) and `symbol`, a text the
   source file holds inside those lines; a `repeated` row also carries `pattern` (with
   `<name>`) and `count_source`. `excluded_sites`: `{"site": "<path>:<line>", "reason"}`.
-- `tests/qt/glade_waivers.csv`: columns `Glade id,reason,NR-4 clause,approver,sub-task`. An id
+- `tests/qt/glade_waivers.csv`: columns `Glade id,reason,clause,approver,sub-task`. An id
   is a manifest id, a hand id, an `id` of `tests/qt/indicator_menu_spec.json` (the tray menu,
   S8) or `variety/qt/<file>:<line>:<call>`, the id of one finding of the boundary scans
   (`tests/core/test_qt_boundary.py` `waivable`; the one copy of the pattern is `WAIVER_ID`
@@ -84,7 +84,7 @@ SENSITIVE = [466, 504, 797, 805, 807, 816, 829, 832, 1167, 1168, 1171, 1174, 117
              1186, 1189, 1192, 1222, 1247, 1248, 1252, 1255]  # 23 live calls; `:1224` a comment
 VISIBLE = [121, 313, 328, 1239, 1242, 1261, 1264, 1265, 1266, 1267, 1269, 1270, 1271]
 KINDS = {466: "menu_item", 504: "menu_item", 1247: "folder_chooser"}
-COLUMNS = ["Glade id", "reason", "NR-4 clause", "approver", "sub-task"]
+COLUMNS = ["Glade id", "reason", "clause", "approver", "sub-task"]
 GET_ACTIVE = re.compile(r"^self\.ui\.(\w+)\.get_active\(\)$")
 SOURCE = re.compile(r"^(.+):(\d+)(?:-(\d+))?$")
 

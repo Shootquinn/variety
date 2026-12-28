@@ -1,9 +1,10 @@
 r"""Signability of the installer (TP-9.2 SIG-01; D9-11; FC-8; [Q-13]).
 
-Usage: signability.py --installer PATH --sign-dir DIR --host-before FILE
+Usage: signability.py --installer PATH --sign-dir DIR --host-before FILE [--sign-root DIR]
 
-`--sign-dir` must lie under `SIGN_ROOT` (`C:\Users\<user>\cr_tmp\S12`, TEMP ROOT; S8 W2-SE1 F-1),
-else `refused: <reason>` and exit 2 before any step. The PowerShell steps run through the seam
+`--sign-dir` must lie under `SIGN_ROOT` (default `variety-sign` in the system temp folder;
+`--sign-root` replaces it), else `refused: <reason>` and exit 2 before any step. The
+PowerShell steps run through the seam
 `step(name, **kw)`, one `pwsh -NoProfile -File scripts\win\sign_steps.ps1 -Step <name>` call
 each, JSON on stdout:
   status(path) -> {"status"}; new_cert() -> {"thumbprint", "stores"}; sign(path, thumbprint)
@@ -31,10 +32,11 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SIGN_ROOT = Path.home() / "cr_tmp" / "S12"
+SIGN_ROOT = Path(tempfile.gettempdir()) / "variety-sign"
 STEPS = HERE / "sign_steps.ps1"
 
 
@@ -79,10 +81,12 @@ def main(argv=None):
     ap.add_argument("--installer", required=True)
     ap.add_argument("--sign-dir", required=True)
     ap.add_argument("--host-before", required=True)
+    ap.add_argument("--sign-root")
     args = ap.parse_args(argv)
+    root = Path(args.sign_root) if args.sign_root else Path(SIGN_ROOT)
     sign_dir = Path(args.sign_dir).resolve()
-    if not sign_dir.is_relative_to(Path(SIGN_ROOT).resolve()):
-        print("refused: --sign-dir %s is not under %s" % (sign_dir, SIGN_ROOT))
+    if not sign_dir.is_relative_to(root.resolve()):
+        print("refused: --sign-dir %s is not under %s" % (sign_dir, root))
         return 2
     sign_dir.mkdir(parents=True, exist_ok=True)
     before = host_codesign_count(args.host_before)

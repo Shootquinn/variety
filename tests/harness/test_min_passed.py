@@ -20,7 +20,7 @@ def test_two():
     pass
 
 
-@pytest.mark.skip(reason="H-09 fixture")
+@pytest.mark.skip(reason="fixture")
 def test_skipped():
     pass
 """

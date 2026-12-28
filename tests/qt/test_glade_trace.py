@@ -501,10 +501,10 @@ def _gt02_tab(tab, case, tmp_path):
                 # review S18 FIX-118: the three declared layout differences of the page
                 assert set(LAYOUT_WAIVERS_73) <= {row["id"] for row in own}
                 with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
-                    held = {row["Glade id"]: (row["NR-4 clause"], row["approver"],
+                    held = {row["Glade id"]: (row["clause"], row["approver"],
                                               row["sub-task"]) for row in csv.DictReader(f)}
                 assert {name: held.get(name) for name in LAYOUT_WAIVERS_73} == dict.fromkeys(
-                    LAYOUT_WAIVERS_73, ("no removed features", "SWE S18", "7.3b"))
+                    LAYOUT_WAIVERS_73, ("no removed features", "code review", "7.3b"))
         elif case == "reverse":
             labels = _prefs.value_labels(rows)
             if tab == "quotes":
@@ -651,10 +651,10 @@ def _gt02_tab_81(tab, case, tmp_path):
                 assert "hosts_scrolled_window" in {row["id"] for row in own}
                 assert "hosts_scrolled_window" not in found
                 with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
-                    held = {row["Glade id"]: (row["NR-4 clause"], row["approver"],
+                    held = {row["Glade id"]: (row["clause"], row["approver"],
                                               row["sub-task"]) for row in csv.DictReader(f)}
                 assert held.get("hosts_scrolled_window") == (
-                    "no removed features", "SWE S4", "8.1b2"), held.get("hosts_scrolled_window")
+                    "no removed features", "code review", "8.1b2"), held.get("hosts_scrolled_window")
         elif case == "reverse":
             mine = _prefs.value_labels(own)
             assert mine == {name + "_value" for name in SCALES_81 if tab == "slideshow"}

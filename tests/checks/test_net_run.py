@@ -204,7 +204,7 @@ def test_xfail_mark(tmp_path, monkeypatch, pytester):
     assert len(marks[NET1_NODE]) == 1, marks
     mark = marks[NET1_NODE][0]
     assert mark["strict"] is True and mark["raises"] == ["AttributeError", "AssertionError"]
-    assert "NET-1" in mark["reason"], mark
+    assert "upstream defect" in mark["reason"], mark
     assert {n: m for n, m in marks.items() if n != NET1_NODE and m} == {}
 
     pytester_env(monkeypatch)

@@ -20,7 +20,7 @@ CLONE = Path(__file__).resolve().parents[2]
 EXCLUSIONS = {
     ("variety/core/engine.py", "_maybe_copy_script"):
         "hook example suffix: on Windows the commented <script>.bat.example is copied, never the "
-        "bash script ([5.3], TP-5.3); named Core-boundary exception (W2-SE1 N-6, S20r)",
+        "bash script; named Core-boundary exception",
 }
 
 TARGETS = {("os", "name"), ("sys", "platform")}

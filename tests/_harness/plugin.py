@@ -51,7 +51,7 @@ HELPER = ("tests.TestDownloader", "test_download_one_for")
 # NET-1 (orchestrator P-S18-1, MODIFIED review §S20 FIX-S20-1): upstream body unedited.
 NET1_NODE = "tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one"
 NET1_REASON = (
-    "NET-1: upstream defect; tests/TestDownloader.py:23 imports the module variety.Util and :44 "
+    "upstream defect: tests/TestDownloader.py:23 imports the module variety.Util and :44 "
     "calls Util.is_image, a method of the class Util (AttributeError after a download); without "
     "a download the MagicMock source's max_downloads_per_hour of 1 fails it at 'Tried "
     "download_one 5 times' (AssertionError)")
@@ -78,7 +78,7 @@ _DESKTOPKEY = pytest.StashKey[bool]()
 
 
 def pytest_addoption(parser):
-    g = parser.getgroup("variety-harness", "Variety Phase 0 harness")
+    g = parser.getgroup("variety-harness", "Variety harness")
     g.addoption("--run-network", action="store_true", default=False,
                 help="run `network` tests; the network guard is lifted for those items only")
     g.addoption("--run-live", action="store_true", default=False,

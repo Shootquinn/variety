@@ -4,7 +4,7 @@ r"""E2T-01: `--trash` on the installed build (TP-9.3a; [Q-15]; notice N9-6). `li
 Without --run-irreversible the plugin reports it skipped at setup (the IRREV known-bad).
 
 Inputs from the environment (S8, W2-SE1 F-9): `VARIETY_E2E_INSTALLER` (the installer path) and
-`VARIETY_E2E_SPAWN` (the spawn id that names the E2E-1 folders); either absent → skipped with a
+`VARIETY_E2E_RUN_ID` (the run id that names the run folders); either absent → skipped with a
 reason. The autouse `desktop_state` fixture (`tests/live/conftest.py`) runs the body inside
 `preserved_desktop_state`. Every Variety process gets `VARIETY_IPC_KEY_DIR` through
 `e2e_installed.child_env`.
@@ -66,12 +66,12 @@ def test_e2e_trash_installed(desktop_state):
     `images` in 10 s and the Recycle Bin gains one item of that name; uninstall; E-12..E-16
     PASS. Prints each entry and the Recycle Bin count before and after."""
     installer = os.environ.get("VARIETY_E2E_INSTALLER")
-    spawn = os.environ.get("VARIETY_E2E_SPAWN")
-    if not installer or not spawn:
-        pytest.skip("E2T-01 needs VARIETY_E2E_INSTALLER and VARIETY_E2E_SPAWN")
+    run_id = os.environ.get("VARIETY_E2E_RUN_ID")
+    if not installer or not run_id:
+        pytest.skip("needs VARIETY_E2E_INSTALLER and VARIETY_E2E_RUN_ID")
     e2e = _load()
-    p = e2e.paths(spawn)
-    refusal = e2e.guard(e2e.install_dir(), p["profile"], p["work"], [installer, spawn])
+    p = e2e.paths(run_id)
+    refusal = e2e.guard(e2e.install_dir(), p["profile"], p["work"], [installer, run_id])
     assert refusal is None, refusal
     assert e2e.child_env(p["work"])["VARIETY_IPC_KEY_DIR"] == str(p["work"] / "ipc")
     profile = e2e.seed_profile(p["profile"])
@@ -109,7 +109,7 @@ def test_e2e_trash_installed(desktop_state):
               % (name, before, after))
         assert after - before == 1
     finally:
-        end, kept = e2e.e2t_finish(process, profile, p["work"], spawn)
+        end, kept = e2e.e2t_finish(process, profile, p["work"], run_id)
         entries.extend(end)
         print("E2T-01 app log kept: %s" % kept)
         for item in entries:

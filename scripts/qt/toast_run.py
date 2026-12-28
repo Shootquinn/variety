@@ -923,7 +923,7 @@ def _write(path, record):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="The [Q-23] toast run (TP-7.1f1).")
+    parser = argparse.ArgumentParser(description="Toast run.")
     parser.add_argument("--out", required=True)
     parser.add_argument("--crop-dir")
     parser.add_argument("--dry-run", action="store_true")

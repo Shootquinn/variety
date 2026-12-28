@@ -265,7 +265,7 @@ DIALOGS_71 = {
                                  "EditFavoriteOperationsDialog.ui"),
 }
 ALL_ON_71 = ("add_configurable", "add_wallhaven")  # the dialogs with a busy state
-NO_ALL_ON = "no controller: the dialog has one state (TP-7.1d)"
+NO_ALL_ON = "no controller: the dialog has one state"
 FIT = (640, 312)  # the `fit` size and screen, logical pixels (standard part E; [Q-19])
 # the tray icon renders (TI-1): the sizes Qt asks Windows for at 100, 150, 200 and 300 %
 # (`GetSystemMetrics(SM_CXSMICON)`, probe 7s; review S12 FIX-36)

@@ -102,7 +102,7 @@ def _render(tmp_path, name, platform, tag="out", **over):
 
 def _reference(name):
     ref = FIX / ("ref_%s.png" % name)
-    assert ref.is_file(), "reference %s absent (written at S9, frozen after D1, S9b)" % ref.name
+    assert ref.is_file(), "reference %s absent" % ref.name
     with Image.open(ref) as im:
         return im.convert("RGB")
 

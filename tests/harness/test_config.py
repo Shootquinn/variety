@@ -104,8 +104,8 @@ class TestFake(unittest.TestCase):
 
 _INNER_MAP = (
     "nodeid,class,evidence\n"
-    "tests/TestFake.py::TestFake::test_passes,posix_path,H-11 fixture\n"
-    "tests/TestFake.py::TestFake::test_raises_violation,posix_path,H-11 fixture\n"
+    "tests/TestFake.py::TestFake::test_passes,posix_path,fixture\n"
+    "tests/TestFake.py::TestFake::test_raises_violation,posix_path,fixture\n"
 )
 
 

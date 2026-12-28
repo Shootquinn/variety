@@ -47,8 +47,8 @@ READER_EXCEPTIONS = {}
 # Files that name a removed path in a list a test compares and open no file. Ruled at S19;
 # each entry must still hold such a name (a stale entry fails the node).
 NAMES_ONLY = {
-    "scripts/checks/allocation_complete.py": "reads `git show 07dab4c:<path>` (TP-8.4)",
-    "scripts/checks/facade_surface.py": "reads `git show 07dab4c:<path>` (TP-8.4)",
+    "scripts/checks/allocation_complete.py": "reads `git show 07dab4c:<path>`",
+    "scripts/checks/facade_surface.py": "reads `git show 07dab4c:<path>`",
     "tests/checks/test_allocation_complete.py": "row labels of the `07dab4c` count table",
 }
 

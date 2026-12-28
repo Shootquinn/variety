@@ -89,12 +89,14 @@ Interface fixed by this red stage (DECLARED, S13):
   0 when every verdict is `PASS` or `SKIPPED`, else 1.
 """
 
+import contextlib
 import importlib.util
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import winreg
 from pathlib import Path
 from types import SimpleNamespace
@@ -158,8 +160,8 @@ def rig(tmp_path, monkeypatch):
     monkeypatch.setattr(e2e, "reg_values", host.reg_values)
     monkeypatch.setattr(e2e, "run", host.run)
     monkeypatch.setattr(e2e, "write_source_name", lambda path, name: None)
-    prof = e2e.TEMP_ROOT / "S99" / "e2e_profile"
-    work = e2e.TEMP_ROOT / "S99" / "e2e_work"
+    prof = e2e.TEMP_ROOT / "R99" / "e2e_profile"
+    work = e2e.TEMP_ROOT / "R99" / "e2e_work"
     return SimpleNamespace(e2e=e2e, host=host, tmp=tmp_path, prof=prof, work=work)
 
 
@@ -266,8 +268,8 @@ def test_e2t_finish(rig, monkeypatch):
     def mark(cid):
         return e2e.entry(cid, "-", "-", "-", "-", "PASS")
 
-    def fake_cleanup(spawn):
-        order.append(("cleanup", (logs / spawn / "e2t_variety.log").is_file()))
+    def fake_cleanup(run_id):
+        order.append(("cleanup", (logs / run_id / "e2t_variety.log").is_file()))
         shutil.rmtree(prof, ignore_errors=True)
         return mark("E-16")
 
@@ -277,13 +279,13 @@ def test_e2t_finish(rig, monkeypatch):
     monkeypatch.setattr(e2e, "cleanup", fake_cleanup)
     prof.mkdir(parents=True)
     (prof / "variety.log").write_text("line 1\nheadless: profile\n", encoding="utf-8")
-    entries, kept = e2e.e2t_finish(object(), prof, work, "S99")
+    entries, kept = e2e.e2t_finish(object(), prof, work, "R99")
     assert order == ["stop", "uninstall", "residue", ("cleanup", True)]
     assert [x["id"] for x in entries] == ["I-01", "E-11", "E-12", "E-16"]
-    assert kept == logs / "S99" / "e2t_variety.log"
+    assert kept == logs / "R99" / "e2t_variety.log"
     assert kept.read_text(encoding="utf-8") == "line 1\nheadless: profile\n"
     order.clear()
-    entries, kept = e2e.e2t_finish(None, prof, work, "S98")
+    entries, kept = e2e.e2t_finish(None, prof, work, "R98")
     assert order == ["uninstall", "residue", ("cleanup", False)]
     assert kept is None
 
@@ -313,23 +315,123 @@ def test_refuse_dir(rig):
 
 
 def test_refuse_profile(rig):
-    """[refuse_profile] profile or work outside `C:\\Users\\<user>\\cr_tmp\\` → refused,
-    including a sibling folder whose name only starts with `cr_tmp` (W2-SE1 F-1)."""
+    """[refuse_profile] a profile or work folder outside `TEMP_ROOT` is refused, including a
+    sibling folder whose name only starts with the name of `TEMP_ROOT` and a folder under
+    `LOG_ROOT`; `paths` puts the log folder under `LOG_ROOT`."""
     e2e = rig.e2e
-    # Path.home() / "e2e_outside": the base temp itself lies under cr_tmp (TEMP ROOT rule)
-    outside = [Path.home() / "e2e_outside" / "p", Path.home() / "cr_tmp_x" / "S99" / "e2e_profile",
-               CLONE.parent / "cr_scratch" / "step9_logs" / "S99" / "e2e_profile"]
+    outside = [Path.home() / "e2e_outside" / "p",
+               Path(str(e2e.TEMP_ROOT) + "_x") / "R99" / "e2e_profile",
+               e2e.LOG_ROOT / "R99" / "e2e_profile"]
     for bad in outside:
         assert e2e.guard(e2e.install_dir(), bad, rig.work, []), bad
         assert e2e.guard(e2e.install_dir(), rig.prof, bad, []), bad
-    assert e2e.paths("S99")["profile"] == rig.prof
-    assert e2e.paths("S99")["work"] == rig.work
-    assert e2e.paths("S99")["log"] == CLONE.parent / "cr_scratch" / "step9_logs" / "S99"
+    assert e2e.paths("R99")["profile"] == rig.prof
+    assert e2e.paths("R99")["work"] == rig.work
+    assert e2e.paths("R99")["log"] == e2e.LOG_ROOT / "R99"
 
 
-def test_quinn_paths(rig):
-    """[quinn_paths] an argument naming `%LOCALAPPDATA%\\Programs\\Variety` or the default
-    profile (`%APPDATA%\\variety`), in any case, is refused; the E2E-1 folder is not either."""
+def _stop_at_guard(monkeypatch, e2e):
+    """Replace `desktop_guard` with one that records its entry and raises `Stop`."""
+    entered = []
+
+    class Stop(Exception):
+        pass
+
+    def guard_cm():
+        entered.append(1)
+        raise Stop()
+
+    monkeypatch.setattr(e2e, "desktop_guard", guard_cm)
+    return Stop, entered
+
+
+def _installer(rig):
+    installer = rig.tmp / "VarietySetup-9.8.7.exe"
+    installer.write_bytes(b"MZ")
+    return installer
+
+
+def test_run_id(rig, monkeypatch):
+    """[run_id] `main` takes `--run-id`, required; the run record holds the id under the key
+    `run_id`."""
+    e2e = rig.e2e
+    monkeypatch.setattr(e2e, "TEMP_ROOT", rig.tmp / "temp_root")
+    monkeypatch.setattr(e2e, "LOG_ROOT", rig.tmp / "log_root")
+    installer = _installer(rig)
+    Stop, entered = _stop_at_guard(monkeypatch, e2e)
+    with pytest.raises(Stop):
+        e2e.main(["--installer", str(installer), "--run-id", "R1"])
+    assert entered == [1]
+    with pytest.raises(SystemExit) as e:
+        e2e.main(["--installer", str(installer)])
+    assert e.value.code == 2
+    record = {}
+    smoke = SimpleNamespace(read_sac_state=lambda: 0, newest_ci_record=lambda: None,
+                            ci_events_since=lambda ci0: [])
+    monkeypatch.setattr(e2e, "desktop_guard", contextlib.nullcontext)
+    monkeypatch.setattr(e2e, "_frozen_smoke", lambda: smoke)
+    monkeypatch.setattr(e2e, "end_installed_processes", lambda: [])
+    monkeypatch.setattr(e2e, "residue_checks", lambda: [])
+    monkeypatch.setattr(e2e, "cleanup", lambda run_id: e2e.entry(
+        "E-16", "cleanup", "folders", "absent", "absent", "PASS"))
+    monkeypatch.setattr(e2e, "write_record", lambda path, entries, **extra: record.update(extra))
+    assert e2e.main(["--installer", str(installer), "--run-id", "R1", "--uninstall-only"]) == 0
+    assert record["run_id"] == "R1"
+
+
+def test_roots(rig, monkeypatch):
+    """[roots] module defaults: `TEMP_ROOT` is `variety-e2e` in the system temp folder and
+    `LOG_ROOT` is `build/e2e` in the clone (ignored by git); without `--temp-root` and
+    `--log-root` `main` keeps the module values; with them `paths` and `ac8_folder` use the
+    given folders."""
+    fresh = _load()
+    assert fresh.TEMP_ROOT == Path(tempfile.gettempdir()) / "variety-e2e"
+    assert fresh.LOG_ROOT == CLONE / "build" / "e2e"
+    e2e = rig.e2e
+    installer = _installer(rig)
+    kept_temp, kept_log = rig.tmp / "kept_temp", rig.tmp / "kept_log"
+    monkeypatch.setattr(e2e, "TEMP_ROOT", kept_temp)
+    monkeypatch.setattr(e2e, "LOG_ROOT", kept_log)
+    Stop, entered = _stop_at_guard(monkeypatch, e2e)
+    with pytest.raises(Stop):
+        e2e.main(["--installer", str(installer), "--run-id", "R1"])
+    assert (Path(e2e.TEMP_ROOT), Path(e2e.LOG_ROOT)) == (kept_temp, kept_log)
+    temp_root, log_root = rig.tmp / "temp_root", rig.tmp / "log_root"
+    with pytest.raises(Stop):
+        e2e.main(["--installer", str(installer), "--run-id", "R1", "--temp-root", str(temp_root),
+                  "--log-root", str(log_root)])
+    assert entered == [1, 1]
+    assert e2e.paths("R1")["profile"] == temp_root / "R1" / "e2e_profile"
+    assert e2e.paths("R1")["work"] == temp_root / "R1" / "e2e_work"
+    assert e2e.paths("R1")["log"] == log_root / "R1"
+    assert e2e.ac8_folder("R1") == log_root / "R1" / "ac8_downloaded"
+
+
+def test_temp_root_refuse(rig, monkeypatch, capsys):
+    """[temp_root_refuse] with `--temp-root T`, a run id that puts the profile and work
+    folders in the sibling `T_x` (name prefix only) or outside `T` → exit 2 with a `refused:`
+    line before `desktop_guard`; a run id inside `T` passes the guard."""
+    e2e = rig.e2e
+    installer = _installer(rig)
+    temp_root = rig.tmp / "temp_root"
+    Stop, entered = _stop_at_guard(monkeypatch, e2e)
+    for run_id in ("..\\temp_root_x\\R1", "..\\..\\outside\\R1"):
+        capsys.readouterr()
+        rc = e2e.main(["--installer", str(installer), "--run-id", run_id,
+                       "--temp-root", str(temp_root)])
+        out = capsys.readouterr().out
+        assert rc == 2, (run_id, out)
+        assert out.startswith("refused:"), (run_id, out)
+        assert entered == [], run_id
+    with pytest.raises(Stop):
+        e2e.main(["--installer", str(installer), "--run-id", "R1", "--temp-root", str(temp_root)])
+    assert entered == [1]
+    assert not temp_root.exists()
+
+
+def test_real_paths(rig):
+    """[real_paths] an argument naming `%LOCALAPPDATA%\\Programs\\Variety` or the default
+    profile (`%APPDATA%\\variety`), in any case, is refused; the test install folder is not."""
     e2e = rig.e2e
     real_install = rig.tmp / "local" / "Programs" / "Variety"
     assert e2e.default_profile() == rig.tmp / "roaming" / "variety"
@@ -351,20 +453,10 @@ def test_refuse_existing(rig, monkeypatch):
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
     assert e2e.UNINSTALL_KEY.endswith("\\" + build.APP_ID + "_is1")
-    monkeypatch.setattr(e2e, "TEMP_ROOT", rig.tmp / "cr_tmp")
-    installer = rig.tmp / "VarietySetup-9.8.7.exe"
-    installer.write_bytes(b"MZ")
-    entered = []
-
-    class Stop(Exception):
-        pass
-
-    def guard_cm():
-        entered.append(1)
-        raise Stop()
-
-    monkeypatch.setattr(e2e, "desktop_guard", guard_cm)
-    argv = ["--installer", str(installer), "--spawn", "S99"]
+    monkeypatch.setattr(e2e, "TEMP_ROOT", rig.tmp / "temp_root")
+    installer = _installer(rig)
+    Stop, entered = _stop_at_guard(monkeypatch, e2e)
+    argv = ["--installer", str(installer), "--run-id", "R99"]
     with pytest.raises(Stop):
         e2e.main(argv)
     assert entered == [1]
@@ -383,7 +475,7 @@ def test_refuse_existing(rig, monkeypatch):
         host.calls.clear()
         assert e2e.main(argv) == 2
         assert entered == [] and host.calls == []
-        assert not (rig.tmp / "cr_tmp").exists()
+        assert not (rig.tmp / "temp_root").exists()
 
 
 def test_profile_seed(rig):
