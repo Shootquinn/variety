@@ -1,32 +1,31 @@
-"""CS-01..CS-07: `scripts/qt/capture_screens.py` (TP-6.4b; `tests/qt/affordance_standard.md`
-part A; gameplan Step Details "Dialog affordance standard"; Manager §4 item 15, P-5). Offscreen
-only; every file goes under `tmp_path`.
+"""CS-01..CS-07: `scripts/qt/capture_screens.py`, the screen capture script for the dialog
+affordance checks. Offscreen only; every file goes under `tmp_path`.
 
-Interface this suite fixes (DECLARED, red stage S15b):
+Interface this suite fixes:
 - CLI `capture_screens.py --step N_k --out DIR [--scales A,B,...] [--scale S]
-  [--platform offscreen|windows]`; `--out DIR` is required (S16). `--scales` lists the scales
+  [--platform offscreen|windows]`; `--out DIR` is required. `--scales` lists the scales
   of one run, each from `SWEEP` (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0), default `1.0,1.5`; any
-  other value exits 2; `--scale` accepts each `SWEEP` value (S18 FIX-2). The file-name scale
+  other value exits 2; `--scale` accepts each `SWEEP` value. The file-name scale
   is the percent. With no `--scale` it runs one child per scale of `--scales`,
-  the environment of `scale_env(S)` (per-screen factor 2, `QT_SCALE_FACTOR` S / 2; S17b) set
+  the environment of `scale_env(S)` (per-screen factor 2, `QT_SCALE_FACTOR` S / 2) set
   before the child's `QApplication`; `child_argv(platform, scale, rest)`
-  is the child's argv (S16r F-5 c). With no `--platform` it runs offscreen; `--platform
-  windows` exits 2 when the environment holds `QT_QPA_PLATFORM=offscreen` (S16r F-5 b). Exit 0
+  is the child's argv. With no `--platform` it runs offscreen; `--platform
+  windows` exits 2 when the environment holds `QT_QPA_PLATFORM=offscreen`. Exit 0
   when every screen is written; exit 1 naming the screen when a grab fails the script's check.
 - `--step fixture` captures `tests/qt/fixtures/about_stub.py` `build(state)` in both states as
-  `fixture_main_{state}_{scale}.png` + `.widgets.json` (the zero row before 7.1; from 7.1d
-  CS-01 reads `about_main_defaults` of `--step 7_1`).
+  `fixture_main_{state}_{scale}.png` + `.widgets.json` (the zero case; CS-01 reads
+  `about_main_defaults` of `--step 7_1`).
 - `--step 6_4` captures the tray menus from a fake engine: `tray_main`, `tray_image`,
   `tray_quote` × `defaults`, `all_on` × `100`, `150`; a submenu whose parent entry is hidden in
-  that state is not captured (D2-2: `not_captured` of the expected table). The `all_on` file
+  that state is not captured (`not_captured` of the expected table). The `all_on` file
   is a JPEG named `file_basename` of `tests/qt/tray_expected_states.json`.
-- Sidecar keys per the standard, plus `size_hint` `[w, h]` for a menu (`QMenu.sizeHint()`,
-  logical pixels; CS-05 compares it with `image_size`, S14 D2-5) and `device_pixel_ratio`
-  (the ratio of the grab; the script exits 1 unless it equals the scale, S17).
+- Sidecar keys of the affordance checks, plus `size_hint` `[w, h]` for a menu
+  (`QMenu.sizeHint()`, logical pixels; CS-05 compares it with `image_size`) and
+  `device_pixel_ratio` (the ratio of the grab; the script exits 1 unless it equals the scale).
 - In-process: `sidecar_widgets(top)` → the `widgets` list of a `QWidget` or `QMenu`.
 The tests start the script through `tests/_harness/child.py` (guards armed in the child).
 
-Interface CS-13 fixes (DECLARED, red stage S9; TP-7.1e, capture script):
+Interface CS-13 fixes (text size):
 - `--text-scales A,B,...`: each from `TEXT_SWEEP` (1.0, 1.25, 1.5, 1.75, 2.0, 2.25; the top
   is `TEXT_SCALE_MAX`, `variety/platform/base.py`), default `1.0`; any other value exits 2
   before any child starts. One child per scale × text scale. The builder platform's
@@ -35,37 +34,37 @@ Interface CS-13 fixes (DECLARED, red stage S9; TP-7.1e, capture script):
   `text_size_system` False and `text_size_percent` P.
 - File names: a screen whose effective text factor is 1.0 keeps its name; any other gains
   the suffix `_t<percent>` (`tray_main_defaults_100_t225.png`).
-- Sidecar top-level keys from `[7.1e]`: `application_font` (`family`, `point_size`),
+- Sidecar top-level keys for text size: `application_font` (`family`, `point_size`),
   `text_size` (`system`, `follow`, `percent`, `effective`), `text_scale_factor` (the host
   value as a percent in a native run; null offscreen).
 - `tests/qt/_util.py` `offscreen_screen_args(config)` → `["-platform",
-  "offscreen:configfile=<config>"]` for a `child.py` argv (plan rule 20); a path that holds a
-  colon raises `ValueError` (probe 7d: a drive-letter path kills the process).
+  "offscreen:configfile=<config>"]` for a `child.py` argv (the offscreen screen comes from a
+  config file); a path that holds a colon raises `ValueError` (a drive-letter path in the
+  platform argument kills the process).
   `tests/qt/fixtures/screen_640x312.json` is the 640 × 312 screen.
 
-Interface CS-09 fixes (DECLARED, red stage S10e2; TP-7.1d, capture step `7_1`):
+Interface CS-09 fixes (capture step `7_1`, dialogs):
 - `--step 7_1`: per scale the screens `<dialog>_main_<state>` for the dialogs `about`,
   `welcome`, `privacy`, `add_configurable`, `add_wallhaven`, `edit_favorite_operations`.
   States: `defaults` (six), `all_on` (the two add dialogs: the state while `validate` runs,
   `message` and `spinner` shown) and `fit` (six; the top-level at `resize(640, 312)` on the
-  640 × 312 offscreen screen of rule 20; text factor 1.0 only, so a run with a text suffix
-  writes no `fit` screen). In `defaults` and `all_on` a top-level is grabbed at
+  640 × 312 offscreen screen from the config file; text factor 1.0 only, so a run with a text
+  suffix writes no `fit` screen). In `defaults` and `all_on` a top-level is grabbed at
   `resize(sizeHint())`.
 - Once per run: `tray_icon_<name>_<px>.png` for the six names of `variety.qt.tray.ICON_FILES`
-  at the four sizes of `ICON_SIZES` (16, 24, 32, 48: review S12 FIX-36), 24 files.
-- Widget keys from 7.1: `manifest_id` (the `objectName` when it is a Glade id or hand-row
+  at the four sizes of `ICON_SIZES` (16, 24, 32, 48), 24 files.
+- Widget keys of step `7_1`: `manifest_id` (the `objectName` when it is a Glade id or hand-row
   id of the dialog, else null), `tooltip`, `buddy_of`, `focus_index`, `in_viewport`,
   `text_clipped`. Top-level keys: `size_hint`, `minimum_size_hint` (`[w, h]`, logical) and
   `not_captured` (a list of `{"state", "rule"}`; it names `all_on` for a dialog with no
-  such state). Added by review S10s FIX-17, FIX-18: `screen` (`[w, h]`, the logical
-  available size of the child's screen; `[640, 312]` on a `fit` sidecar offscreen),
-  `color_scheme_requested` (the `--color-scheme` value) and `palette` (the eight roles of
-  `PALETTE_71`, each `#rrggbb`).
+  such state); `screen` (`[w, h]`, the logical available size of the child's screen;
+  `[640, 312]` on a `fit` sidecar offscreen), `color_scheme_requested` (the `--color-scheme`
+  value) and `palette` (the eight roles of `PALETTE_71`, each `#rrggbb`).
 - `scheme_void(platform, requested, reported)`: True when a `light` or `dark` request on
   `--platform windows` met another reported scheme; such a set exits 1 and keeps no file.
-  Offscreen reports `Unknown` whatever the request (MEASURED S10e) and is never void.
+  Offscreen reports `Unknown` whatever the request and is never void.
 
-Interface CS-14 fixes (DECLARED, red stage S9; TP-7.1f2, capture):
+Interface CS-14 fixes (color scheme and high contrast):
 - `--color-scheme light|dark|system` (default light); `system` sets no scheme.
 - Every sidecar holds `high_contrast` (bool; False offscreen).
 - `--require-high-contrast`: a set whose `high_contrast` is False is void: exit 1, no file
@@ -95,8 +94,8 @@ TIMEOUT_S = 120
 FORBIDDEN = ("grabWindow", "ImageGrab", "showMessage", "clipboard", "QClipboard", "QScreen",
              "popup", "exec", "exec_")
 FORBIDDEN_MODULES = ("variety.host", "variety.platform.windows")
-# S10 FIX-4 (TP-7.1e, host read): the one module of the package the script may import, in
-# this spelling alone, for `text_scale()` on `--platform windows`.
+# The one module of the package the script may import, in this spelling alone, for
+# `text_scale()` on `--platform windows` (host read).
 ALLOWED_IMPORT = "variety.platform.windows.display"
 TOP_KEYS = {"image", "step", "dialog", "tab", "state", "scale", "platform", "style",
             "color_scheme", "qt_version", "image_size", "state_values", "widgets"}
@@ -165,11 +164,11 @@ def about_run(tmp_path_factory):
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["files", "sidecar"])
 def test_cs01_about_capture(case, about_run):
-    """CS-01 (zero; rewritten at 7.1d, on About; `tests/qt/fixtures/about_stub.py` stays the
-    fixture of CS-02, CS-04, CS-06, CS-07 [bad_scale], CS-13 [bad] and CS-14). `--step 7_1`
-    at the default scales → exit 0. [files] one image and one sidecar per scale for
+    """CS-01 (zero; on About; `tests/qt/fixtures/about_stub.py` is the fixture of CS-02,
+    CS-04, CS-06, CS-07 [bad_scale], CS-13 [bad] and CS-14). `--step 7_1` at the default
+    scales → exit 0. [files] one image and one sidecar per scale for
     `about_main_defaults`: the four files `about_main_defaults_{100,150}.png` and
-    `.widgets.json`. [sidecar] each of the two sidecars has the standard's keys and lists
+    `.widgets.json`. [sidecar] each of the two sidecars has the `TOP_KEYS` keys and lists
     each visible child with `objectName`, text, enabled and 4 geometry integers inside the
     image's logical rectangle; the hand-row widgets `about_close` (text Close, enabled) and
     `about_license_label` are among them."""
@@ -264,7 +263,7 @@ def _forbidden(path):
 
 def test_cs03_grab_only(tmp_path):
     """CS-03: control first, a planted `import variety.host`, `screen.grabWindow(0)` and
-    `menu.popup()` → 3 hits (S16 FIX-6); S10 FIX-4: `import variety.platform.windows.display`
+    `menu.popup()` → 3 hits; `import variety.platform.windows.display`
     → no hit, `import variety.platform.windows.backend` and `from variety.platform.windows
     import display` → 1 hit each; then the script: no `grabWindow`, `ImageGrab`,
     `showMessage`, `clipboard`, `QScreen`, `popup`, `exec`, `exec_`, no `variety.host` or
@@ -298,7 +297,7 @@ def _uniform(path):
 @pytest.mark.timeout(150)
 def test_cs05_tray_capture(tmp_path):
     """CS-05: `--step 6_4` → one image + sidecar per captured menu × state × scale (10 of each;
-    the menus not captured are the table's `not_captured`, D2-2, S16 FIX-5). Per sidecar:
+    the menus not captured are the table's `not_captured`). Per sidecar:
     `platform` is `offscreen`; the visible non-separator entries, in order, equal the
     `tray_expected_states.json` rows of that menu and state with `visible` true (label, enabled,
     checked) in spec order; entry `y` strictly increasing, each `w` and `h` > 0, the last
@@ -348,7 +347,7 @@ def test_cs05_tray_capture(tmp_path):
         assert not _uniform(files[stem + ".png"]), stem
 
 
-# ---- CS-06 (S16r F-5 b, c) --------------------------------------------------------------------
+# ---- CS-06 ------------------------------------------------------------------------------------
 
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["default", "refused", "argv"])
@@ -359,8 +358,8 @@ def test_cs06_platform_choice(case, tmp_path):
     `QT_QPA_PLATFORM`, the output folder holds no file; [argv] `child_argv("offscreen", ...)`
     holds the `child.py` path at index 1, `child_argv("windows", ...)` holds no `child.py`;
     for each sweep scale S, `scale_env(S)` holds 8 per-screen factors, none equal to 1,
-    `float(QT_SCALE_FACTOR)` x that factor = S, and the rounding policy `PassThrough` (S18
-    FIX-1: a per-screen factor of 1 passes offscreen and fails on a host at 150 %)."""
+    `float(QT_SCALE_FACTOR)` x that factor = S, and the rounding policy `PassThrough` (a
+    per-screen factor of 1 passes offscreen and fails on a host at 150 %)."""
     out = tmp_path / "out"
     if case == "argv":
         module = _module()
@@ -394,7 +393,7 @@ def test_cs06_platform_choice(case, tmp_path):
     assert {_load(side)["scale"] for side in sides} == set(SCALES.values())
 
 
-# ---- CS-07 (S18 FIX-2; standard part E) -------------------------------------------------------
+# ---- CS-07 (scale sweep) ----------------------------------------------------------------------
 
 def _intersections(rects):
     """The number of pairs of `[x, y, w, h]` rectangles that share area."""
@@ -457,10 +456,9 @@ def test_cs07_scale_sweep(tmp_path):
 
 @pytest.mark.timeout(150)
 def test_cs07_bad_scale(tmp_path):
-    """CS-07 [bad_scale] (TP-7.1a; invariant at `f0fece5`, `scripts/qt/capture_screens.py`
-    `_scales`): control first, `--step fixture --scales 1.0,1.25` → exit 0, 4 PNG + 4 sidecars
-    at 100 and 125; then `--scales 1.0,1.1` → exit 2, stderr names the value, no file under
-    `--out`."""
+    """CS-07 [bad_scale] (`scripts/qt/capture_screens.py` `_scales`): control first,
+    `--step fixture --scales 1.0,1.25` → exit 0, 4 PNG + 4 sidecars at 100 and 125; then
+    `--scales 1.0,1.1` → exit 2, stderr names the value, no file under `--out`."""
     good, bad = tmp_path / "good", tmp_path / "bad"
     r = _cli("fixture", good, "--scales", "1.0,1.25", "--platform", "offscreen")
     assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
@@ -473,7 +471,7 @@ def test_cs07_bad_scale(tmp_path):
     assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())
 
 
-# ---- CS-13 (TP-7.1e) ----------------------------------------------------------------------------
+# ---- CS-13 (text size) --------------------------------------------------------------------------
 
 TRAY_SCREENS = [("main", "defaults"), ("image", "defaults"), ("main", "all_on"),
                 ("image", "all_on"), ("quote", "all_on")]
@@ -498,7 +496,7 @@ def _menu_sweep(stem, side, png, scale):
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["text_scale", "own", "bad", "config_path"])
 def test_cs13_capture_arguments(case, tmp_path):
-    """CS-13 (RED-B). [text_scale] `--step 6_4 --text-scales 2.25 --scales 1.0` → exit 0; 5
+    """CS-13. [text_scale] `--step 6_4 --text-scales 2.25 --scales 1.0` → exit 0; 5
     PNG + 5 sidecars named `tray_<menu>_<state>_100_t225`; each sidecar holds `text_size`
     system 2.25, follow True, effective 2.25, `application_font.point_size` 20.25 and
     `text_scale_factor` null, and passes the sweep assertions; the main menu's `size_hint`
@@ -578,16 +576,16 @@ def test_cs13_capture_arguments(case, tmp_path):
 @pytest.mark.timeout(150)
 @pytest.mark.parametrize("case", ["system_scheme", "void"])
 def test_cs14_contrast_arguments(case, tmp_path, capsys):
-    """CS-14 (RED-B; TP-7.1f2; offscreen, no contrast switch). [system_scheme] control
+    """CS-14 (offscreen, no contrast switch). [system_scheme] control
     first: `--step fixture --scales 1.0` → `color_scheme` `Unknown` and `high_contrast` False
-    in both sidecars (the offscreen platform reports `Unknown` after `setColorScheme(Light)`;
-    MEASURED S10e, `cr_scratch/step7_logs/probes/S10e_scheme_offscreen.out.txt`); then
+    in both sidecars (the offscreen platform reports `Unknown` after `setColorScheme(Light)`);
+    then
     `--color-scheme system` → exit 0, `high_contrast` False and
     `color_scheme` one of Qt's three names in both; `--color-scheme sepia` → exit 2.
     [void] (known-bad) `--color-scheme system --require-high-contrast` → exit 1, stderr
     names `high_contrast`, no file under `--out`. Both cases: the child's stderr holds no
-    `desktop backstop` line (S10 FIX-5; ruling S10 4 (b): no Win32 read offscreen). [void]
-    also reads `_move_held(held, out)` in process (review S12 FIX-38), with `shutil.move`
+    `desktop backstop` line (no Win32 read offscreen). [void]
+    also reads `_move_held(held, out)` in process, with `shutil.move`
     replaced: two `PermissionError` per file → 0, every file in `out`, three calls per file;
     a move that always raises for the last file → 1, stderr names that file, `out` holds
     no file."""
@@ -656,14 +654,14 @@ def test_cs14_contrast_arguments(case, tmp_path, capsys):
     assert not bad.exists() or list(bad.iterdir()) == [], list(bad.iterdir())
 
 
-# ---- CS-09 (TP-7.1d; capture step `7_1`) --------------------------------------------------------
+# ---- CS-09 (capture step `7_1`) -----------------------------------------------------------------
 
 DIALOGS_71 = ("about", "welcome", "privacy", "add_configurable", "add_wallhaven",
               "edit_favorite_operations")
 ALL_ON_71 = ("add_configurable", "add_wallhaven")
 FIT = (640, 312)
 ICONS_71 = ("Light", "Dark", "1", "2", "3", "4")
-# `GetSystemMetrics(SM_CXSMICON)` at 100, 150, 200 and 300 % (probe 7s; Qt asks Windows for
+# `GetSystemMetrics(SM_CXSMICON)` at 100, 150, 200 and 300 % (Qt asks Windows for
 # this size, `qwindowssystemtrayicon.cpp:362` at `v6.12.1`)
 ICON_SIZES_71 = (16, 24, 32, 48)
 WIDGET_KEYS_71 = WIDGET_KEYS | {"manifest_id", "tooltip", "buddy_of", "focus_index",
@@ -715,7 +713,7 @@ def _crossings(rects):
 
 
 def _sweep_failures(side, png_size):
-    """The standing row Sweep on one dialog sidecar; one line per defect."""
+    """The sweep checks on one dialog sidecar; one line per defect."""
     out, scale = [], side["scale"]
     if side["device_pixel_ratio"] != scale:
         out.append("device_pixel_ratio %r" % side["device_pixel_ratio"])
@@ -741,12 +739,11 @@ def _sweep_failures(side, png_size):
 
 
 def _fit_failures(side, in_page=()):
-    """The standing row Fit on one `fit` sidecar; one line per defect. A `QPushButton` entry
+    """The fit checks on one `fit` sidecar; one line per defect. A `QPushButton` entry
     is in view without scrolling: `in_viewport` True and its rectangle inside 640 × 312
-    logical px, the image (review S12 FIX-29). `in_page` names the buttons that are
-    controls of a scroll page: the standard's rule is the dialog's button row, below the
-    scroll area, and a page control out of view is reached by the page's scroll bar
-    (ER-7 §S15b correction 3)."""
+    logical px, the image. `in_page` names the buttons that are controls of a scroll page:
+    the rule covers the dialog's button row, below the scroll area, and a page control out
+    of view is reached by the page's scroll bar."""
     out, scale = [], side["scale"]
     if side.get("screen") != list(FIT):
         out.append("screen %r is not %r" % (side.get("screen"), list(FIT)))
@@ -770,13 +767,12 @@ def _fit_failures(side, in_page=()):
 
 
 def _focus_failures(widgets):
-    """Standard A9: consecutive widgets of the focus chain against reading order. A widget
+    """Consecutive widgets of the focus chain against reading order. A widget
     comes later when it starts below the bottom of the one before, or shares rows with it
     and starts to its right. A pair is read only when both widgets are in view: the
     rectangle of a widget scrolled out of its viewport (`in_viewport` False) is no place on
-    the screen, and from `[7.1d1] fix` the button row sits below the scroll area (S13).
-    Returns `(lines, skipped)`: one line per defect and the count of pairs not read
-    (review S12s FIX-44)."""
+    the screen, and the button row sits below the scroll area.
+    Returns `(lines, skipped)`: one line per defect and the count of pairs not read."""
     chain = sorted((w for w in widgets if w["focus_index"] is not None),
                    key=lambda w: w["focus_index"])
     out, skipped = [], 0
@@ -798,7 +794,7 @@ def _focus_failures(widgets):
 def _focus_skips(sides):
     """{stem: skipped pairs} over the `defaults` and `all_on` sidecars of `sides`
     ({stem: sidecar}) that skip a pair: at its natural size a dialog shows every widget
-    of its focus chain, so each pair is read there (review S12s FIX-44)."""
+    of its focus chain, so each pair is read there."""
     return {stem: count for stem, side in sides.items()
             if side["state"] in ("defaults", "all_on")
             and (count := _focus_failures(side["widgets"])[1])}
@@ -845,17 +841,17 @@ def _fit_fixture(minimum):
 @pytest.mark.timeout(400)
 @pytest.mark.parametrize("case", ["sweep", "fit", "focus", "keys", "tray_icons"])
 def test_cs09_step_7_1(case, sweep_71):
-    """CS-09 (RED-B), on one `--step 7_1` run over the seven sweep scales: per scale six
+    """CS-09, on one `--step 7_1` run over the seven sweep scales: per scale six
     `<dialog>_main_defaults`, the `all_on` state of the two add dialogs (the state while
     `validate` runs) and six `<dialog>_main_fit`, with 24 `tray_icon_<name>_<px>.png`.
     [sweep] control first on planted data (two crossing rectangles → 1 pair; a child inside
     its parent → 0; a clipped text and a rectangle outside the top-level → 2 lines); then
-    the standing row Sweep on every `defaults` and `all_on` sidecar, and no PNG of one
+    the sweep checks on every `defaults` and `all_on` sidecar, and no PNG of one
     color. [fit] known-bad first: a fixture dialog with a 700 × 400 minimum, grabbed at
     `resize(640, 312)`, fails on `minimum_size_hint` and on the image size, one with a
     100 × 50 minimum passes and the same on an 800 × 800 screen fails on `screen`; then the
-    standing row Fit on every `fit` sidecar, `screen` `[640, 312]` in each (rule 20; S10s
-    FIX-18); planted entries (S12 FIX-29): a `QPushButton` with `in_viewport` False → 1
+    fit checks on every `fit` sidecar, `screen` `[640, 312]` in each (the screen from the
+    config file); planted entries: a `QPushButton` with `in_viewport` False → 1
     line, one that leaves 640 × 312 → 1 line, one inside and a label out of view → 0; every
     `fit` sidecar, six dialogs × seven scales, holds at least one `QPushButton` entry and
     each has `in_viewport` True and a rectangle inside the image. [focus]
@@ -864,17 +860,17 @@ def test_cs09_step_7_1(case, sweep_71):
     middle widget out of view → 2 skipped pairs; a `defaults` fixture sidecar that skips
     a pair is named by `_focus_skips`, a `fit` one is not); then `focus_index` order
     equals reading order in every sidecar at 1.0, no `defaults` or `all_on` sidecar at
-    1.0 skips a pair (review S12s FIX-44), and each dialog numbers at least one
+    1.0 skips a pair, and each dialog numbers at least one
     widget. [keys] every sidecar holds the top-level keys with `size_hint`,
     `minimum_size_hint` and `screen` as two positive integers, `color_scheme_requested`
-    `light`, `palette` with the eight roles of `PALETTE_71` as `#rrggbb` (S10s FIX-18) and
+    `light`, `palette` with the eight roles of `PALETTE_71` as `#rrggbb` and
     `not_captured` naming `all_on` for the
-    four dialogs with no such state; every widget holds the six keys of 7.1, typed;
-    `manifest_id` is the `objectName` for a name of the dialog's manifest entries and hand
-    rows, else null; `internet_enabled` carries the manifest tooltip; `application_font`
-    is Segoe UI 9.0 pt (review S12 FIX-37). [tray_icons] 24 PNG files, six names at 16, 24,
-    32 and 48 px, each of its size and none of one color (FIX-36). [sweep] also: no
-    `QScrollBar` entry lies inside `text` of Edit Favorite Operations (FIX-40)."""
+    four dialogs with no such state; every widget holds the six keys of `WIDGET_KEYS_71`,
+    typed; `manifest_id` is the `objectName` for a name of the dialog's manifest entries and
+    hand rows, else null; `internet_enabled` carries the manifest tooltip; `application_font`
+    is Segoe UI 9.0 pt. [tray_icons] 24 PNG files, six names at 16, 24,
+    32 and 48 px, each of its size and none of one color. [sweep] also: no
+    `QScrollBar` entry lies inside `text` of Edit Favorite Operations."""
     if case == "sweep":
         assert len(_crossings([[0, 0, 10, 10], [5, 5, 10, 10]])) == 1
         assert _crossings([[0, 0, 100, 100], [5, 5, 10, 10], [50, 50, 10, 10]]) == []
@@ -1001,16 +997,16 @@ def test_cs09_step_7_1(case, sweep_71):
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("case", ["text_sweep", "dark", "text_route"])
 def test_cs09_step_7_1_runs(case, tmp_path):
-    """CS-09 (RED-B), one run or two per case. [text_sweep] `--text-scales 1.5,2.25 --scales
+    """CS-09, one run or two per case. [text_sweep] `--text-scales 1.5,2.25 --scales
     1.0,3.0` → exit 0; the eight `defaults` and `all_on` screens per child named with
-    `_t150` and `_t225`, no `fit` screen (the fit row runs at text factor 1.0); the standing
-    row Sweep on each; `application_font.point_size` = 9 × the factor and
+    `_t150` and `_t225`, no `fit` screen (the fit checks run at text factor 1.0); the sweep
+    checks on each; `application_font.point_size` = 9 × the factor and
     `text_size.effective` = the factor; at text factor 2.25 and scale 1.0 every sidecar's
-    `minimum_size_hint` lies within 640 × 312 (S12 FIX-30: the button row of
-    `BaseDialog.footer` at 20.25 pt). [dark] (S10s FIX-17) `--color-scheme dark --scales
+    `minimum_size_hint` lies within 640 × 312 (the button row of
+    `BaseDialog.footer` at 20.25 pt). [dark] `--color-scheme dark --scales
     1.0` → exit 0, the file set of one scale, every sidecar `color_scheme_requested` `dark`
-    and `color_scheme` `Unknown` (the offscreen platform reports no scheme, MEASURED S10e:
-    the native Dark set proves the scheme); the script's `scheme_void` is True for
+    and `color_scheme` `Unknown` (the offscreen platform reports no scheme; a native Dark
+    set shows the scheme); the script's `scheme_void` is True for
     (`windows`, `dark`, `Light`) and False for (`offscreen`, `dark`, `Unknown`) and
     (`windows`, `system`, `Light`). [text_route] `--text-scales 2.25` and
     `--own-text-size 225`, both at `--scales 1.0`: `about_main_defaults_100_t225` lists the
@@ -1063,19 +1059,18 @@ def test_cs09_step_7_1_runs(case, tmp_path):
     assert over == {}, over  # `minimum_size_hint` within 640 × 312 at text factor 2.25
 
 
-# ---- CS-10 (TP-7.2a, `[7.2a2]`; capture step `7_2` at 7.2a) -------------------------------------
-# Interface CS-10 fixes (DECLARED, red stage S13r):
+# ---- CS-10 (capture step `7_2`, Wallpaper page) -------------------------------------------------
+# Interface CS-10 fixes:
 # - `--step 7_2` writes, per scale, `preferences_wallpaper_defaults`, `preferences_wallpaper_
 #   all_on` and `preferences_wallpaper_fit` (PNG and sidecar), `dialog` `preferences`, `tab`
 #   `wallpaper`. The dialog is built by `tests/qt/_builder.py` `build_prefs` with the
 #   slideshow capability (11 pages) and the Wallpaper page current. `defaults`: the options
 #   of a new profile. `all_on`: `wallpaper_auto_rotate` and every filter check box checked.
-#   `fit`: the dialog at `resize(640, 312)` on the 640 x 312 screen of rule 20, with a
-#   status message of at most 60 characters set, so `status_message` is in the picture
-#   (DECLARED, ER-7 S13r correction 12). CS-10 reads the files whose
-#   name starts with `preferences_wallpaper_` and no other file of the run; the rest of the
-#   step's set is fixed at `[7.2b2]`.
-# - Sidecar: the keys of 7.1; `manifest_id` is the `objectName` for an id of
+#   `fit`: the dialog at `resize(640, 312)` on the 640 x 312 screen from the config file, with
+#   a status message of at most 60 characters set, so `status_message` is in the picture.
+#   CS-10 reads the files whose name starts with `preferences_wallpaper_` and no other file
+#   of the run; CS-11 fixes the rest of the step's set.
+# - Sidecar: the keys of step `7_1`; `manifest_id` is the `objectName` for an id of
 #   `_prefs.entries(DONE_TABS)` and for a filter check box.
 
 PREFS_STATES = ("defaults", "all_on", "fit")
@@ -1112,22 +1107,22 @@ def _entry_72(side, name):
 @pytest.mark.timeout(400)
 @pytest.mark.parametrize("case", ["sweep", "fit"])
 def test_cs10_step_7_2_preferences(case, sweep_72):
-    """CS-10 (RED-B), on one `--step 7_2` run over the seven sweep scales. [sweep]
-    `preferences_wallpaper_defaults` and `_all_on` at each scale: the standing row Sweep, no
-    PNG of one color, `dialog` `preferences`, `tab` `wallpaper`, the top-level keys of 7.1;
+    """CS-10, on one `--step 7_2` run over the seven sweep scales. [sweep]
+    `preferences_wallpaper_defaults` and `_all_on` at each scale: the sweep checks, no
+    PNG of one color, `dialog` `preferences`, `tab` `wallpaper`, the top-level keys of
+    step `7_1`;
     `wallpaper_auto_rotate`, `wallpaper_display_mode`, `save` and at least seven filter
     check boxes are listed with their `manifest_id`; in `defaults` no filter box is checked
     and `status_message` is not listed; in `all_on` `wallpaper_auto_rotate` and every filter
     box are checked; in both no widget entry has `in_viewport` False (the natural size
-    shows the whole Wallpaper page; review S12s). [fit] `preferences_wallpaper_fit` at
-    each scale: the standing row Fit
+    shows the whole Wallpaper page). [fit] `preferences_wallpaper_fit` at
+    each scale: the fit checks
     (`minimum_size_hint` within 640 x 312, the image 640 x 312 x scale, `screen` `[640,
     312]`, every `QPushButton` in view); `save`, `status_message` and the `QTabBar` lie
     inside 640 x 312 with `in_viewport` True, and so do the tab bar's `ScrollLeftButton` and
-    `ScrollRightButton`, each listed once (the route to the tabs out of view; review S14
-    FIX-64); every listed Wallpaper control that is in
-    view lies inside the rectangle of the page `effects_box`, and the page lies inside
-    640 x 312 between the tab bar and `status_message`."""
+    `ScrollRightButton`, each listed once (the route to the tabs out of view); every listed
+    Wallpaper control that is in view lies inside the rectangle of the page `effects_box`,
+    and the page lies inside 640 x 312 between the tab bar and `status_message`."""
     if case == "sweep":
         failures = {}
         for state in ("defaults", "all_on"):
@@ -1169,7 +1164,7 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
         if len(bars) != 1:
             found.append("%d QTabBar entries" % len(bars))
         outside = bars + [_entry_72(side, "save"), _entry_72(side, "status_message")]
-        for name in ("ScrollLeftButton", "ScrollRightButton"):  # review S14 FIX-64
+        for name in ("ScrollLeftButton", "ScrollRightButton"):  # the route to hidden tabs
             buttons = [w for w in side["widgets"] if w["objectName"] == name]
             if len(buttons) != 1:
                 found.append("%d %s entries" % (len(buttons), name))
@@ -1199,8 +1194,8 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
     assert failures == {}, failures
 
 
-# ---- CS-11 (TP-7.2b, `[7.2b2]`; capture step `7_2` whole) ---------------------------------------
-# Interface CS-11 fixes (DECLARED, red stage S13c):
+# ---- CS-11 (capture step `7_2` whole) -----------------------------------------------------------
+# Interface CS-11 fixes:
 # - The file set of a `--step 7_2` run, per scale: the set of `--step 7_1` (the screens of
 #   `_screens_71` and, once a run, the 24 tray icon files) and `preferences_<tab>_<state>` for
 #   the tabs `general` and `wallpaper` in the states `defaults`, `all_on` and `fit`; no other
@@ -1212,12 +1207,12 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
 #   `sources` (one `[enabled, type]` per row) and `sources_selected` (row numbers).
 # - Sidecar: `manifest_id` is the `objectName` for an id of `_prefs.entries(DONE_TABS)`; the
 #   four text size ids carry null. `not_captured` of each `preferences_general_*` sidecar is
-#   empty: each menu is a screen (review S16 FIX-102).
-# - `_capture_preferences` loops over the pages of `STEP_TABS[step]` (review S16 FIX-96):
+#   empty: each menu is a screen.
+# - `_capture_preferences` loops over the pages of `STEP_TABS[step]`:
 #   `all_on` checks every `QCheckBox` of the page but those of `ALL_ON_OFF`
-#   (`text_size_system`, FIX-101) and every check cell of an item view of the page, on a
-#   dialog no grab has painted (measurement M-2).
-# Interface of `[7.2b4] fix` (review S16 FIX-96..FIX-102):
+#   (`text_size_system`) and every check cell of an item view of the page, on a
+#   dialog no grab has painted.
+# Menu screens and size keys:
 # - The file set gains `preferences_general_<state>` for the four states of `MENUS_72`, per
 #   scale, from each child that takes `defaults`: `QMenu.grab()` of `add_menu` with
 #   `internet_enabled` checked and unchecked, and of `remove_menu` with the row of the type
@@ -1229,15 +1224,15 @@ def test_cs10_step_7_2_preferences(case, sweep_72):
 #   `settled` and, after a capped first resize, `second`); per widget `orientation`
 #   (`horizontal` or `vertical` on a `QScrollBar`, else null) and `cells_clipped` (on an
 #   item view, else null).
-# Interface of `[7.2b4] fix` 2 (review S18 FIX-109, FIX-112, FIX-115, FIX-118):
+# Clipped cells, menu state and quote source ids:
 # - `_cells_clipped(view)` reads the paint: a cell with display text, outside the stretched
 #   last section, is listed when the delegate's paint into the cell's rectangle differs,
-#   inside the cell's width, from its paint into a rectangle twice as wide (FIX-109).
+#   inside the cell's width, from its paint into a rectangle twice as wide.
 # - A menu sidecar carries `menu_enabled` (`QMenu.isEnabled()`), and a menu entry's `enabled`
 #   is `menu.isEnabled() and action.isEnabled()`. The rig's file holds a fourth row, of the
 #   type `folder`; the screen `preferences_general_remove_menu_local` (that row selected)
-#   stands where `_remove_menu_favorites` stood (FIX-115).
-# - `manifest_id` is the `objectName` for a `quote_source_<name>` check box (FIX-118).
+#   stands where `_remove_menu_favorites` stood.
+# - `manifest_id` is the `objectName` for a `quote_source_<name>` check box.
 
 TABS_72 = ("general", "wallpaper")
 GENERAL_CHECKS = ("autostart", "change_enabled", "change_on_start", "internet_enabled")
@@ -1246,7 +1241,7 @@ GENERAL_CONTROLS = GENERAL_CHECKS + (
     "open_folder", "edit_source", "remove_sources", "use_button", "favorites_folder_chooser")
 TEXT_SIZE_72 = ("text_size_system", "text_size_label", "text_size_percent", "text_size_value")
 SELECTION_BUTTONS = ("open_folder", "edit_source", "remove_sources", "use_button")
-# review S16 FIX-102: the menu screens of the General page, taken by each child that takes
+# The menu screens of the General page, taken by each child that takes
 # `defaults`; state -> (the entries listed, the entries disabled)
 ADD_ENTRIES = ("add_menu_Images", "add_menu_Folders", "add_menu_Sequential Albums (order by "
                "filename)", "add_menu_Sequential Albums (order by date)", "add_menu_separator",
@@ -1257,16 +1252,15 @@ MENUS_72 = {"add_menu_on": (ADD_ENTRIES, ()),
             "remove_menu_editable": (REMOVE_ENTRIES, ()),
             # a selection with no editable type: `remove_menu_delete_files` is disabled
             # (`glade_manifest.json` `sensitivity`, `selection_holds_no_editable_type`);
-            # the row of the type `folder`, which leaves `remove_sources` enabled (review
-            # S18 FIX-115)
+            # the row of the type `folder`, which leaves `remove_sources` enabled
             "remove_menu_local": (REMOVE_ENTRIES, ("remove_menu_delete_files",))}
-STEP_TABS_72 = ("general_tab_box", "effects_box")  # FIX-96: the pages of `--step 7_2`
+STEP_TABS_72 = ("general_tab_box", "effects_box")  # the pages of `--step 7_2`
 
 
 def _short_hint(parent):
     """A delegate whose size hint is half the base hint's width: the column a header in
     `ResizeToContents` sizes from it is narrower than the text its paint needs (the form of
-    the defect the hint compare of S16 could not see; review S18 FIX-109)."""
+    the defect a size-hint compare cannot see)."""
     from PySide6.QtCore import QSize
     from PySide6.QtWidgets import QStyledItemDelegate
 
@@ -1279,7 +1273,7 @@ def _short_hint(parent):
 
 
 def _cells_controls(clipped, view, column=1):
-    """The controls of review S18 FIX-109 on `view`, whose header is in `ResizeToContents`
+    """The clipped-cell controls on `view`, whose header is in `ResizeToContents`
     with a stretched last section; `clipped` is the capture script's `_cells_clipped`.
     Returns `(whole, half, short, wanted, after)`: the key as the view stands; with `column`
     fixed at half the larger of its two hints; with a `_short_hint` delegate on `column`
@@ -1312,7 +1306,7 @@ def _cells_controls(clipped, view, column=1):
 
 
 def _styles():
-    """The styles the FIX-109 controls run under: the application's (None; `fusion`
+    """The styles the clipped-cell controls run under: the application's (None; `fusion`
     offscreen) and, where the host has it, `windows11`, the style of a named run and of
     `QT_STYLE_OVERRIDE=windows11`, set on the view and its header."""
     from PySide6.QtWidgets import QStyleFactory
@@ -1344,8 +1338,8 @@ def _cells_table():
 
 
 def _page_bar_failures(side, page_id, controls):
-    """Review S18 FIX-112 on one Preferences `fit` sidecar, any page: the scroll bar rules
-    of `_scroll_failures`, and the page's vertical bar is in view when an entry of
+    """The page scroll bar check on one Preferences `fit` sidecar, any page: the scroll bar
+    rules of `_scroll_failures`, and the page's vertical bar is in view when an entry of
     `controls` (the page's controls as listed) is out of view."""
     below = [w for w in controls if w["in_viewport"] is False]
     return _scroll_failures(side, page_id, needs_bar=bool(below))
@@ -1382,16 +1376,16 @@ def _sides_prefs(run, states, scales=SWEEP, suffix="", fit=True, tabs=TABS_72, o
     return out
 
 
-# tab -> (page id, the headings of the page): review S16 FIX-91 (D2 table 1, A4)
+# tab -> (page id, the headings of the page) for the indent check
 HEADINGS_72 = {"general": ("general_tab_box", ("label4", "label_images", "label6")),
                "wallpaper": ("effects_box", ("label58", "label14"))}
 
 
 def _indent_failures(side, tab, pages=None):
-    """Every control of the page of `tab` starts right of the heading above it (review S16
-    FIX-91). A control is an entry inside the page's rectangle with a `manifest_id` or a
-    text size id; the page and its headings are no controls. `pages`: the table of the
-    step, `HEADINGS_72` by default."""
+    """Every control of the page of `tab` starts right of the heading above it. A control is
+    an entry inside the page's rectangle with a `manifest_id` or a text size id; the page
+    and its headings are no controls. `pages`: the table of the step, `HEADINGS_72` by
+    default."""
     page_id, headings = (HEADINGS_72 if pages is None else pages)[tab]
     page = _entry_72(side, page_id)["geometry"]
     heads = sorted((_entry_72(side, name)["geometry"] for name in headings),
@@ -1439,15 +1433,15 @@ def _general_failures(side, state):
                 or not (buttons["open_folder"] and buttons["use_button"])):
             out.append("all_on: %r, rows %r, selected %r, buttons %r"
                        % (checks, rows, values.get("sources_selected"), buttons))
-    # review S16 FIX-101: `all_on` leaves `text_size_system` unchecked, the slider enabled
+    # `all_on` leaves `text_size_system` unchecked, the slider enabled
     system = _entry_72(side, "text_size_system")["checked"]
     slider = _entry_72(side, "text_size_percent")["enabled"]
     if (system, slider, values.get("text_size_system")) != (
             state == "defaults", state != "defaults", state == "defaults"):
         out.append("%s: text_size_system %r (state_values %r), text_size_percent enabled %r"
                    % (state, system, values.get("text_size_system"), slider))
-    # FIX-102: one row of an editable type; review S18 FIX-115: one of the type `folder`;
-    # FIX-98, FIX-109: no cell of the view is clipped
+    # one row of an editable type and one of the type `folder`; no cell of the view is
+    # clipped
     for kind in ("online", "folder"):
         if kind not in [row[1] for row in values.get("sources") or []]:
             out.append("no row of the type %s: %r" % (kind, values.get("sources")))
@@ -1457,8 +1451,8 @@ def _general_failures(side, state):
 
 
 def _scroll_failures(side, page_id, needs_bar=True):
-    """Review S16 FIX-97 on one Preferences `fit` sidecar: each `QScrollBar` entry names its
-    orientation, none is horizontal, and with `needs_bar` a vertical one of the page
+    """The scroll bar check on one Preferences `fit` sidecar: each `QScrollBar` entry names
+    its orientation, none is horizontal, and with `needs_bar` a vertical one of the page
     `page_id` is in view (the route to the page's controls below the fold)."""
     page = _entry_72(side, page_id)["geometry"]
     out, vertical = [], []
@@ -1478,15 +1472,15 @@ def _scroll_failures(side, page_id, needs_bar=True):
 
 
 def _size_failures(side):
-    """Review S16 FIX-99: the top-level has the size the capture asked for."""
+    """The top-level has the size the capture asked for."""
     if side.get("requested_size") is None or side.get("size") != side["requested_size"]:
         return ["size %r, requested_size %r" % (side.get("size"), side.get("requested_size"))]
     return []
 
 
 def _menu_failures(side, state):
-    """Review S16 FIX-102 on the sidecar of one menu screen of `MENUS_72`. Review S18
-    FIX-115: the menu itself is enabled (a menu whose parent button is disabled draws every
+    """The menu checks on the sidecar of one menu screen of `MENUS_72`. The menu itself is
+    enabled (a menu whose parent button is disabled draws every
     entry disabled, and no user opens it)."""
     names, disabled = MENUS_72[state]
     out, entries = [], side["widgets"]
@@ -1509,32 +1503,33 @@ def _menu_failures(side, state):
 @pytest.mark.timeout(400)
 @pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
 def test_cs11_step_7_2(case, sweep_72):
-    """CS-11 (RED-B), on the `--step 7_2` run over the seven sweep scales that CS-10 reads.
+    """CS-11, on the `--step 7_2` run over the seven sweep scales that CS-10 reads.
     The file set is `_names_72`: per scale the screens of `7_1` and six Preferences
     screens, with the 24 tray icon files. [sweep] `preferences_general_defaults` and
-    `_all_on` at each scale: the standing row Sweep, no PNG of one color, `dialog`
-    `preferences`, `tab` `general`, the top-level keys of 7.1; the 13 upstream controls are
+    `_all_on` at each scale: the sweep checks, no PNG of one color, `dialog`
+    `preferences`, `tab` `general`, the top-level keys of step `7_1`; the 13 upstream
+    controls are
     listed with their `manifest_id`, the four text size ids with null; no widget entry has
     `in_viewport` False; `defaults`: `change_enabled` and `internet_enabled` checked,
     `autostart` and `change_on_start` not, no row selected, the four selection buttons
     disabled; `all_on`: the four checked, every `sources` row enabled, row 0 selected,
     `open_folder` and `use_button` enabled; `text_size_system` checked and
-    `text_size_percent` disabled in `defaults`, unchecked and enabled in `all_on` (review
-    S16 FIX-101); a row of the type `online` and one of the type `folder`; `cells_clipped`
-    of `sources` empty (FIX-98), the key reading the paint (review S18 FIX-109; controls
+    `text_size_percent` disabled in `defaults`, unchecked and enabled in `all_on`; a row
+    of the type `online` and one of the type `folder`; `cells_clipped`
+    of `sources` empty, the key reading the paint (controls
     under the application style and `windows11`: the Type column at half its hint lists its
     cells, and so does a column sized from a hint under its text); each menu sidecar has
-    `menu_enabled` True (FIX-115; a planted False gives one line) and the second remove-menu
+    `menu_enabled` True (a planted False gives one line) and the second remove-menu
     screen is `remove_menu_local`, the `folder` row selected;
-    `size` equals `requested_size` (FIX-99; control: `_sized` on a top-level whose first
+    `size` equals `requested_size` (control: `_sized` on a top-level whose first
     resize is capped resizes once more); `not_captured` empty and the four menu screens of
-    `MENUS_72` at each scale with their entries, texts, tooltips and enabled states
-    (FIX-102); `STEP_TABS["7_2"]` is the two pages, `_prefs_state` loops over
-    `STEP_TABS[args.step]` and the script holds no `DONE_TABS` name (FIX-96). Control:
+    `MENUS_72` at each scale with their entries, texts, tooltips and enabled states;
+    `STEP_TABS["7_2"]` is the two pages, `_prefs_state` loops over
+    `STEP_TABS[args.step]` and the script holds no `DONE_TABS` name. Control:
     a planted `defaults` sidecar with `autostart` checked gives one line. On the General
-    and the Wallpaper sidecars each control starts right of the heading above it (review
-    S16 FIX-91; control: a planted control at its heading's x gives one line). [fit]
-    `preferences_general_fit` at each scale: the standing row Fit, where a button of
+    and the Wallpaper sidecars each control starts right of the heading above it
+    (control: a planted control at its heading's x gives one line). [fit]
+    `preferences_general_fit` at each scale: the fit checks, where a button of
     `GENERAL_CONTROLS` may be out of view inside the page (control: a planted sidecar with
     `use_button` out of view gives no line with `in_page` and one without; `save` out of
     view gives one line); `save`, `status_message`
@@ -1542,11 +1537,11 @@ def test_cs11_step_7_2(case, sweep_72):
     312 between the tab bar and `status_message`; every General control in view lies
     inside the page; each `QScrollBar` entry of both pages names its `orientation`, none is
     horizontal, a page with a control out of view shows its vertical bar (both pages have
-    one at 640 x 312; review S18 FIX-112, planted control), and `text_size_value` is
-    in view with `text_clipped` False (review S16 FIX-97; planted control). [focus] the
+    one at 640 x 312; planted control), and `text_size_value` is
+    in view with `text_clipped` False (planted control). [focus] the
     Preferences sidecars of both tabs and three states at
     1.0: `focus_index` order equals reading order; no `defaults` or `all_on` sidecar skips
-    a pair (review S12s FIX-44, §9); each numbers at least two widgets."""
+    a pair; each numbers at least two widgets."""
     if case == "sweep":
         def entry(name, **over):
             return dict({"objectName": name, "class": "QWidget", "manifest_id": name,
@@ -1564,7 +1559,7 @@ def test_cs11_step_7_2(case, sweep_72):
                                                          [False, "folder"]],
                                         sources_selected=[])}
         assert _general_failures(planted, "defaults") == []
-        del planted["state_values"]["sources"][2]  # review S18 FIX-115: the `folder` row
+        del planted["state_values"]["sources"][2]  # the `folder` row
         assert _general_failures(planted, "defaults") == [
             "no row of the type folder: [[True, 'fetched'], [False, 'online']]"]
         planted["state_values"]["sources"].append([False, "folder"])
@@ -1583,9 +1578,9 @@ def test_cs11_step_7_2(case, sweep_72):
         assert len(_size_failures({"size": [533, 400], "requested_size": [640, 400]})) == 1
         assert len(_size_failures({"size": [640, 400]})) == 1
         capture = _module()
-        # review S18 FIX-109: the key reads the paint. Under each style: whole text → [];
+        # The key reads the paint. Under each style: whole text → [];
         # the Type column at half its hint → its three cells; the column sized from a hint
-        # under the text (the S16 compare reads [] there) → each cell whose text is wider
+        # under the text (a size-hint compare reads [] there) → each cell whose text is wider
         # than the column; the first delegate back → []
         for style in _styles():
             view = _cells_table()
@@ -1599,7 +1594,7 @@ def test_cs11_step_7_2(case, sweep_72):
             assert wanted and all(cell in short for cell in wanted), (name, short, wanted)
             assert all(cell[1] == 1 for cell in short), (name, short)
             view.deleteLater()
-        # review S18 FIX-115: a menu sidecar whose menu is disabled gives one line
+        # a menu sidecar whose menu is disabled gives one line
         menu = {"menu_enabled": True, "widgets": [
             {"objectName": name, "kind": "action", "text": "t", "tooltip": None,
              "enabled": name != "remove_menu_delete_files"} for name in REMOVE_ENTRIES]}
@@ -1608,12 +1603,12 @@ def test_cs11_step_7_2(case, sweep_72):
         assert _menu_failures(menu, "remove_menu_local") == ["menu_enabled False"]
         del menu["menu_enabled"]
         assert _menu_failures(menu, "remove_menu_local") == ["menu_enabled None"]
-        # FIX-96: `--step 7_2` reads its own two pages, whatever `DONE_TABS` holds
+        # `--step 7_2` reads its own two pages, whatever `DONE_TABS` holds
         assert capture.STEP_TABS["7_2"] == STEP_TABS_72
         assert "DONE_TABS" not in SCRIPT.read_text(encoding="utf-8")
         assert "STEP_TABS[args.step]" in inspect.getsource(capture._prefs_state)
 
-        class Capped:  # FIX-99: a top-level whose first resize the screen caps
+        class Capped:  # a top-level whose first resize the screen caps
             def __init__(self):
                 self.sizes = []
 
@@ -1668,7 +1663,7 @@ def test_cs11_step_7_2(case, sweep_72):
                     found.append("one color")
                 found += _general_failures(side, state)
                 found += _indent_failures(side, "general") + _size_failures(side)
-                if side["not_captured"] != []:  # FIX-102: each menu is a screen
+                if side["not_captured"] != []:  # each menu is a screen
                     found.append("not_captured %r" % side["not_captured"])
                 if found:
                     failures[stem] = found
@@ -1725,7 +1720,7 @@ def test_cs11_step_7_2(case, sweep_72):
         assert _scroll_failures(scrolled, "p") == [
             "QScrollBar at [594, 41, 15, 198]: orientation None",
             "p: no vertical scroll bar of the page in view"]
-        # review S18 FIX-112: any page with a control out of view shows its vertical bar
+        # any page with a control out of view shows its vertical bar
         hidden = dict(button("wallpaper_display_mode", False), **{"class": "QComboBox"})
         cut = {"widgets": [page, hidden]}
         assert _page_bar_failures(cut, "p", [hidden]) == [
@@ -1752,7 +1747,7 @@ def test_cs11_step_7_2(case, sweep_72):
                 found.append("%d QTabBar entries" % len(bars))
             status = _entry_72(side, "status_message")
             outside = bars + [_entry_72(side, "save"), status]
-            for name in ("ScrollLeftButton", "ScrollRightButton"):  # review S14 FIX-64
+            for name in ("ScrollLeftButton", "ScrollRightButton"):  # the route to hidden tabs
                 buttons = [w for w in side["widgets"] if w["objectName"] == name]
                 if len(buttons) != 1:
                     found.append("%d %s entries" % (len(buttons), name))
@@ -1803,16 +1798,16 @@ def test_cs11_step_7_2(case, sweep_72):
 @pytest.mark.timeout(400)
 @pytest.mark.parametrize("case", ["text_sweep", "dark"])
 def test_cs11_step_7_2_runs(case, tmp_path):
-    """CS-11 (RED-B), one run per case. [text_sweep] `--text-scales 1.5,2.25 --scales
+    """CS-11, one run per case. [text_sweep] `--text-scales 1.5,2.25 --scales
     1.0,3.0` → exit 0; per child the `defaults` and `all_on` screens of both Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each
-    Preferences sidecar the standing row Sweep, `application_font.point_size` = 9 × the
+    Preferences sidecar the sweep checks, `application_font.point_size` = 9 × the
     factor and `text_size.effective` = the factor; `text_size_value` reads the factor as a
-    percent in both states (review S16 FIX-101); at text factor 2.25 and scale 1.0 each
+    percent in both states; at text factor 2.25 and scale 1.0 each
     `minimum_size_hint` lies within 640 × 312 (the tab bar scrolls and each page scrolls).
     [dark] `--color-scheme dark --scales 1.0` → exit 0, the file set of one scale, and
     every Preferences sidecar reads `color_scheme_requested` `dark` and `color_scheme`
-    `Unknown` (standard row Dark offscreen)."""
+    `Unknown` (the dark check offscreen)."""
     def run(out, *extra, timeout=TIMEOUT_S):
         r = _cli("7_2", out, *extra, "--platform", "offscreen", timeout=timeout)
         return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
@@ -1839,7 +1834,7 @@ def test_cs11_step_7_2_runs(case, tmp_path):
                 found.append("application_font %r" % side["application_font"])
             if side["text_size"]["effective"] != factor:
                 found.append("text_size %r" % side["text_size"])
-            if side["tab"] == "general":  # FIX-101: the slider shows the child's factor
+            if side["tab"] == "general":  # the slider shows the child's factor
                 shown = _entry_72(side, "text_size_value")["text"]
                 if shown != "%d %%" % round(factor * 100):
                     found.append("text_size_value %r" % shown)
@@ -1853,7 +1848,7 @@ def test_cs11_step_7_2_runs(case, tmp_path):
     assert over == {}, over
 
 
-# ---- CS-12: capture step `7_3` (TP-7.3, `[7.3b]`; standard part E; TP-7.1e) ---------------------
+# ---- CS-12: capture step `7_3` (Quotes and Clock pages) -----------------------------------------
 
 TABS_73 = TABS_72 + ("quotes", "clock")
 NEW_73 = ("quotes", "clock")
@@ -1866,7 +1861,7 @@ CONTROLS_73 = {
         "quotes_hpos", "quotes_width", "quotes_vpos", "quotes_authors", "quotes_tags"),
     "clock": CHECKS_73["clock"] + ("clock_font", "clock_date_font"),
 }
-# the `QPushButton` controls of the two pages: page controls for the standing row Fit
+# the `QPushButton` controls of the two pages: page controls for the fit checks
 PAGE_BUTTONS_73 = ("quotes_text_color", "quotes_font", "quotes_bg_color", "clock_font",
                    "clock_date_font")
 VALUE_LABELS_73 = tuple(name + "_value" for name in (
@@ -1879,17 +1874,17 @@ HEADINGS_73 = dict(HEADINGS_72,
                    quotes=("quotes_box", ("label37", "label41", "label43", "label42")),
                    clock=("clock_box", ("label28", "label52")))
 SWATCHES_73 = ("quotes_text_color", "quotes_bg_color")
-# the check boxes of the rig's quote sources (`_prefs.QuoteJumble`): review S18 FIX-118
+# the check boxes of the rig's quote sources (`_prefs.QuoteJumble`)
 QUOTE_SOURCES_73 = ("quote_source_Fixture A", "quote_source_Fixture B",
                     "quote_source_UNIX fortune program")
 STEP_TABS_73 = STEP_TABS_72 + ("quotes_box", "clock_box")
-# review S18 FIX-121: the rows that share their columns
+# the rows that share their columns
 SLIDERS_73 = ("quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos")
 FONT_BUTTONS_73 = ("clock_font", "clock_date_font")
 
 
 def _column_failures(side, tab):
-    """Review S18 FIX-121, from the `geometry` of one Quotes or Clock sidecar: the four
+    """The column rules, from the `geometry` of one Quotes or Clock sidecar: the four
     sliders of `SLIDERS_73` share x and right edge and their `<id>_value` labels share x;
     the two font buttons of `FONT_BUTTONS_73` share x. One line per group that does not."""
     listed = {w["objectName"]: w["geometry"] for w in side["widgets"]}
@@ -1910,7 +1905,7 @@ def _column_failures(side, tab):
 
 def _names_73(scales, suffix="", fit=True):
     """The sorted file names of a `--step 7_3` run over `scales`: those of `7_2` (the four
-    menu screens of `MENUS_72` with them; review S16 FIX-107) and the screens of the Quotes
+    menu screens of `MENUS_72` with them) and the screens of the Quotes
     and Clock pages."""
     states = PREFS_STATES if fit else STATES
     stems = ["preferences_%s_%s_%d%s" % (tab, state, round(scale * 100), suffix)
@@ -1953,13 +1948,13 @@ def _tab_failures_73(side, tab, state):
                             % listed[name]["manifest_id"])
                 for name in VALUE_LABELS_73
                 if name not in listed or listed[name]["manifest_id"] is not None]
-        # review S16 FIX-107: each color swatch is a named push button with a rectangle
+        # each color swatch is a named push button with a rectangle
         out += ["%s: class %r, geometry %r" % (name, listed[name]["class"],
                                                listed[name]["geometry"])
                 for name in SWATCHES_73
                 if name in listed and (listed[name]["class"] != "QPushButton"
                                        or min(listed[name]["geometry"][2:]) < 8)]
-        # review S18 FIX-118: each quote source box carries its hand-row id
+        # each quote source box carries its hand-row id
         sources = [w for w in side["widgets"] if w["objectName"].startswith("quote_source_")]
         if len(sources) != len(QUOTE_SOURCES_73):
             out.append("%d quote source boxes" % len(sources))
@@ -1995,35 +1990,35 @@ def sweep_73(tmp_path_factory):
 @pytest.mark.timeout(520)
 @pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
 def test_cs12_step_7_3(case, sweep_73):
-    """CS-12 (RED-B), on one `--step 7_3` run over the seven sweep scales. The file set is
+    """CS-12, on one `--step 7_3` run over the seven sweep scales. The file set is
     `_names_73`: the files of `7_2` and, per scale, `preferences_quotes_*` and
     `preferences_clock_*` in the three states. [sweep] the `defaults` and `all_on` screens
-    of both pages at each scale: the standing row Sweep, no PNG of one color, `step` `7_3`,
-    `dialog` `preferences`, `tab` `quotes` or `clock`, the top-level keys of 7.1; each
+    of both pages at each scale: the sweep checks, no PNG of one color, `step` `7_3`,
+    `dialog` `preferences`, `tab` `quotes` or `clock`, the top-level keys of step `7_1`; each
     control of `CONTROLS_73` is listed with its `manifest_id`, the four value labels with
     null; no widget entry has `in_viewport` False; `defaults`: each check box of
     `CHECKS_73` unchecked (and the Quotes interval pair disabled); `all_on`: each checked
     (and the pair enabled); `state_values` holds the same. Control: a planted Clock
     `defaults` sidecar with `clock_enabled` checked gives one line. The General and
-    Wallpaper screens of the run pass the standing row Sweep. Review S16 FIX-107: the file
-    set holds the four menu screens of `MENUS_72` per scale, each with the entries of
-    CS-11 and `step` `7_3`; `STEP_TABS["7_3"]` is the four pages; on each of the four tabs
-    `size` equals `requested_size`, each control starts right of the heading above it
-    (`HEADINGS_73`), no item view has a clipped cell (the General rules of CS-11 hold on
-    the General sidecars) and `not_captured` is empty; the two color swatches of
+    Wallpaper screens of the run pass the sweep checks. The file set holds the four menu
+    screens of `MENUS_72` per scale, each with the entries of CS-11 and `step` `7_3`;
+    `STEP_TABS["7_3"]` is the four pages; on each of the four tabs `size` equals
+    `requested_size`, each control starts right of the heading above it (`HEADINGS_73`),
+    no item view has a clipped cell (the General rules of CS-11 hold on the General
+    sidecars) and `not_captured` is empty; the two color swatches of
     `SWATCHES_73` are `QPushButton` entries at least 8 px wide and high, in view (control:
     a planted swatch 0 px wide gives one line); the three `quote_source_<name>` boxes of
-    `QUOTE_SOURCES_73` carry their name as `manifest_id` (review S18 FIX-118; control: a
-    planted null gives one line); review S18 FIX-121, by `_column_failures`: on each Quotes
+    `QUOTE_SOURCES_73` carry their name as `manifest_id` (control: a
+    planted null gives one line); by `_column_failures`: on each Quotes
     sidecar the four sliders share x and right edge and the four value labels share x, on
     each Clock sidecar the two font buttons share x (controls: a planted slider 1 px
     shorter, a value label 1 px to the right, a font button 6 px to the left and a missing
     font button give one line each). [fit] `preferences_quotes_fit`
-    and `preferences_clock_fit` at each scale: the standing row Fit with the five buttons
+    and `preferences_clock_fit` at each scale: the fit checks with the five buttons
     of `PAGE_BUTTONS_73` as page controls; `save`, `status_message` and the `QTabBar` in
     view inside 640 x 312; every page control in view lies inside the page; each
     `QScrollBar` entry names its orientation, none is horizontal, and a page with a control
-    out of view shows its vertical bar (FIX-107, the FIX-97 rules). [focus] the
+    out of view shows its vertical bar (the rules of `_scroll_failures`). [focus] the
     sidecars of the four tabs and three states at 1.0: `focus_index` order equals reading
     order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
     widgets."""
@@ -2045,7 +2040,7 @@ def test_cs12_step_7_3(case, sweep_73):
                   + [entry(name, True) for name in QUOTE_SOURCES_73],
                   "state_values": dict.fromkeys(CHECKS_73["quotes"], False)}
         assert _tab_failures_73(swatch, "quotes", "defaults") == []
-        swatch["widgets"][-1]["manifest_id"] = None  # review S18 FIX-118
+        swatch["widgets"][-1]["manifest_id"] = None  # a quote source box with no id
         assert _tab_failures_73(swatch, "quotes", "defaults") == [
             "quote_source_UNIX fortune program: manifest_id None"]
         swatch["widgets"][-1]["manifest_id"] = QUOTE_SOURCES_73[-1]
@@ -2053,7 +2048,7 @@ def test_cs12_step_7_3(case, sweep_73):
         assert swatch["widgets"][5]["objectName"] == "quotes_text_color"
         assert _tab_failures_73(swatch, "quotes", "defaults") == [
             "quotes_text_color: class 'QPushButton', geometry [0, 0, 0, 20]"]
-        # review S18 FIX-121: controls of the column rules
+        # controls of the column rules
         columns = {"widgets": [{"objectName": name, "geometry": [200, 20 * i, 300, 18]}
                                for i, name in enumerate(SLIDERS_73)]
                    + [{"objectName": name, "geometry": [506, 20 * i, 21, 18]}
@@ -2075,7 +2070,7 @@ def test_cs12_step_7_3(case, sweep_73):
         assert _column_failures({"widgets": fonts["widgets"][:1]}, "clock") == [
             "font button x: {'clock_font': 111}"]
         capture = _module()
-        # the two steps of Step 7; a later step adds its key (S3, TP-8.1 CS-15)
+        # the two Preferences steps of this test; `8_1` adds its own key (CS-15)
         assert {step: capture.STEP_TABS[step] for step in ("7_2", "7_3")} == {
             "7_2": STEP_TABS_72, "7_3": STEP_TABS_73}
         failures = {}
@@ -2092,10 +2087,10 @@ def test_cs12_step_7_3(case, sweep_73):
                     found.append("one color")
                 if side["tab"] in NEW_73:
                     found += _tab_failures_73(side, side["tab"], state)
-                    found += _column_failures(side, side["tab"])  # review S18 FIX-121
+                    found += _column_failures(side, side["tab"])
                 elif side["tab"] == "general":  # `cells_clipped` of `sources` with them
                     found += _general_failures(side, state)
-                # review S16 FIX-107: the size asked for, the indent under each heading,
+                # the size asked for, the indent under each heading,
                 # no clipped cell of an item view, each menu a screen
                 found += _size_failures(side) + _indent_failures(side, side["tab"], HEADINGS_73)
                 found += ["%s: cells_clipped %r" % (w["objectName"], w["cells_clipped"])
@@ -2143,9 +2138,8 @@ def test_cs12_step_7_3(case, sweep_73):
             found += ["%s: %r outside the page %r" % (w["objectName"], w["geometry"], page)
                       for w in controls
                       if w["in_viewport"] and not _inside(w["geometry"], page, slack=1)]
-            # review S16 FIX-107 (FIX-97): each scroll bar names its orientation, none is
-            # horizontal, and a page with a control out of view shows its vertical bar
-            # (review S18 FIX-112: the one rule of every page)
+            # each scroll bar names its orientation, none is horizontal, and a page with a
+            # control out of view shows its vertical bar (the one rule of every page)
             found += _page_bar_failures(side, tab + "_box", controls)
             if found:
                 failures[stem] = found
@@ -2166,15 +2160,15 @@ def test_cs12_step_7_3(case, sweep_73):
 @pytest.mark.timeout(520)
 @pytest.mark.parametrize("case", ["text_sweep", "dark"])
 def test_cs12_step_7_3_runs(case, tmp_path):
-    """CS-12 (RED-B), one run per case. [text_sweep] `--step 7_3 --text-scales 1.5,2.25
+    """CS-12, one run per case. [text_sweep] `--step 7_3 --text-scales 1.5,2.25
     --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the four Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each Quotes
-    and Clock sidecar the standing row Sweep, `application_font.point_size` = 9 × the
-    factor, `text_size.effective` = the factor and the column rules of `_column_failures`
-    (review S18 FIX-121); at text factor 2.25 and scale 1.0 each
+    and Clock sidecar the sweep checks, `application_font.point_size` = 9 × the
+    factor, `text_size.effective` = the factor and the column rules of `_column_failures`;
+    at text factor 2.25 and scale 1.0 each
     `minimum_size_hint` lies within 640 × 312. [dark] `--color-scheme dark --scales 1.0` →
     exit 0, the file set of one scale, and each of the 12 Preferences sidecars reads
-    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (standard row Dark
+    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (the dark check
     offscreen)."""
     def run(out, *extra, timeout=TIMEOUT_S):
         r = _cli("7_3", out, *extra, "--platform", "offscreen", timeout=timeout)
@@ -2198,7 +2192,7 @@ def test_cs12_step_7_3_runs(case, tmp_path):
         count += len(part) - len(ICONS_71) * len(ICON_SIZES_71)
         for stem, (side, png, scale) in sides.items():
             found = _sweep_failures(side, _png_size(png))
-            found += _column_failures(side, side["tab"])  # review S18 FIX-121
+            found += _column_failures(side, side["tab"])
             if side["application_font"]["point_size"] != 9 * factor:
                 found.append("application_font %r" % side["application_font"])
             if side["text_size"]["effective"] != factor:
@@ -2213,8 +2207,8 @@ def test_cs12_step_7_3_runs(case, tmp_path):
     assert over == {}, over
 
 
-# ---- CS-15: capture step `8_1` (TP-8.1, `[8.1b]`; standard part E) ------------------------------
-# Interface (DECLARED, red stage S3): `--step 8_1` is the set of `7_3` and the Slideshow and
+# ---- CS-15: capture step `8_1` (Slideshow and Downloading pages) --------------------------------
+# Interface: `--step 8_1` is the set of `7_3` and the Slideshow and
 # Downloading pages (`tab` `slideshow`, `downloading`; pages `slideshow_box`, `fetch_box`) in
 # the three states; `STEP_TABS["8_1"]` names the six pages; `STEPS` and `DIALOG_STEPS` hold
 # `8_1`. A value label `<id>_value` has a null `manifest_id`.
@@ -2342,7 +2336,7 @@ def sweep_81(tmp_path_factory):
 @pytest.mark.timeout(700)
 @pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
 def test_cs15_step_8_1(case, sweep_81):
-    """CS-15 (RED-B), on one `--step 8_1` run over the seven sweep scales. The file set is
+    """CS-15, on one `--step 8_1` run over the seven sweep scales. The file set is
     `_names_81`: the files of `7_3` and, per scale, `preferences_slideshow_*` and
     `preferences_downloading_*` in the three states. [sweep] controls first: a planted
     Slideshow sidecar passes, one with `slideshow_downloads_enabled` checked in `defaults`
@@ -2350,8 +2344,9 @@ def test_cs15_step_8_1(case, sweep_81):
     line each, a value label with a `manifest_id` gives one line, a Downloading `defaults`
     sidecar with the whitelist box enabled gives one line. `STEPS` and `DIALOG_STEPS` hold
     `8_1` and `STEP_TABS["8_1"]` is the six pages. Then the `defaults` and `all_on`
-    screens of the six pages at each scale: the standing row Sweep, no PNG of one color,
-    `step` `8_1`, `dialog` `preferences`, the top-level keys of 7.1; on the two new pages
+    screens of the six pages at each scale: the sweep checks, no PNG of one color,
+    `step` `8_1`, `dialog` `preferences`, the top-level keys of step `7_1`; on the two new
+    pages
     each control of `CONTROLS_81` is listed with its `manifest_id` and the three value
     labels with null, no entry has `in_viewport` False, the check boxes hold the new
     profile's states in `defaults` and are all checked in `all_on`, `state_values` holds
@@ -2362,7 +2357,7 @@ def test_cs15_step_8_1(case, sweep_81):
     hold (the three Slideshow sliders share x and right edge, their value labels share
     x). The four menu screens of `MENUS_72` are in the file set with `step` `8_1`. [fit]
     `preferences_slideshow_fit` and `preferences_downloading_fit` at each scale: the
-    standing row Fit with the buttons of `PAGE_BUTTONS_81` as page controls; `save`,
+    fit checks with the buttons of `PAGE_BUTTONS_81` as page controls; `save`,
     `status_message` and the `QTabBar` in view inside 640 x 312; every page control in
     view lies inside the page; the scroll bar rules of `_page_bar_failures`. [focus] the
     sidecars of the six tabs and three states at 1.0: `focus_index` order equals reading
@@ -2494,15 +2489,15 @@ def test_cs15_step_8_1(case, sweep_81):
 @pytest.mark.timeout(700)
 @pytest.mark.parametrize("case", ["text_sweep", "dark"])
 def test_cs15_step_8_1_runs(case, tmp_path):
-    """CS-15 (RED-B), one run per case. [text_sweep] `--step 8_1 --text-scales 1.5,2.25
+    """CS-15, one run per case. [text_sweep] `--step 8_1 --text-scales 1.5,2.25
     --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the six Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen; on each
-    Slideshow and Downloading sidecar the standing row Sweep, `application_font.point_size`
+    Slideshow and Downloading sidecar the sweep checks, `application_font.point_size`
     = 9 × the factor, `text_size.effective` = the factor and, on Slideshow, the column
     rules of `_column_failures_81`; at text factor 2.25 and scale 1.0 each
     `minimum_size_hint` lies within 640 × 312. [dark] `--color-scheme dark --scales 1.0` →
     exit 0, the file set of one scale, and each of the 18 Preferences sidecars reads
-    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (standard row Dark
+    `color_scheme_requested` `dark` and `color_scheme` `Unknown` (the dark check
     offscreen)."""
     def run(out, *extra, timeout=TIMEOUT_S):
         r = _cli("8_1", out, *extra, "--platform", "offscreen", timeout=timeout)
@@ -2541,8 +2536,8 @@ def test_cs15_step_8_1_runs(case, tmp_path):
     assert over == {}, over
 
 
-# ---- CS-16: capture step `8_2` (TP-8.2, `[8.2b]`; standard part E) ------------------------------
-# Interface (DECLARED, red stage S7): `--step 8_2` is the set of `8_1` and the Filtering,
+# ---- CS-16: capture step `8_2` (Filtering, Customize, Tips, Changelog, Donate) ------------------
+# Interface: `--step 8_2` is the set of `8_1` and the Filtering,
 # Customize, Tips, Changelog and Donate pages (`tab` `filtering`, `customize`, `tips`,
 # `changelog`, `donate`) in the three states: 51 screens a scale. `STEP_TABS["8_2"]` names
 # the 11 pages; `STEPS` and `DIALOG_STEPS` hold `8_2`. The `all_on` rig: the platform
@@ -2596,12 +2591,12 @@ HEADINGS_82 = dict(HEADINGS_81,
                    filtering=("filtering_box", ("label8", "label13", "label36", "label32",
                                                 "label68")),
                    customize=("customize_box", ("label66", "label69", "label10")),
-                   donate=("donate_box", ("label30",)))  # review S13 F8-35 (`.ui:4297`)
+                   donate=("donate_box", ("label30",)))  # Donate heading (`.ui:4297`)
 CAPABILITY_KEYS_82 = {"lock_screen", "slideshow"}
 
 
 def _caps_failures(side):
-    """Review S13 F8-38 on one Preferences sidecar: `capabilities` holds the two booleans of
+    """The capabilities check on one Preferences sidecar: `capabilities` holds the two booleans of
     the rig's platform, and `change_lock_screen_box` is listed exactly when `lock_screen`
     is true and the sidecar is a Customize one."""
     caps = side.get("capabilities")
@@ -2616,7 +2611,7 @@ def _caps_failures(side):
 
 
 def _tab_view_failures(side):
-    """Review S13 F8-36 on one Preferences sidecar: `current_tab_rect` lies inside the part
+    """The current-tab check on one Preferences sidecar: `current_tab_rect` lies inside the part
     of the `QTabBar` entry that the rectangles of `tab_scroll_buttons` leave free. A
     button in the left half of the bar moves the start of that span, one in the right half
     its end (Qt `qtabbar.cpp:594-650`, `normalizedScrollRect`)."""
@@ -2721,7 +2716,7 @@ def sweep_82(tmp_path_factory):
 @pytest.mark.timeout(1000)
 @pytest.mark.parametrize("case", ["sweep", "fit", "focus"])
 def test_cs16_step_8_2(case, sweep_82):
-    """CS-16 (RED-B), on one `--step 8_2` run over the seven sweep scales. The file set is
+    """CS-16, on one `--step 8_2` run over the seven sweep scales. The file set is
     `_names_82`: 51 screens a scale, the files of `8_1` and `preferences_<tab>_*` for the
     five tabs of `NEW_82` in the three states. [sweep] controls first: a planted Filtering
     sidecar passes in both states, one with `min_size` enabled in `defaults` gives one
@@ -2729,9 +2724,9 @@ def test_cs16_step_8_2(case, sweep_82):
     `change_lock_screen_box` gives one line, an `all_on` one that lists `copyto_faq_link`
     gives one line, and one whose `icon_chooser_browse` has a `manifest_id` gives one
     line. `STEPS` and `DIALOG_STEPS` hold `8_2` and `STEP_TABS["8_2"]` is the 11 pages.
-    Then the `defaults` and `all_on` screens of the 11 pages at each scale: the standing
-    row Sweep, no PNG of one color, `step` `8_2`, `dialog` `preferences`, the top-level
-    keys of 7.1; on the five new pages each control of `_controls_82` is listed with its
+    Then the `defaults` and `all_on` screens of the 11 pages at each scale: the sweep
+    checks, no PNG of one color, `step` `8_2`, `dialog` `preferences`, the top-level
+    keys of step `7_1`; on the five new pages each control of `_controls_82` is listed with its
     `manifest_id` (`icon_chooser_browse` with null), no entry has `in_viewport` False, the
     check boxes hold the new profile's states in `defaults` and are all checked in
     `all_on`, `state_values` holds the same, and each control of `FOLLOW_82` is disabled
@@ -2742,16 +2737,16 @@ def test_cs16_step_8_2(case, sweep_82):
     checked in `all_on` alone. On every page `size` equals `requested_size`, no item view
     has a clipped cell, `not_captured` is empty and the column rules of
     `_column_failures_81` hold; on the pages of `HEADINGS_82` each control starts right
-    of the heading above it (Donate under `label30`, review S13 F8-35); each sidecar
+    of the heading above it (Donate under `label30`); each sidecar
     holds `capabilities` with the booleans `lock_screen` and `slideshow`, and
     `change_lock_screen_box` is listed exactly when `lock_screen` is true on a Customize
-    sidecar (`_caps_failures`, F8-38, after its planted sidecars). The four menu screens
+    sidecar (`_caps_failures`, after its planted sidecars). The four menu screens
     of `MENUS_72` are in the file set with `step` `8_2`. [fit] `preferences_<tab>_fit` of
-    the five new tabs at each scale: the standing row Fit with the buttons of
+    the five new tabs at each scale: the fit checks with the buttons of
     `PAGE_BUTTONS_82` as page controls; `save`, `status_message` and the `QTabBar` in view
     inside 640 x 312; every page control in view lies inside the page; the scroll bar
     rules of `_page_bar_failures`; `current_tab_rect` lies between the rectangles of
-    `tab_scroll_buttons` (`_tab_view_failures`, F8-36, after its planted sidecars). [focus] the
+    `tab_scroll_buttons` (`_tab_view_failures`, after its planted sidecars). [focus] the
     sidecars of the 11 tabs and three states at 1.0: `focus_index` order equals reading
     order; no `defaults` or `all_on` sidecar skips a pair; each numbers at least two
     widgets."""
@@ -2790,7 +2785,7 @@ def test_cs16_step_8_2(case, sweep_82):
         named["icon_chooser_browse"]["manifest_id"] = "icon_chooser_browse"
         assert _tab_failures_82(side, "customize", "all_on") == [
             "icon_chooser_browse: manifest_id 'icon_chooser_browse'"]
-        # review S13 F8-38: the planted sidecars of the `capabilities` rule
+        # the planted sidecars of the `capabilities` rule
         for tab, state, lock in (("customize", "all_on", True), ("customize", "defaults", False),
                                  ("filtering", "all_on", True)):
             side = dict(planted(tab, state), tab=tab,
@@ -2856,7 +2851,7 @@ def test_cs16_step_8_2(case, sweep_82):
         assert failures == {}, failures
         return
     if case == "fit":
-        # review S13 F8-36: the planted sidecars of the current-tab rule. The bar is at
+        # the planted sidecars of the current-tab rule. The bar is at
         # x 9, 622 wide; its two scroll buttons are at its right end, or one at each end
         def tabbed(rect, buttons=([600, 12, 16, 24], [616, 12, 15, 24])):
             return {"widgets": [{"class": "QTabBar", "geometry": [9, 9, 622, 30]}],
@@ -2919,15 +2914,15 @@ def test_cs16_step_8_2(case, sweep_82):
 @pytest.mark.timeout(1000)
 @pytest.mark.parametrize("case", ["text_sweep", "dark"])
 def test_cs16_step_8_2_runs(case, tmp_path):
-    """CS-16 (RED-B), one run per case. [text_sweep] `--step 8_2 --text-scales 1.5,2.25
+    """CS-16, one run per case. [text_sweep] `--step 8_2 --text-scales 1.5,2.25
     --scales 1.0,3.0` → exit 0; the `defaults` and `all_on` screens of the 11 Preferences
     tabs and of `7_1`, named with `_t150` and `_t225`, and no `fit` screen (34 screens a
-    scale and factor); on each sidecar of the five new tabs the standing row Sweep,
+    scale and factor); on each sidecar of the five new tabs the sweep checks,
     `application_font.point_size` = 9 × the factor and `text_size.effective` = the
     factor; at text factor 2.25 and scale 1.0 each `minimum_size_hint` lies within 640 ×
     312. [dark] `--color-scheme dark --scales 1.0` → exit 0, the file set of one scale,
     and each of the 33 Preferences sidecars reads `color_scheme_requested` `dark` and
-    `color_scheme` `Unknown` (standard row Dark offscreen)."""
+    `color_scheme` `Unknown` (the dark check offscreen)."""
     def run(out, *extra, timeout=TIMEOUT_S):
         r = _cli("8_2", out, *extra, "--platform", "offscreen", timeout=timeout)
         return r, ({p.name: p for p in sorted(out.iterdir())} if out.is_dir() else {})
@@ -2964,7 +2959,7 @@ def test_cs16_step_8_2_runs(case, tmp_path):
     assert over == {}, over
 
 
-# ---- CS-17 (TP-8.3 `[8.3b]`; standard parts E, F) ----------------------------------------------
+# ---- CS-17 (capture step `8_3`, thumbnail strip) -----------------------------------------------
 
 POSITIONS_83 = ("bottom", "top", "left", "right")
 # (kind, position) of the thumbnail screens of one scale, each in `defaults` and `all_on`
@@ -2977,11 +2972,11 @@ THUMB_FILES_83 = tuple("capture-thumb-%02d.png" % i for i in range(12))
 MISSING_83 = 5  # the fixture file that is not on disk: a row of size 0
 ACTIVE_83 = 1  # `all_on`: the mark on row 2
 THUMB_KEYS_83 = {"kind", "position", "breadth", "screen", "rows", "scroll", "geometry",
-                 "title"}  # `title`: review S19 F8-58 (D3 thumbnail A3)
+                 "title"}  # `title`: the window title of the kind
 ROW_KEYS_83 = {"file", "geometry", "pixmap_size", "active", "in_viewport"}
 CHECKED_83 = {"position": ["Bottom"], "size": ["120"], "limit": ["200"]}
 VIEWPORT_83 = "qt_scrollarea_viewport"  # the `widgets` entry of the list view's viewport
-# review S19 F8-60 (D3 tray A6): `tray_main` in the two other one-window states
+# `tray_main` in the two other one-window states
 TRAY_KINDS_83 = ("selector", "downloads")
 
 
@@ -3012,8 +3007,8 @@ def _names_83(scales, suffix="", fit=True, windows=True):
 
 
 def _strip_failures(side, state):
-    """Standard part F, A1, A3 and A4, and the strip fit rule on one thumbnail sidecar.
-    Review S19 F8-58: the title is the one of the kind, and a decoded row lies inside the
+    """The strip rules (rows, window placement, mark, scroll bar) and the strip fit rule on
+    one thumbnail sidecar. The title is the one of the kind, and a decoded row lies inside the
     viewport across the strip, the viewport read from its `widgets` entry."""
     from tests.qt import _thumbs
 
@@ -3082,7 +3077,7 @@ def _strip_failures(side, state):
 
 
 def _seam_failures(png, side):
-    """Standard part F, A1, the seam rule (review S19 F8-59; D3 thumbnail A1 seam): no
+    """The seam rule of the thumbnail strip: no
     device pixel line across the strip between the first and the last painted line of the
     image holds the palette's `Base` color alone. A line is read over the viewport's
     extent across the strip; seven probes come before the full read."""
@@ -3193,7 +3188,7 @@ def _menu_rows(side):
 @pytest.mark.timeout(1300)
 @pytest.mark.parametrize("case", ["sweep", "fit", "menu", "tray_states"])
 def test_cs17_step_8_3(case, sweep_83, tmp_path):
-    """CS-17 (RED-B), on one `--step 8_3` run over the seven sweep scales. The file set is
+    """CS-17, on one `--step 8_3` run over the seven sweep scales. The file set is
     `_names_83`. [sweep] controls first: a planted sidecar passes `_strip_failures` at
     each position in both states; one with two active rows, one whose window is 10 px off
     its edge and one whose missing file has a pixmap give one line each. `STEPS` holds
@@ -3210,12 +3205,12 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
     top-level labels for the captured file, the three option submenus their values with
     one checked entry (Bottom, 120, 200), `rating` the five star rows, Unrated and
     Rejected. [tray_states] `tests/qt/tray_expected_states.json` holds the state
-    `thumbs_history` (review S13 F8-44) with History visible and checked and Wallpaper
+    `thumbs_history` with History visible and checked and Wallpaper
     Selector and Recent Downloads visible and unchecked, and no state `thumbs_on`; the
     `tray_main_thumbs_history` and `tray_image_thumbs_history` sidecars equal the
     table's visible rows of that state (label, enabled, checked) in spec order at each
     scale, and `tray_rating_thumbs_history` lists the rating rows.
-    Review S19 (`[8.3] fix 3`): [sweep] and [fit] read the sidecar `title` and hold each
+    [sweep] and [fit] also read the sidecar `title` and hold each
     decoded row inside the viewport entry of `widgets` across the strip, and run the seam
     rule `_seam_failures` on each strip image; [sweep] holds five more planted controls (a
     viewport 12 px short, a wrong title, no viewport entry, a `Base` line on a planted
@@ -3238,8 +3233,8 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
         side = _planted_83()
         side["rows"][MISSING_83]["pixmap_size"] = [100, 120]
         assert len(_strip_failures(side, "defaults")) == 1
-        # review S19 F8-58: a viewport 12 px short across the strip (the scroll bar inside
-        # the breadth, D3 thumbnail A1) gives one line for each decoded row; a wrong title
+        # a viewport 12 px short across the strip (the scroll bar inside
+        # the breadth) gives one line for each decoded row; a wrong title
         # one line; a sidecar with no viewport entry one line
         side = _planted_83()
         side["widgets"][0]["geometry"][3] -= 12
@@ -3252,7 +3247,7 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
         side = _planted_83()
         side["widgets"] = []
         assert _strip_failures(side, "defaults") == ["0 viewport entries"]
-        # review S19 F8-59: the seam rule on a planted image, one `Base` line between two
+        # the seam rule on a planted image, one `Base` line between two
         # painted spans; `Base` lines before the first and after the last painted line pass
         from PySide6.QtGui import QColor, QImage
 
@@ -3271,9 +3266,8 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
             "1 base-color lines across the strip, first at 571"]
         capture = _module()
         assert "8_3" in capture.STEPS, capture.STEPS
-        # review S19 F8-61 (ER-8 section 3 "Named run" Found 1; known-bad `preview_live`): a
-        # pending preview handle or a thumbnail window after a Preferences screen is a
-        # failure line of the child
+        # known-bad `preview_live`: a pending preview handle or a thumbnail window after a
+        # Preferences screen is a failure line of the child
         import types
 
         def planted_rig(handle, windows):
@@ -3339,8 +3333,7 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
             values = side["state_values"]
             if state == "main":
                 # the captured file's operation is `both`, the one that shows the copy and
-                # the move entry; `_thumbs.expected` holds the tray's label rule (review
-                # S19 F8-62)
+                # the move entry; `_thumbs.expected` holds the tray's label rule
                 assert values["favorites"] == "both", (stem, values)
                 want = [label for path, label, kind in _thumbs.expected(
                     spec, values["file"], origin=values.get("origin"),
@@ -3357,10 +3350,10 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
         return
     spec = _load(HERE / "indicator_menu_spec.json")
     table = _load(HERE / "tray_expected_states.json")
-    # review S13 F8-44: one window exists, so one kind is checked (`ThumbsManager.py:479-480`)
+    # one window exists, so one kind is checked (`ThumbsManager.py:479-480`)
     assert "thumbs_history" in table["states"], sorted(table["states"])
     assert "thumbs_on" not in table["states"]
-    # review S19 F8-60 (D3 tray A6): the two other one-window states, each with its one
+    # the two other one-window states, each with its one
     # entry checked, on `tray_main`
     by_state = {}
     for name in ("history",) + TRAY_KINDS_83:
@@ -3395,7 +3388,7 @@ def test_cs17_step_8_3(case, sweep_83, tmp_path):
 @pytest.mark.timeout(1000)
 @pytest.mark.parametrize("case", ["text_sweep", "dark"])
 def test_cs17_step_8_3_runs(case, tmp_path):
-    """CS-17 (RED-B), one run per case. [text_sweep] `--step 8_3 --text-scales 1.5,2.25
+    """CS-17, one run per case. [text_sweep] `--step 8_3 --text-scales 1.5,2.25
     --scales 1.0,3.0` → exit 0; the text set of `8_2` and, named with `_t150` and `_t225`,
     the five menu screens and the three tray screens of `thumbs_history`, with no thumbnail
     screen (the strip holds no text); each of them passes the menu sweep rules with
