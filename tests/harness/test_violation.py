@@ -1,4 +1,4 @@
-"""H-05, H-06: violations escape upstream's broad excepts (TP-1.2 rules 1, 2)."""
+"""Violations escape upstream's broad excepts."""
 
 import re
 
@@ -8,7 +8,7 @@ from tests.harness._support import PLUGIN, harness, pytester_env
 
 
 def test_escapes_except_exception(expect_violation):
-    """H-05: NetworkBlocked is not an Exception."""
+    """NetworkBlocked is not an Exception."""
     violations = harness("violations")
     assert issubclass(violations.HarnessViolation, BaseException)
     assert not issubclass(violations.NetworkBlocked, Exception)
@@ -71,7 +71,7 @@ def _line(out, outcome, name):
 
 @pytest.mark.parametrize("case", CASES)
 def test_swallowed_violation_fails(pytester, monkeypatch, case):
-    """H-06: a violation upstream swallowed fails its test in setup, call or teardown."""
+    """A violation upstream swallowed fails its test in setup, call or teardown."""
     pytester_env(monkeypatch)
     pytester.makepyfile(test_inner=_INNER_SWALLOW)
     r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA", "-vv")

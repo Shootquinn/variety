@@ -1,8 +1,7 @@
-r"""AS-01..AS-04, ER-02: Windows autostart (TP-5.2, `[5.2a]`; gameplan 5.2; FC-5; Step 5 open
-P-4, S1 ruling).
+r"""AS-01..AS-04, ER-02: Windows autostart.
 
-Interface fixed by this red stage (`variety/platform/windows/autostart.py`; rule 11, by
-attribute):
+Interface (`variety/platform/windows/autostart.py`; module calls by attribute, so a fake can
+replace them):
 - `autostart.winreg`: the module's `winreg`; every call is `winreg.<name>`. The Run key
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`RUN_KEY`) is opened with
   `winreg.OpenKey` / `OpenKeyEx` / `CreateKey` / `CreateKeyEx` on `winreg.HKEY_CURRENT_USER`;
@@ -157,7 +156,7 @@ def test_as01_value_name(case, rig):
 @pytest.mark.parametrize("case", ["source_pythonw", "source_no_pythonw", "frozen", "frozen_cli",
                                   "profile"])
 def test_as02_data_string(case, rig):
-    """AS-02 (P-4; REBIND TP-9.1b, D9-3): [source_pythonw] `"C:\\v\\Scripts\\pythonw.exe" -m
+    """AS-02: [source_pythonw] `"C:\\v\\Scripts\\pythonw.exe" -m
     variety`; [source_no_pythonw] `"C:\\v\\Scripts\\python.exe" -m variety`; [frozen]
     `C:\\Program Files\\Variety\\variety.exe` frozen → `"C:\\Program Files\\Variety\\Variety.exe"`;
     [frozen_cli] `...\\variety-cli.exe` frozen → the same `Variety.exe` data; [profile]
@@ -186,7 +185,7 @@ def test_as02_data_string(case, rig):
 
 
 def test_as01_no_sid(rig, monkeypatch):
-    """AS-01 [no_sid] (S21 3; W2-SE1 N-5): `instance.user_sid` raising `OSError` → the
+    """AS-01 [no_sid]: `instance.user_sid` raising `OSError` → the
     named-profile value `Variety-<profile_id(profile)>` is written."""
     from variety.platform.windows import instance
 
@@ -202,8 +201,8 @@ def test_as01_no_sid(rig, monkeypatch):
 
 
 def test_as02_relative_profile(rig, monkeypatch, tmp_path):
-    """AS-02 [relative] (S21 3; W2-SE1 N-4): profile `.\\p` with the working directory at
-    `tmp_path` (the plan's `C:\\w`; a real chdir needs an existing folder) → suffix
+    """AS-02 [relative]: profile `.\\p` with the working directory at
+    `tmp_path` (a real chdir needs an existing folder) → suffix
     ` --profile "<tmp_path>\\p"`."""
     p, fake, _set_exe = rig
     monkeypatch.chdir(tmp_path)
@@ -216,9 +215,9 @@ def test_as02_relative_profile(rig, monkeypatch, tmp_path):
 
 
 def test_as03_length_limit(rig):
-    """AS-03 (FC-5): frozen data of 261 characters → `RunValueTooLong` naming 261, no
+    """AS-03: frozen data of 261 characters → `RunValueTooLong` naming 261, no
     `SetValueEx`; 260 → written. The length sits in the folder name: the frozen data names
-    `<dirname(sys.executable)>\\Variety.exe` (AS-02 REBIND, TP-9.1b)."""
+    `<dirname(sys.executable)>\\Variety.exe` (AS-02)."""
     p, fake, set_exe = rig
     autostart = _autostart()
     # quoted: 2 + len("C:\\") 3 + 244 + len("\\Variety.exe") 12 = 261
@@ -240,8 +239,8 @@ def test_as03_length_limit(rig):
 def test_as04_get_set(case, rig, caplog):
     """AS-04: [get_absent] FileNotFoundError → False; [get_present] → True; [get_error]
     PermissionError → False and a WARNING; [toggle_same] enabled and present → no write
-    (gameplan zero); [disable] present, `set_autostart(False)` → `DeleteValue(key, name)` once
-    (gameplan known-bad: presence after disable)."""
+    (zero); [disable] present, `set_autostart(False)` → `DeleteValue(key, name)` once
+    (known-bad: presence after disable)."""
     p, fake, _set_exe = rig
     if case == "get_absent":
         assert p.get_autostart(DEFAULT) is False
@@ -271,7 +270,7 @@ ER02_MEMBERS = ("get_autostart", "set_autostart", "open_path", "open_url", "edit
 
 
 def test_er02_raises_lines():
-    """ER-02 (ERR-1): `base.py` docstrings of the six shell members each hold a line starting
+    """ER-02: `base.py` docstrings of the six shell members each hold a line starting
     `Raises` or `Never raises`."""
     tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))
     docs = {n.name: ast.get_docstring(n) or "" for n in ast.walk(tree)

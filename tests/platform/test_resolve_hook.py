@@ -1,4 +1,4 @@
-"""RH-01: hook resolution edge cases (TP-5.3, `[5.3]`; RH-2, S12r N-1, S1 ruling; S12 FIX-11).
+"""RH-01: hook resolution edge cases.
 Base `resolve_hook`, run on FakePlatform."""
 
 import logging
@@ -11,7 +11,7 @@ def test_rh01_resolve_hook(case, tmp_path, monkeypatch, caplog):
     """RH-01: cwd = a `tmp_path` holding a file named `.bat`: [empty] `script=""` → None;
     [blank] `script="  "` → None (no working-directory search); [two] `<tmp>\\s\\set_wallpaper.bat`
     and `.ps1` present, `script=<tmp>\\s\\set_wallpaper` → the `.bat` path and one WARNING
-    naming both files (gameplan 5.3 known-bad)."""
+    naming both files (known-bad)."""
     from variety.platform.fake import FakePlatform
 
     (tmp_path / ".bat").write_text("@echo off\n", encoding="utf-8")

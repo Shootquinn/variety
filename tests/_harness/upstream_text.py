@@ -1,9 +1,9 @@
-"""Upstream text (plan harness rule 24; TP-8.4 "Text readers"; from `[8.4a]`).
+"""Upstream text of files the GTK removal deleted, read from the `characterization-dr2` tag.
 
 `text(path)` returns the text of `git show characterization-dr2:<path>`, `path` relative to
 the clone with forward slashes, cached for the process. A test or script that reads a file
 of the GTK removal list (`tests/checks/gtk_removal_list.txt`) as text reads it here: the
-files leave the working tree at `[8.4b]`, and the tag keeps them. The helper serves one
+files are gone from the working tree, and the tag keeps them. The helper serves one
 revision, the tag. Line ends are returned as `\\n` (`variety/FolderChooser.py` is stored
 with CRLF), as `Path.read_text` returns them.
 

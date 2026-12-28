@@ -1,14 +1,14 @@
-r"""Host-roots layer (phase 2 plan harness rule 15; S8b FIX-6; GS-10).
+r"""Host-roots layer (GS-10).
 
 One audit hook that blocks a write under the host's Variety roots: `<LOCALAPPDATA>\variety`,
 `<APPDATA>\variety`, `<APPDATA>\variety-profiles`, computed from the environment at
 `install()`, matched by `os.path.normcase` with a separator boundary (so
-`<LOCALAPPDATA>\variety-test`, the Step 4 wrapper's snapshot folder, is outside). Events:
+`<LOCALAPPDATA>\variety-test`, the desktop-state wrapper's snapshot folder, is outside). Events:
 `open` with write intent (mode holding `w`, `a`, `x` or `+`, or flags with `O_WRONLY`,
 `O_RDWR`, `O_CREAT`), `os.mkdir`, `os.rename` / `os.replace` (either path), `os.remove`,
 `os.rmdir`. A hit logs violation kind `live` and raises `LiveBlocked` before the call runs. Never
 lifted: the plugin installs it at configure, `tests/_harness/child.py` in every child after the
-network layers. Common cause (S9 correction 1): a CORE row reaching a real backend body with a
+network layers. Common cause: a CORE row reaching a real backend body with a
 durable file side effect.
 """
 

@@ -1,4 +1,4 @@
-"""H-10, H-11: pytest.ini / conftest settings; strict xfail on unittest items."""
+"""pytest.ini / conftest settings; strict xfail on unittest items."""
 
 import configparser
 import os
@@ -9,8 +9,8 @@ import pytest
 from tests.harness._support import CLONE, PLUGIN, harness, pytester_env
 
 # Markers that are not upstream classes. The class markers come from
-# class_map.CLASSES ("offline" applies no marker), so dropping a class (2.4:
-# gi_real) is one edit there (SE F-1).
+# class_map.CLASSES ("offline" applies no marker), so dropping a class (such as
+# gi_real) is one edit there.
 FIXED_MARKERS = {"live_windows", "live_irreversible", "qt", "characterization"}
 
 
@@ -28,7 +28,7 @@ def _registered_markers(pytestconfig):
 
 
 def _ini_markers():
-    """The `markers` key of pytest.ini, read without pytest (S5 FIX-6a)."""
+    """The `markers` key of pytest.ini, read without pytest."""
     ini = CLONE / "pytest.ini"
     assert ini.is_file(), "pytest.ini missing"
     cp = configparser.ConfigParser()
@@ -83,7 +83,7 @@ def _python_files(pytestconfig, pytester):
          "python_files_Test"],
 )
 def test_config(pytestconfig, pytester, monkeypatch, check):
-    """H-10."""
+    """One pytest.ini or conftest setting per case."""
     pytester_env(monkeypatch)
     check(pytestconfig, pytester)
 
@@ -112,9 +112,9 @@ _INNER_MAP = (
 @pytest.mark.parametrize(
     "case", ["xpass_strict_fails", "violation_raise_xfails"])
 def test_strict_xfail_unittest(pytester, monkeypatch, case):
-    """H-11: map-applied strict xfail works on unittest.TestCase items (`posix_path` since TP-2.4b).
+    """Map-applied strict xfail works on unittest.TestCase items (class `posix_path`).
 
-    --rootdir pins node ids to `tests/TestFake.py::...` (S5 FIX-6b): without
+    --rootdir pins node ids to `tests/TestFake.py::...`: without
     it the rootdir is the common ancestor `tests/` and the map lookup misses.
     """
     pytester_env(monkeypatch)

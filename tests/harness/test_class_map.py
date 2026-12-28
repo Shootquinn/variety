@@ -1,4 +1,4 @@
-"""H-12: every upstream test has exactly one class (ruling f).
+"""Every upstream test has exactly one class.
 
 check_class_map(rows, collected_ids) -> list of error strings; rows are dicts
 with keys nodeid, class, evidence (tests/upstream_classes.csv).

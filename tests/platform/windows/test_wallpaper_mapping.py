@@ -1,6 +1,6 @@
-r"""WM-01..WM-08, BO-01, BO-02: Windows wallpaper backend, mocked (TP-4.1b, `[4.1b1]`).
+r"""WM-01..WM-08, BO-01, BO-02: Windows wallpaper backend, mocked.
 
-Interface fixed by this red stage (`variety/platform/windows/wallpaper.py`, `_win32.py`,
+Interface under test (`variety/platform/windows/wallpaper.py`, `_win32.py`,
 `backend.py`):
 - `WindowsPlatform()._apply_wallpaper(path, mode)`: `p = normpath(abspath(path))`; mode `os`
   writes no registry value; other modes open `HKEY_CURRENT_USER\Control Panel\Desktop`
@@ -12,11 +12,11 @@ Interface fixed by this red stage (`variety/platform/windows/wallpaper.py`, `_wi
 - `WindowsPlatform()._read_wallpaper()`: `SystemParametersInfoW(0x0073, 260, buf, 0)` with
   `buf` a 260-wide `ctypes.c_wchar` array; the string, or None when empty or on a 0 return
   (one WARNING under `variety`).
-- `winreg` and `_win32.user32` are read by attribute at call time (harness rule 11); the
+- `winreg` and `_win32.user32` are read by attribute at call time; the
   fakes here replace them with monkeypatch, which also replaces the desktop guard's patch.
 
 Expected registry values come from `tests/fixtures/win_style_values.json` (WM-08 checks the
-table; sources: survey §6, Learn "Theme File Format", FC-1, FC-2, MEASURED probe 3b).
+table; sources: Learn "Theme File Format" and the Settings > Background > Span reading).
 """
 
 import ast
@@ -126,10 +126,10 @@ def _writes(rec):
 
 @pytest.mark.parametrize("mode", STYLE_MODES)
 def test_wm01_mapping_per_mode(mode, fakes):
-    """WM-01 (RED-B; DR-4; survey §6; FC-1, FC-2, FC-29): style then tile as REG_SZ from the
+    """WM-01: style then tile as REG_SZ from the
     JSON table under HKCU\\Control Panel\\Desktop opened for KEY_SET_VALUE, then one SPI set
     with the normalized absolute path and SPIF_UPDATEINIFILE | SPIF_SENDCHANGE; one CloseKey
-    after the TileWallpaper write (S8 FIX-4: a leaked HKCU handle per change otherwise)."""
+    after the TileWallpaper write (without it each change leaks an HKCU handle)."""
     rec, _ = fakes
     entry = _styles()[mode]
     _platform()._apply_wallpaper("C:/wp/a.jpg", mode)
@@ -148,7 +148,7 @@ def test_wm01_mapping_per_mode(mode, fakes):
 
 
 def test_wm02_mode_os_writes_no_registry(fakes):
-    """WM-02 (RED-B; zero for the registry layer): mode `os` → no registry call, one SPI set."""
+    """WM-02 (zero for the registry layer): mode `os` → no registry call, one SPI set."""
     rec, _ = fakes
     _platform()._apply_wallpaper("C:/wp/a.jpg", "os")
     assert [r for r in rec if r[0] != "SPI"] == [], rec
@@ -159,7 +159,7 @@ def test_wm02_mode_os_writes_no_registry(fakes):
 
 
 def test_wm04_spi_set_failure_raises(fakes):
-    """WM-04 (RED-B; Learn SPI: "returns TRUE unless there is an error"): SPI returns 0 with
+    """WM-04 (Learn SPI: "returns TRUE unless there is an error"): SPI returns 0 with
     last error 2 → OSError naming the path with winerror 2; both style writes recorded first."""
     rec, user32 = fakes
     user32.set_ret, user32.last_error = 0, 2
@@ -175,7 +175,7 @@ def test_wm04_spi_set_failure_raises(fakes):
 
 @pytest.mark.parametrize("case", ["path", "empty", "fail"])
 def test_wm06_read(case, fakes, caplog):
-    """WM-06 (RED-B; DR-5; FC §3.1): [path] buffer filled, return 1 → the string; [empty]
+    """WM-06: [path] buffer filled, return 1 → the string; [empty]
     return 1, empty buffer → None; [fail] return 0 → None and one WARNING. Each call is
     SPI(0x0073, 260, <260-wide c_wchar buffer>, 0); no registry call."""
     rec, user32 = fakes
@@ -199,7 +199,7 @@ def test_wm06_read(case, fakes, caplog):
 
 
 def test_wm08_style_table_integrity():
-    """WM-08 (RED-B; A.10.2; FC-1; S12r FC4-4): keys == MODES − {os}; each entry has style,
+    """WM-08: keys == MODES − {os}; each entry has style,
     tile, type REG_SZ and a non-empty source; spanned carries status measured, a source naming
     the Settings path it was read from, and a source quoting `WallpaperStyle '<style>'` for its
     own style (a reverted or mistyped entry fails)."""
@@ -248,11 +248,11 @@ def _is_super_return(fn):
 
 
 def test_bo01_precedence_overrides():
-    """BO-01 (RED-B; Design Notes, Hook precedence; W2-SE2 F-4): set_wallpaper,
+    """BO-01 (hook precedence): set_wallpaper,
     get_wallpaper, set_lock_screen, resolve_hook are each `return super().<name>(<same
     arguments>)`, so the base bodies run. The skeleton resolve_hook is replaced by a
     super-return: `Platform.resolve_hook` is abstract, so deleting the override leaves
-    WindowsPlatform uninstantiable (ER-4 §1b S9 correction 1; S10 rules)."""
+    WindowsPlatform uninstantiable."""
     methods = {n.name: n for n in _windows_class_ast().body if isinstance(n, ast.FunctionDef)}
     bad = [name for name in ("set_wallpaper", "get_wallpaper", "set_lock_screen", "resolve_hook")
            if name not in methods or not _is_super_return(methods[name])]
@@ -261,7 +261,7 @@ def test_bo01_precedence_overrides():
 
 @pytest.mark.parametrize("case", ["hook_handled", "no_hook"])
 def test_bo02_base_rule_through_overrides(case, tmp_path):
-    """BO-02 (RED-B: the skeleton raises; gameplan 4.1 "fake hook runner"): run_hook and
+    """BO-02 (fake hook runner): run_hook and
     _apply_wallpaper patched on the instance. [hook_handled] script `<tmp>\\h.bat` exists,
     run_hook → HookResult(3, "", False) → no apply; [no_hook] script `<tmp>\\none` absent →
     _apply_wallpaper once, run_hook never."""

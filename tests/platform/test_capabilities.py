@@ -1,16 +1,15 @@
-"""CP-01: Windows capabilities (TP-4.1b, `[4.1b2]`; TP-4.3 row (a); W2-SE F-5).
+"""CP-01, CP-02, HS-01..HS-03: Windows capabilities and the hidden lock-screen path.
 
-`WindowsPlatform().capabilities()`: no lock screen (4.3 hide path, Quinn 2026-12-09 [Q-7]
-declined), no slideshow, no fortune; trash True from `[5.2b]` (TP-5.2 zero: case body change).
+`WindowsPlatform().capabilities()`: no lock screen (Windows has no lock-screen backend;
+the option is hidden), slideshow and fortune only when their tools are found, trash True.
 """
 
 import pytest
 
 
 def test_cp01_windows_capabilities_all_false():
-    """CP-01 (RED-B at 4.1b: the skeleton raised NotImplementedError; red again at the 5.2
-    red stage until `[5.2b]` sets trash True). TP-6.1a: `tool_path` patched to None on the
-    instance, so the value does not depend on the host PATH."""
+    """CP-01: `tool_path` patched to None on the instance, so the value does not depend on
+    the host PATH; lock_screen, slideshow and fortune False, trash True."""
     from variety.platform.base import Capabilities
     from variety.platform.windows import WindowsPlatform
 
@@ -22,8 +21,8 @@ def test_cp01_windows_capabilities_all_false():
 
 @pytest.mark.parametrize("case", ["present", "absent", "raises"])
 def test_cp02_capabilities_computed(case):
-    """CP-02 (CAP-1; TP-6.1a): `tool_path` patched on the instance. [present] (RED-B: constant
-    False at `backend.py:106-107`) `variety-slideshow` and `fortune` found → slideshow True,
+    """CP-02: `tool_path` patched on the instance. [present]
+    `variety-slideshow` and `fortune` found → slideshow True,
     fortune True; [absent] (invariant) → both False; [raises] (invariant) `tool_path` raising
     RuntimeError → both False, no raise ("`capabilities()` never raises"). lock_screen False and
     trash True in every case."""
@@ -44,11 +43,11 @@ def test_cp02_capabilities_computed(case):
     assert p.capabilities() == Capabilities(
         lock_screen=False, slideshow=found, fortune=found, trash=True), asked
     if case == "present":
-        # S4 FIX-3: the stub answers any name, so the names asked are pinned.
+        # The stub answers any name, so the names asked are pinned.
         assert sorted(asked) == ["fortune", "variety-slideshow"], asked
 
 
-# ---------------------------------------------------------------- HS-01..HS-03 (TP-4.3)
+# ---------------------------------------------------------------- HS-01..HS-03
 
 import ast  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -60,7 +59,7 @@ WINDOWS_PKG = Path(__file__).resolve().parents[2] / "variety" / "platform" / "wi
 
 
 def test_hs01_no_windows_lock_screen_apply():
-    """HS-01 (invariant; P-1, gameplan 4.3 hide): no module in variety/platform/windows/
+    """HS-01 (invariant; lock screen hidden on Windows): no module in variety/platform/windows/
     defines `_apply_lock_screen`; `WindowsPlatform._apply_lock_screen` is the base body
     (which raises); `set_lock_screen` is a super-return (BO-01)."""
     from tests.platform.windows.test_wallpaper_mapping import _is_super_return, _windows_class_ast
@@ -81,7 +80,7 @@ def test_hs01_no_windows_lock_screen_apply():
 
 @pytest.mark.parametrize("case", ["false", "true"])
 def test_hs02_engine_lock_screen_path(case, tmp_path, monkeypatch, scheduler, ui):  # noqa: F811
-    """HS-02 (P-1; Hook precedence): engine on FakePlatform through do_set_wp with
+    """HS-02 (hook precedence): engine on FakePlatform through do_set_wp with
     change_lock_screen on and no set_lock_screen hook. [false] (zero, invariant)
     lock_screen=False → set_lock_screen called once and returns False, _apply_wallpaper
     once, _apply_lock_screen never. [true] (standing known-bad control) lock_screen=True →
@@ -119,7 +118,7 @@ def test_hs02_engine_lock_screen_path(case, tmp_path, monkeypatch, scheduler, ui
 
 
 def test_hs03_windows_set_lock_screen_without_hook(tmp_path):
-    """HS-03 (invariant; S12r, W2-SE1 N-6 a): WindowsPlatform.set_lock_screen with no hook
+    """HS-03 (invariant): WindowsPlatform.set_lock_screen with no hook
     (`script` absent) returns False; run_hook, _apply_wallpaper and _apply_lock_screen are
     never called. No registry or SPI call is reached, so no lift."""
     from variety.platform.windows import WindowsPlatform

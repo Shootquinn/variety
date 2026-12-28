@@ -1,4 +1,4 @@
-"""Root test configuration (TP-1.2).
+"""Root test configuration.
 
 Order matters: the Qt platform is set before anything can import PySide6.
 """
@@ -8,11 +8,11 @@ import os
 import pytest
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-# TP-2.3: tests run on FakePlatform. setdefault, so a run started with another
+# Tests run on FakePlatform. setdefault, so a run started with another
 # value keeps it and the platform session check below fires (PS-07).
 os.environ.setdefault("VARIETY_PLATFORM", "fake")
 
-# Rule 8 (TP-2.2b): the guard scheduler is current from session start; a test
+# The guard scheduler is current from session start; a test
 # that needs a scheduler sets one through monkeypatch.
 from tests._harness import scheduler_guard  # noqa: E402
 
@@ -23,7 +23,7 @@ pytest_plugins = ["tests._harness.plugin", "pytester"]
 
 @pytest.fixture(autouse=True)
 def _platform_session_check(request, tmp_path):
-    """TP-2.3: every item except `live_windows` runs on FakePlatform, reset to this test's tmp_path."""
+    """Every item except `live_windows` runs on FakePlatform, reset to this test's tmp_path."""
     if request.node.get_closest_marker("live_windows") is not None:
         yield
         return

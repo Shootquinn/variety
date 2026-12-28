@@ -1,4 +1,4 @@
-"""H-13, H-14: collection hygiene (S1 D-1, D-6)."""
+"""Collection hygiene (helpers not collected; no chdir leak between modules)."""
 
 from tests.harness._support import PLUGIN, collected_ids, pytester_env, run_pytest, upstream_files
 
@@ -6,7 +6,7 @@ HELPER = "::test_download_one_for"
 
 
 def test_helper_not_collected():
-    """H-13: tests/TestDownloader.py:39 is a helper, not a test.
+    """tests/TestDownloader.py:39 is a helper, not a test.
 
     Collection must succeed (otherwise the helper is absent for the wrong
     reason) and must include the real download tests that import the helper.
@@ -44,7 +44,7 @@ def test_b(pytestconfig):
 
 
 def test_cwd_restored(pytester, monkeypatch):
-    """H-14: a module's chdir does not leak into the next module."""
+    """A module's chdir does not leak into the next module."""
     pytester_env(monkeypatch)
     pytester.makepyfile(test_a=_MOD_A, test_b=_MOD_B)
     r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA")

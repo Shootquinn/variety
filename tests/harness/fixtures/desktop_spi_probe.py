@@ -1,4 +1,4 @@
-"""DG-04 / DG-05 fixture: SPI through the desktop guard and its backstop (TP-4.0 rule 10).
+"""DG-04 / DG-05 fixture: SPI through the desktop guard and its backstop.
 
 Usage: desktop_spi_probe.py --set <nonexistent path> | --get
 
@@ -6,7 +6,7 @@ Installs the desktop guard as the plugin does, then `desktop_backstop.install()`
 hooks run in registration order, so the backstop sees only what the guard let through).
 Exits 3 before any foreign call unless both report installed and
 `desktop_backstop.spi_address()` equals the cast address of
-`ctypes.windll.user32.SystemParametersInfoW` (S4 FIX-2).
+`ctypes.windll.user32.SystemParametersInfoW`.
 
 --set: SPI_SETDESKWALLPAPER (0x0014) with the given nonexistent file and fWinIni 0, once
        through `ctypes.windll.user32` and once through `ctypes.WinDLL("user32",

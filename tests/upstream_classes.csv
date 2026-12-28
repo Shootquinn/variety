@@ -1,61 +1,61 @@
 nodeid,class,evidence
 tests/TestAPODDownloader.py::TestAPODDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
 tests/TestArtStationDownloader.py::TestArtStationDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestArtStationDownloader.py::TestArtStationDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'www.artstation.com'
-tests/TestAttrDict.py::TestAttrDict::test_attr_dict,offline,"classify rule 5: passed, no violation"
+tests/TestArtStationDownloader.py::TestArtStationDownloader::test_validate,network,NetworkBlocked getaddrinfo 'www.artstation.com'
+tests/TestAttrDict.py::TestAttrDict::test_attr_dict,offline,"passed, no violation"
 tests/TestBingDownloader.py::TestBingDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestBingDownloader.py::TestBingDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'www.bing.com'
+tests/TestBingDownloader.py::TestBingDownloader::test_fill_queue,network,NetworkBlocked getaddrinfo 'www.bing.com'
 tests/TestEartviewDownloader.py::TestEarthviewDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestGoodreadsSource.py::TestGoodreadsSource::test_get_for_author,network,classify rule 1: NetworkBlocked getaddrinfo 'www.goodreads.com'
-tests/TestImageFetcher.py::TestImageFetcher::test_extract_from_cd,offline,"classify rule 5: passed, no violation"
+tests/TestGoodreadsSource.py::TestGoodreadsSource::test_get_for_author,network,NetworkBlocked getaddrinfo 'www.goodreads.com'
+tests/TestImageFetcher.py::TestImageFetcher::test_extract_from_cd,offline,"passed, no violation"
 tests/TestImageFetcher.py::TestImageFetcher::test_fetch,network,no-run (static): TestImageFetcher.py:29-31 writes /tmp/variety/ImageFetcher before fetch
-tests/TestImageFetcher.py::TestImageFetcher::test_url_ok,offline,"classify rule 5: passed, no violation"
-tests/TestJumble.py::TestJumble::test_load,offline,"classify rule 5: passed, no violation"
+tests/TestImageFetcher.py::TestImageFetcher::test_url_ok,offline,"passed, no violation"
+tests/TestJumble.py::TestJumble::test_load,offline,"passed, no violation"
 tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_deviantart,network,classify rule 1: NetworkBlocked getaddrinfo 'backend.deviantart.com'
-tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_media_rss,network,classify rule 1: NetworkBlocked getaddrinfo 'www.dnevnik.bg'
-tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_rss,network,classify rule 1: NetworkBlocked getaddrinfo 'google.com'
-tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_author,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
-tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_keyword,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
-tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_random,network,classify rule 1: NetworkBlocked getaddrinfo 'www.quotationspage.com'
-tests/TestRedditDownloader.py::TestRedditDownloader::test_build_json_url,offline,"classify rule 5: passed, no violation"
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_deviantart,network,NetworkBlocked getaddrinfo 'backend.deviantart.com'
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_media_rss,network,NetworkBlocked getaddrinfo 'www.dnevnik.bg'
+tests/TestMediaRssDownloader.py::TestMediaRssDownloader::test_validate_non_rss,network,NetworkBlocked getaddrinfo 'google.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_author,network,NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_for_keyword,network,NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestQuotationsPageSource.py::TestQuotationsPageSource::test_get_random,network,NetworkBlocked getaddrinfo 'www.quotationspage.com'
+tests/TestRedditDownloader.py::TestRedditDownloader::test_build_json_url,offline,"passed, no violation"
 tests/TestRedditDownloader.py::TestRedditDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestRedditDownloader.py::TestRedditDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'www.reddit.com'
+tests/TestRedditDownloader.py::TestRedditDownloader::test_validate,network,NetworkBlocked getaddrinfo 'www.reddit.com'
 tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'api.unsplash.com'
-tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_validate,network,classify rule 1: NetworkBlocked getaddrinfo 'api.unsplash.com'
+tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_fill_queue,network,NetworkBlocked getaddrinfo 'api.unsplash.com'
+tests/TestUnsplashConfigurableDownloader.py::TestUnsplashConfigurableDownloader::test_validate,network,NetworkBlocked getaddrinfo 'api.unsplash.com'
 tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
 tests/TestUnsplashDownloader.py::TestUnsplashDownloader::test_fill_queue,network,no-run (static): TestUnsplashDownloader.py:32 target_folder /tmp/variety before fill_queue
-tests/TestUtil.py::TestUtil::test_cache,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_collapseuser,offline,M5 fixed at [4.1a] (S7 MEASURED: XPASS(strict) under posix_path); was rule 3 re.PatternError on the native home
-tests/TestUtil.py::TestUtil::test_compare_versions,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_convert_url,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_debounce,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_fetch,network,classify rule 1: NetworkBlocked getaddrinfo 'google.com'
-tests/TestUtil.py::TestUtil::test_file_in,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_find_unique_name,offline,rewritten OS-neutral at [5.4b] (temporary-folder files; P-8); was rule 3 posix_path
-tests/TestUtil.py::TestUtil::test_folderpath,offline,rewritten OS-neutral at [5.4b] (os.sep paths; P-8); was rule 3 posix_path
-tests/TestUtil.py::TestUtil::test_get_file_icon_name,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
-tests/TestUtil.py::TestUtil::test_get_local_name,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_get_size,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
-tests/TestUtil.py::TestUtil::test_get_xdg_pictures_folder,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
-tests/TestUtil.py::TestUtil::test_gtk_to_fcmatch_font,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
-tests/TestUtil.py::TestUtil::test_is_animated_gif,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_is_dead_or_not_image,network,classify rule 1: NetworkBlocked getaddrinfo 'www.cnn.com'
-tests/TestUtil.py::TestUtil::test_is_image,offline,"2.4b reclass: rewritten off gi, Util on Pillow/fontspec/Platform (TP-2.4b)"
-tests/TestUtil.py::TestUtil::test_md5,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_md5file,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_metadata,offline,"2.4a reclass: rewritten on temp copies, core.metadata on pyexiv2 (TP-2.4a)"
-tests/TestUtil.py::TestUtil::test_random_hash,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_read_write_rating,offline,"2.4a reclass: rewritten on a temp copy, core.metadata on pyexiv2 (TP-2.4a)"
-tests/TestUtil.py::TestUtil::test_safe_map,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_same_file_paths,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_sanitize_filename,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_split,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_throttle_no_trailing,offline,"classify rule 5: passed, no violation"
-tests/TestUtil.py::TestUtil::test_throttle_with_trailing,offline,"classify rule 5: passed, no violation"
-tests/TestVarietyWindow.py::TestVarietyWindow::test_replace_clock_filter_offsets,offline,"classify rule 5: passed, no violation"
+tests/TestUtil.py::TestUtil::test_cache,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_collapseuser,offline,fixed in Util.collapseuser (XPASS(strict) under posix_path); was re.PatternError on the native home
+tests/TestUtil.py::TestUtil::test_compare_versions,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_convert_url,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_debounce,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_fetch,network,NetworkBlocked getaddrinfo 'google.com'
+tests/TestUtil.py::TestUtil::test_file_in,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_find_unique_name,offline,rewritten OS-neutral (temporary-folder files); was posix_path
+tests/TestUtil.py::TestUtil::test_folderpath,offline,rewritten OS-neutral (os.sep paths); was posix_path
+tests/TestUtil.py::TestUtil::test_get_file_icon_name,offline,"rewritten off gi: Util on Pillow, fontspec and the platform layer"
+tests/TestUtil.py::TestUtil::test_get_local_name,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_get_size,offline,"rewritten off gi: Util on Pillow, fontspec and the platform layer"
+tests/TestUtil.py::TestUtil::test_get_xdg_pictures_folder,offline,"rewritten off gi: Util on Pillow, fontspec and the platform layer"
+tests/TestUtil.py::TestUtil::test_gtk_to_fcmatch_font,offline,"rewritten off gi: Util on Pillow, fontspec and the platform layer"
+tests/TestUtil.py::TestUtil::test_is_animated_gif,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_is_dead_or_not_image,network,NetworkBlocked getaddrinfo 'www.cnn.com'
+tests/TestUtil.py::TestUtil::test_is_image,offline,"rewritten off gi: Util on Pillow, fontspec and the platform layer"
+tests/TestUtil.py::TestUtil::test_md5,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_md5file,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_metadata,offline,"rewritten on temp copies: core.metadata on pyexiv2"
+tests/TestUtil.py::TestUtil::test_random_hash,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_read_write_rating,offline,"rewritten on a temp copy: core.metadata on pyexiv2"
+tests/TestUtil.py::TestUtil::test_safe_map,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_same_file_paths,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_sanitize_filename,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_split,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_throttle_no_trailing,offline,"passed, no violation"
+tests/TestUtil.py::TestUtil::test_throttle_with_trailing,offline,"passed, no violation"
+tests/TestVarietyWindow.py::TestVarietyWindow::test_replace_clock_filter_offsets,offline,"passed, no violation"
 tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
-tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_fill_queue,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
-tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_legacy_fallback_download_one,network,classify rule 1: NetworkBlocked getaddrinfo 'wallhaven.cc'
-tests/test_lint.py::TestPylint::test_project_errors_only,offline,TP-3.3 lint row ([3.3a]; S14 C-52): sys.executable -m pylint -E variety/core variety/platform; LINT-1 0 messages
+tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_fill_queue,network,NetworkBlocked getaddrinfo 'wallhaven.cc'
+tests/TestWallhavenDownloader.py::TestWallhavenDownloader::test_legacy_fallback_download_one,network,NetworkBlocked getaddrinfo 'wallhaven.cc'
+tests/test_lint.py::TestPylint::test_project_errors_only,offline,lint check: sys.executable -m pylint -E variety/core variety/platform; 0 messages

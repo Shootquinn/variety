@@ -1,4 +1,4 @@
-"""The session's guard scheduler (Phase 1 plan header, rule 8; TP-2.2b SH-04).
+"""The session's guard scheduler (SH-04).
 
 `install()` makes `GuardScheduler()` the current scheduler
 (`variety.core.scheduler.set_current`). Every method logs a violation of kind

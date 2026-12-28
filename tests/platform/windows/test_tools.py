@@ -1,7 +1,9 @@
-r"""TP-01, TP-02, TP-03, SK-01: Windows `tool_path` and `subprocess_kwargs` (TP-6.1a, `[6.1a]`;
-D-14b-1, CV-1, DR-13; probes 6a, 6b).
+r"""TP-01, TP-02, TP-03, SK-01: Windows `tool_path` and `subprocess_kwargs`. ImageMagick's
+legacy `convert` name is refused: on Windows it resolves to the system `convert.exe`, the FAT
+to NTFS volume converter.
 
-Interface fixed by this red stage (`variety/platform/windows/tools.py`; rule 11, by attribute):
+Interface (`variety/platform/windows/tools.py`; module calls by attribute, so a fake can
+replace them):
 - `tools.tool_path(name)`; `WindowsPlatform.tool_path` returns it. A `name` whose basename,
   case-insensitive, without `.exe`, is `convert` → None with no lookup. `magick`: (1)
   `shutil.which("magick")`; a hit in `%WINDIR%\System32` (normcase) is skipped; (2) bundled
@@ -115,7 +117,7 @@ def _warnings(caplog):
 
 @pytest.mark.parametrize("case", ["path", "bundled_source", "bundled_frozen", "none"])
 def test_tp01_magick_discovery_order(case, rig):
-    """TP-01 (RED-B: `_todo`, `backend.py:94-95`; `tools.py` absent): [path] `which` →
+    """TP-01: [path] `which` →
     `C:\\im\\magick.exe` → that path, bundled file never checked; [bundled_source] `which` None,
     `<clone>\\vendor\\imagemagick\\magick.exe` exists → it; [bundled_frozen] `sys.frozen` True,
     `sys.executable` `C:\\Program Files\\Variety\\variety.exe`, `<exe dir>\\imagemagick\\magick.exe`
@@ -143,7 +145,7 @@ def test_tp01_magick_discovery_order(case, rig):
 
 
 def test_tp02_system32_only(rig, monkeypatch):
-    """TP-02 [system32_only] (gameplan 6.1 known-bad; probe 6a): PATH = `C:\\Windows\\System32`,
+    """TP-02 [system32_only] (known-bad): PATH = `C:\\Windows\\System32`,
     the real `shutil.which`, bundled file absent → `tool_path("magick")` None; no returned
     value (`magick`, `convert`) has basename `convert.exe`."""
     rig(real_which=True)
@@ -155,7 +157,7 @@ def test_tp02_system32_only(rig, monkeypatch):
 
 
 def test_tp02_convert_refused(rig):
-    """TP-02 [convert_refused] (D-14b-1, CV-1): `tool_path("convert")` and
+    """TP-02 [convert_refused]: `tool_path("convert")` and
     `tool_path("CONVERT.EXE")` → None; the `which` and `isfile` recorders are never called."""
     st = rig(which=_Which({"convert": r"C:\Windows\System32\convert.exe",
                            "CONVERT.EXE": r"C:\Windows\System32\convert.exe"}),
@@ -181,7 +183,7 @@ def test_tp02_system32_hit_skipped(rig):
 
 @pytest.mark.parametrize("case", ["which", "raises"])
 def test_tp03_other_names(case, rig, caplog):
-    """TP-03 (ERR-1 "Never raises"): [which] `tool_path("fortune")` with `which` →
+    """TP-03 ("Never raises"): [which] `tool_path("fortune")` with `which` →
     `C:\\f\\fortune.exe` → it; [raises] `which` raising OSError → None, one WARNING."""
     caplog.set_level(logging.DEBUG)
     if case == "which":
@@ -197,7 +199,7 @@ def test_tp03_other_names(case, rig, caplog):
 
 
 def test_sk01_value():
-    """SK-01 [value] (probe 6b: `CREATE_NO_WINDOW` = 0x08000000): `subprocess_kwargs()` ==
+    """SK-01 [value] (`CREATE_NO_WINDOW` = 0x08000000):`subprocess_kwargs()` ==
     `{"creationflags": 0x08000000}` and is a new dict on each call."""
     from variety.platform.windows import WindowsPlatform
 
@@ -209,7 +211,7 @@ def test_sk01_value():
 
 
 def test_sk01_attribute():
-    """SK-01 [attribute] (rule 11): `tools.py` reads `subprocess.CREATE_NO_WINDOW` by attribute
+    """SK-01 [attribute]: `tools.py` reads `subprocess.CREATE_NO_WINDOW` by attribute
     and has no `from subprocess import`."""
     assert TOOLS_PY.is_file(), "missing: %s" % TOOLS_PY
     tree = ast.parse(TOOLS_PY.read_text(encoding="utf-8"))
@@ -227,7 +229,7 @@ ER05_MEMBERS = ("tool_path", "subprocess_kwargs", "find_font_file")
 
 
 def test_er05_raises_lines():
-    """ER-05 (ERR-1; RED-B: `find_font_file` has no docstring, `base.py:301`): `base.py`
+    """ER-05: `base.py`
     docstrings of `tool_path`, `subprocess_kwargs`, `find_font_file` each hold a line starting
     `Raises` or `Never raises`."""
     tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-"""Upstream class map (ruling f): tests/upstream_classes.csv, `nodeid,class,evidence`."""
+"""Upstream class map: tests/upstream_classes.csv, `nodeid,class,evidence`."""
 
 import csv
 from collections import Counter

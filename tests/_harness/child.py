@@ -1,4 +1,4 @@
-r"""Child-process bootstrap (TP-5.1a; phase 2 plan harness rule 13 (c), (d)).
+r"""Child-process bootstrap: network hook, backstops and the live lift check for children.
 
 Usage: child.py [--net-report <json>] (-m <module> | -c <code> | <script>) [args...]
 
@@ -9,17 +9,17 @@ The one bootstrap for every child process that runs a host or a backend member. 
    lookup or connect is recorded as `[event, host]`, writes `child: network blocked: <event>
    <host>` to stderr and raises `GuardBlocked` (an OSError) before it runs. With
    `--net-report <json>` the report `{"events": [...]}` is written at start and rewritten on
-   each event (a force-exit kill skips `finally`; the `run_guarded.py` contract, S14 C-53).
+   each event (a force-exit kill skips `finally`; the `run_guarded.py` contract).
    Loopback and host None pass (`_host`, `_loopback` from `tests/core/fixtures/net_backstop.py`).
-2. `net_backstop.install()`, then `hostroots.install()` (rule 15: writes under the host's
+2. `net_backstop.install()`, then `hostroots.install()` (writes under the host's
    Variety roots blocked). Neither is lifted.
-3. `desktop_backstop.install()`, unless the lift check passes (rule 13 (d)): the variable
+3. `desktop_backstop.install()`, unless the lift check passes: the variable
    `VARIETY_TEST_LIFT=<file>|<token>` names an existing file whose content equals the token.
    The plugin issues it to a `live_windows` item under `--run-live` and deletes the file at
    the item's teardown end. A value that fails the check writes `child: lift refused:
    <reason>` (`malformed value`, `token file missing`, `token mismatch`) and the child runs
    armed.
-4. `QT_QPA_PLATFORM=offscreen` in the child's environment, lifted or not (GS-11; S16r F-5 a):
+4. `QT_QPA_PLATFORM=offscreen` in the child's environment, lifted or not (GS-11):
    no child shows a Qt window on the desktop, whatever the parent's value.
 5. The target: `runpy.run_module(<module>, run_name="__main__", alter_sys=True)`,
    `runpy.run_path(<script>, run_name="__main__")` or `exec` of `<code>` as `__main__`, with

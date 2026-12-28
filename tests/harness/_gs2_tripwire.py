@@ -1,13 +1,13 @@
-r"""Last-resort tripwire for GS-2 children (TP-5.1a). Not a test module.
+r"""Last-resort tripwire for GS children. Not a test module.
 
 A GS-01..GS-05 child installs this hook last, after the desktop guard and the desktop
 backstop (or after `child.py`'s bootstrap). Audit hooks run in registration order and the
 first raise ends the event, so the tripwire fires only on an event every harness layer let
-through. It blocks the GS-2 process events (`os.system`, `os.startfile`, `os.startfile/2`,
+through. It blocks the process events (`os.system`, `os.startfile`, `os.startfile/2`,
 `os.spawn`, `os.exec`), the four registry write events, `socket.connect` and
 `socket.getaddrinfo` (any host: GS children open no socket), and `ctypes.call_function` at
 `user32!SystemParametersInfoW` with an action other than SPI_GETDESKWALLPAPER (0x0073), and
-`ctypes.call_function` at `shell32!SHFileOperationW` with any argument (GS-09, TP-5.2: the red
+`ctypes.call_function` at `shell32!SHFileOperationW` with any argument (a failing
 run of GS-09 [blocked] must not move a file to the Recycle Bin).
 On a block it writes `tripwire: <event> <args>` to stderr and raises `TripwireHit`
 (a BaseException, so `except Exception` in the code under test cannot swallow it).

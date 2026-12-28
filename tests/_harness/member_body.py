@@ -1,4 +1,4 @@
-"""The MR-02 body rule (TP-4.1b; S8 FIX-2), shared by MR-02 and PS-03.
+"""The MR-02 body rule, shared by MR-02 and PS-03.
 
 A function has a body unless, after its docstring, it holds nothing, a sole `pass`, a sole
 `_todo(...)` call, or a sole `raise NotImplementedError[(...)]`. An inherited base body counts

@@ -1,10 +1,9 @@
-r"""Capture-and-restore wrapper for live desktop tests (TP-4.1c; gameplan Step Details
-"Capture-and-restore wrapper"; Design Notes "Live-test safety").
+r"""Capture-and-restore wrapper for live desktop tests.
 
 `preserved_desktop_state(items)` refuses to start when a snapshot from an earlier run exists
 (`StaleSnapshot`), captures the desktop, refuses when `BackgroundType` is not 0 (a slideshow or
 Spotlight desktop, which a restore of the picture path would not give back;
-`DesktopStateMismatch`, nothing written; S12r, W2-SE1 N-5), writes the snapshot atomically to
+`DesktopStateMismatch`, nothing written), writes the snapshot atomically to
 `snapshot_path()`, runs the body, then restores and verifies with types. Items:
 
 - `wallpaper`: the SPI_GETDESKWALLPAPER path;
@@ -21,8 +20,8 @@ attempted whatever an earlier one raised; any step error or verify difference ra
 `scripts\win\restore_desktop_state.py`. A verified restore deletes the snapshot, then its
 directory when empty.
 
-Reads and writes go through `winreg.<name>` and `_win32.user32()` at call time (Phase 2 harness
-rule 11): the mocked tests fake both, and the desktop guard sees every real call.
+Reads and writes go through `winreg.<name>` and `_win32.user32()` at call time: the
+mocked tests fake both, and the desktop guard sees every real call.
 """
 
 import contextlib
@@ -293,7 +292,7 @@ def write_snapshot(path, snap):
 
 def delete_snapshot(path):
     """Delete the snapshot, then its directory when it holds nothing; a directory holding
-    anything (an SN-1 `.tmp`) stays, with no error (S14 FIX-1)."""
+    anything (a leftover `.tmp`) stays, with no error."""
     path.unlink()
     parent = path.parent
     if not any(parent.iterdir()):

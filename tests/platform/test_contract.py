@@ -1,14 +1,14 @@
-"""PC-01..PC-21: the Platform contract (TP-2.3; Design Notes, Hook precedence).
+"""PC-01..PC-22: the Platform contract and its hook precedence.
 
 Every row except PC-01/PC-02 runs against `platform_factory(root)`
-(tests/platform/conftest.py; FakePlatform now). Hook precedence rows observe
+(tests/platform/conftest.py). Hook precedence rows observe
 the backend through instance spies, so they hold for any backend: `run_hook`
 is replaced by a scripted runner and `_apply_wallpaper`, `_read_wallpaper`,
 `_apply_lock_screen` by recorders. The template methods on the base class
 (`set_wallpaper`, `get_wallpaper`, `set_lock_screen`) must call
 `self.resolve_hook`, `self.run_hook`, `self.capabilities` and those three.
 
-API under test (DECLARED at the 2.3 red stage; frozen at the suite review):
+API under test:
 `variety.platform` exports `Platform`, `DisplayGeometry`, `Capabilities`,
 `HookResult(rc, stdout, timed_out)`, `NoInstance`. Hook files are
 `<known_folders()["config"]>/scripts/<name><ext>`. `run_hook(path, args, *,
@@ -17,7 +17,7 @@ with `release()` or None. `ipc_serve(profile, handler)` returns a server
 with `close()`; `handler(argv) -> str | None`. FakePlatform: `calls` is a list
 of `(name, args_tuple)`; `set_tool`, `set_font`.
 
-S14 amendment (`[2.3] fix`, W2-SE F-2): `profile` is a profile directory path,
+Profiles: `profile` is a profile directory path,
 keyed by `profile_key` (normcase, abspath, expanduser); `get_autostart(profile)`,
 `set_autostart(enabled, profile)`; `resolve_hook(name, *, script=None)` with a
 configured `script` authoritative; the three precedence bodies take `script=`
@@ -129,8 +129,8 @@ def probe(platform, monkeypatch):
 
 
 def test_pc01_abstract_member_set():
-    """PC-01: `Platform.__abstractmethods__` equals the 21-name literal (TP-7.1e, seam ruling
-    TS-1: `text_scale` after `find_font_file`)."""
+    """PC-01: `Platform.__abstractmethods__` equals the 21-name literal (`text_scale`
+    follows `find_font_file`)."""
     assert len(ABSTRACT_21) == 21
     assert set(_pkg().Platform.__abstractmethods__) == ABSTRACT_21
 
@@ -270,13 +270,13 @@ def test_pc09_capabilities_record(platform):
 
 @pytest.fixture
 def profiles(tmp_path):
-    """Two profile directory paths under tmp_path (S14: `profile` is a directory path)."""
+    """Two profile directory paths under tmp_path (`profile` is a directory path)."""
     return str(tmp_path / "profiles" / "default"), str(tmp_path / "profiles" / "work")
 
 
 @pytest.mark.parametrize("case", ["same_profile", "independent", "normalized"])
 def test_pc10_single_instance(platform, profiles, case):
-    """PC-10: first acquire wins, second None, release then reacquire wins; two profiles independent; [normalized] same `profile_key` is the same instance (S14)."""
+    """PC-10: first acquire wins, second None, release then reacquire wins; two profiles independent; [normalized] same `profile_key` is the same instance."""
     p, q = profiles
     if case == "same_profile":
         first = platform.acquire_instance(p)
@@ -330,7 +330,7 @@ def test_pc11_ipc(platform, profiles, case):
 
 @pytest.mark.parametrize("case", ["round_trip", "per_profile"])
 def test_pc12_autostart(platform, profiles, case):
-    """PC-12: set True → get True; set False → get False (profile = config); [per_profile] state is per profile (S14)."""
+    """PC-12: set True → get True; set False → get False (profile = config); [per_profile] state is per profile."""
     config = platform.known_folders()["config"]
     if case == "round_trip":
         platform.set_autostart(True, config)
@@ -368,7 +368,7 @@ def test_pc14_trash(platform, tmp_path, case):
 
 
 def test_pc15_known_folders(platform):
-    """PC-15: keys exactly config, cache, pictures, system_wallpapers, profiles (S14); all absolute."""
+    """PC-15: keys exactly config, cache, pictures, system_wallpapers, profiles; all absolute."""
     folders = platform.known_folders()
     assert set(folders) == {"config", "cache", "pictures", "system_wallpapers", "profiles"}
     assert all(Path(v).is_absolute() for v in folders.values()), folders
@@ -414,7 +414,7 @@ def test_pc19_find_font_file(platform, tmp_path, case):
         assert platform.find_font_file("No Such Family", "normal", "normal") is None
 
 
-# ------------------------------------------------------------ configured hook paths (S14)
+# ------------------------------------------------------------ configured hook paths
 
 
 @pytest.mark.parametrize("case", ["ext_added", "ext_given", "extless_only", "authoritative"])
@@ -467,7 +467,7 @@ def test_pc21_precedence_passes_script(probe, monkeypatch, member):
 
 @pytest.mark.parametrize("case", ["default", "set"])
 def test_pc22_text_scale(case, tmp_path):
-    """PC-22 (TP-7.1e; seam ruling TS-1): `Platform.text_scale() -> float`, the OS text factor,
+    """PC-22: `Platform.text_scale() -> float`, the OS text factor,
     1.0 to `TEXT_SCALE_MAX` (2.25, `variety/platform/base.py`). [default] the fake returns the
     float 1.0; [set] after `set_text_scale(1.5)` it returns 1.5 and records
     `("text_scale", ())` in `calls`."""

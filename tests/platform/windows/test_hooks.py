@@ -1,9 +1,8 @@
-r"""RN-01..RN-06, N6-01, ER-03 (`[5.3a]`), PW-01, FZ-01 (`[5.3b]`): Windows hook runners
-(TP-5.3; FC-7, FC-14, FC-B2; probe 5h).
+r"""RN-01..RN-06, the lock-screen hook, ER-03, PW-01, FZ-01: Windows hook runners.
 
-Interface fixed by this red stage (`variety/platform/windows/hooks.py`; rule 11, by attribute):
+Interface under test (`variety/platform/windows/hooks.py`; `subprocess` used by attribute):
 - `hooks.run_hook(path, args, *, timeout)`; `WindowsPlatform.run_hook` delegates.
-- Every hook run (S12 FIX-10) is `proc = hooks.subprocess.Popen(cmd, stdout=PIPE, stderr=PIPE,
+- Every hook run is `proc = hooks.subprocess.Popen(cmd, stdout=PIPE, stderr=PIPE,
   text=True, creationflags=CREATE_NO_WINDOW[, env=env])`, then `proc.communicate(timeout=timeout)`;
   on `TimeoutExpired`: `hooks.subprocess.run(["taskkill.exe", "/F", "/T", "/PID", str(pid)], …,
   timeout=5)`, then `proc.communicate(timeout=5)`, `HookResult(None, "", True)`.
@@ -18,8 +17,8 @@ Interface fixed by this red stage (`variety/platform/windows/hooks.py`; rule 11,
 - Four args → `VARIETY_WALLPAPER`, `VARIETY_AUTO`, `VARIETY_ORIGINAL`, `VARIETY_DISPLAY_MODE` in
   `env` (a copy of `os.environ`).
 
-RN-03 (S12 FIX-10): `subprocess.run(timeout=)` waits for grandchildren holding the pipe
-(`subprocess.py:559-566`; probe 5k), so the runner kills the tree with `taskkill /F /T`.
+RN-03: `subprocess.run(timeout=)` waits for grandchildren holding the pipe
+(`subprocess.py:559-566`), so the runner kills the tree with `taskkill /F /T`.
 """
 
 import ast
@@ -121,12 +120,12 @@ def rig(monkeypatch):
     return WindowsPlatform(), install
 
 
-# ---------------------------------------------------------------- RN-01 .. RN-06 ([5.3a])
+# ---------------------------------------------------------------- RN-01 .. RN-06
 
 
 @pytest.mark.parametrize("ext", [".bat", ".cmd"])
 def test_rn01_cmd_runner(ext, rig):
-    """RN-01 (FC-7; 5h): path with a space, args `a b`, `a&b`, `%PATH%`, `zoom` → one command
+    """RN-01: path with a space, args `a b`, `a&b`, `%PATH%`, `zoom` → one command
     string `cmd.exe /d /s /c ""<path>" ^"a b^" a^&b ^%PATH^% zoom"`."""
     p, install = rig
     fake = install()
@@ -154,7 +153,7 @@ def test_rn02_environment(case, rig):
 
 
 def test_rn03_timeout(rig):
-    """RN-03 (S12 FIX-10): `communicate(timeout=10)` raises TimeoutExpired → `run` of
+    """RN-03: `communicate(timeout=10)` raises TimeoutExpired → `run` of
     `["taskkill.exe", "/F", "/T", "/PID", "<pid>"]`, then a second `communicate` with
     `timeout=5`, `HookResult(None, "", True)`, no raise."""
     from variety.platform.base import HookResult
@@ -172,7 +171,7 @@ def test_rn03_timeout(rig):
 def test_rn04_result_and_errors(case, rig, caplog):
     """RN-04: [rc] rc 1, stdout `x` → `HookResult(1, "x", False)`; [oserror] FileNotFoundError
     → `HookResult(-1, "", False)` and a WARNING; [sh] `.sh` → `HookResult(None, "", False)`, a
-    WARNING, no `run` call (gameplan known-bad)."""
+    WARNING, no `run` call."""
     from variety.platform.base import HookResult
 
     p, install = rig
@@ -194,7 +193,7 @@ def test_rn04_result_and_errors(case, rig, caplog):
 
 def test_rn05_no_console_window(rig, monkeypatch):
     """RN-05: `.bat`, `.cmd` and source `.py` runs each carry
-    `creationflags=subprocess.CREATE_NO_WINDOW` and `errors="replace"` (S14 FIX-13)."""
+    `creationflags=subprocess.CREATE_NO_WINDOW` and `errors="replace"`."""
     p, install = rig
     fake = install()
     monkeypatch.delattr(sys, "frozen", raising=False)
@@ -206,8 +205,8 @@ def test_rn05_no_console_window(rig, monkeypatch):
 
 
 def test_rn06_attribute_binding():
-    """RN-06 (rule 11; PO-1): `hooks.py` exists, has no `from subprocess import`, and uses
-    `subprocess.Popen` and `subprocess.run` by attribute (S12 FIX-10)."""
+    """RN-06: `hooks.py` exists, has no `from subprocess import`, and uses
+    `subprocess.Popen` and `subprocess.run` by attribute, so tests can patch them."""
     assert HOOKS_PY.is_file(), HOOKS_PY
     tree = ast.parse(HOOKS_PY.read_text(encoding="utf-8"))
     bad = [n.lineno for n in ast.walk(tree)
@@ -219,7 +218,7 @@ def test_rn06_attribute_binding():
 
 
 def test_n601_lock_screen_hook_runs(tmp_path, rig):
-    """N6-01 (W2-SE1 N-6 b): capability lock_screen False, hook `set_lock_screen.bat` present →
+    """Lock-screen hook: capability lock_screen False, hook `set_lock_screen.bat` present →
     the real `run_hook` runs once (subprocess faked), `_apply_lock_screen` never."""
     p, install = rig
     fake = install()
@@ -233,7 +232,7 @@ def test_n601_lock_screen_hook_runs(tmp_path, rig):
 
 
 def test_er03_run_hook_never_raises_line():
-    """ER-03 (ERR-1): the `base.py` `run_hook` docstring holds a line starting
+    """ER-03: the `base.py` `run_hook` docstring holds a line starting
     `Never raises`."""
     tree = ast.parse((CLONE / "variety" / "platform" / "base.py").read_text(encoding="utf-8"))
     docs = [ast.get_docstring(n) or "" for n in ast.walk(tree)
@@ -242,12 +241,12 @@ def test_er03_run_hook_never_raises_line():
                         for d in docs), docs
 
 
-# ---------------------------------------------------------------- PW-01, FZ-01 ([5.3b])
+# ---------------------------------------------------------------- PW-01, FZ-01
 
 
 @pytest.mark.parametrize("case", ["args", "policy"])
 def test_pw01_ps1_runner(case, rig, caplog):
-    """PW-01 (FC-14): [args] argv `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+    """PW-01: [args] argv `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
     <path> <args>`; [policy] rc 1 → a second run of `Get-ExecutionPolicy -List`, its stdout in
     a WARNING record; rc 0 → no second run."""
     p, install = rig

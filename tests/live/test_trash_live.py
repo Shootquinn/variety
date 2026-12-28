@@ -1,6 +1,6 @@
-r"""IR-01: IRREV trash on this host (TP-5.2, `[5.2b]`; FC-23; [Q-10]). `live_windows` and
-`live_irreversible`: runs only with --run-live --run-irreversible, once, at S11, after the
-orchestrator logs this test id. The step report names the uuid.
+r"""IR-01: IRREV trash on this host. `live_windows` and
+`live_irreversible`: runs only with --run-live --run-irreversible, as a one-off run by node id.
+The test prints the uuid of the trashed file.
 
 The file is created in the test's `tmp_path` with the name `variety-test-trash-<uuid4>.txt`,
 moved to the Recycle Bin through `WindowsPlatform().trash`, and the Recycle Bin is read through
@@ -29,7 +29,7 @@ def _recycle_names():
 
 
 def _matches(names, name):
-    """Items equal to the file name or its stem (S10 FIX-7: `FolderItem.Name` is the display
+    """Items equal to the file name or its stem (`FolderItem.Name` is the display
     name, which drops `.txt` when Explorer HideFileExt is 1; the uuid keeps the match unique)."""
     return sum(1 for n in names if n in (name, name[:-4]))
 
@@ -55,7 +55,7 @@ class _Recorder:
 def test_trash_moves_file_to_recycle_bin(desktop_state, tmp_path, monkeypatch):
     """IR-01: `variety-test-trash-<uuid4>.txt` in `tmp_path`; `trash(path)` → True; the file
     is absent; the Recycle Bin lists exactly one item with that name or stem within 10 s
-    (S10b FIX-9: polled every 0.5 s). Prints the file name, SHFileOperationW return and
+    (polled every 0.5 s). Prints the file name, SHFileOperationW return and
     fAnyOperationsAborted, and the `variety-test-trash-*` count before and after."""
     from variety.platform.windows import WindowsPlatform, _win32
 

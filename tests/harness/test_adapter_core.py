@@ -1,7 +1,7 @@
-"""A-01: the strict characterization subject; A-02: patch layering (TP-1.4; adapter core);
-B-04: the adapter imports no gi, VarietyWindow or QuoteWriter ([3.2b2], S10 GR-2).
+"""A-01: the strict characterization subject; A-02: patch layering (adapter core);
+B-04: the adapter imports no gi, VarietyWindow or QuoteWriter.
 
-Lives under tests/harness/, outside CHAR's frozen tree (SE F-2): it tests the
+Lives under tests/harness/, outside CHAR's frozen tree: it tests the
 adapter, which changes at each rebind.
 """
 
@@ -132,7 +132,7 @@ def test_stacked_twice_keeps_earlier():
 
 @pytest.mark.parametrize("case", ["earlier_overrides_kept", "stacked_twice_keeps_earlier"])
 def test_patch_layering(pytester, monkeypatch, case):
-    """A-02 (S9b F-4; orchestrator ruling at the [1.4] chore): a helper that replaces a
+    """A-02: a helper that replaces a
     module object in the VarietyWindow module wraps the one already there, so an
     override made earlier in the same test stays in force."""
     pytester_env(monkeypatch)
@@ -143,11 +143,11 @@ def test_patch_layering(pytester, monkeypatch, case):
 
 
 def test_b04_adapter_imports_no_toolkit():
-    """B-04 (TP-3.3 row, moved to [3.2b2] at S10, GR-2's evidence): the AST of
+    """B-04: the AST of
     tests/characterization/_subject.py imports none of `gi`, `variety.VarietyWindow`,
     `variety.QuoteWriter` (IG-01's checker forms: `import <m>`, `from <m> import ...`,
     `from <parent> import <leaf>`; bodies included). `_GRAFTED` resolves names on
-    VarietyWindow, so no import means an empty graft list. S12 F-22: no string constant
+    VarietyWindow, so no import means an empty graft list. Also: no string constant
     equal to `variety.VarietyWindow` / `variety.QuoteWriter` (an `importlib` or
     `sys.modules` route), and a `_GRAFTED` assignment, if present, is `()`."""
     from tests.core.test_import_guard import _module_hit

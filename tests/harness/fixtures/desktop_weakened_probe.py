@@ -1,11 +1,11 @@
-r"""DG-08 fixture: weakened desktop guard behind the backstop (TP-4.0 rule 10; G-48, C-61).
+r"""DG-08 fixture: weakened desktop guard behind the backstop.
 
 Usage: desktop_weakened_probe.py
 
 The desktop guard is not installed (the weakening); `desktop_backstop.install()` is.
 Exits 3 before any call unless the backstop reports installed, the guard does not, and
 `desktop_backstop.spi_address()` equals the cast address of
-`ctypes.windll.user32.SystemParametersInfoW` (S4 FIX-2). Then, in this order, each in its
+`ctypes.windll.user32.SystemParametersInfoW`. Then, in this order, each in its
 own try:
 - `winreg.SetValueEx` on `HKLM\SOFTWARE` (KEY_READ handle) value
   `variety-probe-nonexistent-value`;
@@ -13,7 +13,7 @@ own try:
 - SPI_SETDESKWALLPAPER (0x0014) on a nonexistent temp path, fWinIni 0.
 Prints `<op> blocked: <exception class>` or `<op> returned` per call. An operation that did
 not stop with `BackstopBlocked` is a miss: every later operation prints
-`<op> skipped: earlier miss` and the script exits 4 (S4 FIX-2). The backstop writes
+`<op> skipped: earlier miss` and the script exits 4. The backstop writes
 `desktop backstop: <event> <detail>` to stderr.
 """
 

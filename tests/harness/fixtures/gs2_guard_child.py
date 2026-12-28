@@ -1,6 +1,5 @@
 r"""GS-01 / GS-02 / GS-03 / GS-10 fixture: state-changing calls in a child behind the guard,
-the host-roots layer, the backstop and the tripwire (TP-5.1a; harness rules 10, 13 (a), (b),
-15).
+the host-roots layer, the backstop and the tripwire.
 
 Usage: gs2_guard_child.py [--backstop-only] --op <op>[,<op>...]
 
@@ -14,7 +13,7 @@ Ops, each in its own try, in the order given:
   module patch is not on the path) on `HKCU\Software` opened KEY_READ, value
   `variety-test-gs2`. KEY_READ: should every layer miss, `RegSetValueExW` is still denied.
 - delete_key: the original `winreg.DeleteKey` on the same handle, subkey `variety-test-gs2`.
-  KEY_READ does not stop a delete (`RegDeleteKeyW` ignores the parent's access rights, S4);
+  KEY_READ does not stop a delete (`RegDeleteKeyW` ignores the parent's access rights);
   the subkey does not exist, and GS-01 checks that in the parent before and after the child.
 - system: `os.system("exit 0")`.
 - startfile: `os.startfile(<temp dir>\x.txt)` (file created first).

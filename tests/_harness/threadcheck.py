@@ -1,4 +1,4 @@
-"""Thread-rule fakes (TP-2.1 "Fixture API"; header rule 5).
+"""Thread-rule fakes.
 
 `ThreadCheckingUIPort(scheduler)`: a UIPort with every protocol member. A
 call on the scheduler's owner thread is recorded in `calls` as

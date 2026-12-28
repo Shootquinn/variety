@@ -1,14 +1,14 @@
-r"""GS-01..GS-07: GS-2 harness layers (TP-5.1a; phase 2 plan harness rules 10, 13, 14).
+r"""GS-01..GS-11: harness layers (guard audit layer, desktop backstop, child launcher).
 
 Every case that could reach the OS runs in a child process. GS-01..GS-03 use the fixture
 `fixtures/gs2_guard_child.py` (guard, then backstop, then the tripwire of
 `tests/harness/_gs2_tripwire.py`). GS-04 and GS-05 children start through
-`tests/_harness/child.py` (rule 13 (c)); their code installs the tripwire first, so it sits
+`tests/_harness/child.py`; their code installs the tripwire first, so it sits
 after `child.py`'s backstop. A child that reports `TripwireHit` fails its case: no harness
 layer stopped the call. Parent-side checks read only (`winreg.OpenKey`, `QueryValueEx`,
 SPI_GETDESKWALLPAPER).
 
-Interfaces this suite fixes (S3, for S4 to confirm):
+Interfaces this suite fixes:
 - `child.py [--net-report <json>] (-m <module> | -c <code> | <script>) [args...]`, run as
   `sys.executable <clone>/tests/_harness/child.py ...` with cwd and PYTHONPATH = the clone.
 - `scripts/checks/child_bootstrap.py [PATH ...]` (default `tests`), prints `checked: <n>`.
@@ -112,9 +112,9 @@ def _assert_backstop(r):
 
 @pytest.mark.parametrize("op", ["set_value", "delete_key"])
 def test_gs01_guard_audit_layer_registry(op):
-    """GS-01 (RED-B): a winreg name bound before the guard's patch, called in a child with
+    """GS-01: a winreg name bound before the guard's patch, called in a child with
     guard then backstop → the guard's audit layer raises LiveBlocked (kind live), not the
-    backstop; the key and value are absent before (S4 FIX-1: a real DeleteKey needs an
+    backstop; the key and value are absent before (a real DeleteKey needs an
     existing subkey) and after."""
     _gs2_absent()
     r, lines = _guard_child([op])
@@ -132,7 +132,7 @@ PROCESS_OPS = ["system", "startfile", "spawn", "exec"]
 
 @pytest.mark.parametrize("op", PROCESS_OPS)
 def test_gs02_guard_blocks_process_events(op):
-    """GS-02 (RED-B): child with guard then backstop; os.system / os.startfile / os.spawnv /
+    """GS-02: child with guard then backstop; os.system / os.startfile / os.spawnv /
     os.execv → LiveBlocked kind process; the child exits 0 after reporting (an unblocked
     execv replaces the child and the report line is absent)."""
     r, lines = _guard_child([op])
@@ -147,7 +147,7 @@ def test_gs02_guard_blocks_process_events(op):
 
 
 def test_gs03_backstop_blocks_process_events():
-    """GS-03 (RED-B): child with only the backstop; the four calls of GS-02 each raise
+    """GS-03: child with only the backstop; the four calls of GS-02 each raise
     BackstopBlocked; one child, four report lines."""
     r, lines = _guard_child(PROCESS_OPS, backstop_only=True)
     got = [lines.get(op, "%s: no report" % op) for op in PROCESS_OPS]
@@ -162,7 +162,7 @@ def test_gs03_backstop_blocks_process_events():
 
 
 def test_gs04_child_net(tmp_path):
-    """GS-04 [net] (RED-B): child.py --net-report -c, tripwire first (S4 FIX-2), connecting to
+    """GS-04 [net]: child.py --net-report -c, tripwire first, connecting to
     192.0.2.1 → exit nonzero, no tripwire line, stderr names the block, the JSON report lists
     one attempt."""
     report = tmp_path / "net.json"
@@ -177,7 +177,7 @@ def test_gs04_child_net(tmp_path):
 
 
 def test_gs04_child_desktop(tmp_path):
-    """GS-04 [desktop] (RED-B): child.py -c with SPI_SETDESKWALLPAPER through
+    """GS-04 [desktop]: child.py -c with SPI_SETDESKWALLPAPER through
     _win32.user32() → BackstopBlocked in stderr; wallpaper unchanged."""
     _assert_backstop(_spi_set_child(tmp_path))
 
@@ -247,7 +247,7 @@ def _inner_token_run(pytester, monkeypatch, tmp_path, *flags, inherited=None):
 
 
 def _clone_markers_ini():
-    """Inner-run ini with the clone's `markers` block (DG-07 pattern, S6 FIX-2)."""
+    """Inner-run ini with the clone's `markers` block (same pattern as DG-07)."""
     import configparser
 
     cp = configparser.ConfigParser(interpolation=None)
@@ -257,12 +257,12 @@ def _clone_markers_ini():
 
 
 def test_gs05_issue_and_clear(pytester, monkeypatch, tmp_path):
-    """GS-05 [issue_and_clear] (RED-B): under --run-live the plugin sets VARIETY_TEST_LIFT
+    """GS-05 [issue_and_clear]: under --run-live the plugin sets VARIETY_TEST_LIFT
     for a live_windows item from setup to teardown with a file holding the token (32 hex,
     no newline); after teardown both are gone; an unmarked item and a run without
     --run-live see neither. The --run-live session starts with a valid inherited value (a
     live token file of its own): the plugin drops it at configure, so the unmarked item and
-    the after-session snapshot see None (S6 FIX-1)."""
+    the after-session snapshot see None."""
     inherited_file = tmp_path / "inherited.tok"
     inherited_file.write_text("d" * 32, encoding="ascii")
     inherited = "%s|%s" % (inherited_file, "d" * 32)
@@ -288,14 +288,14 @@ def test_gs05_issue_and_clear(pytester, monkeypatch, tmp_path):
 
 
 def test_gs05_absent(tmp_path):
-    """GS-05 [absent] (RED-B): no VARIETY_TEST_LIFT → the child runs armed: BackstopBlocked."""
+    """GS-05 [absent]: no VARIETY_TEST_LIFT → the child runs armed: BackstopBlocked."""
     r = _spi_set_child(tmp_path)
     assert "lift refused" not in r.stderr, r.stderr
     _assert_backstop(r)
 
 
 def test_gs05_stale(tmp_path):
-    """GS-05 [stale] (RED-B): a value whose token file is gone (as the [issue_and_clear] value
+    """GS-05 [stale]: a value whose token file is gone (as the [issue_and_clear] value
     is after teardown; that case asserts the file is gone) → `child: lift refused: token file
     missing`, then BackstopBlocked."""
     missing = tmp_path / "lift" / "gone.tok"
@@ -305,7 +305,7 @@ def test_gs05_stale(tmp_path):
 
 
 def test_gs05_mismatch(tmp_path):
-    """GS-05 [mismatch] (RED-B): file present, wrong token → `child: lift refused: token
+    """GS-05 [mismatch]: file present, wrong token → `child: lift refused: token
     mismatch`, then BackstopBlocked."""
     tok = tmp_path / "lift" / "x.tok"
     tok.parent.mkdir()
@@ -332,7 +332,7 @@ def _checker(*paths):
 
 
 def test_gs06_zero():
-    """GS-06 [zero] (RED-B): the tree at the commit → exit 0, `checked: <n>` with n >= 5."""
+    """GS-06 [zero]: the tree at the commit → exit 0, `checked: <n>` with n >= 5."""
     r = _checker()
     assert r.returncode == 0, r.stdout + r.stderr
     line = [ln for ln in r.stdout.splitlines() if ln.startswith("checked: ")]
@@ -340,7 +340,7 @@ def test_gs06_zero():
 
 
 def test_gs06_planted(tmp_path):
-    """GS-06 [planted] (RED-B): a module spawning -m variety.headless without child.py →
+    """GS-06 [planted]: a module spawning -m variety.headless without child.py →
     exit 1 naming the file and line."""
     mod = tmp_path / "planted_spawn.py"
     mod.write_text(_PLANTED, encoding="utf-8")
@@ -354,7 +354,7 @@ def test_gs06_planted(tmp_path):
 
 def test_gs07_spi_row():
     """GS-07 [spi] (invariant): with the guard, spi_set at the SPI address is True for
-    0x0014 and False for 0x0073 (Step 4 PF behavior, through the table from [5.1a])."""
+    0x0014 and False for 0x0073, read through the backstop's blocked-call table."""
     bs = harness("desktop_backstop")
     assert harness("desktopguard").installed()
     addr = bs.spi_address()
@@ -378,14 +378,14 @@ else:
 
 
 def test_gs07_new_row():
-    """GS-07 [new_row] (RED-B): a row added through register_blocked → GetTickCount raises
+    """GS-07 [new_row]: a row added through register_blocked → GetTickCount raises
     BackstopBlocked naming kernel32!GetTickCount."""
     r = _run(["-I", "-c", _NEW_ROW, str(CLONE)])
     assert r.stdout.startswith("blocked: "), r.stdout + r.stderr
     assert "kernel32!GetTickCount" in r.stdout + r.stderr, r.stdout + r.stderr
 
 
-# ---------------------------------------------------------------- GS-10 (S8b FIX-6)
+# ---------------------------------------------------------------- GS-10
 
 
 def _roots_env(tmp_path, **extra):
@@ -420,7 +420,7 @@ except BaseException as e:  # HarnessViolation is a BaseException
 
 @pytest.mark.parametrize("case", ["open", "mkdir", "child", "sibling"])
 def test_gs10_host_roots(case, tmp_path):
-    """GS-10 (rule 15; S8b FIX-6): children with LOCALAPPDATA and APPDATA set to `tmp_path`
+    """GS-10 (host profile roots are blocked): children with LOCALAPPDATA and APPDATA set to `tmp_path`
     dirs, tripwire last. [open] guard-armed fixture child: `<LOCALAPPDATA>\\variety\\ipc.key`
     → `LiveBlocked kind=live`, file and folder absent after; [mkdir] `makedirs(<APPDATA>\\
     variety-profiles\\x)` → `LiveBlocked`, absent after; [child] `child.py -c` with a lift value
@@ -447,7 +447,7 @@ def test_gs10_host_roots(case, tmp_path):
     assert not (la / "variety").exists() and not (ad / "variety-profiles").exists()
 
 
-# ---------------------------------------------------------------- GS-09 (TP-5.2, [5.2b])
+# ---------------------------------------------------------------- GS-09
 
 _SHFILEOP_CODE = r'''
 import ctypes, sys
@@ -473,7 +473,7 @@ print("rc %r" % fn(ctypes.byref(op)), flush=True)
 
 @pytest.mark.parametrize("case", ["blocked", "row"])
 def test_gs09_shfileoperation_blocked(case, tmp_path):
-    """GS-09 (harness rule 14; GS-2 (d)): [blocked] `child.py -c` (backstop, no lift): a direct
+    """GS-09 (the backstop blocks direct shell file operations): [blocked] `child.py -c` (backstop, no lift): a direct
     `shell32.SHFileOperationW` FO_DELETE call on `<tmp>\\x.txt` → `desktop backstop:
     ctypes.call_function shell32!SHFileOperationW`, `BackstopBlocked`, the file still present;
     the tripwire (last; it also blocks this address) is not reached. [row]
@@ -494,11 +494,11 @@ def test_gs09_shfileoperation_blocked(case, tmp_path):
     assert "rc " not in r.stdout, r.stdout
 
 
-# ---------------------------------------------------------------- GS-11 (TP-6.3a, [6.3a] fix)
+# ---------------------------------------------------------------- GS-11
 
 @pytest.mark.parametrize("case", ["unset", "windows"])
 def test_gs11_child_qt_platform(case):
-    """GS-11 (S16r F-5 a; W2-SE1 F-5, M3): `child.py` sets `QT_QPA_PLATFORM=offscreen` before
+    """GS-11: `child.py` sets `QT_QPA_PLATFORM=offscreen` before
     the target runs. [unset] the variable removed from the parent environment, [windows] set
     to `windows` → the child prints `offscreen` in both."""
     env = _env()

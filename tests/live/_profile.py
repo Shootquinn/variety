@@ -1,4 +1,4 @@
-"""Live temp profile helper (TP-4.1b LC-01; HL-01 pattern; FC-17)."""
+"""Live temp profile helper: a throwaway Variety profile for live runs."""
 
 import shutil
 from pathlib import Path

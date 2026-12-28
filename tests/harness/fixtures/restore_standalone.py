@@ -1,5 +1,4 @@
-r"""DS-05 [standalone] fixture: `restore_desktop_state.py` as a plain command line (TP-4.1c;
-S10 FIX-4).
+r"""DS-05 [standalone] fixture: `restore_desktop_state.py` as a plain command line.
 
 Usage: restore_standalone.py <script> [script args...]   (run with `py -I`)
 

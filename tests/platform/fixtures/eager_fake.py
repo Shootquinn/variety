@@ -1,4 +1,4 @@
-"""Known-bad control (TP-2.3): a FakePlatform that applies the wallpaper after a hook exits 3.
+"""Known-bad control: a FakePlatform that applies the wallpaper after a hook exits 3.
 
 Used only by the EagerFake control run (`VARIETY_CONTRACT_BACKEND=eager`,
 tests/platform/conftest.py); PC-05[rc3] must fail against it.

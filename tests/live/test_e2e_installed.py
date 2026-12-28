@@ -1,22 +1,23 @@
-r"""E2T-01: `--trash` on the installed build (TP-9.3a; [Q-15]; notice N9-6). `live_windows` and
-`live_irreversible`: runs only with --run-live --run-irreversible, once, at S17, by node id
-`tests/live/test_e2e_installed.py::test_e2e_trash_installed`, after the orchestrator logs it.
+r"""E2T-01: `--trash` on the installed build. `live_windows` and
+`live_irreversible`: runs only with --run-live --run-irreversible, by node id
+`tests/live/test_e2e_installed.py::test_e2e_trash_installed`; the file it trashes stays in the
+Recycle Bin, so the node is a one-off run.
 Without --run-irreversible the plugin reports it skipped at setup (the IRREV known-bad).
 
-Inputs from the environment (S8, W2-SE1 F-9): `VARIETY_E2E_INSTALLER` (the installer path) and
+Inputs from the environment: `VARIETY_E2E_INSTALLER` (the installer path) and
 `VARIETY_E2E_RUN_ID` (the run id that names the run folders); either absent → skipped with a
 reason. The autouse `desktop_state` fixture (`tests/live/conftest.py`) runs the body inside
 `preserved_desktop_state`. Every Variety process gets `VARIETY_IPC_KEY_DIR` through
 `e2e_installed.child_env`.
 
-Interface used, beyond the E2E-01 docstring (DECLARED, S13): `install(installer, work)` →
+Interface used, beyond the `scripts/win/e2e_installed.py` module docstring: `install(installer, work)` →
 entry E-02; `start(profile, work)` → the `Variety.exe` process once `--get` exits 0 (60 s,
 else `RuntimeError` with the process ended); `stop(process, profile, work)` → entry I-01
 (`--quit`, exit in 20 s, else killed and FAIL); `uninstall(work)` → entry E-11;
-`cleanup(spawn)` → entry E-16; `e2t_finish(process, profile, work, spawn)` runs I-01 (when
-started), keeps `<profile>\variety.log` as `<LOG_ROOT>\<spawn>\e2t_variety.log`, then E-11,
-E-12..E-15, E-16 (P-S17-3, S17b). `child_env` drops `VARIETY_PLATFORM` and `QT_QPA_PLATFORM`
-(P-S17-1, S17b). The node carries `@pytest.mark.timeout(300)` (P-S17-2, S17b); the
+`cleanup(run_id)` → entry E-16; `e2t_finish(process, profile, work, run_id)` runs I-01 (when
+started), keeps `<profile>\variety.log` as `<LOG_ROOT>\<run_id>\e2t_variety.log`, then E-11,
+E-12..E-15, E-16. `child_env` drops `VARIETY_PLATFORM` and `QT_QPA_PLATFORM`, so the
+installed exe runs on its real platform. The node carries `@pytest.mark.timeout(300)`; the
 `pytest.ini` 60 s thread timeout would end it before the uninstall. The fixture copy is
 `<profile>\images\variety-test-trash-<uuid4>.jpg`; it stays in the Recycle Bin.
 """

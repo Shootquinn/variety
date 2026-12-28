@@ -1,4 +1,4 @@
-"""H-08, H-08b: opt-in flags (ruling k). Step 1 never passes any flag."""
+"""Opt-in run flags: --run-network, --run-live, --run-irreversible. The default run passes none."""
 
 import pytest
 
@@ -32,7 +32,7 @@ def _flags(**on):
     ],
 )
 def test_skip_reason(marker, flags, runs):
-    """H-08: skip_reason(markers, flags) -> None (run) or a reason string (skip)."""
+    """skip_reason(markers, flags) -> None (run) or a reason string (skip)."""
     plugin = harness("plugin")
     reason = plugin.skip_reason({marker}, flags)
     if runs:
@@ -53,7 +53,7 @@ def test_net():
 
 
 def test_no_flag_end_to_end(pytester, monkeypatch):
-    """H-08b: no flags -> a network test is skipped and its body never runs."""
+    """No flags -> a network test is skipped and its body never runs."""
     pytester_env(monkeypatch)
     pytester.makepyfile(test_inner=_INNER_NET)
     r = pytester.runpytest_subprocess("-p", PLUGIN, "-rA")

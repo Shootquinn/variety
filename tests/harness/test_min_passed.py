@@ -1,4 +1,4 @@
-"""H-09: the --min-passed floor can fail (SWE F-6, Step 0)."""
+"""The --min-passed floor can fail."""
 
 import re
 
@@ -7,7 +7,7 @@ import pytest
 from tests.harness._support import PLUGIN, pytester_env
 
 # One skipped test: a floor that counts collected items (3) would pass the
-# floor-3 case (S5 FIX-5).
+# floor-3 case.
 _INNER = """
 import pytest
 

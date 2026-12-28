@@ -1,10 +1,10 @@
-r"""GE-01..GE-03: Windows `display_geometry()` (TP-4.1b, `[4.1b2]`; Design Notes, Display
-geometry; FC-9; ER-4 §0 correction 1: every set reaches it through `IDisplayModesPlugin.py:74`).
+r"""GE-01..GE-03: Windows `display_geometry()`; every wallpaper set reaches it through
+`IDisplayModesPlugin.py:74`.
 
-Interface fixed by this red stage (Win32 through `_win32`, read at call time; rule 11):
+Interface (Win32 through `_win32`, read at call time by attribute, so a fake can replace it):
 - `_win32.user32().SetThreadDpiAwarenessContext(ctx)` → the previous context; called with
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4) first and with the returned previous
-  context in a `finally`; a NULL return → OSError before enumeration (S12r, FC4-1).
+  context in a `finally`; a NULL return → OSError before enumeration.
 - `_win32.user32().EnumDisplayMonitors(None, None, callback, 0)`: `callback(hmon, hdc, lprect,
   lparam)` per monitor, nonzero to continue; a 0 return → OSError.
 - `_win32.user32().GetMonitorInfoW(hmon, byref(info))`: `info.rcMonitor.left/top/right/bottom`
@@ -100,9 +100,9 @@ CASES = {
     "two_monitors": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 96)],
                      ((1920, 1080), (4800, 1620), 1.0)),
     "single_scaled": ([(101, (0, 0, 1920, 1080), 1, 144)], ((1920, 1080), (1920, 1080), 1.5)),
-    # TP-6.1a GE-01 [mixed_scale] (display Known-bad; invariant at `display.py:66-70`): physical
+    # GE-01 [mixed_scale] (known-bad; invariant at `display.py:66-70`): physical
     # rectangles as the per-monitor-aware-v2 context returns them; a DIP-divide body gives
-    # virtual (3840, 1080) and fails (control, ER-6 §1a).
+    # virtual (3840, 1080) and fails.
     "mixed_scale": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 144)],
                     ((1920, 1080), (4800, 1620), 1.0)),
 }
@@ -110,9 +110,9 @@ CASES = {
 
 @pytest.mark.parametrize("case", list(CASES))
 def test_ge01_display_geometry_mocked(case, monkeypatch):
-    """GE-01 (RED-B: the skeleton raises): [two_monitors] primary 1920x1080 at 96 dpi, second
+    """GE-01: [two_monitors] primary 1920x1080 at 96 dpi, second
     (1920,0,4800,1620) → primary (1920, 1080), virtual (4800, 1620), scale 1.0;
-    [single_scaled] one monitor at 144 dpi → scale 1.5; [mixed_scale] (TP-6.1a) primary at 96 dpi,
+    [single_scaled] one monitor at 144 dpi → scale 1.5; [mixed_scale] primary at 96 dpi,
     second (1920,0,4800,1620) at 144 dpi → virtual (4800, 1620), scale 1.0. The previous DPI
     context is restored."""
     monitors, (primary, virtual, scale) = CASES[case]
@@ -124,8 +124,8 @@ def test_ge01_display_geometry_mocked(case, monkeypatch):
 
 @pytest.mark.parametrize("case", ["enum_fails", "dpi_context_null"])
 def test_ge02_api_failure_raises_and_restores(case, monkeypatch):
-    """GE-02 (RED-B): [enum_fails] EnumDisplayMonitors returns 0 → OSError; the DPI context is
-    restored. [dpi_context_null] (S12r, FC4-1) SetThreadDpiAwarenessContext returns NULL →
+    """GE-02: [enum_fails] EnumDisplayMonitors returns 0 → OSError; the DPI context is
+    restored. [dpi_context_null] SetThreadDpiAwarenessContext returns NULL →
     OSError naming it before enumeration; one context call, nothing to restore."""
     if case == "enum_fails":
         user32 = _install(monkeypatch, CASES["two_monitors"][0], enum_ret=0)
@@ -141,8 +141,9 @@ def test_ge02_api_failure_raises_and_restores(case, monkeypatch):
 
 
 def test_ge03_real_call_on_this_host(capsys):
-    """GE-03 (RED-B; read-only; probe 3b read 1280 x 720 from a DPI-unaware process): ints ≥ 1,
-    virtual ≥ primary component-wise, scale ≥ 1.0; values printed for ER-4."""
+    """GE-03 (read-only; a DPI-unaware process reads scaled sizes, e.g. 1280 x 720 for
+    1920 x 1080 at 150 %): ints ≥ 1, virtual ≥ primary component-wise, scale ≥ 1.0; values
+    printed."""
     g = _geometry()
     print("GE-03 display_geometry %r" % (g,))
     assert all(isinstance(v, int) and v >= 1 for v in g.primary + g.virtual), g
@@ -150,7 +151,7 @@ def test_ge03_real_call_on_this_host(capsys):
     assert g.scale >= 1.0, g
 
 
-# ------------------------------------------------------------ TSW-01 (TP-7.1e)
+# ------------------------------------------------------------ TSW-01
 
 TEXT_KEY = "Software\\Microsoft\\Accessibility"
 TEXT_VALUE = "TextScaleFactor"
@@ -216,12 +217,12 @@ TSW_CASES = {
 
 @pytest.mark.parametrize("case", [*TSW_CASES, "no_cache"])
 def test_tsw01_text_scale(case, monkeypatch):
-    """TSW-01 (RED-B; TP-7.1e): `variety.platform.windows.display.text_scale()` reads the value
+    """TSW-01: `variety.platform.windows.display.text_scale()` reads the value
     `TextScaleFactor` under `HKCU\\Software\\Microsoft\\Accessibility` through
-    `display.winreg` (by attribute, rule 11), divides by 100, clamps to 1.0..`TEXT_SCALE_MAX`
+    `display.winreg` (by attribute), divides by 100, clamps to 1.0..`TEXT_SCALE_MAX`
     and returns a float; it never raises. [150] → 1.5; [absent_value] (zero) → 1.0;
-    [absent_key] → 1.0, and an `OpenKey` that raises `PermissionError` → 1.0 (S10 FIX-1: a
-    body that catches `FileNotFoundError` alone passed all seven cases); [clamp_low] 50 →
+    [absent_key] → 1.0, and an `OpenKey` that raises `PermissionError` → 1.0 (a body that
+    catches `FileNotFoundError` alone fails this part); [clamp_low] 50 →
     1.0; [clamp_high] 400 → 2.25, through
     `TEXT_SCALE_MAX`; [wrong_type] the string `150` → 1.0; [no_cache] 100 then 200 → 1.0 then
     2.0, two key opens, and `WindowsPlatform.text_scale` (`backend.py`) returns the module

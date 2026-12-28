@@ -1,14 +1,14 @@
-"""Network guard (TP-1.2; Step Details, Network guard; Design Notes P-3).
+"""Network guard.
 
 Blocks socket.socket.connect, connect_ex and sendto to non-loopback
 addresses, and DNS (socket.getaddrinfo, gethostbyname, gethostbyname_ex) for
 non-loopback names, raising NetworkBlocked (logged first). DNS is traffic:
-blocking only connect lets getaddrinfo("example.com") out (S1 D-7).
+blocking only connect lets getaddrinfo("example.com") out.
 Loopback (127.0.0.0/8, ::1, "localhost") and host None/"" are allowed.
 
 The plugin installs the guard at configure time for every run. Under
 --run-network it uninstalls it for the call phase of items marked `network`
-only, and reinstalls it after (SE F-5).
+only, and reinstalls it after.
 """
 
 import ipaddress
