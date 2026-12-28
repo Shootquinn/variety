@@ -1,21 +1,19 @@
-"""CM-01..CM-04, CM-06, CM-07, CM-10, CM-11: command surface, half [3.2b2] (TP-3.2; S10 C-35, F-16).
+"""CM-01..CM-04, CM-06, CM-07, CM-10, CM-11: the engine's command surface.
 
-Binding (S6r, W2-SE1 F-1): `variety/core/commands.py` defines `CommandsMixin`;
+Binding: `variety/core/commands.py` defines `CommandsMixin`;
 `class VarietyEngine(ImagingMixin, CommandsMixin)`. `query(argv) -> str` (any
 thread, read-only: `--get`, `--meta`) and `dispatch(argv, initial_run)` (mutations
 through the Scheduler with upstream's 1 ms / 3 s / 5 s delays) are `CommandsMixin`
 methods outside `EngineFacade`. `--history`, `--downloads`, `--selector` reach the
 UI through `UIPort.thumbs_toggle(kind)`, `--preferences` through
-`UIPort.show_preferences()` (S4b UP-15; CM-11).
+`UIPort.show_preferences()` (CM-11).
 
 Each case except CM-06 and CM-10 calls `_require_on_class("query", "dispatch")`
-after `_commands()` (S10 F-17), so at the [3.2b1] tree the red reason names the
-missing members. FakePlatform from `get_platform()` (reset per test, PS-09).
+after `_commands()`, so a tree without them fails with the missing members named.
+FakePlatform from `get_platform()` (reset per test, PS-09).
 Shared helpers in `tests/core/_engine_support.py`; fixtures in
-`tests/core/conftest.py`. The [3.2b1] cases are in
+`tests/core/conftest.py`. The platform routing cases are in
 `tests/core/test_platform_routing.py`.
-
-Untracked until [3.2b2]; [3.2b1]-level gate runs pass `--ignore tests/core/test_commands.py`.
 """
 
 import inspect
@@ -38,7 +36,7 @@ from variety_lib import varietyconfig
 
 
 def _surface():
-    """S10 F-17: the commands module first, then the [3.2b2] members on the class."""
+    """The commands module first, then `query` and `dispatch` on the class."""
     _commands()
     _require_on_class("query", "dispatch")
 
@@ -79,7 +77,7 @@ def test_cm02_query_off_thread(tmp_path, monkeypatch, scheduler, ui):
 
 
 def test_cm03_dispatch_off_thread(tmp_path, monkeypatch, scheduler, ui):
-    """CM-03 (S12 F-21): dispatch(["--next", "--set-option", "icon", "Dark", c], False) from a
+    """CM-03: dispatch(["--next", "--set-option", "icon", "Dark", c], False) from a
     foreign thread returns with none of Options.set_options, reload_config, process_urls,
     next_wallpaper run; after `advance` the log is process_urls([c]),
     set_options([("icon", "Dark")]), reload_config, next_wallpaper, each on the owner, in
@@ -150,7 +148,7 @@ def test_cm04_cli_platform_bound(case, tmp_path, monkeypatch, scheduler, ui):
 
 def test_cm06_signatures():
     """CM-06: VarietyEngine.query(argv) -> str and VarietyEngine.dispatch(argv, initial_run),
-    both defined on CommandsMixin (S6r)."""
+    both defined on CommandsMixin."""
     module = _commands()
     VE = _engine_cls()
     P = inspect.Parameter.POSITIONAL_OR_KEYWORD
@@ -210,7 +208,7 @@ CM10_CONF = (
 
 
 def test_cm10_start_applies_set_option_before_load(tmp_path, monkeypatch, scheduler, ui):
-    """CM-10 (C-11, S6r): engine.start(["--set-option", "change_interval", "777"]) on a fresh
+    """CM-10: engine.start(["--set-option", "change_interval", "777"]) on a fresh
     tmp profile with the first-run files present (HL-01 setup) → engine.options.change_interval
     == 777 after start; threads stopped with stop()."""
     _commands()
@@ -232,7 +230,7 @@ def test_cm10_start_applies_set_option_before_load(tmp_path, monkeypatch, schedu
 
 
 def test_cm11_ui_toggles(tmp_path, monkeypatch, scheduler, ui):
-    """CM-11 (S10, UP-15): dispatch(["--history", "--downloads", "--selector",
+    """CM-11: dispatch(["--history", "--downloads", "--selector",
     "--preferences"], False) on the owner, `advance` → ui.calls names and args ==
     thumbs_toggle("history"), thumbs_toggle("downloads"), thumbs_toggle("selector"),
     show_preferences(), in upstream process_command order; 0 thread violations."""

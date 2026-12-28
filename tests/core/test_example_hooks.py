@@ -1,8 +1,8 @@
-"""EX-01, XC-01: example hooks and the `$HOME` map (TP-5.3, `[5.3b]`; gameplan 5.3 "stop copying
-bash scripts", "ship commented example hooks"; S8 N-4).
+"""EX-01, XC-01: example hooks and the `$HOME` map. On Windows the bash scripts are not
+copied; commented example hooks ship in their place.
 
 `prepare_config_folder` runs on an engine built without `__init__` (it reads the profile path
-and, from [5.4c], the platform's known folders, and sets the folder attributes) against a profile in `tmp_path`; the profile module's
+and the platform's known folders, and sets the folder attributes) against a profile in `tmp_path`; the profile module's
 globals are restored by monkeypatch. On Windows (`os.name == "nt"`) the scripts folder gets
 `set_wallpaper.bat.example`, `get_wallpaper.bat.example`, `set_lock_screen.bat.example` when
 absent and never the extensionless bash scripts.
@@ -35,7 +35,7 @@ def _prepared(tmp_path, monkeypatch, before=None):
                                  profiles=str(tmp_path / "profiles"))
     cls = _engine_cls()
     engine = cls.__new__(cls)
-    # prepare_config_folder reads known_folders() for ${system_wallpapers} ([5.4c])
+    # prepare_config_folder reads known_folders() for ${system_wallpapers}
     from variety.platform.fake import FakePlatform
 
     engine.platform = FakePlatform(tmp_path / "fake")
@@ -53,7 +53,7 @@ def test_ex01_example_hooks(case, tmp_path, monkeypatch):
         scripts = _prepared(tmp_path, monkeypatch)
         assert sorted(p.name for p in scripts.iterdir() if p.name in EXAMPLES) == sorted(EXAMPLES)
         assert [n for n in BASH if (scripts / n).exists()] == []
-        # `[8.3] fix 2` (review S17r-11; W2-SE1 F-6): the example names the option and its file
+        # The example names the option and its file
         text = (scripts / "set_lock_screen.bat.example").read_text(encoding="utf-8")
         assert "change_lock_screen" in text and "variety.conf" in text, text
     else:
@@ -63,7 +63,7 @@ def test_ex01_example_hooks(case, tmp_path, monkeypatch):
 
 
 def test_xc01_no_home_map():
-    """XC-01 (S8 N-4): `engine._maybe_copy_script` holds no `"$HOME"` string constant."""
+    """XC-01: `engine._maybe_copy_script` holds no `"$HOME"` string constant."""
     from tests.core._engine_support import _engine_cls
 
     src = textwrap.dedent(inspect.getsource(_engine_cls()._maybe_copy_script))

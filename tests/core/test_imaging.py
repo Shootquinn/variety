@@ -1,18 +1,16 @@
-"""IM-01..IM-04, QW-01..QW-03: imaging pipeline, half 3.2a (TP-3.2).
+"""IM-01..IM-04, QW-01..QW-03: imaging pipeline (CSV sub-task 3.2a).
 
-Binding (S6r, W2-SE1 F-1): `variety/core/imaging.py` defines `ImagingMixin`;
+Binding: `variety/core/imaging.py` defines `ImagingMixin`;
 `class VarietyEngine(ImagingMixin, CommandsMixin)`. Every CSV `core/imaging`
 method moves verbatim into the mixin. Magick from `Platform.tool_path("magick")`,
 subprocess flags from `Platform.subprocess_kwargs()`, clock font files from
-`Platform.find_font_file`; quotes drawn by the injected `quote_renderer` (P-1).
+`Platform.find_font_file`; quotes drawn by the injected `quote_renderer`.
 
 Subprocess calls go through the imaging module's `subprocess` name; the tests
 replace it with a recorder (`_Runs`) that returns rc 0 and never starts a
 process. FakePlatform from `get_platform()` (reset per test, PS-09).
 Shared helpers in `tests/core/_engine_support.py`; fixtures in
 `tests/core/conftest.py`.
-
-Untracked until [3.2a]; [3.1b]-level gate runs pass `--ignore tests/core/test_imaging.py`.
 """
 
 import importlib
@@ -37,7 +35,7 @@ FONT = r"X:\fonts\{family}-{weight}-{style}.ttf"
 
 
 def _imaging():
-    """The imaging module, with ImagingMixin a base of VarietyEngine (S6r binding)."""
+    """The imaging module, with ImagingMixin a base of VarietyEngine."""
     module = importlib.import_module("variety.core.imaging")
     assert hasattr(module, "ImagingMixin"), "variety.core.imaging has no ImagingMixin"
     assert module.ImagingMixin in _engine_cls().__mro__, "ImagingMixin is not a base of VarietyEngine"
@@ -172,7 +170,7 @@ def test_im03_clock_fonts_from_find_font_file(case, tmp_path, monkeypatch, sched
 
 def test_im04_delegation_3_2a():
     """IM-04: each CSV `core/imaging` / `3.2a` row: the method is on ImagingMixin (so on
-    VarietyEngine). Call closure (S8 F-14): every `self.<name>(…)` in an ImagingMixin body
+    VarietyEngine). Call closure: every `self.<name>(…)` in an ImagingMixin body
     names a VarietyEngine class attribute or a `self.<name> =` target of
     `VarietyEngine.__init__`."""
     module = _imaging()
@@ -182,7 +180,7 @@ def test_im04_delegation_3_2a():
     assert rows, "no core/imaging 3.2a rows"
     problems = [(m, "not defined on ImagingMixin")
                 for m in rows if m not in vars(module.ImagingMixin)]
-    # S8 F-14: call closure over ImagingMixin (pylint skips no-member on *Mixin, MX-1).
+    # Call closure over ImagingMixin (pylint skips no-member on *Mixin).
     problems += [(m, "calls self.%s, not a VarietyEngine member" % callee)
                  for m, callee in _call_closure_problems(module.__file__, "ImagingMixin")]
     assert problems == [], problems
@@ -251,8 +249,7 @@ def test_qw02_injected_renderer(tmp_path, monkeypatch, scheduler, ui, caplog):
     assert errors[0].exc_info and errors[0].exc_info[0] is RuntimeError
 
 
-# S8 F-15: one function per matched form of TP-3.2 "Import guard"; the import sits on
-# lines 2, 4, 6.
+# One function per import form the guard matches; the import sits on lines 2, 4, 6.
 _QW_PLANT = (
     "def f1():\n    from variety.QuoteWriter import QuoteWriter\n"
     "def f2():\n    import variety.QuoteWriter\n"
@@ -263,8 +260,8 @@ _QW_PLANT = (
 def test_qw03_planted_quotewriter_import_reported():
     """QW-03 (known-bad): a planted variety/core module with three deferred imports of
     variety.QuoteWriter (`from variety.QuoteWriter import QuoteWriter`,
-    `import variety.QuoteWriter`, `from variety import QuoteWriter`; S8 F-15) is reported
-    by IG-01's checker (`BANNED_MODULES`, TP-3.2) at each of the three lines."""
+    `import variety.QuoteWriter`, `from variety import QuoteWriter`) is reported
+    by IG-01's checker (`BANNED_MODULES`) at each of the three lines."""
     banned = getattr(_guard, "BANNED_MODULES", None)
     assert banned is not None, "test_import_guard.BANNED_MODULES missing"
     assert "variety.QuoteWriter" in banned, banned

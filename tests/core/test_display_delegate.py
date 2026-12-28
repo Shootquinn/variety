@@ -1,4 +1,4 @@
-"""DD-01..DD-04: `Util` display sizes delegate to `Platform.display_geometry()` (TP-2.4b).
+"""DD-01..DD-04: `Util` display sizes delegate to `Platform.display_geometry()`.
 
 Geometry is set on the session FakePlatform (`get_platform().set_geometry`),
 which the per-test fixture resets. `DisplayGeometry` is in physical pixels;

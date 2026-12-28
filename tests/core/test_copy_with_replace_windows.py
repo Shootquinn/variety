@@ -1,9 +1,9 @@
-r"""CWR-01: `Util.copy_with_replace` onto an existing file (S16 known-bad finding).
+r"""CWR-01: `Util.copy_with_replace` onto an existing file.
 
 `engine.prepare_config_folder` (`variety/core/engine.py:282-290`) calls `copy_with_replace`
 for `<profile>\variety_latest_default.conf` on every start. On Windows `os.rename` onto an
 existing target raises `FileExistsError` (WinError 183), so the second start of any profile
-ended in `headless: engine.start raised` (MEASURED S16, `kb1` known-bad log). The write must
+ended in `headless: engine.start raised`. The write must
 replace the existing file and leave no `.partial` behind.
 """
 

@@ -1,7 +1,7 @@
-"""OPT-TS: the two text-size options (TP-7.1e; [Q-20]; `variety/Options.py:215-222`, `:373-377`,
+"""OPT-TS: the two text-size options (`variety/Options.py:215-222`, `:373-377`,
 `:692`, `:815`; `variety/data/config/variety.conf:76-77`).
 
-Interface this suite fixes (DECLARED, red stage S9):
+Interface this suite fixes:
 - `Options.text_size_system` (bool, default True): follow the Windows "Text size" setting.
   `Options.text_size_percent` (int, default 100): the program's own text size, used when
   `text_size_system` is False. `set_defaults()` sets both.

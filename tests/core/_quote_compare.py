@@ -1,17 +1,16 @@
-"""AC-5 pixel metric for the quote renderer (TP-6.2; gameplan 6.2).
+"""Pixel metric for the quote renderer.
 
 `fraction(a, b)`: `ImageChops.difference` on RGB; a pixel counts when its largest channel
-delta is over `THRESHOLD` (32); the result is counted / total. `CONTROLS` holds the QW-04
-control fractions against [short] (MEASURED S9, `cr_scratch/step6_renders/render_index.json`).
-`TOLERANCE` is frozen (S9b) as the literal min(0.005, min(CONTROLS) / 2) = 0.004206 / 2
-(TP-6.2 "Tolerance", S8 FIX-4); the planned value was 0.5 %.
+delta is over `THRESHOLD` (32); the result is counted / total. `CONTROLS` holds the measured
+QW-04 control fractions against [short]. `TOLERANCE` is frozen as the literal
+min(0.005, min(CONTROLS) / 2) = 0.004206 / 2.
 """
 
 from PIL import Image, ImageChops
 
 THRESHOLD = 32
-TOLERANCE = 0.002103  # frozen S9b: min(0.005, CONTROLS['color'] / 2)
-# QW-04 fractions of 1920 x 1080 = 2,073,600 px (MEASURED S9; counted pixels in comments)
+TOLERANCE = 0.002103  # frozen: min(0.005, CONTROLS['color'] / 2)
+# QW-04 fractions of 1920 x 1080 = 2,073,600 px (measured; counted pixels in comments)
 CONTROLS = {
     "color": 0.004206211419753086,  # 8,722
     "shift3": 0.007768132716049383,  # 16,108

@@ -1,14 +1,13 @@
-r"""IP-01, FP-02, SK-02, CF-01, CF-02: the imaging pipeline reads `self.platform` (TP-6.1b,
-`[6.1b]`; W2-SE2 F-2, D-14b-4, SE F-6, U-1; `imaging.py:53`, `:57-60`, `:71`, `:91-111`,
-`:313` at `7826928`).
+r"""IP-01, FP-02, SK-02, CF-01, CF-02: the imaging pipeline reads `self.platform`
+(`imaging.py:53`, `:57-60`, `:71`, `:91-111`, `:313` at `7826928`).
 
 IP-01: the engine is built on the session FakePlatform A; `get_platform` is then patched to
 return a second FakePlatform B on `variety.platform` and on the modules that bound the name at
-import (`variety.Util`, `variety.Options`; rule 11, by attribute), so a body that still asks
+import (`variety.Util`, `variety.Options`; patched by attribute), so a body that still asks
 `Util.get_primary_display_size()` or `Util.get_xdg_pictures_folder()` reads B.
 FP-02: `%FILEPATH%` / `%FILENAME%` replaced inside each token after `shlex.split`.
 SK-02 (invariant): each of the four magick runs carries `subprocess_kwargs()`.
-CF-01 (invariant after `[6.1a]`): Options default clock fonts through `fontspec.parse` and a
+CF-01 (invariant): Options default clock fonts through `fontspec.parse` and a
 `WindowsPlatform` whose `fonts.winreg` is the FF-01 fake. CF-02: the real registry, read only.
 Subprocess runs go through the imaging module's `subprocess`, replaced by `_Runs` (no process).
 """
@@ -55,7 +54,7 @@ def _engine_a(tmp_path, monkeypatch, scheduler, ui, **fields):
 
 @pytest.mark.parametrize("case", ["filter", "clock", "copyto"])
 def test_ip01_imaging_reads_self_platform(case, tmp_path, monkeypatch, scheduler, ui):
-    """IP-01 (RED-B: B's values; `imaging.py:53`, `:71`, `:313`): [filter] filter argv holds
+    """IP-01 (`imaging.py:53`, `:71`, `:313`): [filter] filter argv holds
     `-scale 2560x1440^`; [clock] clock argv holds `-scale 2560x1440^`; [copyto]
     `get_actual_copyto_folder("Default")` → `<tmp>\\A\\Pictures`."""
     _patch_runs(monkeypatch)
@@ -83,9 +82,9 @@ FP_FILE = r"C:\a b\x y.jpg"
 
 @pytest.mark.parametrize("case", ["unquoted", "quoted_name"])
 def test_fp02_placeholder_per_token(case, tmp_path, monkeypatch, scheduler, ui):
-    """FP-02 (D-14b-4; RED-B for [unquoted]: POSIX `shlex.split` after the replace gives
-    `C:a`, `b\\x`…): [unquoted] `-set comment %FILEPATH%` → tokens `-set`, `comment`,
-    `C:\\a b\\x y.jpg`; [quoted_name] `-set label '%FILENAME%'` → token `x y.jpg`."""
+    """FP-02 (POSIX `shlex.split` after the replace would give `C:a`, `b\\x`…): [unquoted]
+    `-set comment %FILEPATH%` → tokens `-set`, `comment`, `C:\\a b\\x y.jpg`;
+    [quoted_name] `-set label '%FILENAME%'` → token `x y.jpg`."""
     engine = _make_engine(tmp_path, monkeypatch, scheduler, ui)
     get_platform().set_tool("magick", str(tmp_path / "magick.exe"))
     target = str(tmp_path / "t.jpg")
@@ -144,8 +143,8 @@ def test_sk02_every_magick_call_has_kwargs(tmp_path, monkeypatch, scheduler, ui)
 
 
 def test_cf01_clock_fonts_windows(tmp_path, monkeypatch, scheduler, ui):
-    """CF-01 (U-1; invariant after `[6.1a]`; control: a `find_font_file` body returning None →
-    no clock argv, C-24, ER-6): engine on a `WindowsPlatform` with `fonts.winreg` the FF-01
+    """CF-01 (invariant; control: a `find_font_file` body returning None → no clock argv):
+    engine on a `WindowsPlatform` with `fonts.winreg` the FF-01
     fake (HKLM `Times New Roman (TrueType)` = `times.ttf` under `<tmp>\\win\\Fonts`),
     `display_geometry` → 1920x1080, `tool_path("magick")` → `<tmp>\\magick.exe`; Options
     defaults (`Serif 70`, `Serif 30`, `Options.py:707-708`) → clock argv holds `-font`
@@ -185,9 +184,9 @@ def test_cf01_clock_fonts_windows(tmp_path, monkeypatch, scheduler, ui):
 
 
 def test_cf02_real_clock_fonts():
-    """CF-02 (probe 6c; S3 correction 9; read only; invariant at `[6.1b]`): on this host
+    """CF-02 (read only; invariant): on this host
     `WindowsPlatform().find_font_file` for `fontspec.parse("Serif 70")` and
-    `fontspec.parse("Serif 30")` → existing files; paths printed for ER-6."""
+    `fontspec.parse("Serif 30")` → existing files; paths printed."""
     from variety.core import fontspec
     from variety.platform.windows import WindowsPlatform
 

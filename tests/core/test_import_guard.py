@@ -1,11 +1,10 @@
-"""IG-01, IG-02: the static import guard over variety/core (TP-2.1; SE N-5).
+"""IG-01, IG-02: the static import guard over variety/core.
 
-First half of the Phase 1 guard; 3.3 extends the banned list (ctypes, winreg,
-winrt, msvcrt, _winapi) and the scanned tree. The scan is static (AST), so a
-deferred import inside a function body is found even though the gi stub is
-installed for every session through 3.2.
+The AG cases below extend the banned list (ctypes, winreg, winrt, msvcrt, _winapi)
+and the scanned tree. The scan is static (AST), so a deferred import inside a
+function body is found whether or not a gi stub is installed.
 
-[3.2a] (TP-3.2 "Import guard"): a second list, `BANNED_MODULES`, matches whole
+A second list, `BANNED_MODULES`, matches whole
 modules (`variety.QuoteWriter`, `variety_lib.helpers`, `variety.VarietyWindow`)
 in three forms: `import <m>`, `from <m> import ...` and `from <parent> import <leaf>`;
 a submodule of a listed module matches too. QW-03 (tests/core/test_imaging.py) is
@@ -56,7 +55,7 @@ def scan(root, banned=BANNED, banned_modules=BANNED_MODULES):
 
 def test_ig01_core_imports_no_toolkit():
     """IG-01: no gi, dbus, cairo, PySide6, shiboken6 import, and no import of a
-    `BANNED_MODULES` module ([3.2a]), anywhere in variety/core (bodies included)."""
+    `BANNED_MODULES` module, anywhere in variety/core (bodies included)."""
     n, hits = scan(CORE)
     assert n >= 1, "0 modules scanned under %s" % CORE
     assert hits == []
@@ -77,14 +76,14 @@ def test_ig02_planted_deferred_import_reported():
     assert not bad.exists()
 
 
-# ------------------------------------------------------------------ 3.3 (TP-3.3)
-# AG-01..AG-05 (3.3a red stage, S13). Checker members, 3.3 production (`[3.3a]`):
-# - in `scripts/checks/core_boundary.py` (stdlib; S14 C-49), imported below inside
-#   `try/except ImportError`: `CORE_BOUNDARY` (the Design Note "Core boundary" list, one
+# ------------------------------------------------------------------ core boundary
+# AG-01..AG-05. Checker members:
+# - in `scripts/checks/core_boundary.py` (stdlib), imported below inside
+#   `try/except ImportError`: `CORE_BOUNDARY` (the core boundary list, one
 #   literal of globs; QuoteWriter and helpers excluded by name), `boundary_files()` (absolute
 #   paths of the list, sorted), `boundary_modules()` (their dotted names, package `__init__`
-#   → package), `KNOWN_IMPORT_FAILURES` ({module: reason}, S14 C-50);
-# - from core_boundary ([5.1b]): `TOOLKIT_ROOTS` (gi, dbus, cairo, PySide6, shiboken6),
+#   → package), `KNOWN_IMPORT_FAILURES` ({module: reason});
+# - from core_boundary: `TOOLKIT_ROOTS` (gi, dbus, cairo, PySide6, shiboken6),
 #   `GTK_MODULES` (variety.VarietyWindow, variety.indicator, variety.ThumbsManager,
 #   variety.ThumbsWindow, variety.gtk_main, variety_lib.Builder), `site_excluded(rel, name)`;
 # - in this module: `PLATFORM_ROOTS` (ctypes, winreg, winrt, msvcrt, _winapi), `scan_files(paths, banned, banned_modules)` (IG-01's three forms over
@@ -214,11 +213,11 @@ def stub_findings(root):
     return found
 
 
-# AG-01 [boundary-platform] list anchors (S14 F-25).
+# AG-01 [boundary-platform] list anchors: files the boundary list must hold.
 AG01_ANCHORS = ("variety/Util.py", "variety/Options.py", "variety/platform/fake.py",
                 "variety/core/engine.py", "jumble/Jumble.py", "variety_lib/varietyconfig.py",
                 "variety/plugins/IQuoteSource.py")
-# `AG01_ABSENT` left at `[8.4b]` (TP-8.4, S19): its two files are in the removal list and
+# No absent-file list: the two files it named are in the removal list and
 # RM-01 [gone] holds their absence.
 
 
@@ -253,7 +252,7 @@ def test_ag01_static_guard(scope):
     elif scope == "boundary-toolkit":
         paths = _boundary_outside_core()
         hits = [h for h in scan_files(paths, toolkit, gtk)
-                if not _guard("site_excluded")(h[0], h[2])]  # TP-5.1b import-site exclusion
+                if not _guard("site_excluded")(h[0], h[2])]  # import-site exclusion
     else:
         paths = _guard("boundary_files")()
         hits = scan_files(paths, platform, ())
@@ -263,7 +262,7 @@ def test_ag01_static_guard(scope):
 
 
 def _ag01_list_anchors(paths):
-    """S14 F-25: every `CORE_BOUNDARY` entry matches a file; the anchors are in the list and
+    """Every `CORE_BOUNDARY` entry matches a file; the anchors are in the list and
     no file under `variety/platform/windows/` is; `boundary_modules()` is the dotted form,
     same length."""
     empty = [e for e in _guard("CORE_BOUNDARY") if not list(CLONE.glob(e))]
@@ -364,7 +363,7 @@ def test_ag03_runtime_guard(case, tmp_path):
     Core-boundary module (QuoteWriter, helpers excluded) → none of those roots, and
     get_platform() → FakePlatform with no variety.platform.windows in sys.modules; the set of
     modules that fail to import equals `KNOWN_IMPORT_FAILURES`, each an ImportError naming
-    gettext and locale (S14 C-50). The Windows roots are static-only (AG-01; ER-3 §0 P-d)."""
+    gettext and locale. The Windows roots are checked statically only (AG-01)."""
     core_modules = sorted("variety.core." + p.relative_to(CORE).with_suffix("").as_posix()
                           .replace("/", ".") for p in _core_files() if p.name != "__init__.py")
     if case == "core":
@@ -414,8 +413,8 @@ def test_ag04_gi_stub_removed(case, tmp_path):
 @pytest.mark.parametrize("case", ["zero", "planted"])
 def test_ag05_sys_platform(case, tmp_path):
     """AG-05: [zero] every `sys.platform` comparison in the Core-boundary list lies in
-    variety/platform/__init__.py or `AG05_EXCLUSIONS` (`Util.superuser_exec`, removed at 8.4
-    with the GTK Preferences dialog); [planted] a tmp_path module with
+    variety/platform/__init__.py or `AG05_EXCLUSIONS` (`Util.superuser_exec`, whose GTK
+    Preferences caller is removed); [planted] a tmp_path module with
     `if sys.platform == "win32": pass` → flagged."""
     findings = _guard("sys_platform_findings")
     if case == "zero":
@@ -428,11 +427,11 @@ def test_ag05_sys_platform(case, tmp_path):
         assert [h[1] for h in hits] == [5], hits
 
 
-# ------------------------------------------------------------------ 8.4a (TP-8.4 IG-10)
-# The import guard over the whole package (red stage S18). Scope: every `.py` under
+# ------------------------------------------------------------------ IG-10
+# The import guard over the whole package. Scope: every `.py` under
 # `variety/` and `variety_lib/`. Banned at any depth: `gi`, `dbus`, `cairo`. The files of
-# `tests/checks/gtk_removal_list.txt` that exist are the scan's one exclusion set: all 19 at
-# `[8.4a]`, none from `[8.4b]` (RM-01 [gone] asserts none).
+# `tests/checks/gtk_removal_list.txt` that exist are the scan's one exclusion set; after
+# the GTK removal none exists (RM-01 [gone] asserts none).
 
 IG10_ROOTS = ("gi", "dbus", "cairo")
 IG10_PACKAGES = ("variety", "variety_lib")
@@ -440,12 +439,12 @@ IG10_LIST = CLONE / "tests" / "checks" / "gtk_removal_list.txt"
 IG10_LIST_LENGTH = 19
 IG10_PROBE = CLONE / "tests" / "core" / "fixtures" / "ig10_import_probe.py"
 IG10_CHILD = CLONE / "tests" / "_harness" / "child.py"
-# The one import of a list module from a kept file while the list's files exist (TP-8.4
-# ruling (a): the deferred import inside `variety.main`, which leaves at `[8.4b]`).
+# The one import of a list module from a kept file while the list's files exist: the
+# deferred import inside `variety.main`, removed with the list's files.
 IG10_KEPT_IMPORTERS = {("variety/__init__.py", "variety.gtk_main")}
-# Modules [runtime] does not import, each with its reason; [static] scans them. S18:
+# Modules [runtime] does not import, each with its reason; [static] scans them.
 # `variety/CalibrateDominantColors.py:6-9` is an upstream command-line script with no
-# `__main__` test: at import it lists the folder `sys.argv[1]` names (ruled at S19).
+# `__main__` test: at import it lists the folder `sys.argv[1]` names.
 IG10_RUNTIME_SKIP = {
     "variety.CalibrateDominantColors": "script body at module level; reads sys.argv[1]",
 }
@@ -477,7 +476,7 @@ def _dotted(rel):
 
 @pytest.mark.parametrize("case", ["static", "list", "runtime", "planted"])
 def test_ig10_package_guard(case, tmp_path):
-    """IG-10 (TP-8.4). [static] the scan over `variety/**` and `variety_lib/**` less the
+    """IG-10. [static] the scan over `variety/**` and `variety_lib/**` less the
     list's existing files: 0 imports of gi, dbus, cairo, bodies included; [list] the list
     holds 19 paths, all of them exist or none does, each existing one holds a banned import,
     imports a list module or has no importer in the package, every banned import of the

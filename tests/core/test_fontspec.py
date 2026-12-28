@@ -1,6 +1,6 @@
-"""F-01..F-08: `variety.core.fontspec`, the Pango-free GTK font string parser (TP-2.4b; SE F-11).
+"""F-01..F-08: `variety.core.fontspec`, the Pango-free GTK font string parser.
 
-Declared API (frozen at S17): `FontSpec(family, weight, style, size,
+API: `FontSpec(family, weight, style, size,
 extra=())`, a frozen dataclass. `parse(s) -> FontSpec` reads Pango's grammar
 from the end: an optional size, then Pango option words (styles, variants,
 weights, stretches, gravities; case-insensitive); the rest, stripped of a
@@ -81,7 +81,7 @@ def test_f07_malformed():
 
 @pytest.mark.parametrize("case", ["light", "compat", "fractional"])
 def test_f08_option_words_and_fractional_size(case):
-    """F-08 (S17): Pango option words outside bold/italic; fractional size."""
+    """F-08: Pango option words outside bold/italic; fractional size."""
     if case == "compat":
         from variety.Util import Util
         assert Util.gtk_to_fcmatch_font("Sans Semi-Bold Condensed 12") == (
@@ -99,7 +99,7 @@ def test_f08_option_words_and_fractional_size(case):
 
 
 def test_fs03_producer_grammar():
-    """FS-03 (TP-7.3, `[7.3a] fix`; FS-1; review S16 FIX-103): the strings the Qt font control
+    """FS-03: the strings the Qt font control
     writes (`tests/qt/test_font_control.py` FS-02 [every_written]). For the families
     `Segoe UI`, `Arial`, `Times New Roman` × the styles regular, `Bold`, `Italic`,
     `Bold Italic` × the sizes 8, 30, 70, with `s = format(spec)`: `parse(s) == spec` and

@@ -1,10 +1,10 @@
 """PU-01: the two quote plugins pass `Util.subprocess_kwargs()` to `subprocess.check_output`
-(TP-6.1b `[6.1b2]`; W2-SE2 N-5; `FortuneSource.py:48`, `CustomUnixCommand.py:42` at
+(`FortuneSource.py:48`, `CustomUnixCommand.py:42` at
 `7826928`).
 
 `Util.subprocess_kwargs()` returns `get_platform().subprocess_kwargs()`; the session
 FakePlatform's `subprocess_kwargs` is patched to `{"creationflags": 0x08000000}`. Each plugin
-module's `subprocess` is replaced by a recorder (rule 11, by attribute) whose `check_output`
+module's `subprocess` is replaced by a recorder (patched by attribute) whose `check_output`
 records `(argv, kwargs)` and returns bytes; nothing is spawned. `CliSource` is built without
 its `__init__` (which reads the profile's Options) and given `options.quotes_unix_cmd`.
 """
@@ -35,14 +35,14 @@ class _CheckOutput:
 
 @pytest.mark.parametrize("case", ["fortune", "custom"])
 def test_pu01_plugin_subprocess_kwargs(case, monkeypatch):
-    """PU-01 (RED-B: no kwargs passed): [fortune] `FortuneSource().get_random()` → one
+    """PU-01: [fortune] `FortuneSource().get_random()` → one
     `check_output` call with `["fortune"]` and `creationflags` 0x08000000; [custom]
     `CliSource` (`CustomUnixCommand.py`) with `quotes_unix_cmd` `["x"]` → one call with
     `["x"]` and the kwargs."""
     monkeypatch.setattr(get_platform(), "subprocess_kwargs",
                         lambda: {"creationflags": CREATE_NO_WINDOW})
     if case == "fortune":
-        # TP-7.3 FT-01: from `[7.3b]` the plugin runs the path `tool_path("fortune")` gives;
+        # FT-01: the plugin runs the path `tool_path("fortune")` gives;
         # the fake gives the bare name here, the argv of both forms
         monkeypatch.setitem(get_platform()._tools, "fortune", "fortune")
         mod = importlib.import_module("variety.plugins.builtin.quotes.FortuneSource")
@@ -66,7 +66,7 @@ FORTUNE_TOOL = "C:/tools/fortune/fortune.exe"
 
 @pytest.mark.parametrize("case", ["path", "none"])
 def test_ft01_fortune_tool_path(case, monkeypatch):
-    """FT-01 (TP-7.3, `[7.3b]`; N-2; RED-B: the bare name at `FortuneSource.py:49`).
+    """FT-01 (upstream runs the bare name at `FortuneSource.py:49`).
     `FortuneSource.get_random` runs the path `Platform.tool_path("fortune")` returns
     (`variety/platform/base.py:289`; `variety/platform/fake.py:156`). [path] the session
     FakePlatform gives `FORTUNE_TOOL` → one `check_output` call whose argv is that path

@@ -1,7 +1,7 @@
-"""FI-01: `Util.file_in` case-insensitive with a separator boundary (TP-5.4a commit 2, M6).
+"""FI-01: `Util.file_in` case-insensitive with a separator boundary.
 `file_in` = `normcase(normpath(file))` equals or starts with `join(normcase(normpath(folder)), "")`.
 
-PH-01, PH-02, OD-01, CT-01 (TP-5.4c, `[5.4c]`): the shipped `variety.conf` holds `${profile}`
+PH-01, PH-02, OD-01, CT-01: the shipped `variety.conf` holds `${profile}`
 and `${system_wallpapers}` tokens that `prepare_config_folder` resolves through the profile
 path and the platform; the Options default source and the "Default" copyto folder come from
 `known_folders()`.
@@ -29,7 +29,7 @@ def test_fi01_file_in(case):
     assert Util.file_in(file, folder) is want
 
 
-# ------------------------------------------------------------------ TP-5.4c
+# ------------------------------------------------------------------ profile and system tokens
 
 PROFILE_LINES = [
     r"^# .*scripts/set_wallpaper$",

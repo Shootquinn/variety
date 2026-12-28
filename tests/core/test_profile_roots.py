@@ -1,4 +1,4 @@
-r"""PF-01..PF-04, PK-01: profile roots (TP-4.1a; D-13-5; W2-SE2 F-3; W2-SE1 F-2).
+r"""PF-01..PF-04, PK-01: profile roots (DELTAS D-13-5).
 
 Behavior under test:
 - `set_profile_path(p, *, default=None, profiles=None)`: falsy `p` → `default` (None →
@@ -8,7 +8,7 @@ Behavior under test:
   `\`. Every call sets the profile path and both roots.
 - `is_default_profile()` compares the profile path against the `default` of the last call
   by key: `_profile_key(p)` = `normcase(abspath(expanduser(p)))`, the formula of
-  `variety.platform.base.profile_key` (S12r).
+  `variety.platform.base.profile_key`.
 - `variety/profile.py` imports nothing from `variety.platform`.
 
 The `profile_globals` fixture saves every module-level value of `variety.profile` that is
@@ -42,25 +42,25 @@ def profile_globals():
         setattr(profile, k, v)
 
 
-# ---------------------------------------------------------------- PF-01 (commit 2)
+# ---------------------------------------------------------------- PF-01
 
 
 def test_pf01_relative_separator_path_is_path():
-    """PF-01 (RED-B, D-13-5): a relative value holding the native separator is a path;
+    """PF-01 (DELTAS D-13-5): a relative value holding the native separator is a path;
     upstream reads it as a name under ~/.config/variety-profiles."""
     profile.set_profile_path("p\\q")
     assert profile.get_profile_path(expanded=False) == "p\\q/"
 
 
-# ---------------------------------------------------------------- PF-02 (commit 3)
+# ---------------------------------------------------------------- PF-02
 
 
 @pytest.mark.parametrize("case", ["name_profiles", "none_default", "is_default", "no_keywords"])
 def test_pf02_keyword_roots(case):
-    """PF-02 (RED-B, `TypeError` today): [name_profiles] a name lands under `profiles`;
+    """PF-02 (upstream raises `TypeError` on the keywords): [name_profiles] a name lands under `profiles`;
     [none_default] None lands on `default`; [is_default] `is_default_profile()` follows the
     stored `default`; [no_keywords] a call without keywords restores the upstream roots (the
-    frozen GTK shell and CHAR call without them; S6 FIX-6)."""
+    frozen GTK shell and CHAR call without them)."""
     if case == "name_profiles":
         profile.set_profile_path("work", default=D, profiles=P)
         assert profile.get_profile_path(expanded=False) == P + "/work/"
@@ -101,18 +101,18 @@ def _platform_imports(source):
 
 def test_pf03_profile_is_platform_free():
     """PF-03 (invariant; known-bad: a planted `from variety.platform import get_platform`
-    in a scratch copy fails, control in ER-4): no import of variety.platform."""
+    in a scratch copy fails): no import of variety.platform."""
     assert _platform_imports(PROFILE_PY.read_bytes()) == []
 
 
-# ---------------------------------------------------------------- PF-04, PK-01 ([4.1a] fix, S12r)
+# ---------------------------------------------------------------- PF-04, PK-01
 
 
 @pytest.mark.parametrize("case", ["case", "relative", "trailing_sep"])
 def test_pf04_default_profile_by_key(case, tmp_path, monkeypatch):
-    """PF-04 (RED-B [case], [relative]; [trailing_sep] invariant): a path naming the default
-    folder is the default profile, whatever its letter case, relative form or trailing
-    separator (W2-SE1 F-2; upstream compared `normpath`, case-sensitive)."""
+    """PF-04 ([case], [relative] differ from upstream; [trailing_sep] invariant): a path
+    naming the default folder is the default profile, whatever its letter case, relative
+    form or trailing separator (upstream compared `normpath`, case-sensitive)."""
     d = str(tmp_path / "variety") + os.sep
     if case == "case":
         p = d.upper()
@@ -126,7 +126,7 @@ def test_pf04_default_profile_by_key(case, tmp_path, monkeypatch):
 
 
 def test_pk01_one_key_formula():
-    """PK-01 (RED-B, `AttributeError` today): `profile._profile_key` equals
+    """PK-01: `profile._profile_key` equals
     `platform.base.profile_key` over a table, so the two homes cannot drift."""
     inputs = ["~/x", "C:/A/b/", r"c:\a\B", r"rel\p", r"C:\p\q/"]
     differing = [(p, profile._profile_key(p), base.profile_key(p)) for p in inputs

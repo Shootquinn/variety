@@ -1,5 +1,5 @@
-"""IL-01..IL-03: `import variety` is light (TP-2.2b). IL-04 (the dbus/gi bootstrap in
-`variety/gtk_main.py`) retired at `[8.4b]` with that file (TP-8.4, `R_8.4b`).
+"""IL-01..IL-03: `import variety` is light. The dbus/gi bootstrap check of
+`variety/gtk_main.py` is retired with that file, which is removed.
 
 IL-01, IL-02 and IL-03 [submodule_first] run in a fresh `py -I` interpreter
 with the clone root on `sys.path` and no conftest, so the gi stub is absent
@@ -43,7 +43,7 @@ def test_il01_import_variety_without_stub():
 def test_il02_entry_point_intact_and_lazy():
     """IL-02: `variety.main` callable; `variety.gtk_main` not imported by `import variety`;
     the pyproject script entry is `variety = "variety.qt.app:main"` under `gui-scripts`
-    (moved from `variety:main` at [6.3a], TP-6.3a SP-01; S11)."""
+    (moved from `variety:main`; SP-01)."""
     r = _child("import json\nimport variety\n"
                "print(json.dumps({'callable': callable(getattr(variety, 'main', None)),"
                " 'gtk_main': 'variety.gtk_main' in sys.modules}))")

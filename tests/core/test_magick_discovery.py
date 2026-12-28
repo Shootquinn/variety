@@ -1,4 +1,4 @@
-"""DM-01: D-14b-1 fail-closed (TP-6.1a, `[6.1a]`; DR-13; `imaging.py:41-43`, `:157-159`,
+"""DM-01: ImageMagick discovery fails closed (`imaging.py:41-43`, `:157-159`,
 `:182-185`, `:223-226`, `:269-272`).
 
 FakePlatform from `get_platform()` with no `magick` tool (`fake.py:152-153` returns None), the
@@ -53,7 +53,7 @@ CASES = {"filter": _filter, "auto_rotate": _auto_rotate, "display_mode": _displa
 
 @pytest.mark.parametrize("case", list(CASES))
 def test_dm01_no_magick_runs_nothing(case, tmp_path, monkeypatch, scheduler, ui, caplog):
-    """DM-01 (RED-B: the `"convert"` argv is recorded, `imaging.py:43`)."""
+    """DM-01: a fallback to a bare `"convert"` argv shows as a recorded call."""
     runs = _patch_runs(monkeypatch)
     engine = _make_engine(tmp_path, monkeypatch, scheduler, ui)
     assert get_platform().tool_path("magick") is None
@@ -69,12 +69,12 @@ def test_dm01_no_magick_runs_nothing(case, tmp_path, monkeypatch, scheduler, ui,
              and "imagemagick" in r.getMessage().lower()]
     assert len(named) == 1, [r.getMessage() for r in caplog.records]
 
-# ---------------------------------------------------------------- DM-02 (TP-6.1b)
+# ---------------------------------------------------------------- DM-02
 
 
 def test_dm02_display_mode_exception_returns_os_tuple(tmp_path, monkeypatch, scheduler, ui,
                                                       caplog):
-    """DM-02 (D-14b-2; RED-B: the bare path, `imaging.py:235-237` at `7826928`): a display-mode
+    """DM-02: a display-mode
     `fn` raising RuntimeError → `apply_display_mode` returns `(f, "os")` and logs one
     exception."""
     DisplayMode = importlib.import_module("variety.plugins.IDisplayModesPlugin").DisplayMode

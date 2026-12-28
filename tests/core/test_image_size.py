@@ -1,9 +1,9 @@
-"""IS-01..IS-06: image size, format gate and thumbnails on Pillow (TP-2.4b).
+"""IS-01..IS-06: image size, format gate and thumbnails on Pillow.
 
 Reads only: `tests/test.jpg`, `tests/fake_image.jpg`, `tests/test.svg`; any
 file a case needs is written under `tmp_path`.
 
-Declared API (2.4b red stage; frozen at the suite review): `Util.get_size`,
+API: `Util.get_size`,
 `Util.is_image`, `Util.get_thumbnail_data` keep their upstream signatures;
 `variety.Util._IMAGE_FORMATS` is the Pillow-derived set of optional formats
 (`"webp"` when `PIL.features.check("webp")`, `"avif"` when
@@ -60,7 +60,7 @@ def test_is04_format_gate(monkeypatch, case):
 
 
 def test_is05_svg_and_jxl(tmp_path):
-    """IS-05 (O-8): SVG and JXL are not Pillow formats: get_size(svg) raises; extension path still accepts .svg."""
+    """IS-05: SVG and JXL are not Pillow formats: get_size(svg) raises; extension path still accepts .svg."""
     Util = _util()
     with pytest.raises(Exception):
         Util.get_size(TEST_SVG)

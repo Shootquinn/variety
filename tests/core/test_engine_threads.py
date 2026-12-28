@@ -1,5 +1,5 @@
-"""E-03..E-06, E-18 [quotes]: engine extraction, half [3.1a2] (TP-3.1): delegation, thread
-loops, shutdown, quotes on the owner (S4 fallback, applied at S5).
+"""E-03..E-06, E-18 [quotes]: engine extraction (CSV sub-task 3.1a2): delegation, thread
+loops, shutdown, quotes on the owner thread.
 
 Thread-loop tests run under a started `ThreadScheduler` with
 `ThreadCheckingUIPort`. Collaborators that leave the engine's process
@@ -9,7 +9,6 @@ thread rule is tested on the loop and the methods it reaches before them.
 `stop()` ends every thread the engine started, its `threading.Timer`s
 included (E-06).
 
-Untracked until [3.1a2]; [3.1a1] gate runs pass `--ignore tests/core/test_engine_threads.py`.
 Shared helpers in `tests/core/_engine_support.py`; `owner` fixture in `tests/core/conftest.py`.
 """
 
@@ -39,8 +38,8 @@ def _image(tmp_path, name="a.jpg", folder="images"):
     return str(p)
 
 
-# E-03 (the `VarietyWindow` forwarders of the `3.1a` rows) retired at `[8.4b]` with
-# `variety/VarietyWindow.py` (TP-8.4, `R_8.4b`).
+# E-03 (the `VarietyWindow` forwarders of the `3.1a` rows) is retired with
+# `variety/VarietyWindow.py`, which is removed.
 
 
 def _run_loop(engine, target, stop):
@@ -174,8 +173,8 @@ def test_e06_stop_joins_threads(tmp_path, monkeypatch, owner, caplog):
     """E-06 [loops]: engine.stop() joins every thread it started, Timers included, within
     5 s; threading.enumerate() equal before start and after stop; after scheduler.stop()
     no SchedulerStopped is raised or logged. The clock is switched off after start and
-    the test waits 1.2 s, so the clock loop sits in its inner wait (C-13; S6 F-10).
-    The stop order is a host property (HL-01, S4 R-3)."""
+    the test waits 1.2 s, so the clock loop sits in its inner wait.
+    The stop order is a host property (HL-01)."""
     _require_on_class("start_threads", "start_clock_thread", "stop")
     ui = ThreadCheckingUIPort(owner)
     engine = _make_engine(tmp_path, monkeypatch, owner, ui)
@@ -196,7 +195,7 @@ def test_e06_stop_joins_threads(tmp_path, monkeypatch, owner, caplog):
 
 
 def test_e06_stop_ends_quotes_engine(tmp_path, monkeypatch, owner, caplog):
-    """E-06 [quotes] (S6r): a QuotesEngine(engine) started through start() with
+    """E-06 [quotes]: a QuotesEngine(engine) started through start() with
     quotes_enabled True and quotes_change_enabled False (its change loop blocks on
     change_event with no timeout), E-18 fake source → engine.stop() ends both loops;
     same criterion as [loops]."""
@@ -218,7 +217,7 @@ def test_e06_stop_ends_quotes_engine(tmp_path, monkeypatch, owner, caplog):
 
 
 def test_e06_stop_cancels_throttled_set(tmp_path, monkeypatch, owner, caplog):
-    """E-06 [throttled] (S6r): the real do_set_wp called twice within 1 s (the second arms
+    """E-06 [throttled]: the real do_set_wp called twice within 1 s (the second arms
     the trailing Timer); body entries counted with a spy on its first callee,
     `write_filtered_wallpaper_origin` (the spy raises, so the body ends there; do_set_wp
     logs it). A second engine built in the same test runs its first do_set_wp at once

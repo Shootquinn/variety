@@ -1,4 +1,4 @@
-"""IG-10 [runtime] probe (TP-8.4 `[8.4a]`). Run through `tests/_harness/child.py`:
+"""IG-10 [runtime] probe. Run through `tests/_harness/child.py`:
 `ig10_import_probe.py <modules.json>`. Imports each dotted module name of the JSON list and
 prints one JSON line: `failed` ([module, repr of the exception]), `found` (which of gi, dbus,
 cairo are in `sys.modules`), `imported` (the count that imported)."""

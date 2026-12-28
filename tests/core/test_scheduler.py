@@ -1,4 +1,4 @@
-"""SC-01..SC-09: the Scheduler contract (TP-2.1).
+"""SC-01..SC-09: the Scheduler contract.
 
 SC-01..SC-07 run on both schedulers (`manual`, `thread`); the parity is the
 zero control. Delays are milliseconds, upstream `GObject.timeout_add`'s unit.
@@ -197,7 +197,7 @@ def test_sc09_thread_scheduler_shutdown():
 
 
 class _DeadReceiver:
-    """The shape of a deleted `QObject` (probe 8e, ER-8 §P): its `repr` raises, and so does
+    """The shape of a deleted `QObject`: its `repr` raises, and so does
     the `repr` of its bound methods."""
 
     def __repr__(self):
@@ -223,9 +223,9 @@ class _StrictHandler(logging.Handler):
 
 @pytest.mark.parametrize("case", ["repr_raises"])
 def test_sc10_error_line_of_a_raising_callback(case):
-    """SC-10 [repr_raises] (TP-8.3, LG-1; `variety/core/scheduler.py:165-169`; RED-B: probe
-    8e lost 20 of 20 records). Control first (known-bad `repr_in_log`): a record built
-    with the line's old form, `%r` of the bound method, raises `RuntimeError` in
+    """SC-10 [repr_raises] (`variety/core/scheduler.py:165-169`; with the old line form a
+    deleted receiver lost every error record). Control first (known-bad `repr_in_log`): a
+    record built with the line's old form, `%r` of the bound method, raises `RuntimeError` in
     `getMessage()`. Then on a `ManualScheduler`: the callback raises `ValueError`; a
     handler that formats the record and catches nothing raises nothing; one ERROR record,
     whose message holds the method's `__qualname__` and whose `exc_info` holds the

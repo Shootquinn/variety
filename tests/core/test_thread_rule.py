@@ -1,13 +1,13 @@
-"""TR-01..TR-05: the threading rule (TP-2.1; Design Notes, threading rule; SE F-7).
+"""TR-01..TR-05: the threading rule.
 
 UIPort and EngineFacade callbacks run only on the thread that owns the
 Scheduler. `ThreadCheckingUIPort` and `thread_checked` live in
-tests/_harness/threadcheck.py (S4 FIX-2); tests/core/conftest.py exposes them
+tests/_harness/threadcheck.py; tests/core/conftest.py exposes them
 as fixtures: `scheduler` (ManualScheduler, owner = the test thread), `ui`
 (ThreadCheckingUIPort bound to it), `thread_checked` (factory:
 `thread_checked(obj)` returns a proxy that checks the calling thread against
 the scheduler owner). Violations are `ThreadRuleViolation(HarnessViolation)`,
-logged with kind `thread` (header rule 5). Fixture API: TP-2.1.
+logged with kind `thread`.
 """
 
 import importlib
@@ -89,7 +89,7 @@ def test_foreign_thread_notify():
 
 
 def test_tr02_foreign_thread_notify_fails_test(pytester, monkeypatch):
-    """TR-02 (known-bad): ui.notify from a thread that swallows everything fails its test (rule 5)."""
+    """TR-02 (known-bad): ui.notify from a thread that swallows everything fails its test (a swallowed violation still fails)."""
     pytester_env(monkeypatch)
     pytester.makepyfile(test_inner=_INNER_SWALLOWED_THREAD)
     r = pytester.runpytest_subprocess(

@@ -1,8 +1,6 @@
-"""HL-01..HL-03: the headless host `py -m variety.headless` (TP-3.3; TP-5.1b; SE F-1; W2-SE
-F-1, F-5, N-6; W2-SE1 F-4, F-5, N-5).
+"""HL-01..HL-03: the headless host `py -m variety.headless`.
 
-The host (3.3b production; out of core at [5.1b]: `variety/headless.py` on
-`variety.host.run`): `--profile <p>`, the usual
+The host (`variety/headless.py` on `variety.host.run`): `--profile <p>`, the usual
 command-line flags; order `set_profile_path(p)` → `set_current(s)` (ThreadScheduler) →
 `VarietyEngine(None, s, ui, get_platform())` (logging UIPort, no quote renderer) →
 `start(argv)`; it logs the platform and scheduler class names, `current() is
@@ -10,32 +8,30 @@ engine.scheduler`, `engine.platform is get_platform()` and `profile_key(engine.c
 == profile_key(<--profile>)`; `--quit` → `on_quit` on the owner → loop exits →
 `engine.stop()` → `scheduler.stop()`; exit 0 within 15 s (`Util.start_force_exit_thread(15)`).
 
-Every host child starts through `tests/_harness/child.py` (TP-5.1a, rule 13 (c); GS-06):
+Every host child starts through `tests/_harness/child.py` (GS-06):
 HL-01 and HP-01 as `child.py -c <driver>`, HL-02 and HL-03 as `child.py --net-report <json>
 -m <module>`.
 
 HL-01 runs the module as `__main__` through a driver (`runpy`) that wraps every public
 Platform member of `get_platform()` with a recorder, so the members called from start to
 `--quit` (FakePlatform `calls` plus the unrecorded ones) are written to
-`tmp_path / "hl01_platform_members.txt"`; the path is printed (`-rP` evidence run copies
-it to cr_scratch\\step3_logs\\hl01_platform_members.txt, the Step 4 open input).
-HL-02/HL-03: `child.py --net-report <json> -m <module> [args...]` (the `run_guarded.py`
-contract, which it absorbs at `[5.1a]`) writes `{"events": []}` at start, installs a
-`sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records each
+`tmp_path / "hl01_platform_members.txt"`; the path is printed (an `-rP` run shows it).
+HL-02/HL-03: `child.py --net-report <json> -m <module> [args...]` writes `{"events": []}`
+at start, installs a `sys.addaudithook` hook on `socket.getaddrinfo` / `socket.connect` that records each
 non-loopback event as `[event, host]`, rewrites the report and raises `GuardBlocked(OSError)`
 before the lookup or connect (loopback = `is_loopback` or `localhost`; host None allowed),
-runs the module as `__main__` and exits with its code (S14 C-53). The driver rewrites the
+runs the module as `__main__` and exits with its code. The driver rewrites the
 member file on each new name. No test writes outside tmp_path.
 
-Backstop (S16 F-26, C-61): `child.py` installs `tests/core/fixtures/net_backstop.py` after its
+Backstop: `child.py` installs `tests/core/fixtures/net_backstop.py` after its
 network hook; it writes `net backstop: <event> <host>` to stderr and raises `BackstopBlocked`
 on a non-loopback lookup or connect the hook let through. The HL-03 probe installs it again
 behind the hook. HL-01..HL-03 assert `net backstop:` absent.
 
-Desktop backstop (TP-4.0 rule 10, S4 FIX-5): `child.py` calls
+Desktop backstop: `child.py` calls
 `tests._harness.desktop_backstop.install()` after its network layers, so a host child that
 reaches a registry write, an SPI set or a blocked process (System32 `convert.exe` through
-the bare `convert` fallback, ER-4 §0 correction 3) stops and writes `desktop backstop:` to
+the bare `convert` fallback) stops and writes `desktop backstop:` to
 stderr. HL-01..HL-03 assert the line absent.
 """
 
@@ -98,7 +94,7 @@ sys.exit(code)
 
 def _profile(tmp_path):
     """Tmp profile: variety.conf from the fixture, `.firstrun`, `.version` = the current
-    version (so perform_upgrade is a no-op; S6r W2-SE1 F-4)."""
+    version (so perform_upgrade is a no-op)."""
     from variety_lib import varietyconfig
 
     profile = tmp_path / "profile"
@@ -148,9 +144,8 @@ def test_hl01_headless_host(tmp_path):
     print("HL-01 platform members:", members)
 
 
-# The host's identity line, exact (TP-4.1a Host; S6 FIX-4). Its right-hand side reads
-# `profile_key(--profile)` through [4.1a] D-13-5 and `profile_key(get_profile_path())` from
-# [4.1a] Profile roots.
+# The host's identity line, exact. Its right-hand side reads
+# `profile_key(get_profile_path())`, the profile the Platform roots resolve.
 IDENTITY_NEEDLE = ("headless: profile_key(engine.config_folder) == "
                    "profile_key(get_profile_path()) True")
 PROFILE_LINE = re.compile(r"headless: profile (.+?)'?\s*$", re.MULTILINE)  # log wraps in '
@@ -169,15 +164,13 @@ def _profile_files(target):
 
 @pytest.mark.parametrize("case", ["native_abs", "name", "default"])
 def test_hp01_host_profile_roots(case, tmp_path):
-    """HP-01 (TP-4.1a; W2-SE2 F-3; PP-1): the host resolves `--profile` against the
+    """HP-01: the host resolves `--profile` against the
     Platform's roots. The driver sets FakePlatform `config` and `profiles` under tmp_path.
-    [native_abs] `--profile <tmp>\\p` → `<tmp>\\p/` (passes today through `_profile_arg`:
-    the evidence that deleting it keeps the behavior; commit 2); [name] `--profile work` →
-    `<profiles>/work/`; [default] no `--profile` → `<config>/` (commit 3; RED-B: upstream
-    roots today). Exit 0 within 20 s; the logged profile, compared by `profile_key`, is the
-    expected one; identity line True; the profile directory exists. The tmp home also holds
-    both upstream-root profiles, so a run on the upstream roots stays offline and the red
-    reason is the logged path."""
+    [native_abs] `--profile <tmp>\\p` → `<tmp>\\p/`; [name] `--profile work` →
+    `<profiles>/work/`; [default] no `--profile` → `<config>/`. Exit 0 within 20 s; the
+    logged profile, compared by `profile_key`, is the expected one; identity line True; the
+    profile directory exists. The tmp home also holds both upstream-root profiles, so a run
+    on the upstream roots stays offline and fails on the logged path."""
     from variety.platform.base import profile_key
 
     _require_host()
@@ -233,10 +226,10 @@ def test_hl02_headless_no_network(tmp_path):
 
 
 def test_hl03_guard_reports_lookup(tmp_path):
-    """HL-03 (known-bad for HL-02; S14 F-23): fixture module with `getaddrinfo("example.com",
+    """HL-03 (known-bad for HL-02): fixture module with `getaddrinfo("example.com",
     80)`, a direct-IP `connect(("192.0.2.1", 80))` and `getaddrinfo("127.0.0.1", 80)` through
     child.py --net-report → events [getaddrinfo example.com, connect 192.0.2.1]; both blocked by the
-    guard; the loopback lookup runs; the backstop (S16 F-26) sees nothing."""
+    guard; the loopback lookup runs; the backstop sees nothing."""
     r, rep = _guarded(tmp_path, "tests.core.fixtures.hl03_net_probe")
     assert rep["events"] == [["socket.getaddrinfo", "example.com"],
                              ["socket.connect", "192.0.2.1"]], (rep, r.stdout, r.stderr)

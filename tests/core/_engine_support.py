@@ -1,16 +1,16 @@
-"""Shared helpers for the engine tests (TP-3.1; S4 F-1, F-3).
+"""Shared helpers for the engine tests.
 
-`tests/core/test_engine_state.py` ([3.1a1]), `tests/core/test_engine_threads.py`
-([3.1a2]) and `tests/core/test_engine_downloads.py` (3.1b) import from here; the
-`owner` fixture (started `ThreadScheduler`) is in `tests/core/conftest.py` (S6 F-13). Engine tests build the engine with the fields
+`tests/core/test_engine_state.py`, `tests/core/test_engine_threads.py`
+and `tests/core/test_engine_downloads.py` import from here; the
+`owner` fixture (started `ThreadScheduler`) is in `tests/core/conftest.py`. Engine tests build the engine with the fields
 `start()` / `reload_config` would set (the field list of the adapter's
 `make_engine_subject`, UI fields left out), FakePlatform from `get_platform()`
 and a tmp profile.
 
-Unmoved callees (S4 F-1): the CSV halves are not call-closed. `_make_engine`
+Unmoved callees: the CSV halves are not call-closed. `_make_engine`
 sets a no-op returning None on the instance for every CSV method row with
 destination `core/engine`, `core/imaging` or `core/commands` whose name
-`VarietyEngine` lacks; the set empties as halves land.
+`VarietyEngine` lacks; the set is empty once every such method is on the engine.
 
 Imports of `variety.core.engine` happen inside each helper, so the missing
 module fails each case on its own.
@@ -39,14 +39,14 @@ ENGINE_PY = CORE / "engine.py"
 CSV_PATH = CLONE / "tests" / "core" / "method_allocation.csv"
 TEST_JPG = CLONE / "tests" / "test.jpg"
 
-# Landed facade set (TP-3.1): the CSV `facade` rows whose sub-task has landed.
-# Widened in the commit of each later half (3.1a2, 3.1b, 3.2a, 3.2b1, 3.2b2); all 50 at [3.2b2].
+# Landed facade set: the CSV `subtask` values whose `facade` rows the facade implements.
+# All six values are listed, so all 50 facade rows count.
 LANDED = {"3.1a1", "3.1a2", "3.1b", "3.2a", "3.2b1", "3.2b2"}
 
 WAIT_S = 10.0
 JOIN_S = 5.0
 
-# Destinations whose methods live on the engine once their half lands (F-1).
+# Destinations whose methods live on the engine.
 ENGINE_DESTINATIONS = ("core/engine", "core/imaging", "core/commands")
 
 
@@ -59,7 +59,7 @@ def _engine_cls():
 
 
 def _require_on_class(*names):
-    """S4b F-6: checked on the class; the F-1 no-ops sit on the instance."""
+    """Checked on the class; the unmoved-callee no-ops sit on the instance."""
     VE = _engine_cls()
     for name in names:
         assert hasattr(VE, name), "%s not on VarietyEngine" % name
@@ -77,7 +77,7 @@ def _init_targets():
 
 
 def _call_closure_problems(module_path, class_name):
-    """S8 F-14 (MX-1: pylint skips no-member on `*Mixin`): every `self.<name>(…)` call in a
+    """Call closure (pylint skips no-member on `*Mixin`): every `self.<name>(…)` call in a
     method body of `class_name` names a `VarietyEngine` class attribute or a `self.<name> =`
     target in `VarietyEngine.__init__`. Returns [(method, callee)] for the others."""
     VE = _engine_cls()
@@ -186,7 +186,7 @@ def _populate(engine, options, **fields):
 
 
 def unmoved_methods():
-    """CSV method rows bound for the engine whose name VarietyEngine lacks (F-1)."""
+    """CSV method rows bound for the engine whose name VarietyEngine lacks."""
     VE = _engine_cls()
     return sorted({r["method"] for r in _csv_rows()
                    if r["kind"] == "method" and r["destination"] in ENGINE_DESTINATIONS
@@ -235,15 +235,14 @@ def _rel(path):
     return path.relative_to(CLONE).as_posix()
 
 
-# ------------------------------------------------- commands helpers (3.2b; S10 F-16)
-# Shared by tests/core/test_platform_routing.py ([3.2b1]) and tests/core/test_commands.py
-# ([3.2b2]).
+# ------------------------------------------------- commands helpers
+# Shared by tests/core/test_platform_routing.py and tests/core/test_commands.py.
 
 ARGV_DELAY_MS = 1  # upstream call_later(3000 if initial_run else 1, ...)
 
 
 def _commands():
-    """The commands module, with CommandsMixin a base of VarietyEngine (S6r binding)."""
+    """The commands module, with CommandsMixin a base of VarietyEngine."""
     module = importlib.import_module("variety.core.commands")
     assert hasattr(module, "CommandsMixin"), "variety.core.commands has no CommandsMixin"
     assert module.CommandsMixin in _engine_cls().__mro__, "CommandsMixin is not a base of VarietyEngine"
@@ -284,7 +283,7 @@ def _images(tmp_path, n=2):
 def _engine(tmp_path, monkeypatch, scheduler, ui, **fields):
     """Engine with the commands module present (named red reason first), no filters, no
     display modes, no auto-rotate, no url, imaging and commands subprocess recorded.
-    Auto-rotate off (S11 C-36): with the recorder's rc 0 the set path would pass the
+    Auto-rotate off: with the recorder's rc 0 the set path would pass the
     rotated copy, not the image, to Platform.set_wallpaper."""
     module = _commands()
     fields.setdefault("filters", [])
