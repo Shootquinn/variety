@@ -1,8 +1,7 @@
-"""PIN-01, PPM-01: requirement pins and platform markers (TP-9.1a; D9-1, DR-18; review S1
-ruling 1).
+"""PIN-01, PPM-01: requirement pins and platform markers.
 
 PIN-01 reads the three requirement files and the running interpreter's distributions through
-`importlib.metadata` (harness rule 33; no `pip` call). The runtime direct set is the nine
+`importlib.metadata` (no `pip` call). The runtime direct set is the nine
 distributions below; the runtime file holds their closure over `importlib.metadata.requires()`
 with markers evaluated for this interpreter and no extras (17). PPM-01 reads
 `pyproject.toml` `project.dependencies` with `packaging.requirements.Requirement`.

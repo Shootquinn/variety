@@ -1,7 +1,7 @@
-"""MOC-01: the stdlib-only catalog compiler `packaging/windows/msgfmt.py` (TP-9.1b; D9-5; ER-9
-§P 9d: no `Tools\\i18n\\msgfmt.py` under the base interpreter).
+"""MOC-01: the stdlib-only catalog compiler `packaging/windows/msgfmt.py` (the base
+interpreter holds no `Tools\\i18n\\msgfmt.py`).
 
-Interface fixed by this red stage (DECLARED, S3): `msgfmt.compile_po(po_path, mo_path)` writes
+Interface: `msgfmt.compile_po(po_path, mo_path)` writes
 a GNU `.mo` file that `gettext.GNUTranslations` reads; the header entry is kept when it is
 marked fuzzy; every other fuzzy entry is left out; `msgid_plural` entries carry each form.
 """

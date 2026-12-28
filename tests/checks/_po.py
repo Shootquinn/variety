@@ -1,4 +1,4 @@
-"""Fixture `.po` text and loaders for the TP-9.1b packaging tests (MOC-01, BS-01, CAT-01)."""
+"""Fixture `.po` text and loaders for the packaging tests (MOC-01, BS-01, CAT-01)."""
 
 import gettext
 import importlib.util

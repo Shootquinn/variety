@@ -1,7 +1,7 @@
-r"""NTC-01: the notices map `scripts/checks/notices_map.py` and `packaging/windows/notices_map.csv`
-(TP-9.2; C10, C18, C23; DD-4; D9-17; FC-27; FC1-3, FC1-4; S6r GP-S6r-2).
+r"""NTC-01: the notices map `scripts/checks/notices_map.py` and `packaging/windows/notices_map.csv`.
+Every binary of the frozen bundle maps to a component, its license and its notice files.
 
-Interface fixed by this red stage (DECLARED, S7):
+Interface under test:
 - `notices_map.main(argv) -> int` for `--list FILE --map CSV --bundle DIR --out FILE`.
 - The map is CSV with the header `pattern,component,license,notices,source`. `pattern` is an
   `fnmatch.fnmatchcase` pattern over a path relative to the bundle, forward slashes. `notices`
@@ -16,18 +16,17 @@ Interface fixed by this red stage (DECLARED, S7):
   goes to the first row in file order whose pattern matches it.
 - Binaries mapped by `main`: the list paths, plus every `*.exe`, `*.dll`, `*.pyd` under
   `--bundle` outside `_internal` (the two exes, `imagemagick\`), relative to the bundle.
-  (Addition to the plan text: the bootloader and ImageMagick rows have binaries to match.)
+  The bootloader and ImageMagick rows match these binaries.
 - Failure lines: `unmapped: <path>` and `notice missing: <component>: <entry>`; exit 1 and
-  `--out` not written. Exit 0: `--out` written, UTF-8: one section per row (S11c: rows that
+  `--out` not written. Exit 0: `--out` written, UTF-8: one section per row (rows that
   share a component share one section, in first-row order), opened by the
   line `=== <component> ===`, holding the license expression and the text of each notice
   file; the section of each row whose component starts with `Qt` holds `FC27_STATEMENT`;
-  last, the section `=== Source offer ===` with one line `<component>: <source>` per row
-  whose license expression holds `GPL` (LGPL included), a written-offer paragraph, and the
-  literal marker `[Q-30]` until Quinn answers.
+  last, the section `=== Source code ===` with the source text, the release URL and one
+  line `<component>: <source>` per row whose license expression holds `GPL` (LGPL included).
 - `notices_map.FC27_STATEMENT`: the replaceability statement (the Qt DLLs are separate,
   unmodified files the user may replace).
-- S14 FIX-S14-2: `notices_map.row_conflicts(rows) -> [str]`: for each component with several
+- `notices_map.row_conflicts(rows) -> [str]`: for each component with several
   rows, one line `row conflict: <component>: <field>` per field of `license`, `notices`,
   `source` in which a later row differs from the first; `main` prints them, exits 1 and does
   not write `--out`.
@@ -47,18 +46,17 @@ S6_LIST = Path(__file__).resolve().parent / "fixtures" / "notices" / "s6_binarie
 PINS = CLONE / "requirements-windows.txt"
 HEADER = ["pattern", "component", "license", "notices", "source"]
 SOURCE_REF = re.compile(r"https?://\S+")
-# S8 T-5: the tag or commit sits in the URL path: after `/` or `=`, before `/`, the end,
+# The tag or commit sits in the URL path: after `/` or `=`, before `/`, the end,
 # `.tar` or `.zip`; a license file name such as `lgpl-3.0.txt` does not count.
 TAG_OR_COMMIT = re.compile(r"(/|=)(v?\d+(\.\d+)+(-\d+)?|[0-9a-f]{7,40})(/|$|\.tar|\.zip)")
-# S8 T-4: a catch-all pattern: after an optional `_internal/`, it opens with `*` and holds no `/`.
+# A catch-all pattern: after an optional `_internal/`, it opens with `*` and holds no `/`.
 CATCH_ALL = re.compile(r"^(_internal/)?\*[^/]*$")
-# P-S11-1: the fixture list is the 315-file bundle of `[9.1b1] fix 4` (82 binaries under
-# `_internal`; no Universal CRT; MEASURED S11, S11c rebuild).
+# The fixture list is a 315-file bundle: 82 binaries under `_internal`, no Universal CRT.
 LIST_LINES = 82
 
-# Plan TP-9.2 notices paragraph, as the freeze carries them (SQLite: no `_sqlite3.pyd` and
-# no `sqlite3.dll` in the list, so no row is required). S8 T-4 adds Universal CRT, libmpdec and
-# Zstandard; the `Universal CRT` row matches no binary of the 315-file bundle (P-S11-1).
+# Components the frozen bundle carries (SQLite: no `_sqlite3.pyd` and no `sqlite3.dll` in the
+# list, so no row is required). The `Universal CRT` row matches no binary of the 315-file
+# bundle.
 REQUIRED = {
     "CPython": r"\bcpython\b", "OpenSSL": r"\bopenssl\b", "libffi": r"\blibffi\b",
     "bzip2": r"\bbzip2\b", "liblzma": r"\bliblzma\b", "expat": r"\bexpat\b",
@@ -71,8 +69,8 @@ REQUIRED = {
     "bootloader": r"\bbootloader\b", "Universal CRT": r"\bucrt\b|universal crt",
     "libmpdec": r"\blibmpdec\b", "Zstandard": r"\bzstandard\b",
 }
-# S14 REBIND (FIX-S14-3, `[9.2a] fix 2`; S13f FC9-1..FC9-5, FC9-8; P-S15-1): component regex →
-# regexes over the notice file names its rows carry, and → license tokens its rows hold.
+# Component regex → regexes over the notice file names its rows carry, and → license tokens
+# its rows hold.
 REQUIRED_NOTICES = {
     r"(^|[^y])exiv2\b": [r"zlib", r"xmp", r"inih"],
     r"\blxml\b": [r"elementtree", r"cpython_LICENSE"],
@@ -90,12 +88,12 @@ NO_SUFFIX = (r"\bimagemagick\b", r"\blxml\b")  # license fields with no -or-late
 
 
 def _has_tag(source):
-    """True when a URL in `source` holds a tag or commit in its path (S8 T-5)."""
+    """True when a URL in `source` holds a tag or commit in its path."""
     return any(TAG_OR_COMMIT.search(url) for url in SOURCE_REF.findall(source))
 
 
 def _catch_all(rows):
-    """Patterns of `rows` that are catch-alls (S8 T-4)."""
+    """Patterns of `rows` that are catch-alls."""
     return [r["pattern"] for r in rows if CATCH_ALL.match(r["pattern"])]
 
 FIX_ROWS = [
@@ -213,11 +211,11 @@ def test_ntc01_notice_missing(rig):
 
 
 def test_ntc01_components():
-    """[components] the real map: a row for each component of the plan list, one per pin of
+    """[components] the real map: a row for each component of `REQUIRED`, one per pin of
     `requirements-windows.txt`, the bootloader row on both exes; every line of the fixture list
-    (82, P-S11-1) mapped; every non-bundle notice file present; no catch-all pattern (S8 T-4;
-    known-bad in the node: a planted final `*` or `_internal/*.dll` row is caught, a pattern
-    holding `/` after `*` is not). REBIND S14 (FIX-S14-3; P-S15-1): the rows of each
+    (82) mapped; every non-bundle notice file present; no catch-all pattern (known-bad in
+    the node: a planted final `*` or `_internal/*.dll` row is caught, a pattern
+    holding `/` after `*` is not). The rows of each
     `REQUIRED_NOTICES` component carry a notice file per name regex, the rows of each
     `REQUIRED_LICENSE` component hold each token, and the ImageMagick and lxml license fields
     hold no `-or-later` and no `-only`."""
@@ -404,7 +402,7 @@ def test_ntc01_source_offer(rig):
 
 
 def test_ntc01_row_conflict(rig):
-    """[row_conflict] (S14 FIX-S14-2, R-1) a second row of `Qt 6.12.1` whose `notices` differ
+    """[row_conflict] a second row of `Qt 6.12.1` whose `notices` differ
     from the first row's → exit 1, the line `row conflict: Qt 6.12.1: notices`, no line for
     `license` or `source` (equal), out file absent. The real map → `row_conflicts` empty.
     Known-bad: at `3de38f1` the map renders the first row and exits 0."""

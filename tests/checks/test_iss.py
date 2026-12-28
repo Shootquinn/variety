@@ -1,19 +1,19 @@
-r"""ISS-01: the Inno Setup script `packaging/windows/variety.iss` read as text (TP-9.2; gameplan
-9.2; D9-4; U9-8). No compiler runs.
+r"""ISS-01: the Inno Setup script `packaging/windows/variety.iss` read as text. No compiler
+runs.
 
-Interface fixed by this red stage (DECLARED, S7):
+Interface under test:
 - The script lives at `packaging\windows\variety.iss`. Sections `[Name]`; `key=value` lines in
   `[Setup]`; `;` starts a comment line; entry lines in `[Files]` and `[Icons]` are
   `Param: value; Param: "value"; ...` (Inno Setup's parameter form).
 - `AppId={{<GUID>}`: Inno Setup doubles the opening brace of a literal brace;
   `build.APP_ID` is `{<GUID>}` with upper-case hex, the one source for the uninstall key
-  `<APP_ID>_is1` (S4 source gate, `topic_setup_appid`). The GUID is written once, in the
-  `.iss`; `build.APP_ID` is read from the `.iss` text and `build.py` holds no GUID literal
-  (S8 T-1, W2-SE1 F-5 (c)).
-- No `OutputDir`: ISCC `/O<clone>\dist\installer` alone sets the output folder (S8 T-2, F-5 (d)).
-- `MinVersion=10.0`: the bundle carries no Universal CRT; Windows 10 and 11 ship it (P-S11-1).
+  `<APP_ID>_is1` (Inno Setup help, `topic_setup_appid`). The GUID is written once, in the
+  `.iss`; `build.APP_ID` is read from the `.iss` text and `build.py` holds no GUID literal.
+- No `OutputDir`: ISCC `/O<clone>\dist\installer` alone sets the output folder.
+- `MinVersion=10.0`: the bundle carries no Universal CRT; Windows 10 and 11 ship it.
 - `build.app_version()` returns `__version__` read from `variety_lib/varietyconfig.py:21`
-  (text read; no import), the value `build.py` passes as `/DAppVersion=` (BS2-01 [iscc_argv]).
+  (text read; no import), the value `build.py` passes as `/DAppVersion=`
+  (`test_build_stage2.py` [iscc_argv]).
 - Relative paths in the script resolve from the script's folder (no `SourceDir`).
 - The notices file is `dist\Variety\THIRD_PARTY_NOTICES.txt` (`notices_map.py --out`); the
   `[Files]` wildcard installs it to `{app}`.
@@ -104,7 +104,7 @@ def test_iss01_dir():
 
 def test_iss01_appid():
     """[appid] `AppId={{GUID}` and `build.APP_ID` == `{GUID}` (one source); `build.py` holds no
-    8-4-4-4-12 hex GUID (S8 T-1)."""
+    8-4-4-4-12 hex GUID."""
     setup = _setup(_text())
     build = _build()
     assert GUID.match(build.APP_ID), build.APP_ID
@@ -120,7 +120,7 @@ def _minversion_problems(text):
 
 
 def test_iss01_minversion():
-    """[minversion] `MinVersion=10.0` (P-S11-1: no Universal CRT ships; Windows 10 and 11 carry
+    """[minversion] `MinVersion=10.0` (no Universal CRT ships; Windows 10 and 11 carry
     it). Known-bad in the node: the same text with `MinVersion=6.1` planted fails."""
     text = _text()
     assert _minversion_problems(text) == [], _minversion_problems(text)
@@ -141,7 +141,7 @@ def test_iss01_version():
 
 
 def test_iss01_output():
-    r"""[output] no `OutputDir` key (ISCC `/O` alone sets the folder; S8 T-2);
+    r"""[output] no `OutputDir` key (ISCC `/O` alone sets the folder);
     `OutputBaseFilename=VarietySetup-{#AppVersion}`."""
     setup = _setup(_text())
     assert "outputdir" not in setup, setup

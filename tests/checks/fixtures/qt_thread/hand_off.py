@@ -1,6 +1,6 @@
 """TA-10 [hand_off]: five workers. A signal `emit`, `QMetaObject.invokeMethod`, a `QTimer`
 and a `call_soon` outside a `try` that catches `SchedulerStopped` are one hit each; the same
-`call_soon` inside such a `try` is none (rule (d), S17r). Never imported."""
+`call_soon` inside such a `try` is none (audit rule (d)). Never imported."""
 
 from PySide6.QtCore import QMetaObject, QRunnable, QTimer
 

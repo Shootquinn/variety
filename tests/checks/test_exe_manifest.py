@@ -1,7 +1,7 @@
-r"""MFR-01: the manifest reader `scripts/checks/exe_manifest.py` (TP-9.1b `[9.1b2]`; C24; Qt
-`qwindowscontext.cpp:424-447`; U9-5, U9-12).
+r"""MFR-01: the manifest reader `scripts/checks/exe_manifest.py` (Qt
+`qwindowscontext.cpp:424-447`).
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface:
 - `exe_manifest.read_manifest(path) -> str | None`: the text of the file's first RT_MANIFEST
   (type 24) resource through `LoadLibraryExW` (`LOAD_LIBRARY_AS_DATAFILE |
   LOAD_LIBRARY_AS_IMAGE_RESOURCE`), `FindResourceW`, `LoadResource`, `SizeofResource`; None
@@ -14,7 +14,7 @@ Interface fixed by this red stage (DECLARED, S3):
   lines `dpiAware: ...`, `dpiAwareness: ...`, `effective: ...`, `verdict: ...`; exit 1 on
   CONFLICT, else 0.
 
-Fixture files (MEASURED S3, `cr_scratch\step9_logs\S3\p_manifest.txt`): `.venv\Scripts\
+Fixture files: `.venv\Scripts\
 python.exe` holds one RT_MANIFEST (id 1, 1,499 bytes, no DPI entry); `.venv\Lib\
 site-packages\shiboken6\vcruntime140.dll` holds none.
 """

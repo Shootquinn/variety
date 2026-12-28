@@ -1,21 +1,22 @@
-"""CW-01, CW-02: the contrast wrapper (TP-7.1f2; [Q-22]; plan rule 19; 7.1f2 steps 1-7;
-`S1b_mslearn_ns-winuser-highcontrastw.html`). Every row drives the wrapper with a fake host
-object and a fake clock: no `SystemParametersInfoW` call, no child process, no real wait.
+"""CW-01, CW-02: the contrast wrapper (steps 1-7 of `wrap` in `scripts/qt/contrast_run.py`;
+Microsoft Learn `HIGHCONTRASTW` structure, winuser.h). Every row drives the wrapper with a
+fake host object and a fake clock: no `SystemParametersInfoW` call, no child process, no
+real wait.
 
-Interface this suite fixes (DECLARED, red stage S9): `scripts/qt/contrast_run.py` imports
+Interface this suite fixes: `scripts/qt/contrast_run.py` imports
 with no PySide6 and no Win32 call at module level, and holds:
 - Constants `SPI_GETHIGHCONTRAST` 0x42, `SPI_SETHIGHCONTRAST` 0x43, `HCF_HIGHCONTRASTON` 1,
   `SPIF_SENDCHANGE` 2, `ON_WAIT_S` 30, `HOLD_S` 2, `RESTORE_WAIT_S` 60,
   `WATCHDOG_MARGIN_S` 60, `DEFER_S` 150; `RECORDED`, the six captured keys that are recorded
   and not compared (`default_scheme`, `high_contrast_scheme`,
   `previous_high_contrast_scheme`, `last_high_contrast_theme`, `pre_high_contrast_scheme`,
-  `high_contrast_key`); `COMPARED`, the nine keys compared after a restore (S10 FIX-9, then
-  S10s FIX-8 from probe 7o: Windows stores the scheme name at the first switch and no set
-  call puts it back, so `default_scheme` is recorded; plan 7.1f2 step 2).
+  `high_contrast_key`); `COMPARED`, the nine keys compared after a restore (Windows
+  stores the scheme name at the first switch and no set call puts it back, so
+  `default_scheme` is recorded).
 - The host object (the real one is built in `main` alone):
   `get() -> {"flags": int, "default_scheme": str}` (`SPI_GETHIGHCONTRAST`);
   `set(flags, default_scheme)` (the one `SPI_SETHIGHCONTRAST` site; it passes the constant
-  `SPIF_SENDCHANGE` as `fWinIni`, which CW-02 resolves by AST; S10 FIX-7);
+  `SPIF_SENDCHANGE` as `fWinIni`, which CW-02 resolves by AST);
   `capture() -> dict` (`flags`, `registry_flags`, `current_theme`, `wallpaper`,
   `wallpaper_style`, `apps_use_light_theme`, `system_uses_light_theme`, `accent_color`,
   `sys_colors` (31 integers) and the `RECORDED` keys; `high_contrast_key` is every value of
@@ -25,12 +26,12 @@ with no PySide6 and no Win32 call at module level, and holds:
   `now() -> float` seconds and `sleep(seconds)`, the wrapper's one clock.
 - The state file, JSON: `{"status": "captured" | "restoring" | "restored", "captured":
   <capture() before the change>, "differs": [<key>, ...], "recorded_changed": [<key>, ...]}`.
-  `recorded_changed` (S10s FIX-9) is the sorted `RECORDED` keys whose value differs from
+  `recorded_changed` is the sorted `RECORDED` keys whose value differs from
   the captured one; `restore` and `verify` write it and print one stdout line that names
   the keys. No exit code depends on it.
 - `wrap(host, state_path, child_argv, timeout_s) -> int`: steps 1-7. 0 or the child's exit
   code; 3 a captured item differs after two restores (stderr and `differs` name each); 4
-  (S10 FIX-8: step 5 waits until `SPI_GETHIGHCONTRAST` reads on and the system colors,
+  (step 5 waits until `SPI_GETHIGHCONTRAST` reads on and the system colors,
   changed from the captured ones, have held still for `HOLD_S`; step 7 waits up to
   `RESTORE_WAIT_S` after each restore call before the second one or exit 3)
   contrast already on, or the state file cannot be written (no `set`, no watchdog, no
@@ -55,7 +56,7 @@ import pytest
 
 CLONE = Path(__file__).resolve().parents[2]
 SCRIPT = CLONE / "scripts" / "qt" / "contrast_run.py"
-FLAGS = 126  # this host, ER-7 §0 table 4
+FLAGS = 126  # HIGHCONTRASTW.dwFlags read with contrast off on a test host
 OFF_COLORS = list(range(100, 131))
 ON_COLORS = list(range(200, 231))
 CHILD_ARGV = ["py", "capture_screens.py", "--require-high-contrast"]
@@ -98,11 +99,11 @@ class FakeHost:
     def __init__(self, flags=FLAGS, child=0, never_on=False, stuck=None, on_lag=0, off_lag=0,
                  scheme_at_switch=None):
         self.flags, self.scheme, self.t = flags, "", T0
-        # S10s FIX-10 (probe 7o): Windows stores this name at the first switch on, and a
+        # Windows stores this name at the first switch on, and a
         # set call with the captured empty name leaves it
         self.scheme_at_switch = scheme_at_switch
         self.child, self.never_on, self.stuck = child, never_on, stuck
-        # S10 FIX-8: the system colors trail a set call by `on_lag` / `off_lag` seconds
+        # the system colors trail a set call by `on_lag` / `off_lag` seconds
         self.on_lag, self.off_lag = on_lag, off_lag
         self.colors = list(ON_COLORS if flags & 1 else OFF_COLORS)
         self.arriving = None  # (clock, colors)
@@ -193,19 +194,19 @@ WATCHDOG_CASES = ["watchdog_restores", "watchdog_noop", "watchdog_defers"]
 
 @pytest.mark.parametrize("case", WRAP_CASES + WATCHDOG_CASES)
 def test_cw01_contrast_wrapper(case, tmp_path, capsys):
-    """CW-01 (RED-B), 15 cases against `FakeHost`. [order] the first `get` comes before the
+    """CW-01, 15 cases against `FakeHost`. [order] the first `get` comes before the
     watchdog start, the state file read `captured` with the read flags at the watchdog start,
     and no `set` comes before it; with the colors arriving 5 s after the set call the child
-    starts no earlier than 5 s + `HOLD_S` after it (S10 FIX-8); [flags] the first `set` is
-    (126 | 1, the read scheme) (`fWinIni`: CW-02; S10 FIX-7);
+    starts no earlier than 5 s + `HOLD_S` after it; [flags] the first `set` is
+    (126 | 1, the read scheme) (`fWinIni`: CW-02);
     [restore_ok] child exit 0 → the last `set` is (126, the read scheme), exit 0, state
     `restored`, with a `RECORDED` key changed by the switch; the captured keys equal
-    `COMPARED` | `RECORDED` (S10 FIX-9); with the colors back 20 s after the restore call:
-    exactly two `set` calls, exit 0, `differs` empty (S10 FIX-8); `recorded_changed` names
+    `COMPARED` | `RECORDED`; with the colors back 20 s after the restore call:
+    exactly two `set` calls, exit 0, `differs` empty; `recorded_changed` names
     the recorded keys the switch changed, on stdout too, and with a host whose scheme name
     goes "" → `High Contrast Black` at the first switch and stays: exit 0, `differs` empty,
-    `recorded_changed` holds `default_scheme` (S10s FIX-10); a state-file write that raises
-    `OSError` stops no restore (S12 FIX-42): at the write of `restoring` → one stderr line,
+    `recorded_changed` holds `default_scheme`; a state-file write that raises
+    `OSError` stops no restore: at the write of `restoring` → one stderr line,
     the last `set` is (126, the read scheme), exit 0, state `restored`; at the last write →
     one stderr line, exit 0, the file still reads `restoring`; at the last write with an
     item that differs → exit 3; [restore_child_fail] child exit
@@ -215,7 +216,7 @@ def test_cw01_contrast_wrapper(case, tmp_path, capsys):
     child; [state_unwritable] (zero) the state path is a folder → the same; [never_on] the
     host ignores the on bit → 30 s of host clock, restore, exit 6, no child; [verify_mismatch]
     (known-bad) `current_theme` differs after the switch → 3 `set` calls, the third no
-    earlier than `RESTORE_WAIT_S` after the second (S10 FIX-8), exit 3, stderr and
+    earlier than `RESTORE_WAIT_S` after the second, exit 3, stderr and
     `differs` name it, state not `restored`; [restore_mode] then `verify` → 3, 0 `set`, and
     with the item back `restore` → one `set` of the stored flags, exit 0, `restored`,
     `verify` → 0, each `verify` writing `recorded_changed` and leaving `status` and
@@ -483,10 +484,10 @@ def set_findings(root):
 
 
 def test_cw02_one_set_site(tmp_path):
-    """CW-02 (RED-B). Controls first, in a planted tree: a call with the literal outside the
-    wrapper (the plan's one plant → 1 hit); the wrapper's call with `fWinIni` 2 → a site, no
+    """CW-02. Controls first, in a planted tree: a call with the literal outside the
+    wrapper (1 hit); the wrapper's call with `fWinIni` 2 → a site, no
     hit; the same call with `SPIF_UPDATEINIFILE | SPIF_SENDCHANGE` (3) → 1 hit; the same
-    call with `fWinIni` a parameter the scan cannot resolve → 1 hit (S10 FIX-7); a
+    call with `fWinIni` a parameter the scan cannot resolve → 1 hit; a
     `SPI_GETHIGHCONTRAST` call and a `SPI_SETDESKWALLPAPER` call → no site; a `.ps1` line
     naming the call with 0x0043 → 1 hit. Then the clone: 0 findings, and
     `scripts/qt/contrast_run.py` holds every set site, at least one."""

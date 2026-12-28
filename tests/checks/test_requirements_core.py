@@ -1,4 +1,4 @@
-"""RQ-01: requirements-core.txt (TP-3.3; O-9, Manager §4 item 7)."""
+"""RQ-01: requirements-core.txt (the core runtime set without Qt and WinRT)."""
 
 import re
 from pathlib import Path
@@ -18,7 +18,7 @@ def _names(path):
 
 
 def test_rq01_requirements_core():
-    """RQ-01 (REBIND TP-9.1a, D9-1): requirements-core.txt exists; its names ==
+    """RQ-01: requirements-core.txt exists; its names ==
     requirements-windows.txt names minus PySide6_Essentials and shiboken6 (15); none of
     pygobject, pycairo, dbus-python, PySide6*, shiboken6, winrt*."""
     core = CLONE / "requirements-core.txt"

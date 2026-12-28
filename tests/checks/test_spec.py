@@ -1,19 +1,19 @@
-r"""SPC-01: the PyInstaller spec `packaging/windows/variety.spec` (TP-9.1b; D9-2, D9-3; U9-2).
+r"""SPC-01: the PyInstaller spec `packaging/windows/variety.spec`.
 
 The spec text runs under `exec` with stub `Analysis`, `PYZ`, `EXE`, `COLLECT` and `SPECPATH` in
-its namespace; each stub records its arguments. Interface fixed by the S3 red stage (DECLARED):
-it passes `datas`, `hiddenimports`, `excludes`, `optimize`, `name`, `console` and `upx` as
-keyword arguments; `datas` sources are absolute or relative to `SPECPATH`.
+its namespace; each stub records its arguments. Interface: it passes `datas`, `hiddenimports`,
+`excludes`, `optimize`, `name`, `console` and `upx` as keyword arguments; `datas` sources are
+absolute or relative to `SPECPATH`.
 
-REBIND S6r (`[9.1b1] fix 1`; review §S6r P-1, P-3, P-4): a stub
+A stub
 `PyInstaller.utils.hooks.collect_submodules` that raises sits in `sys.modules` (it returns `[]`
 when the package is not importable at spec time, `.venv/Lib/site-packages/PyInstaller/utils/
 hooks/__init__.py:616-622`). `hiddenimports` = the dotted names of every `.py` file outside
 `__pycache__` under the clone's `variety`, `jumble`, `variety_lib` (`__init__` → the package).
 `datas` = the `variety/data` and `variety/locale` folder pairs and one file tuple per file of
 `variety/plugins/builtin` with no `__pycache__` component and no `.pyc` suffix, destination the
-file's folder relative to the clone. `excludes` = `EXCLUDES`, seven names (REBIND S6r P-6,
-orchestrator ruling after STOP S6b: `backports` removed).
+file's folder relative to the clone. `excludes` = `EXCLUDES`, seven names (`backports` is not
+among them).
 """
 
 import os
@@ -116,7 +116,7 @@ def test_spc01_collect(monkeypatch):
 
 
 def test_spc01_datas(monkeypatch):
-    """[datas] (REBIND S6r) each Analysis carries the `variety/data` and `variety/locale` folder
+    """[datas] each Analysis carries the `variety/data` and `variety/locale` folder
     pairs; its plugin entries are file tuples whose set equals the files of
     `variety/plugins/builtin` outside `__pycache__` and not `.pyc`, each destination the file's
     folder; no other entry."""
@@ -147,11 +147,11 @@ def test_spc01_flags(monkeypatch):
 
 
 def test_spc01_hidden(monkeypatch):
-    """[hidden] (REBIND S6r) the spec runs with a raising `collect_submodules`; `hiddenimports`
+    """[hidden] the spec runs with a raising `collect_submodules`; `hiddenimports`
     equals the walk of `variety`, `jumble`, `variety_lib` and holds the four named modules;
-    `excludes` equals the seven names of `EXCLUDES` (REBIND S6r P-6: `backports` is not
-    excluded; PyInstaller's `backports` pre-safe-import hook aliases the vendored setuptools copy
-    onto an excluded `backports` node and Analysis raises, `S6b\b1f_build.txt:490`)."""
+    `excludes` equals the seven names of `EXCLUDES` (`backports` is not excluded:
+    PyInstaller's `backports` pre-safe-import hook aliases the vendored setuptools copy onto an
+    excluded `backports` node and Analysis raises)."""
     calls = _run_spec(monkeypatch)
     want = _walk_modules()
     assert set(NAMED_HIDDEN) <= want, sorted(set(NAMED_HIDDEN) - want)
@@ -164,7 +164,7 @@ def test_spc01_hidden(monkeypatch):
 
 
 def test_spc01_two_exes(monkeypatch):
-    """[two_exes] (`[9.1b1]`, review §S4 R-2) EXE `variety-cli` `console=True`; both EXEs in
+    """[two_exes] EXE `variety-cli` `console=True`; both EXEs in
     the one COLLECT."""
     calls = _run_spec(monkeypatch)
     gui, cli = _exe(calls, "Variety"), _exe(calls, "variety-cli")

@@ -1,6 +1,6 @@
 """TA-10 [override], module 2 of 2: the override reads a combo box. `currentIndex` is no
-method of `QWidget`, `QAbstractItemModel`, `QAction`, `QLayout` or `QPixmap` themselves (S17r:
-the wider name set). Never imported."""
+method of `QWidget`, `QAbstractItemModel`, `QAction`, `QLayout` or `QPixmap` themselves (it
+comes from the full GUI name set). Never imported."""
 
 from tests.checks.fixtures.qt_thread.override.base import Base
 

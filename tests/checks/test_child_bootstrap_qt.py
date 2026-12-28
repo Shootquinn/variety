@@ -1,5 +1,5 @@
-"""CH-02: CH-01 reach for the Qt shell (TP-6.3a a2; W2-SE1 F-5; `scripts/checks/child_bootstrap.py`
-`NEEDLES`, `DEFAULT_ROOTS`).
+"""CH-02: child-bootstrap checker reach for the Qt shell
+(`scripts/checks/child_bootstrap.py` `NEEDLES`, `DEFAULT_ROOTS`).
 
 [qt_needle] a planted module spawning `-m variety.qt.app` without child.py → exit 1 naming file
 and line; [m_variety] a planted `Popen` with the adjacent constants `-m`, `variety` → exit 1;

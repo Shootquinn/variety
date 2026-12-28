@@ -1,13 +1,14 @@
-r"""FOC-01: the freeze-output check `scripts/checks/freeze_output.py` (TP-9.1b; FM-1, C13, FC-27,
-AC-10; PLG-1).
+r"""FOC-01: the freeze-output check `scripts/checks/freeze_output.py`: the
+frozen bundle holds the exes, Qt plugins, data, catalogs, plugins and ImageMagick, its Qt DLLs
+match the venv, and no GTK or D-Bus path ships.
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface:
 - `freeze_output.main(argv) -> int` for `--dist DIR [--source CLONE] [--list OUT]`; `--source`
   defaults to the clone. Exit 0 when every requirement holds; exit 1 with one line
   `missing: <path>` or `modified: <path>` or `hit: <path>` per failure (the path relative to
   DIR, forward slashes).
-- `freeze_output.REQUIRED_EXES`: `("Variety.exe", "variety-cli.exe")` at `[9.1b1]` (review
-  §S4 R-2, FIX-3). `freeze_output.QT_PLUGINS`: the eight plugin paths under
+- `freeze_output.REQUIRED_EXES`: `("Variety.exe", "variety-cli.exe")`.
+  `freeze_output.QT_PLUGINS`: the eight plugin paths under
   `_internal/PySide6/plugins/`.
 - Required under DIR: each exe; the eight Qt plugins; every file of `<source>/variety/data`
   byte-equal under `_internal/variety/data`; `_internal/variety/locale/<lang>/LC_MESSAGES/
@@ -19,8 +20,7 @@ Interface fixed by this red stage (DECLARED, S3):
 - `--list OUT` writes one line per `*.dll` and `*.pyd` under `_internal`:
   `<path relative to _internal, forward slashes>\t<size>\t<sha256 hex>`, sorted by path.
 
-Added S6r (`[9.1b1] fix 1`; review §S6r P-1, P-3, P-4). Seams, module functions replaced in
-these nodes: `pyz_modules(exe) -> set` (module names of the PYZ inside the exe) and
+Seams, module functions replaced in these nodes: `pyz_modules(exe) -> set` (module names of the PYZ inside the exe) and
 `base_library_modules(dist) -> set` (modules of `_internal/base_library.zip`).
 - [pyz_app] every module of the source's `variety`, `jumble`, `variety_lib` (`.py` files outside
   `__pycache__`, `__init__` → the package) is in the PYZ of `Variety.exe`, else
@@ -35,8 +35,7 @@ these nodes: `pyz_modules(exe) -> set` (module names of the PYZ inside the exe) 
 - [pycache] any path under `_internal/variety/` with a `__pycache__` component or a `.pyc` suffix
   → `extra: <path>`.
 
-Changed S8 (FIX-S8-1, `[9.1b1] fix 2`; W2-SE1 F-7): [pyz_app], [plugin_import], [pyz_roots] run
-for each exe of `REQUIRED_EXES` (`variety-cli.exe` runs as the primary instance when none runs);
+[pyz_app], [plugin_import], [pyz_roots] run for each exe of `REQUIRED_EXES` (`variety-cli.exe` runs as the primary instance when none runs);
 each failure line names the exe: `missing module: <exe>: <name>`,
 `unresolved: <exe>: <rel>: <module>`, `unpinned root: <exe>: <name> (<n> modules)`.
 """
@@ -155,7 +154,7 @@ def rig(tmp_path, capsys, monkeypatch):
 
 def test_foc01_zero(rig):
     """[zero] the complete fixture bundle → exit 0; the PYZ seam read each exe of
-    `REQUIRED_EXES` once (S8 FIX-S8-1)."""
+    `REQUIRED_EXES` once."""
     fo, _source_root, dist, run = rig
     assert tuple(fo.REQUIRED_EXES) == ("Variety.exe", "variety-cli.exe"), fo.REQUIRED_EXES
     assert tuple(fo.QT_PLUGINS) == PLUGINS, fo.QT_PLUGINS
@@ -234,7 +233,7 @@ def _lines(out, prefix):
 
 
 def test_foc01_pyz_app(rig):
-    """[pyz_app] (S6r; S8 FIX-S8-1) the full set for `Variety.exe` and a set lacking one clone
+    """[pyz_app] the full set for `Variety.exe` and a set lacking one clone
     module for `variety-cli.exe` → one line `missing module: variety-cli.exe: <name>`, exit 1."""
     fo, _src, _dist, run = rig
     fo.pyz_by_exe["variety-cli.exe"] = set(APP_MODULES) - {
@@ -246,7 +245,7 @@ def test_foc01_pyz_app(rig):
 
 
 def test_foc01_plugin_import(rig):
-    """[plugin_import] (S6r) a bundled plugin with `from httplib2 import iri2uri` and a
+    """[plugin_import] a bundled plugin with `from httplib2 import iri2uri` and a
     function-level `import getpass as gt`: both absent → two `unresolved: <exe>: ...` lines
     per exe, exit 1; both in the PYZ set → 0 lines, exit 0."""
     fo, _src, dist, run = rig
@@ -264,7 +263,7 @@ def test_foc01_plugin_import(rig):
 
 
 def test_foc01_pyz_roots(rig):
-    """[pyz_roots] (S6r) PYZ set holding `setuptools` and `setuptools._vendor.packaging` →
+    """[pyz_roots] PYZ set holding `setuptools` and `setuptools._vendor.packaging` →
     `unpinned root: <exe>: setuptools (2 modules)` for each exe, exit 1; a pinned root
     (`httplib2`, fixture requirements) and a stdlib root pass."""
     fo, _src, _dist, run = rig
@@ -278,7 +277,7 @@ def test_foc01_pyz_roots(rig):
 
 
 def test_foc01_pycache(rig):
-    """[pycache] (S6r) planted `_internal/variety/plugins/builtin/__pycache__/x.cpython-314.pyc`
+    """[pycache] planted `_internal/variety/plugins/builtin/__pycache__/x.cpython-314.pyc`
     → `extra:` naming it, exit 1."""
     _fo, _src, dist, run = rig
     rel = "_internal/variety/plugins/builtin/__pycache__/x.cpython-314.pyc"

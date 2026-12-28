@@ -1,5 +1,4 @@
-r"""CAT-01: the shipped catalogs and the `{PROFILE_PATH}` texts (TP-9.1b `[9.1b1]`; C4; C8-1;
-U8-6; review S1 P-6).
+r"""CAT-01: the shipped catalogs and the `{PROFILE_PATH}` texts.
 
 Each `po\*.po` is compiled into `tmp_path` by `packaging/windows/msgfmt.py` and read with
 `gettext.GNUTranslations`. The msgids come from the source by AST: the `TIPS` strings of
@@ -100,7 +99,7 @@ def test_cat01_profile_path_tips(tmp_path, capsys):
 
 def test_cat01_profile_path_clock(tmp_path, capsys):
     """[profile_path_clock] the same for the clock `ENABLED_TIP`; prints the number of
-    catalogs translating it (0 = English fallback, DD-1 note)."""
+    catalogs translating it (0 = English fallback)."""
     msgid = _const(CLONE / "variety" / "qt" / "preferences" / "clock.py", "ENABLED_TIP")
     assert TOKEN in msgid, msgid
     bad, _n = _token_defects(_control(tmp_path, msgid, "Uhr"), msgid)

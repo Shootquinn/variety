@@ -1,41 +1,42 @@
-r"""E2E-01: the e2e helpers of `scripts/win/e2e_installed.py` with installer, registry, IPC
-client, window and file reads replaced (TP-9.3a; E2E-1; rule 32; survey §7; W2-SE1 F-2..F-6
-as ruled at S8). Nothing is installed, no process starts, no registry value is read or written.
+r"""The helpers of `scripts/win/e2e_installed.py` with installer, registry, IPC client,
+window and file reads replaced. The installed build runs in its own install folder
+and a temporary profile. Nothing is installed, no process starts, no registry value is read
+or written.
 
-Interface fixed by this red stage (DECLARED, S13):
+Interface under test:
 - Folders, read at call time: `install_dir()` = `%LOCALAPPDATA%\Programs\VarietyE2E`;
   `start_menu_dir()` = `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Variety`;
   `default_profile()` = `%APPDATA%\variety` (`variety/platform/windows/folders.py:104`).
-  Module globals `TEMP_ROOT` = `Path.home() / "cr_tmp"`, `LOG_ROOT` = `<clone>\..\cr_scratch\
-  step9_logs`, read at call time by `guard` and `paths`. `RUN_KEY` (HKCU Run);
-  `UNINSTALL_KEY` = `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + `build.APP_ID` +
-  `_is1` (S8, F-5 (c)). `CLIENT_TIMEOUT_S` 30.
+  Module globals `TEMP_ROOT` (default `<temp>\variety-e2e`, `--temp-root`) and `LOG_ROOT`
+  (default `<clone>\build\e2e`, `--log-root`), read at call time by `guard` and `paths`.
+  `RUN_KEY` (HKCU Run); `UNINSTALL_KEY` =
+  `Software\Microsoft\Windows\CurrentVersion\Uninstall\` + `build.APP_ID` + `_is1` (the key
+  Inno Setup writes for that AppId). `CLIENT_TIMEOUT_S` 30.
 - Seams: `reg_key_exists(sub) -> bool` and `reg_values(sub) -> {name: (value, type)}` (HKCU);
   `run(argv, env, timeout)` → an object with `returncode`, `stdout`, `stderr` (raises
   `subprocess.TimeoutExpired`); `desktop_guard()` → context manager, the real one
   `preserved_desktop_state()`; `write_source_name(path, name)` (pyexiv2 in the script's process).
-- `paths(spawn)` → `{"profile": TEMP_ROOT/<spawn>/e2e_profile, "work": TEMP_ROOT/<spawn>/
-  e2e_work, "p2": <work>/p2, "p3": <work>/p3, "log": LOG_ROOT/<spawn>}`.
-- `child_env(work, base=None)`: a copy of `base` (default `os.environ`) with `TEMP` and `TMP`
-  = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` = `<work>\ipc`, and no `LANGUAGE`, `LC_ALL`,
-  `LC_MESSAGES`, `LANG` (S8, F-4, F-6), and no `TEST_ENV_VARS` = (`QT_QPA_PLATFORM`,
-  `VARIETY_PLATFORM`), the fake-platform variables of `tests/conftest.py` (P-S17-1, S17b),
-  and no `HARNESS_ENV_VARS` = (`PIP_NO_INDEX`, `VARIETY_TEST_LIFT`), the variables the harness
-  plugin sets (`tests/_harness/plugin.py:105`, `:227`; orchestrator ruling S17b: a step that
-  needs one sets it explicitly). S20 (P-S18-4, FIX-S20-2): an allow-list; the copy holds only
-  the names of `BASE_ENV_VARS` (compared upper-case) present in `base`, plus the three set
-  names; `HARNESS_ENV_VARS` is gone.
-- `e2t_finish(process, profile, work, spawn) -> (entries, kept)` (P-S17-3, S17b): the E2T-01
+- `paths(run_id)` → `{"profile": TEMP_ROOT/<run_id>/e2e_profile, "work": TEMP_ROOT/<run_id>/
+  e2e_work, "p2": <work>/p2, "p3": <work>/p3, "log": LOG_ROOT/<run_id>}`.
+- `child_env(work, base=None)`: an allow-list copy of `base` (default `os.environ`). The copy
+  holds only the names of `BASE_ENV_VARS` (compared upper-case) present in `base`, plus
+  `TEMP` and `TMP` = `<work>\tmp` and `VARIETY_IPC_KEY_DIR` = `<work>\ipc`. No locale
+  variable (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`), no `TEST_ENV_VARS` =
+  (`QT_QPA_PLATFORM`, `VARIETY_PLATFORM`), the fake-platform variables of
+  `tests/conftest.py`, and no harness variable (`PIP_NO_INDEX`, `VARIETY_TEST_LIFT`,
+  `tests/_harness/plugin.py:105`, `:227`) reaches the installed exe; a check that needs one
+  sets it explicitly.
+- `e2t_finish(process, profile, work, run_id) -> (entries, kept)`: the E2T-01
   end: I-01 `stop` when `process` is not None, `<profile>\variety.log` copied to
-  `LOG_ROOT\<spawn>\e2t_variety.log` (`kept`, None when absent), E-11, E-12..E-15, E-16.
+  `LOG_ROOT\<run_id>\e2t_variety.log` (`kept`, None when absent), E-11, E-12..E-15, E-16.
 - `install_argv(installer, work)` (E-02), `uninstall_argv(work)` (E-11),
   `client_argv(profile, *args)` = `[<install>\variety-cli.exe, --profile, <p>, *args]`;
   `client(profile, work, *args) -> (rc, stdout, stderr)` through `run` with `child_env(work)`
   and `CLIENT_TIMEOUT_S`.
-- `guard(install, profile, work, argv) -> str | None` (rule 32): a refusal text when `install`
+- `guard(install, profile, work, argv) -> str | None`: a refusal text when `install`
   is not `install_dir()`, `profile` or `work` is not inside `TEMP_ROOT` (path components, not
   a string prefix), an `argv` item names `%LOCALAPPDATA%\Programs\Variety` or
-  `default_profile()` (case ignored), `install_dir()` exists (S14 S-2, E-01),
+  `default_profile()` (case ignored), `install_dir()` exists (E-01),
   `UNINSTALL_KEY` exists, `start_menu_dir()` exists, or a `Variety*` value exists under
   `RUN_KEY`; else None.
 - `main(argv)` refuses with exit 2 and a `refused:` line before `desktop_guard` and before any
@@ -43,27 +44,27 @@ Interface fixed by this red stage (DECLARED, S13):
 - `seed_profile(profile, *, firstrun=True)`: `variety.conf` from
   `tests/live/fixtures/live_variety.conf` with `quotes_enabled = True` and
   `quotes_disabled_sources` = every name of `quote_source_names()` but `Local text files`,
-  joined by `|` (F-3; no key twice), a `[sources]` section with one enabled folder source at
+  joined by `|` (no key twice), a `[sources]` section with one enabled folder source at
   `<profile>\images`; `images\wp_a.jpg`, `wp_b.jpg` (copies of `tests/fixtures/`) and
   `wp_c.jpg` (a copy of `wp_a.jpg`; `write_source_name(<wp_c>, SOURCE_NAME)`); `.firstrun`
   when `firstrun`; `.version` = `varietyconfig.get_version()`; `internet_enabled = False`
-  (P-S16-1, S16b: N9-5 allows no network).
-- `network_lines(lines) -> [str]` (P-S16-1): each log line holding `server_options_thread()`
+  (the run makes no network request).
+- `network_lines(lines) -> [str]`: each log line holding `server_options_thread()`
   or a URL, less the `load()`, `_walk_modules()` and `log_options()` lines; `main` records
   them per log in the record (`network_lines`) and appends a `NET` FAIL entry when any.
   `quote_source_names()` reads the `"name"` of each `get_info` under
   `variety/plugins/builtin/quotes/*.py` at run time.
-- `I_CHECKS`: 25 dicts in survey order (`cr_scratch/step0_engineer_survey.md` §7) with `id`
+- `I_CHECKS`: 25 dicts in option order with `id`
   `I-01`..`I-25`, `dest` (an option dest of `VarietyOptionParser`, `args` for the free
   arguments), `args` (a list; `{profile}` is formatted at run time), `irreversible` (True for
-  `trash` only), `observable` (text). U9-16 read (S13): the engine writes no log line of its
+  `trash` only), `observable` (text). The engine writes no log line of its
   own for I-11..I-14, I-19..I-22 (`variety/core/commands.py:323-333`, `:609-620`,
   `variety/core/engine.py:1953-1963`, `:2008-2010`); the observables are the conf value
   `options.write()` leaves (`change_enabled` for I-11..I-13, `quotes_change_enabled` for
   I-22) and the `Calling do_set_wp` line (`variety/core/engine.py:1119`) after the
   `Received command` line (`variety/core/commands.py:368`) for I-14, I-19..I-21.
 - `wait_log_line(read_log, after, pattern, *, quiet_s=1.5, limit_s=5, now, sleep)` -> (verdict,
-  found) (S14 S-1, log window rule): `read_log()` returns the log lines so far; first waits
+  found) (log window rule): `read_log()` returns the log lines so far; first waits
   until `quiet_s` pass with no new line holding `pattern`; then calls `after()` (the client
   call, `(rc, stdout, stderr)`); a non-zero rc → `FAIL`, `exit <rc>`; else `PASS` when a line
   holding `pattern` follows the first `Received command` line written after the call, within
@@ -78,7 +79,7 @@ Interface fixed by this red stage (DECLARED, S13):
   `<profile>\variety.log`; `windows(pid)` returns the visible top-level windows.
 - `check_run_value(profile, install) -> entry` (E-07): PASS when the value named
   `autostart.value_name(profile, default_profile())` is REG_SZ
-  `"<install>\Variety.exe" --profile "<profile>"` and no value named `Variety` exists (F-2).
+  `"<install>\Variety.exe" --profile "<profile>"` and no value named `Variety` exists.
 - `observe_rotation(read, *, now=time.monotonic, sleep=time.sleep, limit_s=150, poll_s=5)`
   → entry E-06: PASS when `read()` changes twice before `limit_s`.
 - `residue_checks()` → entries E-12 (Run key), E-13 (install folder), E-14
@@ -166,9 +167,9 @@ def rig(tmp_path, monkeypatch):
 
 
 def test_install_cmd(rig, monkeypatch):
-    """[install_cmd] E-02 and E-11 argv (no `/CURRENTUSER`, FC-13), `TEMP`/`TMP` under work;
-    each `variety-cli.exe` call carries `VARIETY_IPC_KEY_DIR` and no locale variable (F-4,
-    F-6), with the 30 s timeout."""
+    """[install_cmd] E-02 and E-11 argv (no `/CURRENTUSER`), `TEMP`/`TMP` under work;
+    each `variety-cli.exe` call carries `VARIETY_IPC_KEY_DIR` and no locale variable, with the
+    30 s timeout."""
     e2e, work = rig.e2e, rig.work
     installer = rig.tmp / "VarietySetup-9.8.7.exe"
     assert e2e.install_argv(installer, work) == [
@@ -196,7 +197,7 @@ def test_install_cmd(rig, monkeypatch):
 
 
 def test_child_env_test_vars(rig, monkeypatch):
-    """[child_env_test_vars] (P-S17-1, S17b): the variables `tests/conftest.py` sets for the
+    """[child_env_test_vars] the variables `tests/conftest.py` sets for the
     fake platform (`VARIETY_PLATFORM`, `QT_QPA_PLATFORM`) never reach an installed exe. Under
     pytest `os.environ` holds `VARIETY_PLATFORM=fake` (`tests/conftest.py:13`); `child_env`,
     the `--get` client call and the `Variety.exe` start (`_popen`) carry neither variable."""
@@ -233,8 +234,7 @@ CHILD_SET = ("TEMP", "TMP", "VARIETY_IPC_KEY_DIR")
 
 
 def test_child_env_allow(rig):
-    """[child_env_allow] (P-S18-4 allow-list, review §S20 FIX-S20-2; REBIND of
-    [child_env_harness_vars]): `child_env` keeps only the names of `BASE_ENV_VARS` (compared
+    """[child_env_allow] `child_env` keeps only the names of `BASE_ENV_VARS` (compared
     upper-case) present in the base, then sets `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`. A base
     with `PATH`, `SystemRoot`, `PYTHONPATH`, `VIRTUAL_ENV`, `PIP_NO_INDEX`, `VARIETY_PLATFORM`,
     `LANG`, `FOO_E2E` gives only `PATH`, `SystemRoot` and the three set names; the `--get`
@@ -255,9 +255,9 @@ def test_child_env_allow(rig):
 
 
 def test_e2t_finish(rig, monkeypatch):
-    """[e2t_finish] (P-S17-3, S17b): `e2t_finish(process, profile, work, spawn)` stops the
+    """[e2t_finish] `e2t_finish(process, profile, work, run_id)` stops the
     started process (none → no stop), copies `<profile>\\variety.log` to
-    `LOG_ROOT\\<spawn>\\e2t_variety.log` before uninstall and cleanup, then uninstalls, reads
+    `LOG_ROOT\\<run_id>\\e2t_variety.log` before uninstall and cleanup, then uninstalls, reads
     E-12..E-15 and cleans up; returns `(entries, kept)`, `kept` the copy path or None when the
     profile holds no log."""
     e2e = rig.e2e
@@ -291,7 +291,7 @@ def test_e2t_finish(rig, monkeypatch):
 
 
 def test_e2t_timeout():
-    """[e2t_timeout] (P-S17-2, S17b): E2T-01 carries its own `@pytest.mark.timeout(300)`, so
+    """[e2t_timeout] E2T-01 carries its own `@pytest.mark.timeout(300)`, so
     the `pytest.ini` 60 s thread timeout cannot end it before the uninstall and the desktop
     restore."""
     spec = importlib.util.spec_from_file_location(
@@ -304,8 +304,8 @@ def test_e2t_timeout():
 
 
 def test_refuse_dir(rig):
-    """[refuse_dir] rule 32: an install folder other than `%LOCALAPPDATA%\\Programs\\VarietyE2E`
-    is refused; the E2E-1 folder passes."""
+    """[refuse_dir] an install folder other than `%LOCALAPPDATA%\\Programs\\VarietyE2E`
+    is refused; that folder passes."""
     e2e = rig.e2e
     assert e2e.install_dir() == rig.tmp / "local" / "Programs" / "VarietyE2E"
     assert e2e.guard(e2e.install_dir(), rig.prof, rig.work, []) is None
@@ -444,7 +444,7 @@ def test_real_paths(rig):
 
 def test_refuse_existing(rig, monkeypatch):
     """[refuse_existing] a present uninstall key of `build.APP_ID`, Start menu folder `Variety`,
-    `Variety*` Run value or install folder `install_dir()` (S14 S-2) → `main` exits 2 with
+    `Variety*` Run value or install folder `install_dir()` → `main` exits 2 with
     `refused:` before `desktop_guard` and before any `run` call; a clean host passes the
     guard (control: `desktop_guard` is entered)."""
     e2e, host = rig.e2e, rig.host
@@ -480,7 +480,7 @@ def test_refuse_existing(rig, monkeypatch):
 
 def test_profile_seed(rig):
     """[profile_seed] conf with no key twice, quotes on, `quotes_disabled_sources` = every
-    quote source name but `Local text files` (F-3), one enabled folder source at `images`,
+    quote source name but `Local text files`, one enabled folder source at `images`,
     three fixture images with the `sourceName` written on `wp_c.jpg`, `.firstrun`, `.version`;
     the E-17 profile has no `.firstrun`."""
     from variety_lib import varietyconfig
@@ -496,7 +496,7 @@ def test_profile_seed(rig):
     assert cfg["quotes_enabled"] == "True"
     assert set(cfg["quotes_disabled_sources"].split("|")) == names - {"Local text files"}
     assert cfg["change_on_start"] == "False"
-    # P-S16-1: no network from the seeded profile (N9-5; `server_options_thread` returns when
+    # No network from the seeded profile (`server_options_thread` returns when
     # `internet_enabled` is off, `variety/core/engine.py:930`).
     assert cfg["internet_enabled"] == "False"
     sources = [v.split("|") for v in cfg["sources"].values()]
@@ -516,9 +516,9 @@ def test_profile_seed(rig):
 
 
 def test_run_value(rig):
-    """[run_value] (S8, F-2) E-07 passes on `Variety-<profile id>` =
-    `"<E2E-1>\\Variety.exe" --profile "<p>"` REG_SZ, and fails on a value named `Variety`, on
-    REG_EXPAND_SZ, and when a `Variety` value sits beside the right one."""
+    """[run_value] E-07 passes on `Variety-<profile id>` =
+    `"<install_dir()>\\Variety.exe" --profile "<p>"` REG_SZ, and fails on a value named
+    `Variety`, on REG_EXPAND_SZ, and when a `Variety` value sits beside the right one."""
     from variety.platform.windows import autostart
 
     e2e = rig.e2e
@@ -538,9 +538,10 @@ def test_run_value(rig):
 
 
 def test_checks_25(rig):
-    """[checks_25] 25 I-checks in survey order whose dests are the 24 option dests of
+    """[checks_25] 25 I-checks in option order whose dests are the 24 option dests of
     `VarietyOptionParser` less the startup flags, plus the free arguments; `trash` alone
-    irreversible; each check's args set its dest; U9-16 observables as read at S13."""
+    irreversible; each check's args set its dest; observables are conf values or log lines the
+    engine writes."""
     from variety.VarietyOptionParser import parse_options
 
     checks = rig.e2e.I_CHECKS
@@ -569,7 +570,7 @@ def test_checks_25(rig):
 
 
 def test_log_window(rig):
-    """[log_window] (S14 S-1) `wait_log_line` on a fake log and clock: a `Calling do_set_wp`
+    """[log_window] `wait_log_line` on a fake log and clock: a `Calling do_set_wp`
     line after the call but before its `Received command` line does not count; a line during
     the quiet wait delays the send; a line after the `Received command` line inside 5 s →
     PASS; none → FAIL at 5 s; a client exit 2 → FAIL `exit 2`. `run_ipc` sends each of I-14,
@@ -642,7 +643,7 @@ def test_log_window(rig):
 
 
 def test_i02_pause(rig):
-    """[i02_pause] (FIX-S20-6, P-S16b-3): I-02 sends `--pause` before its `--set`, and
+    """[i02_pause] I-02 sends `--pause` before its `--set`, and
     `--resume` after its last `--get`, before I-03's `--set-option change_interval 60`; with
     the `--set` call erroring, `--resume` is still sent before I-03."""
     e2e = rig.e2e
@@ -687,7 +688,7 @@ def test_i02_pause(rig):
 
 
 def test_stopped_instance(rig):
-    """[stopped_instance] known-bad unit rule (ruled S1): a client that exits 2 or times out
+    """[stopped_instance] known-bad unit rule: a client that exits 2 or times out
     → every I-check FAIL with `exit 2` or `timeout` in `found`; I-04 SKIPPED and never sent;
     run order ends with I-01."""
     e2e = rig.e2e
@@ -779,7 +780,7 @@ def test_report(rig):
     assert e2e.exit_code(entries) == 0
     assert e2e.exit_code(entries + [e2e.entry("E-13", "c", "o", "e", "f", "FAIL")]) == 1
     assert os.path.isfile(path)
-    # P-S16-1: `network_lines(lines)` returns each log line that records an outbound fetch
+    # `network_lines(lines)` returns each log line that records an outbound fetch
     # (a `server_options_thread` line, or a URL outside plugin-info and option-dump lines).
     log = [
         "INFO: t: load() 'Jumble found plugin class: {'description': 'see https://x.org'}'",

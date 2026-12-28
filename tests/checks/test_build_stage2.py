@@ -1,13 +1,12 @@
-r"""BS2-01: build stage 2 of `packaging/windows/build.py`, ISCC replaced by a recorder (TP-9.2;
-gameplan 9.2 check and known-bads; D9-4; TMP-2; BLD-1).
+r"""Build stage 2 of `packaging/windows/build.py`, ISCC replaced by a recorder.
 
-Interface fixed by this red stage (DECLARED, S7):
+Interface:
 - `build.main(argv)` takes `--stage {1,2,all}`, `--work DIR`, `--iscc PATH`; a `BuildError`
   prints `build error: <cause>` and returns 1.
-- `build.default_iscc() -> Path`: the ISCC path the S10 record names (ER-9 §10); used when
-  `--iscc` is not given.
+- `build.default_iscc() -> Path`: `ISCC.exe` of the per-user Inno Setup 6 install
+  (`%LOCALAPPDATA%\Programs\Inno Setup 6`); used when `--iscc` is not given.
 - `build.app_version()`: `__version__` from `CLONE\variety_lib\varietyconfig.py` (text read).
-- `build.stage2(work, iscc=None)`, in order: refuse a `work` inside `CLONE` (BLD-1); require
+- `build.stage2(work, iscc=None)`, in order: refuse a `work` inside `CLONE`; require
   `dist\Variety\imagemagick\` with `LICENSE.txt` and `NOTICE.txt`, and each file of
   `build.EXIV2_FILES` (paths relative to `CLONE`: the exiv2 notice and the source-offer file
   under `packaging\windows\notices\`), each absence a `BuildError` naming the path; the ISCC
@@ -19,7 +18,7 @@ Interface fixed by this red stage (DECLARED, S7):
   int`, `run_notices_map(list_path) -> int`, `run_iscc(argv, env) -> int`.
 - ISCC argv: `[<iscc>, "/DAppVersion=<version>", "/O<CLONE>\dist\installer",
   <CLONE>\packaging\windows\variety.iss]`; `env` a copy of `os.environ` with `TEMP` and `TMP`
-  = `<work>\tmp` (TMP-2).
+  = `<work>\tmp`.
 - `--stage all`: `stage1`, then `stage2`, stopping at the first failure.
 """
 
@@ -97,10 +96,10 @@ def rig(tmp_path, monkeypatch, capsys):
 
 def test_bs2_iscc_argv(rig):
     r"""[iscc_argv] `<ISCC.exe> /DAppVersion=9.8.7 /O<clone>\dist\installer
-    packaging\windows\variety.iss` (the fixture version, so a literal `0.9.2` fails; S8 T-3);
+    packaging\windows\variety.iss` (the fixture version, so a literal `0.9.2` fails);
     TEMP and TMP under `--work`; `--iscc` wins over the default; without `--iscc` the default
     path is used; `--stage 2` with a `--work` inside the clone → exit 1, `build error:`, no
-    step (BLD-1)."""
+    step."""
     build, clone, work, iscc, events, run = rig
     other = iscc.parent / "Other" / "ISCC.exe"
     _write(other)

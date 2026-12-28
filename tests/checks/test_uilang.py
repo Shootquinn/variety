@@ -1,7 +1,6 @@
-r"""ULG-01: the Windows UI language for the frozen catalogs, `variety_lib/uilang.py` (TP-9.1b
-`[9.1b1] fix 3`; review §S8 F-6, FIX-S8-3; W2-SE1 F-6).
+r"""ULG-01: the Windows UI language for the frozen catalogs, `variety_lib/uilang.py`.
 
-Interface fixed by this red stage (DECLARED, S9, as review §S8 F-6 rules it):
+Interface:
 - `variety_lib.uilang.apply(environ=os.environ, ui_langid=None)`: when none of `LANGUAGE`,
   `LC_ALL`, `LC_MESSAGES`, `LANG` is set in `environ` (set = non-empty, as `gettext` reads
   them) and `locale.windows_locale` maps the id to a name, `environ["LANGUAGE"]` is set to

@@ -1,7 +1,7 @@
-"""RM-01: the GTK modules are gone (TP-8.4 `[8.4b]`; Q8-2; C19; rule 24; red stage S18).
+"""RM-01: the GTK modules are gone.
 
-The removal list is `tests/checks/gtk_removal_list.txt` (19 paths, closed S4 from probe 8d).
-Checkers of this module (DECLARED):
+The removal list is `tests/checks/gtk_removal_list.txt` (19 paths).
+Checkers of this module:
 - `tracked(paths)`: the paths `git ls-files` still lists;
 - `path_readers(roots)`: `(file, line, removed path, form)` of every working-tree name of a
   removed file in the `.py` files under `roots`. Forms: `chain`, a `/` expression or an
@@ -9,8 +9,8 @@ Checkers of this module (DECLARED):
   expression that ends with a removed file's name; `call`, a removed path handed to `open(`,
   `Path(`, `read_text(` or `read_bytes(`; `name`, any other string constant equal to a
   removed path or to a removed file's name (`"FolderChooser.py"`). A `name` is no finding
-  in a file that imports `tests._harness.upstream_text` (the path is the helper's argument,
-  rule 24) or in a file of `NAMES_ONLY`. `chain` and `call` are findings everywhere outside
+  in a file that imports `tests._harness.upstream_text` (the path is the helper's argument)
+  or in a file of `NAMES_ONLY`. `chain` and `call` are findings everywhere outside
   `READER_EXCEPTIONS`.
 """
 
@@ -36,15 +36,15 @@ PACKAGING = ("setup.py", "pyproject.toml", "MANIFEST.in", "setup.cfg")
 UPSTREAM_TEXT = "tests/_harness/upstream_text.py"
 SELF = "tests/checks/test_gtk_removal.py"   # the control's planted names
 
-# Files whose text is parsed by a test and never imported (probe 8d: B-02 reads the two as
-# text, `tests/characterization/test_adapter_boundary.py:134-135`).
+# Files whose text is parsed by a test and never imported (B-02 reads the two as text,
+# `tests/characterization/test_adapter_boundary.py:134-135`).
 IMPORT_FIXTURES = {
     "tests/characterization/fixtures/boundary/bad_import_window.py",
     "tests/characterization/fixtures/boundary/bad_from_import_window.py",
 }
 # Pinned exceptions of [text_readers]: files that read a removed path on purpose. None remain.
 READER_EXCEPTIONS = {}
-# Files that name a removed path in a list a test compares and open no file. Ruled at S19;
+# Files that name a removed path in a list a test compares and open no file;
 # each entry must still hold such a name (a stale entry fails the node).
 NAMES_ONLY = {
     "scripts/checks/allocation_complete.py": "reads `git show 07dab4c:<path>`",
@@ -182,7 +182,7 @@ def _reader_control(tmp_path):
 @pytest.mark.parametrize("case", ["gone", "no_importer", "text_readers", "ui_stay", "entry",
                                   "packaging"])
 def test_rm01_gtk_removal(case, tmp_path):
-    """RM-01 (TP-8.4; RED-B). [gone] one row a file of the list: not on disk and not
+    """RM-01 [gone] one row a file of the list: not on disk and not
     tracked by git; the list holds 19 paths; [no_importer] AST over `variety/`,
     `variety_lib/`, `tests/`, `scripts/`: no import of a removed module outside the two
     text fixtures of B-02; [text_readers] `path_readers` over `tests/` and `scripts/`: no

@@ -1,21 +1,21 @@
-r"""NETW-01: `scripts/win/net_run.py` on a `tmp_path` root with the pytest child replaced
-(TP-9.3b; D-16; DELTAS U-4; D9-14; ruled S1: capture and clean, upstream test bodies
-unedited). No network call, no child process, nothing under `C:\tmp`.
+r"""Network run wrapper: `scripts/win/net_run.py` on a `tmp_path` root with the pytest child
+replaced (capture and clean; upstream test bodies unedited). No network call, no child
+process, nothing under `C:\tmp`.
 
-Interface fixed by this red stage (DECLARED, S13):
+Interface under test:
 - `net_run.main(argv) -> int` for `--work DIR [--root DIR]` (`--root` default `C:\`). The
   capture folder is `Path(<root>) / "tmp" / "variety"`. Exit 2 with a `refused:` line and no
   child when it exists before the run. Else one child through the seam
   `run_pytest(argv, env, cwd) -> int`; then the capture folder is removed (`shutil.rmtree`
   through the module's `shutil`), and `<root>\tmp` too when this run created it and it is
   empty; the exit is the child's code, or 1 with a `left:` line naming each folder that should
-  be gone and remains (S14 S-6).
+  be gone and remains.
 - `pytest_argv(work) -> list`: `[sys.executable, "-m", "pytest",
   "tests\TestWallhavenDownloader.py", "-m", "network", "--run-network", "-rA",
   "--basetemp", <work>\bt]`; `cwd` the clone root.
-- The child's env is `os.environ` with `TEMP` and `TMP` = `<work>\tmp` (TMP-2: the upstream
+- The child's env is `os.environ` with `TEMP` and `TMP` = `<work>\tmp` (the upstream
   test opens `tempfile.TemporaryDirectory()`, `tests/TestWallhavenDownloader.py:42`).
-- S20 (FIX-S20-1, NET-1): `tests/_harness/plugin.py` holds `NET1_NODE`, `NODE_XFAILS`
+- Upstream defect xfail: `tests/_harness/plugin.py` holds `NET1_NODE`, `NODE_XFAILS`
   (`{node id: {"raises": (...), "reason": str}}`) and `add_node_xfails(items, table=NODE_XFAILS)`,
   which adds `pytest.mark.xfail(strict=True, raises=..., reason=...)` to each item whose node id
   is in `table`; `pytest_collection_modifyitems` calls it for the upstream items. [xfail_mark]
@@ -75,7 +75,7 @@ def test_temp_env(rig):
 def test_clean_created(rig, monkeypatch, capsys):
     """[clean_created] `tmp\\variety` absent before and written by the run → removed, and
     `tmp` with it when the run created it; a `tmp` that existed before stays with its other
-    files; the child's exit code is the script's. Third reading (S14 S-6): the module's
+    files; the child's exit code is the script's. Third reading: the module's
     `shutil.rmtree` replaced by a no-op → the capture folder remains → exit 1 with a `left:`
     line naming it, though the child returned 0."""
     assert rig.nr.main(rig.argv) == 0
@@ -177,9 +177,10 @@ class TestNet1(unittest.TestCase):
 
 
 def test_xfail_mark(tmp_path, monkeypatch, pytester):
-    """[xfail_mark] (FIX-S20-1, NET-1, review §S20): (a) collecting
+    """[xfail_mark] (a) collecting
     `tests/TestWallhavenDownloader.py` gives `TestWallhavenDownloader::test_download_one`
-    `xfail(strict=True, raises=(AttributeError, AssertionError))` with a reason naming NET-1,
+    `xfail(strict=True, raises=(AttributeError, AssertionError))` with an `upstream defect`
+    reason,
     by node id from the harness hook, and the other two items no `xfail` marker; the upstream
     file is not edited. (b) the same hook spec on a pytester `unittest.TestCase` file whose
     bodies raise `AttributeError`, `AssertionError` (`self.fail`) and `ValueError` →

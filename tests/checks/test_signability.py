@@ -1,12 +1,11 @@
 r"""SIG-01: the signability script `scripts/win/signability.py` with the PowerShell steps of
-`scripts/win/sign_steps.ps1` replaced (TP-9.2; D9-11; FC-8; [Q-13]). No certificate is made,
-no file is signed.
+`scripts/win/sign_steps.ps1` replaced. No certificate is made, no file is signed.
 
-Interface fixed by this red stage (DECLARED, S7):
-- `signability.main(argv) -> int` for `--installer PATH --sign-dir DIR --host-before FILE`.
-  Exit 2 with a line `refused: <reason>` before any step when `--sign-dir` is not under
-  `signability.SIGN_ROOT` (`C:\Users\<user>\cr_tmp\S12`, `Path.home() / "cr_tmp" / "S12"`;
-  TEMP ROOT, S8 T-6, W2-SE1 F-1). Otherwise one line per check,
+Interface:
+- `signability.main(argv) -> int` for `--installer PATH --sign-dir DIR --host-before FILE
+  [--sign-root DIR]`. Exit 2 with a line `refused: <reason>` before any step when
+  `--sign-dir` is not under the sign root (`signability.SIGN_ROOT`,
+  `tempfile.gettempdir()\variety-sign`, or `--sign-root`). Otherwise one line per check,
   `<check>: PASS|FAIL (<status or reason>)`, checks `zero`, `signed`, `flip`,
   `cert_removed`; exit 1 when any check is FAIL, else 0.
 - Seam `step(name, **kw) -> dict`, one call of `sign_steps.ps1 -Step <name>` (JSON out):
@@ -18,13 +17,14 @@ Interface fixed by this red stage (DECLARED, S7):
 - Order: `status(installer)`; `zero` PASS only for `NotSigned`, and a FAIL stops before any
   certificate; copy to `<sign-dir>\signed.exe`; `new_cert`; `sign`; `status(signed copy)`:
   `signed` FAIL for `HashMismatch` or `NotSupportedFileFormat`, else PASS with the status
-  recorded (`UnknownError` expected, U9-9); copy the signed copy to `<sign-dir>\flipped.exe`
+  recorded (`UnknownError` expected for a self-signed certificate outside the trusted roots);
+  copy the signed copy to `<sign-dir>\flipped.exe`
   and XOR with 0xFF the byte at `flip_offset(<signed copy>)`; `flip` PASS only for
   `HashMismatch`; `remove_cert` always once a certificate exists; `cert_state`:
   `cert_removed` PASS only when `present` is false and `codesign_count` equals the
   `code-signing count <n>` line of `--host-before` (host capture section
-  `Cert:\CurrentUser\My`, `cr_scratch\step9_logs\host_before.txt:196`).
-- S14 FIX-S14-1 (P-S12-1): `cert_state(thumbprint)` also returns `"codesign"`, the sorted
+  `Cert:\CurrentUser\My`).
+- `cert_state(thumbprint)` also returns `"codesign"`, the sorted
   thumbprints of the code-signing certificates in `Cert:\CurrentUser\My` and
   `Cert:\CurrentUser\CA`; `main` calls `cert_state` once with no thumbprint before `new_cert`;
   `cert_removed` PASS only when `present` is false, `codesign` after equals `codesign` before,
@@ -218,7 +218,7 @@ def test_sig01_cert_removed(rig):
     r"""[cert_removed] thumbprint absent from every store under `Cert:\CurrentUser` and the
     code-signing count equal to `host_before.txt` → PASS; either one off → exit 1.
     `sign_steps.ps1` searches `Cert:\CurrentUser` with `-Recurse` in its `cert_state` and
-    `remove_cert` steps (S8 T-6, U9-24)."""
+    `remove_cert` steps (a certificate can land in a store other than `My`)."""
     text = STEPS.read_text(encoding="utf-8")
     for name in ("cert_state", "remove_cert"):
         block = _step_block(text, name)
@@ -246,7 +246,7 @@ def test_sig01_cert_removed(rig):
 
 
 def test_sig01_cert_swap(rig):
-    r"""[cert_swap] (S14 FIX-S14-1, P-S12-1) code-signing thumbprint sets of `My` and `CA` read
+    r"""[cert_swap] code-signing thumbprint sets of `My` and `CA` read
     once before `new_cert` `{A}` and after `{B}`, `My` count equal to `host_before.txt`,
     thumbprint absent → `cert_removed: FAIL`, exit 1. `sign_steps.ps1` `cert_state` lists the
     code-signing thumbprints of `Cert:\CurrentUser\My` and `Cert:\CurrentUser\CA` as `codesign`.

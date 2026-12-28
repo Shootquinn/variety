@@ -1,4 +1,4 @@
-"""TA-10 [callable_arg] (Discovery (iv), S17r): the first argument of a `.list(` call is a
+"""TA-10 [callable_arg] (audit discovery (iv)): the first argument of a `.list(` call is a
 function of `variety/core/thumbs.py`, bare or inside `functools.partial`. A bound method and
 a lambda are one hit each. Never imported."""
 

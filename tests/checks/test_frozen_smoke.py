@@ -1,12 +1,11 @@
-r"""FSM-01: the frozen smoke `scripts/win/frozen_smoke.py` (TP-9.1b `[9.1b2]`; D9-16, SAC-1, C24,
-PLG-1). Every process, registry, event-log, Defender and DPI read is replaced; no executable
-starts.
+r"""FSM-01: the frozen smoke `scripts/win/frozen_smoke.py`. Every process, registry, event-log,
+Defender and DPI read is replaced; no executable starts.
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface under test:
 - `frozen_smoke.main(argv) -> int` for `--dist DIR --work DIR --out JSON`. Exit 4 when a
   Defender detection names a path under DIR; else 3 when a CodeIntegrity 3033 or 3077 event
-  since the start names a path under DIR (SAC-1); else 1 when a step is FAIL; else 0. The
-  record `{"steps": {<step>: {"result": "PASS" | "FAIL", ...}}, "exit": int}` is written to
+  since the start names a path under DIR (Smart App Control block); else 1 when a step is
+  FAIL; else 0. The record `{"steps": {<step>: {"result": "PASS" | "FAIL", ...}}, "exit": int}` is written to
   `--out` in every case. Steps: `version_cli`, `version_gui`, `start_quit`,
   `plugins_loaded`, `dpi_process`, `quit`, `sac`, `defender`.
 - Seams (module attributes): `read_sac_state() -> int | None`; `newest_ci_record() -> int`;
@@ -26,18 +25,18 @@ Interface fixed by this red stage (DECLARED, S3):
   killed); process awareness equal to the manifest's; `Jumble loading module` lines = the
   `.py` files under `<dist>\_internal\variety\plugins\builtin`, 0 `Could not load plugin
   module` lines; `variety-cli.exe --profile <p> --quit` exit 0; `Variety.exe` exit 0 within
-  `EXIT_WAIT_S`; CodeIntegrity events; Defender (denied → line `defender: UNVERIFIED (access
+  `EXIT_WAIT_S`; CodeIntegrity events; Defender (denied → line `defender: unverified (access
   denied)`, exit unchanged). `<work>\smoke_profile`, `<work>\ipc` and `<work>\tmp` are
   removed after the record is written.
 
-Added S6r (FIX-9; review §S6r P-2): seam `desktop_guard()` -> context manager, the real one
+Desktop guard: seam `desktop_guard()` -> context manager, the real one
 `tests/live/_desktop_state.py` `preserved_desktop_state()`; every `run` and `start` sits
 inside it. Step `desktop`: PASS on a verified restore; `StaleSnapshot` or
 `DesktopStateMismatch` on enter → exit 2, no `run` or `start`, record written;
 `DesktopStateMismatch` on exit → `desktop` FAIL with the message and the restore command,
 exit 5. Exit order: 4 Defender, 5 desktop, 3 SAC, 1 other.
 
-Changed S8 (FIX-S8-2, `[9.1b2] fix 1`; W2-SE1 F-5 (a), F-6): the expected `--version` line and
+Version and locale: the expected `--version` line and
 the seeded `.version` come from the module attribute `get_version()` (imported from
 `variety_lib/varietyconfig.py`), no literal; every `run` and `start` env lacks `LANGUAGE`,
 `LC_ALL`, `LC_MESSAGES` and `LANG`.
@@ -196,7 +195,7 @@ def _result(record, step):
 
 
 def test_fsm01_version_cli(rig, monkeypatch):
-    """[version_cli] (S8 FIX-S8-2) the version comes from `get_version()`
+    """[version_cli] the version comes from `get_version()`
     (`variety_lib/varietyconfig.py`): with it replaced by `9.8.7`, stdout `variety 9.8.7` →
     PASS and `.version` seeded `9.8.7`; stdout `variety 0.9.2` → FAIL, exit 1."""
     fs, host, _work, go = rig
@@ -259,8 +258,8 @@ def test_fsm01_sac_block(rig):
                        "path": str(host.dist / "_internal" / "x.pyd")}]
     rc, record, _out = go()
     assert rc == 3 and record["exit"] == 3 and _result(record, "sac") == "FAIL", record
-    # S6c smoke r2: the block raises at the first `run` (WinError 4551) and leaves that step's
-    # dict without a result; the step reads FAIL and the exit stays 3.
+    # An Application Control block raises at the first `run` (WinError 4551) and leaves that
+    # step's dict without a result; the step reads FAIL and the exit stays 3.
     host.block = OSError(22, "An Application Control policy has blocked this file", None, 4551)
     rc, record, out = go()
     assert rc == 3 and record["exit"] == 3, (record, out)
@@ -279,7 +278,7 @@ def test_fsm01_defender_detect(rig):
 
 
 def test_fsm01_defender_denied(rig):
-    """[defender_denied] access denied → exit 0 with the UNVERIFIED line."""
+    """[defender_denied] access denied → exit 0 with the `unverified` line."""
     _fs, host, _work, go = rig
     host.defender = {"status": "denied", "detections": []}
     rc, _record, out = go()
@@ -292,8 +291,8 @@ def test_fsm01_cleanup(rig, monkeypatch):
     and TEMP folders absent after the record. At the `start` call the profile holds
     `variety.conf` with `change_on_start = False`, `.firstrun` and `.version` (the
     `tests/live/_profile.py:11` profile); every `run` and `start` env has `TEMP` and `TMP` =
-    `<work>\\tmp` (review §S4 FIX-4: without `.firstrun` the engine's `first_run`,
-    `variety/core/engine.py:1687-1695`, writes the Run value). S8 FIX-S8-2: with `LANGUAGE`,
+    `<work>\\tmp` (without `.firstrun` the engine's `first_run`,
+    `variety/core/engine.py:1687-1695`, writes the Run value). With `LANGUAGE`,
     `LC_ALL`, `LC_MESSAGES` and `LANG` set in this process, no `run` or `start` env holds any of
     the four."""
     _fs, host, work, go = rig
@@ -324,7 +323,7 @@ def _proc_events(host):
 
 
 def test_fsm01_desktop_guard(rig):
-    """[desktop_guard] (S6r FIX-9) the guard is entered before the first `run` and left after
+    """[desktop_guard] the guard is entered before the first `run` and left after
     the `--quit` run; record `desktop` PASS, exit 0."""
     _fs, host, _work, go = rig
     rc, record, _out = go()
@@ -340,7 +339,7 @@ def test_fsm01_desktop_guard(rig):
 
 
 def test_fsm01_desktop_refuse(rig):
-    """[desktop_refuse] (S6r FIX-9) `StaleSnapshot` on enter → exit 2, no `run` or `start`,
+    """[desktop_refuse] `StaleSnapshot` on enter → exit 2, no `run` or `start`,
     record written with `desktop` REFUSED and the message."""
     _fs, host, _work, go = rig
     host.enter_exc = StaleSnapshot("snapshot from an earlier run exists: x")
@@ -352,7 +351,7 @@ def test_fsm01_desktop_refuse(rig):
 
 
 def test_fsm01_desktop_mismatch(rig):
-    """[desktop_mismatch] (S6r FIX-9) `DesktopStateMismatch` on exit → `desktop` FAIL, exit 5;
+    """[desktop_mismatch] `DesktopStateMismatch` on exit → `desktop` FAIL, exit 5;
     the record holds the message and the restore command."""
     _fs, host, _work, go = rig
     host.exit_exc = DesktopStateMismatch("read-back differs: expected 'a', found 'b'")

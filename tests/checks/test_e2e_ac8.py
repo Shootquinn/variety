@@ -1,28 +1,28 @@
-r"""AC8-01: the AC-8 mode of `scripts/win/e2e_installed.py` (`--ac8 [--ac8-source unsplash]`)
-with the clock and the files replaced (TP-9.3b; AC-8; D9-8 RP-2; D9-15; S8 RP-2 pick). No
-network, no install, no process.
+r"""The Wallhaven download mode of `scripts/win/e2e_installed.py` (`--ac8
+[--ac8-source unsplash]`) with the clock and the files replaced. No network, no install, no
+process.
 
-Interface fixed by this red stage (DECLARED, S13; the E2E-01 docstring holds the rest):
-- `ac8_folder(spawn)` = `LOG_ROOT / <spawn> / "ac8_downloaded"`, `LOG_ROOT` =
-  `<clone>\..\cr_scratch\step9_logs` (one folder inside OneDrive, so A-03 keeps the held-file
-  case; S8).
-- `ac8_profile(profile, spawn, *, source="wallhaven") -> Path`: `seed_profile(profile)`, then
-  the conf gets `download_folder = <ac8_folder(spawn)>`, the folder source disabled, and one
-  enabled downloader source: `True|wallhaven|nature` (U9-15 read at S13: `Options.parse_source`
+Interface (the docstring of `tests/checks/test_e2e_installed.py` holds the rest):
+- `ac8_folder(run_id)` = `LOG_ROOT / <run_id> / "ac8_downloaded"`, `LOG_ROOT` by default
+  `<clone>\build\e2e` (`--log-root` moves it; a log root inside OneDrive keeps the held-file
+  case of A-03).
+- `ac8_profile(profile, run_id, *, source="wallhaven") -> Path`: `seed_profile(profile)`, then
+  the conf gets `download_folder = <ac8_folder(run_id)>`, the folder source disabled, and one
+  enabled downloader source: `True|wallhaven|nature` (`Options.parse_source`
   splits `enabled|type|location`, `variety/Options.py:633-637`; type `wallhaven`,
   `variety/plugins/builtin/downloaders/WallhavenSource.py:45-46`), or with
   `source="unsplash"` the line `True|unsplash|<description>` (type `unsplash`,
   `variety/plugins/builtin/downloaders/UnsplashDownloader.py:50-51`) and no enabled Wallhaven
-  source. `internet_enabled = True` in this profile only (orchestrator ruling S17b: the seeded
-  e2e profile has it False; the downloader runs only with it on,
+  source. `internet_enabled = True` in this profile only (the seeded e2e profile has it
+  False; the downloader runs only with it on,
   `variety/core/engine.py:989-990`). No key twice.
 - `wait_download(folder, *, now=time.monotonic, sleep=time.sleep, limit_s=180, poll_s=5)` →
   entry A-01: PASS naming the first file under `folder` (the downloader writes into a
   subfolder named by its source, `variety/plugins/downloaders/Downloader.py:52-55`) for which
   `Util.is_image(path, check_contents=True)` is true; FAIL at the limit.
 - `scan_log(text)` → entry A-03: FAIL when a line holds `PermissionError`, `WinError 5` or
-  `WinError 32`, with `RP-2` and the first such line in `found`; else PASS.
-- `ac8_net(lines)` → entry `NET` (notice N9-7): the host of every URL in the log's fetch
+  `WinError 32`, with `held-file lines` and the first such line in `found`; else PASS.
+- `ac8_net(lines)` → entry `NET`: the host of every URL in the log's fetch
   lines (`network_lines`); PASS when each host is in `AC8_HOSTS` (`wallhaven.cc`,
   `w.wallhaven.cc`) or is `SERVER_OPTIONS_HOST` (`raw.githubusercontent.com`, the
   server-options GET with internet on, recorded); FAIL naming any other host (a stop).
@@ -102,7 +102,7 @@ def test_wait_download(e2e, tmp_path):
 
 def test_log_scan(e2e):
     """[log_scan] a `PermissionError: [WinError 32]` at an `os.rename`, or a `WinError 5`
-    line → A-03 FAIL naming RP-2; a clean log → PASS."""
+    line → A-03 FAIL naming the held-file lines; a clean log → PASS."""
     held = ("ERROR: 2026-12-27 10:00:00,000: download_one() 'Could not download'\n"
             "Traceback (most recent call last):\n"
             "  File \"DefaultDownloader.py\", line 268, in save_locally\n"
@@ -120,7 +120,7 @@ def test_log_scan(e2e):
 
 def test_fallback(e2e, tmp_path):
     """[fallback] `source="unsplash"` writes one enabled `unsplash` source and no enabled
-    Wallhaven source (D9-15, on an SWE ruling)."""
+    Wallhaven source (`--ac8-source unsplash`)."""
     profile = e2e.ac8_profile(tmp_path / "p", "R99", source="unsplash")
     _cfg, sources = _sources(profile)
     enabled = [s for s in sources if s[0] == "True"]
@@ -129,7 +129,7 @@ def test_fallback(e2e, tmp_path):
 
 
 def test_net_hosts(e2e):
-    """[net_hosts] (N9-7): fetch lines naming `raw.githubusercontent.com`, `wallhaven.cc` and
+    """[net_hosts] fetch lines naming `raw.githubusercontent.com`, `wallhaven.cc` and
     `w.wallhaven.cc` → NET PASS with the server-options host recorded; one more line naming
     another host → NET FAIL naming that host; a plugin-info URL of a `load()` line is not a
     fetch line and names no host."""

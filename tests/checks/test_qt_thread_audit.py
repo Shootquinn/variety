@@ -1,7 +1,7 @@
-"""TA-10: the Qt thread audit (TP-8.4 `[8.4a]`; S17r, W2-SE1 F-2, F-3; gameplan 8.4 Check,
-Zero, Known-bad).
+"""TA-10: the Qt thread audit; rule letters and Discovery numbers are those of the docstring
+of `scripts/checks/qt_thread_audit.py`.
 
-Interface this suite fixes (DECLARED, red stage S18): `scripts/checks/qt_thread_audit.py
+Interface this suite fixes: `scripts/checks/qt_thread_audit.py
 [ROOT]`, run through `tests/_harness/child.py`. ROOT is a folder or one `.py` file, default
 `variety/qt`. Output, one line each:
 - `<path>:<line>: <function>: <name>` per hit; `<name>` is `<receiver>.<method>` for a call
@@ -9,7 +9,7 @@ Interface this suite fixes (DECLARED, red stage S18): `scripts/checks/qt_thread_
   a `.start(` argument the audit cannot class (`<receiver>.start`, Discovery (vii));
   `QRunnable.create`; and `emit`, `invokeMethod`, `QTimer`, `assert`, `call_soon`, `target`,
   `tryStart`, `submit`, `Timer`, `moveToThread`, `start_new_thread` or `QtConcurrent`
-  otherwise (the last six and `QRunnable.create` are Discovery (vi), S23r);
+  otherwise (the last six and `QRunnable.create` are Discovery (vi));
 - `allowed: <path>:<line>: <function>: <name> (<reason>)` per hit of the script's `ALLOW`;
 - `worker: <path>: <function>` per worker function found, sorted;
 - `gui names: <n>`, `workers: <n>`, `hits: <n>`.
@@ -40,9 +40,8 @@ BAD = FIXTURES / "qt_thread_bad.py"
 FOLDER = FIXTURES / "qt_thread"
 REL = "tests/checks/fixtures/qt_thread/"
 
-# The pinned worker list (TP-8.4 "Pinned worker list", S17r: 11 names; S19: 12, the base
-# `validate`, whose body raises `NotImplementedError`, joins). A new worker changes this list
-# in review.
+# The pinned worker list: 12 names, the base `validate` (whose body raises
+# `NotImplementedError`) included. A new worker changes this list in review.
 WORKERS = [
     ("variety/core/thumbs.py", "list_downloads"),
     ("variety/core/thumbs.py", "list_sources"),
@@ -58,25 +57,24 @@ WORKERS = [
     ("variety/qt/thumbs/loader.py", "_scaled"),
 ]
 
-# The allow-list (TP-8.4 "Allow-list"): hits on an object that is no GUI object, as
-# (function, receiver text, name) with the reason. The four are DECLARED from a read at
-# `6af01fc`, MEASURED by the S18 draft run and ruled triples at S19. The four `start` triples
-# (S23r F8-75, Discovery (vii)) are the GUI-thread `.start(` calls of the tree whose argument
-# is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists. The
-# `Loader.post` `cancel` triple (S15b, ruling P-S15-5): the post cancels its own stale handle
-# through `Scheduler.cancel`, which takes the queue's lock (`variety/core/scheduler.py:163`).
+# The allow-list: hits on an object that is no GUI object, as (function, receiver text,
+# name) with the reason. The first four are the dialog and loader calls on non-GUI objects.
+# The four `start` triples (Discovery (vii)) are the GUI-thread `.start(` calls of the tree
+# whose argument is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists.
+# The `Loader.post` `cancel` triple: the post cancels its own stale handle through
+# `Scheduler.cancel`, which takes the queue's lock (`variety/core/scheduler.py:163`).
 ALLOW_TRIPLES = [
     ("AbstractAddByQueryDialog._validate", "self", "validate"),   # the dialog's own method
     ("AddConfigurableDialog.validate", "self.source", "validate"),  # a source plugin
     ("AddWallhavenDialog.validate", "self.source", "validate"),   # a source plugin
     ("Loader.post", "self._handles", "append"),                   # a collections.deque
-    ("Loader.post", "self.scheduler", "cancel"),                  # Scheduler.cancel (S15b)
+    ("Loader.post", "self.scheduler", "cancel"),                  # Scheduler.cancel
     ("QtScheduler._run_due", "self._waker.timer", "start"),       # a QTimer interval
     ("Shell.thumbs_add", "self._thumbs_show('history')", "start"),  # ThumbsWindow.start
     ("Shell.thumbs_toggle", "self._thumbs_show(kind)", "start"),  # ThumbsWindow.start
     ("Shell.thumbs_repaint", "new", "start"),                     # ThumbsWindow.start
 ]
-GUI_NAMES_FLOOR = 1500   # 2,076 MEASURED at S18 with PySide6 6.12.1; 498 is a lazy module dict
+GUI_NAMES_FLOOR = 1500   # 2,076 with PySide6 6.12.1; 498 is a lazy module dict
 
 _HIT = re.compile(r"^(?P<path>[^:]+\.py):(?P<line>\d+): (?P<function>[^:]+): (?P<name>.+)$")
 _MARK = re.compile(r"\S  # hit: (\S+)$")   # a code line that ends with the mark
@@ -156,26 +154,26 @@ def _script_allow():
 @pytest.mark.parametrize("case", ["zero", "known_bad", "indirect", "allowed", "hand_off",
                                   "thread_kinds", "no_assert", "override", "callable_arg"])
 def test_ta10_thread_audit(case):
-    """TA-10 (TP-8.4; RED-B). [zero] `variety/qt/**`: exit 0, 0 hits, the workers found equal
+    """TA-10. [zero] `variety/qt/**`: exit 0, 0 hits, the workers found equal
     `WORKERS`, the script's `ALLOW` keys equal `ALLOW_TRIPLES`, each with a reason and each
     used by a hit of the tree, and the GUI name set holds at least `GUI_NAMES_FLOOR` names;
-    `variety/qt/bridge.py` is absent and no `.py` under `variety/` holds the name `UiBridge`
-    (S19); [known_bad] `qt_thread_bad.py`: one hit on the marked `self.label.setText` line in
+    `variety/qt/bridge.py` is absent and no `.py` under `variety/` holds the name `UiBridge`;
+    [known_bad] `qt_thread_bad.py`: one hit on the marked `self.label.setText` line in
     `Job.run`, exit 1; [indirect] the helper's line, and in `attribute.py` the line of a
     method reached through `self.<attribute>` (Discovery (iii)), and in `cross/` the three
     lines of `helpers.py` that `job.py` reaches through `from .helpers import touch`,
-    `from . import helpers` and the imported class `Loader` (Discovery (v), (iii); S23 F8-74,
-    S23r F8-75); [allowed] a `QImageReader`
+    `from . import helpers` and the imported class `Loader` (Discovery (v), (iii));
+    [allowed] a `QImageReader`
     local, its
     `size()` and `read()`, a module logger and a guarded `call_soon`: 0 hits; [hand_off]
     `emit`, `invokeMethod`, `QTimer`, a bare `call_soon`: one hit each, the guarded
     `call_soon`: none; [thread_kinds] a `Thread` target, a pool `start` argument and a
     `QThread.run` are found, and in `entries.py` seven entry names and two unclassed pool
     `start` arguments are one hit each while `pool.start(Job())` is none (Discovery (vi),
-    (vii); S23r F8-75); [no_assert] the tree holds no `assert` and the planted one is
+    (vii)); [no_assert] the tree holds no `assert` and the planted one is
     reported; [override] a subclass override in a second module is found and its
     `currentIndex` line is the one hit, and a base method whose body is
-    `raise NotImplementedError` is found (S19); [callable_arg] a bound method and a lambda handed to
+    `raise NotImplementedError` is found; [callable_arg] a bound method and a lambda handed to
     `.list(` are one hit each, and `functools.partial(core_thumbs.list_downloads, ...)` is
     none, with `list_downloads` in the found list."""
     if case == "zero":

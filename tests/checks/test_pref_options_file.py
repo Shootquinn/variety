@@ -1,7 +1,7 @@
-"""PO-01: the upstream option list (TP-7.1c; AC-4; `variety/PreferencesVarietyDialog.py`
-`apply` `:956-1139` at `07dab4c`).
+"""PO-01: the upstream option list (`variety/PreferencesVarietyDialog.py` `apply`
+`:956-1139` at `07dab4c`).
 
-Interface this suite fixes (DECLARED, red stage S7): `tests/qt/upstream_pref_options.txt`,
+Interface this suite fixes: `tests/qt/upstream_pref_options.txt`,
 UTF-8, one row a line, `option attr | tab | Glade id(s)`, sorted by attr; lines that start
 with `#` and empty lines are no rows. `tab` is the notebook page id of the manifest
 (`general_tab_box` ... `donate_box`). `Glade id(s)` is a comma-separated list of ids, each a
@@ -22,7 +22,7 @@ CLONE = Path(__file__).resolve().parents[2]
 OPTIONS = CLONE / "tests" / "qt" / "upstream_pref_options.txt"
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
-PREFS = "variety/PreferencesVarietyDialog.py"   # read at the tag (`[8.4a]`, TP-8.4)
+PREFS = "variety/PreferencesVarietyDialog.py"   # read at the upstream tag
 ROWS = 57
 
 
@@ -40,7 +40,7 @@ def rows(path=OPTIONS):
 
 def option_attrs(path=PREFS):
     """The `X` of every `self.options.X = ...` (also augmented) in the dialog module, read
-    through `upstream_text` (plan rule 24)."""
+    through `upstream_text` (upstream files are read at the tag)."""
     found = set()
     for node in ast.walk(ast.parse(upstream_text.text(path))):
         targets = node.targets if isinstance(node, ast.Assign) else (
@@ -74,10 +74,10 @@ def test_po01_option_list(case, tmp_path):
     """PO-01 [count] 57 rows, sorted by attr, no attr twice, no `autostart` row; [ast_equal]
     the attr column equals the AST set of `self.options.X =` targets (57); [ids_resolve]
     every row holds at least one Glade id, every id is a Preferences entry of the manifest or
-    a hand id, and the row's tab equals the tab of each id; control (the gameplan's known-bad,
-    S8 FIX-11): a copy of the list with the tab field of `clock_font` blanked → the check
-    names that attr and no other; [missing_row] (known-bad) a copy
-    with one row removed → `missing_rows` names the attr; the committed file → none."""
+    a hand id, and the row's tab equals the tab of each id; control (known-bad): a copy of
+    the list with the tab field of `clock_font` blanked → the check names that attr and no
+    other; [missing_row] (known-bad) a copy with one row removed → `missing_rows` names the
+    attr; the committed file → none."""
     listed = rows()
     attrs = [attr for attr, _tab, _ids in listed]
     if case == "count":

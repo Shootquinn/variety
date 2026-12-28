@@ -1,7 +1,8 @@
-r"""A10-01: the AC-10 detector `scripts/checks/ac10_grep.py` (TP-9.1a; gameplan 9.1 check, zero
-and known-bad lines; harness rule 33).
+r"""The GTK and D-Bus detector `scripts/checks/ac10_grep.py`: GTK and D-Bus
+packages and paths absent from the requirements, the venv and the frozen output; zero and
+known-bad lines.
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface:
 - `ac10_grep.main(argv) -> int` for `[--requirements PATH]... [--venv] [--dist DIR]`. Exit 1
   with one line `hit: <source>: <entry>` per hit and `hits: <n>`; exit 0 with `hits: 0`.
 - Package targets `pygobject`, `pycairo`, `dbus-python`, matched on the PEP 503 normalized
@@ -115,7 +116,7 @@ def test_a10_baseline(tmp_path, capsys):
 
 def test_a10_in_process(monkeypatch, capsys):
     """[in_process] `--venv` with `subprocess.run` and `subprocess.Popen` replaced by raisers
-    → exit 0 (rule 33: no pip call). The script loads after the patch, so a module-level
+    → exit 0 (no pip call). The script loads after the patch, so a module-level
     `from subprocess import run` binds the raiser."""
 
     def raiser(*a, **k):

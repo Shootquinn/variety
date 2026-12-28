@@ -1,9 +1,8 @@
-r"""NL-01, NL-02: no Windows literals in the core or the Core-boundary list (TP-3.3; SE F-6;
-W2-N5).
+r"""NL-01, NL-02: no Windows literals in the core or the Core-boundary list.
 
-Checker `scripts/checks/no_windows_literals.py [PATH ...]` (3.3 production): scans the
+Checker `scripts/checks/no_windows_literals.py [PATH ...]`: scans the
 given files, or with no PATH the Core-boundary list (`boundary_files()` from its sibling
-`scripts/checks/core_boundary.py`, S14 C-49), case-insensitively for `APPDATA`, `LOCALAPPDATA`,
+`scripts/checks/core_boundary.py`), case-insensitively for `APPDATA`, `LOCALAPPDATA`,
 `WINDIR`, `CREATE_NO_WINDOW`, `\\.\pipe` (also its escaped source spelling); prints one
 line `literal: <path>:<line>: <literal>` per finding and exits 1 on any, else 0.
 """

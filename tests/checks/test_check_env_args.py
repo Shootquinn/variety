@@ -1,9 +1,9 @@
-"""CGE-01: `scripts/env/check_env.py` records an absolute `--python` path (TP-9.1a; CG-1, Step 8
-S9 ruling; `scripts/env/check_env.py:432`, `:440`).
+"""CGE-01: `scripts/env/check_env.py` records an absolute `--python` path
+(`scripts/env/check_env.py:432`, `:440`).
 
 `check_env.main(argv)` runs each `(n, name, fn)` of the module list `CHECKS` with the parsed
 `args`. The node replaces `CHECKS` with one recorder and starts `main` from the clone with a
-relative `--python`. Control (ER-9, not a node): from Git Bash in `variety/`,
+relative `--python`. Manual control (not a node): from Git Bash in `variety/`,
 `py -3.14 scripts/env/check_env.py --python .venv/Scripts/python.exe` exits 0 with 7/7.
 """
 

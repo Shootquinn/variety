@@ -1,9 +1,9 @@
-r"""NL-03: no platform branch in the core (S21 4, `[5.3] fix`; W2-SE1 N-6; Core boundary).
+r"""NL-03: no platform branch in the core (Core boundary).
 
-Plan row NL-02 of "S21 fix rows (S20r)"; numbered NL-03 here because NL-02 is the Phase 1
-known-bad row of `test_no_windows_literals.py`. Checker `scripts/checks/no_platform_branch.py
-[ROOT]`: AST over `ROOT/variety/core/**`, every `os.name` / `sys.platform` reference outside
-the named exception `core/engine.py` `_maybe_copy_script` is a hit; exit 1 on any hit.
+NL-02 is the known-bad row of `test_no_windows_literals.py`. Checker
+`scripts/checks/no_platform_branch.py [ROOT]`: AST over `ROOT/variety/core/**`, every
+`os.name` / `sys.platform` reference outside the named exception `core/engine.py`
+`_maybe_copy_script` is a hit; exit 1 on any hit.
 """
 
 import subprocess
@@ -25,7 +25,7 @@ def _hits(r):
 
 
 def test_nl03_no_platform_branch_in_core(tmp_path):
-    """NL-03 (plan NL-02): [zero] the clone → exit 0, 0 hits, the `_maybe_copy_script`
+    """NL-03: [zero] the clone → exit 0, 0 hits, the `_maybe_copy_script`
     exclusion printed with its reason; known-bad: a planted `if sys.platform == "win32"` in a
     fixture core module → exit 1, exactly 1 hit naming it."""
     r = _run()

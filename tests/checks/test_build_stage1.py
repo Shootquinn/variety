@@ -1,12 +1,11 @@
-r"""BS-01: build stage 1 of `packaging/windows/build.py` (TP-9.1b; D9-2, D9-4, D9-5; BLD-1,
-TMP-2; gameplan 9.2 known-bad).
+r"""BS-01: build stage 1 of `packaging/windows/build.py`.
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface:
 - `build.CLONE`: the clone root every step reads (`po\`, `vendor\imagemagick\`, the spec) and
   writes (`variety\locale\`, `dist\`); the nodes set it to a fixture clone.
 - `build.run_pyinstaller(argv)`: the one in-process PyInstaller call
   (`PyInstaller.__main__.run(argv)`); the nodes replace it with a recorder.
-- `build.stage1(work)`: steps (1)-(5) of the plan's build design in order; raises
+- `build.stage1(work)`: the stage 1 steps of the `build.py` docstring in order; raises
   `build.BuildError` (message naming the cause) on a `work` inside `CLONE` before any step,
   and on a missing `magick.exe`, `LICENSE.txt` or `NOTICE.txt`, naming each. `TEMP` and `TMP`
   are set under `work` for the PyInstaller call and restored after.
@@ -140,7 +139,8 @@ def test_bs01_magick_missing(missing, rig):
 
 
 def _readonly_tree(root):
-    """A tree with a read-only directory holding a read-only file (S9 P-S9-1 state)."""
+    """A tree with a read-only directory holding a read-only file (a locale tree
+    `build.remove_tree` has to delete)."""
     sub = root / "LC_MESSAGES"
     sub.mkdir(parents=True)
     (sub / "variety.mo").write_bytes(b"mo")
@@ -151,7 +151,7 @@ def _readonly_tree(root):
 
 
 def test_bs01_readonly_delete(tmp_path):
-    """[readonly_delete] (P-S9-1) `build.remove_tree` deletes a tree whose directories and file
+    """[readonly_delete] `build.remove_tree` deletes a tree whose directories and file
     carry the read-only attribute; control: `shutil.rmtree` without a handler raises
     `PermissionError` on the same planted tree."""
     build = _load()
@@ -166,7 +166,7 @@ def test_bs01_readonly_delete(tmp_path):
 
 
 def test_bs01_pyinstaller_path(rig):
-    """[pyinstaller_path] (P-S9-2) PATH during the PyInstaller call holds only the venv Scripts
+    """[pyinstaller_path] PATH during the PyInstaller call holds only the venv Scripts
     folder, the base interpreter folder and its DLLs folder, System32 and the Windows folder;
     the agent PATH is restored after."""
     build, clone, work, _calls = rig

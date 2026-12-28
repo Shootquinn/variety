@@ -1,10 +1,9 @@
-r"""RMR-01: packaging files and the modules removed at `a704c80` (TP-9.1a; pickup (3); review
-S22r §9; ER-9 §P 9c).
+r"""RMR-01: packaging files and the modules removed at `a704c80`.
 
 Every line of `README.md`, `setup.py` and the files under `debian/` and `toolchain/` that names
 the module stem of a path in `tests/checks/gtk_removal_list.txt` or of
 `tests/core/test_sigquit.py` (word match) is listed in `tests/checks/removed_refs_allowed.txt`
-as `<path>\t<stripped line text>\t<DD-1 note id>`. The control plants a line naming `gtk_main`
+as `<path>\t<stripped line text>\t<note>`. The control plants a line naming `gtk_main`
 in a `tmp_path` copy of `README.md`.
 """
 

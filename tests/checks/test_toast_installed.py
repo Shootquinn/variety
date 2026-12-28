@@ -1,35 +1,35 @@
-r"""TRI-01: the installed mode of `scripts/qt/toast_run.py` (TP-9.3b TR-2; D9-9; TP-7.1f1;
-review §S1 ruling 11; S8 F-4). No notification, no observer, no window walk, no child process.
+r"""The installed mode of `scripts/qt/toast_run.py`. No notification, no
+observer, no window walk, no child process.
 
-Mechanism (ruled S1): the installed app raises each notification itself. A local image path
+Mechanism: the installed app raises each notification itself. A local image path
 sent to the running instance makes `process_urls` call `show_notification(_("Added to queue"),
 local_name + "\n" + _("Press Next to see it"), icon=file)` (`variety/core/commands.py:465-482`).
 
-Interface fixed by this red stage (DECLARED, S13; S14 S-4, S-5):
+Interface:
 - `main` accepts `--installed DIR` and `--profile DIR`, each refused without the other by
   `parser.error` naming the missing option (exit 2).
-- `installed_copies(profile, token, source) -> {label: Path}`: for the labels `A`, `B`, `C1`,
-  `C2`, `D` a byte copy of `source` at `<profile>\tr2\Variety test <token> <label>.jpg`.
+- `installed_copies(profile, token, source) -> {label: Path}`: for the labels "A", "B", "C1",
+  "C2", "D" a byte copy of `source` at `<profile>\tr2\Variety test <token> <label>.jpg`.
 - `installed_calls(install, profile, copies) -> {case: [argv, ...]}`, each argv
   `[<install>\variety-cli.exe, --profile, <profile>, ...]`: A `[<A>]`; B `[<B>]`; C one call
-  `[<C1>, <C2>]`; D `[--set-option, icon, None]`, then `[<D>]`.
+  holding the "C1" and "C2" copies in that order; D `[--set-option, icon, None]`, then `[<D>]`.
 - `installed_server_argv(install, profile)` = `[<install>\Variety.exe, --profile, <profile>]`
   (process 1 for case A with `icon = None` in the conf; process 2 for B, C, D with `icon =
   Light`).
 - `installed_servers()` = `[("None", ["A"]), ("Light", ["B", "C", "D"])]`: per server process,
-  the `icon` value its conf holds at start and its cases (S14 S-5).
+  the `icon` value its conf holds at start and its cases.
 - `set_conf_icon(profile, value)`: `<profile>\variety.conf` holds `icon = <value>` once, as a
-  top-level key (before the first section), every other line unchanged (S14 S-5).
+  top-level key (before the first section), every other line unchanged.
 - `installed_env(profile, base=None)`: `base` (default `os.environ`) with `TEMP`/`TMP` =
   `<work>\tmp`, `VARIETY_IPC_KEY_DIR` = `<work>\ipc` and no `LANGUAGE`, `LC_ALL`,
-  `LC_MESSAGES`, `LANG`, where `<work>` is the E2E-1 work folder beside the profile
-  (`<profile>\..\e2e_work`, the layout of `e2e_installed.paths`; S13 correction 6, ruled S14:
-  no `--work` argument; the coupling is asserted against `e2e_installed.paths("S99")`, S-4).
+  `LC_MESSAGES`, `LANG`, where `<work>` is the e2e work folder beside the profile
+  (`<profile>\..\e2e_work`, the layout of `e2e_installed.paths`; no `--work` argument; the
+  coupling is asserted against `e2e_installed.paths` for a fixed run id).
 - `--dry-run --installed ... --profile ...` makes no subprocess call, starts no observer,
   walks no window, imports no Qt, writes the record with `"installed": <install>`,
   `"servers": installed_servers()` and each case's `argv` list (= `installed_calls`), and
   exits 0.
-- S20 (FIX-S20-2..5): `BASE_ENV_VARS` equal to the e2e allow-list; `PROFILE_LINE`; seam
+- `BASE_ENV_VARS` equal to the e2e allow-list; `PROFILE_LINE`; seam
   `desktop_guard()`; `run_installed_guarded(app, args, record) -> 2 | 5 | None`;
   `notification_item(key, title, early, late, texts, crop) -> dict`; `servers_run[n]` gains
   `started` and `log`.
@@ -91,12 +91,12 @@ def test_args(paths, tmp_path, capsys):
 
 
 def test_case_commands(paths, monkeypatch):
-    """[case_commands] A..D map to the `variety-cli.exe` argv of the plan (C one call with two
+    """[case_commands] A..D map to the expected `variety-cli.exe` argv (C one call with two
     paths; D `--set-option icon None` first); each call's env carries `VARIETY_IPC_KEY_DIR`
-    and no locale variable (F-4, F-6); the server argv names `Variety.exe`. S-4: for
-    `e2e_installed.paths("S99")`, `installed_env(paths["profile"])` names `paths["work"]\\ipc`
-    and `paths["work"]\\tmp`. S-5: `installed_servers()` and `set_conf_icon` (one top-level
-    `icon` key, read by ConfigObj with `raise_errors`)."""
+    and no locale variable; the server argv names `Variety.exe`. For `e2e_installed.paths`
+    of a fixed run id, `installed_env(paths["profile"])` names `paths["work"]\\ipc` and
+    `paths["work"]\\tmp`. `installed_servers()` and `set_conf_icon` (one top-level `icon`
+    key, read by ConfigObj with `raise_errors`)."""
     tr = _module()
     install, profile = paths
     copies = tr.installed_copies(profile, TOKEN, FIXTURE)
@@ -120,7 +120,7 @@ def test_case_commands(paths, monkeypatch):
     env = tr.installed_env(e2e_paths["profile"])
     assert env["VARIETY_IPC_KEY_DIR"] == str(e2e_paths["work"] / "ipc")
     assert env["TEMP"] == env["TMP"] == str(e2e_paths["work"] / "tmp")
-    # S20 (FIX-S20-2): the same allow-list as the e2e, and the same names from one base.
+    # The same allow-list as the e2e, and the same names from one base.
     e2e = _e2e()
     assert tr.BASE_ENV_VARS == e2e.BASE_ENV_VARS
     base = {"PATH": "p", "SystemRoot": "w", "PYTHONPATH": "x", "VIRTUAL_ENV": "v",
@@ -158,7 +158,7 @@ def test_token_names(paths):
 def test_dry_run(paths, tmp_path, monkeypatch):
     """[dry_run] `--dry-run --installed` makes no subprocess call, starts no observer, walks
     no window and imports no Qt; the record holds the install folder, `servers` =
-    `installed_servers()` (S-5) and each case's argv; exit 0."""
+    `installed_servers()` and each case's argv; exit 0."""
     tr = _module()
     install, profile = paths
 
@@ -204,7 +204,7 @@ class _FakeServer:
 @pytest.fixture
 def rig(paths, tmp_path, monkeypatch):
     """`_run_installed` with `Popen`, the client, the Qt pump, the case and the desktop guard
-    replaced (S20 FIX-S20-3, -4). The fake pump writes `headless: profile` into the current
+    replaced. The fake pump writes `headless: profile` into the current
     server's log on its second call; one event list holds every call."""
     tr = _module()
     install, profile = paths
@@ -261,7 +261,7 @@ def rig(paths, tmp_path, monkeypatch):
 
 
 def test_start_wait(rig):
-    """[start_wait] (FIX-S20-3, D-S19-1): per server the log `<profile>\\variety.log` is
+    """[start_wait] per server the log `<profile>\\variety.log` is
     removed before `Popen` (a stale log, then the first server's log, never reach the next
     start); no `--get` is sent before that log holds `headless: profile`; after each server
     exits its log is copied to `<out dir>\\<out stem>_server<n>_variety.log`, named in
@@ -284,7 +284,7 @@ def test_start_wait(rig):
 
 
 def test_desktop_guard(rig):
-    """[desktop_guard] (FIX-S20-4): `run_installed_guarded` enters `desktop_guard()` before the
+    """[desktop_guard] `run_installed_guarded` enters `desktop_guard()` before the
     first `Popen` and leaves it after the last server (`desktop` PASS); `StaleSnapshot` on
     enter → exit 2, `Popen` 0 calls, record written with `desktop` REFUSED;
     `DesktopStateMismatch` on exit → `desktop` FAIL with the restore command, exit 5."""
@@ -318,7 +318,7 @@ def test_desktop_guard(rig):
 
 
 def test_primary_ids():
-    """[primary_ids] (FIX-S20-5, U9-20): `notification_item(key, title, early, late, texts,
+    """[primary_ids] `notification_item(key, title, early, late, texts,
     crop)` builds one notification from the O2 rows read during the case: an early read with
     one row `PrimaryId` `X` and a late read with none → `primary_ids == ["X"]`,
     `o2_reads == [1, 0]`, `o2_rows` 1, verdict DELIVERED; distinct values in read order; an

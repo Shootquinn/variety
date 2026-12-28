@@ -1,4 +1,5 @@
-"""CD-01..CD-07: `scripts/checks/char_deltas.py` (TP-4.0, DELTAS rule, `DELTAS.md` format).
+"""CD-01..CD-07: `scripts/checks/char_deltas.py` (row rule and format in the
+`tests/characterization/DELTAS.md` header).
 
 `py scripts\\checks\\char_deltas.py <tag> [--repo PATH]` compares `<tag>` with the working
 tree under `tests/characterization/` (staged, unstaged and untracked count). Units: each
@@ -112,7 +113,7 @@ def _check(repo, tag=TAG):
 
 def test_cd01_real_clone_zero():
     """CD-01 (zero): the clone against characterization-dr2 → exit 0, `rows: <n>` with n the
-    row count of the tree's DELTAS.md (6 at [4.0])."""
+    row count of the tree's DELTAS.md."""
     r = _run("characterization-dr2")
     assert REAL_DELTAS.is_file(), "DELTAS.md missing: %s" % REAL_DELTAS
     n = sum(1 for ln in REAL_DELTAS.read_text(encoding="utf-8").splitlines()
@@ -132,7 +133,7 @@ def test_cd02_body_change(repo, case):
     [body_row] the same edit with a row whose test id carries a [param] suffix → 0;
     [decorator] test_b.py's parametrize list [1, 2] → [1, 3], no row → 1 naming test_b1
     (body). The CHAR count stays the same under that edit, so only the AST compare of the
-    whole `def`, decorators included, catches it (S4 FIX-3)."""
+    whole `def`, decorators included, catches it."""
     if case == "clean":
         r = _check(repo)
         assert r.returncode == 0, (r.stdout, r.stderr)

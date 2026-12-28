@@ -1,7 +1,6 @@
-r"""LCK-01: the license detector `scripts/checks/license_check.py` (TP-9.1a; C-1, C-2, FC1-N8;
-review S1 ruling 14; harness rule 33).
+r"""LCK-01: the license detector `scripts/checks/license_check.py`.
 
-Interface fixed by this red stage (DECLARED, S3):
+Interface:
 - `license_check.classify(meta) -> (field, expression, verdict)` for one distribution's
   metadata (`importlib.metadata` `PackageMetadata` or an `email.message.Message`; read with
   `get`/`get_all`). `field` is the first non-empty of `License-Expression`, `License`,
@@ -92,7 +91,7 @@ def test_lck01_mit_text():
 
 def test_lck01_proprietary(tmp_path, capsys):
     """[proprietary] planted `License: Proprietary` dist-info in a fixture site → exit 1 naming
-    the distribution (gameplan 9.1 known-bad)."""
+    the distribution (known-bad)."""
     lc = _load()
     site = _site(tmp_path / "site", "fx_closed", "License: Proprietary")
     _site(site, "fx_open", "License-Expression: MIT")
