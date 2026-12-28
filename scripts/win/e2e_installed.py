@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""End to end on the installed build: install, start, client checks, uninstall, residue.
 
 Usage: e2e_installed.py --installer PATH --run-id ID [--temp-root DIR] [--log-root DIR]
