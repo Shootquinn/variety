@@ -1,10 +1,9 @@
-r"""License detector (TP-9.1a LCK-01; C-1, C-2, FC1-N8): every frozen distribution carries a free
-license.
+r"""License detector (LCK-01): every frozen distribution carries a free license.
 
 Usage: license_check.py [--all] [--site DIR]
 
 Per distribution the first non-empty of `License-Expression`, `License`, and the
-`Classifier: License ::` lines is read (FC1-N8) and mapped to an SPDX expression:
+`Classifier: License ::` lines is read and mapped to an SPDX expression:
 - `License-Expression` and `License`: an SPDX expression over the accepted identifiers joined
   with OR and AND (parentheses allowed), or an alias of `LICENSE_ALIASES`;
 - classifiers: each `License :: ...` classifier through `CLASSIFIERS`; several are joined

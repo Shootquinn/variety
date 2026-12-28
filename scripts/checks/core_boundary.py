@@ -1,19 +1,19 @@
-"""The Core-boundary list (Design Notes, "Core boundary"; TP-3.3; SWE S14 C-49, C-50).
+"""The Core-boundary list: modules that must import without a GUI toolkit.
 
 Stdlib only. One literal, `CORE_BOUNDARY` (globs relative to the clone root). Read by
 tests/core/test_import_guard.py (AG-01, AG-03, AG-05), scripts/checks/no_windows_literals.py
 (NL-01) and scripts/checks/check_clean_venv_import.py, which import this module as a sibling.
 
-Excluded by name (`EXCLUDED`): none from `[8.4b]` (the GTK helpers file left the tree).
-`variety/QuoteWriter.py` (Pillow) joined the list at 6.2 through the `variety/host.py` import.
+Excluded by name (`EXCLUDED`): none (the GTK helpers file is gone from the tree).
+`variety/QuoteWriter.py` (Pillow) is on the list through the `variety/host.py` import.
 
-`TOOLKIT_ROOTS` and `GTK_MODULES` (moved here from tests/core/test_import_guard.py at
-`[5.1b]`, which imports them) are what the AG-01 toolkit scan bans; from `[8.4b]` the
-`GTK_MODULES` files are gone and the names stay banned. `IMPORT_SITE_EXCLUSIONS`
-{(relative path, imported module): reason} names single import sites the scan skips, each
-with its reason; empty from `[8.4b]` (TP-8.4: the deferred GTK import of `variety.main` left).
+`TOOLKIT_ROOTS` and `GTK_MODULES` (imported by tests/core/test_import_guard.py) are what the
+AG-01 toolkit scan bans; the `GTK_MODULES` files are gone and the names stay banned.
+`IMPORT_SITE_EXCLUSIONS` {(relative path, imported module): reason} names single import sites
+the scan skips, each with its reason; empty since the deferred GTK import of `variety.main`
+was removed.
 
-Command line (TP-5.1b CB-01, S6): `core_boundary.py [ROOT]` runs the AG-01 toolkit scan over
+Command line (CB-01): `core_boundary.py [ROOT]` runs the AG-01 toolkit scan over
 `boundary_files(ROOT)` (default the clone), prints `<path>:<line>: forbidden import <name>`
 per hit, one line per import-site exclusion with its reason, then `checked: <n> files`.
 Exit 1 on a hit, 2 on a ROOT that is not a directory, else 0.
@@ -59,7 +59,7 @@ GTK_MODULES = ("variety.VarietyWindow", "variety.indicator", "variety.ThumbsMana
 
 IMPORT_SITE_EXCLUSIONS = {}
 
-# Emptied at [5.4a] D-13-6/7 (KIF-1): the three quote plugins import `gettext` from `gettext`.
+# Empty: the three quote plugins import `gettext` from the standard `gettext` module.
 KNOWN_IMPORT_FAILURES = {}
 
 

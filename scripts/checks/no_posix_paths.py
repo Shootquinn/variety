@@ -1,4 +1,4 @@
-r"""NP-01 checker (TP-5.4c, `[5.4c]`): no POSIX paths in the Core-boundary list or the shipped
+r"""NP-01 checker: no POSIX paths in the Core-boundary list or the shipped
 `variety.conf`.
 
 Usage: no_posix_paths.py [PATH ...]
@@ -19,14 +19,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from core_boundary import CLONE, boundary_files  # sibling module (S14 C-49)
+from core_boundary import CLONE, boundary_files  # sibling module
 
 CONF = CLONE / "variety" / "data" / "config" / "variety.conf"
 
 POSIX = re.compile(r"(?:^|[\s|=:\"'])/(?:usr|etc|home|tmp|var|opt|bin)/|~/\.config")
 
-# (repo path, exact constant value or line text) -> reason. Each is listed by the S19 [zero]
-# run; reviewed by the SWE at S20 (TP-5.4c).
+# (repo path, exact constant value or line text) -> reason. Each entry is a site the [zero]
+# run lists that is not a POSIX path the core uses on Windows.
 EXCLUSIONS = {
     # variety/profile.py:5
     ('variety/profile.py',

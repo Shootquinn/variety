@@ -1,4 +1,4 @@
-r"""Clean-venv import check (TP-3.3 script check; O-9; S14 C-50). Stdlib only.
+r"""Clean-venv import check: the Core boundary imports without a toolkit. Stdlib only.
 
 Usage: check_clean_venv_import.py [--requirements PATH] [--wheelhouse DIR] [--extra-import MOD]...
 
@@ -28,7 +28,7 @@ import venv
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from core_boundary import CLONE, KNOWN_IMPORT_FAILURES, boundary_modules  # sibling (S14 C-49)
+from core_boundary import CLONE, KNOWN_IMPORT_FAILURES, boundary_modules  # sibling module
 
 FORBIDDEN = ("pygobject", "pycairo", "dbus-python")
 FORBIDDEN_PREFIX = ("pyside6", "shiboken6", "winrt")

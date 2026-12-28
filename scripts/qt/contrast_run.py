@@ -1,6 +1,6 @@
 r"""Contrast wrapper: one child command under the stored Windows contrast theme, with the
-prior state captured first and restored after ([Q-22]; TP-7.1f2 steps 1-7; phase 3 plan rule
-19). A named run after its notice. This file holds the one `SPI_SETHIGHCONTRAST` call (CW-02).
+prior state captured first and restored after. A named run after its notice. This file
+holds the one `SPI_SETHIGHCONTRAST` call (CW-02).
 
 Usage: contrast_run.py --state FILE --timeout S -- <child command>
        contrast_run.py --restore FILE | --verify FILE | --watchdog FILE --deadline S
@@ -26,7 +26,7 @@ child wait leaves `wrap` after the restore.
 `restore(host, state_path)` is step 7 from a fresh process; `verify(host, state_path)`
 compares and sets nothing (0 or 3). Both write `recorded_changed` to the state file, the
 sorted `RECORDED` keys whose value is not the captured one, and print one line that names
-them; no exit code depends on it (review S10s FIX-9: Windows stores the scheme name at a
+them; no exit code depends on it (Windows stores the scheme name at a
 switch, and a set call with the captured name leaves it).
 `watchdog(host, state_path, deadline_s)` waits
 `deadline_s`, then reads the state file: `restored` → 0, no call; `restoring` → it waits up to
@@ -68,8 +68,8 @@ def _say(text, error=False):
 
 
 def _wait_on(host, before):
-    """Step 5: True once contrast reads on and the system colors, changed from `before`, have
-    held still for `HOLD_S`; False after `ON_WAIT_S`."""
+    """Item 5 of `wrap`: True once contrast reads on and the system colors, changed from
+    `before`, have held still for `HOLD_S`; False after `ON_WAIT_S`."""
     start = host.now()
     colors, since = None, None
     while True:
@@ -97,7 +97,7 @@ def _recorded_changed(captured, now):
 
 def _mark(state_path, state):
     """Write the state file from `restore`. An `OSError` is one stderr line and nothing
-    more (review S12 FIX-42): a file that cannot be written stops no set call and changes
+    more: a file that cannot be written stops no set call and changes
     no exit code."""
     try:
         host_state.write_state(state_path, state)
@@ -107,8 +107,8 @@ def _mark(state_path, state):
 
 
 def restore(host, state_path):
-    """Step 7. 0 with the file marked `restored`, or 3 with `differs` written. The exit
-    code reads `differs` alone; a state-file write that fails is reported by `_mark`."""
+    """Item 7 of `wrap`. 0 with the file marked `restored`, or 3 with `differs` written.
+    The exit code reads `differs` alone; a state-file write that fails is reported by `_mark`."""
     state = host_state.read_state(state_path)
     captured = state["captured"]
     state["status"] = "restoring"

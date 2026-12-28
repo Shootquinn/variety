@@ -1,4 +1,4 @@
-r"""Freeze-output check (TP-9.1b FOC-01; FM-1, C13, FC-27, AC-10; PLG-1).
+r"""Freeze-output check: the PyInstaller bundle holds every file and module the program needs.
 
 Usage: freeze_output.py --dist DIR [--source CLONE] [--list OUT]
 
@@ -11,10 +11,10 @@ Required under DIR (the bundle `dist\Variety`):
   `_internal/variety/plugins/builtin` (Jumble loads the `.py` files from disk);
 - `imagemagick/magick.exe`, `LICENSE.txt`, `NOTICE.txt`;
 - each `Qt6*.dll`, `pyside6*.dll`, `shiboken6*.dll` under `_internal` sha256-equal to the file
-  of that name in `<source>/.venv/Lib/site-packages/PySide6` or `.../shiboken6` (FC-27);
-- no file whose path `ac10_grep.path_hit` reports (AC-10).
+  of that name in `<source>/.venv/Lib/site-packages/PySide6` or `.../shiboken6`;
+- no file whose path `ac10_grep.path_hit` reports (no GTK, Cairo or D-Bus binding).
 
-Added S6r (review §S6r P-1, P-3, P-4); the PYZ is read with
+Module checks; the PYZ is read with
 `PyInstaller.archive.readers.CArchiveReader(exe).open_embedded_archive(<PYZ entry>).toc`:
 - [pyz_app] every module of `<source>/variety`, `jumble`, `variety_lib` (`.py` files outside
   `__pycache__`; `__init__` → the package) is in the PYZ of each exe:
@@ -30,7 +30,7 @@ Added S6r (review §S6r P-1, P-3, P-4); the PYZ is read with
 - [pycache] no path under `_internal/variety/` with a `__pycache__` component or a `.pyc`
   suffix: `extra: <path>`.
 
-Changed S8 (review §S8 FIX-S8-1; W2-SE1 F-7): [pyz_app], [plugin_import] and [pyz_roots] read
+[pyz_app], [plugin_import] and [pyz_roots] read
 the PYZ of each exe of `REQUIRED_EXES` (`variety-cli.exe` runs as the primary instance when
 none runs), and each of their lines names the exe.
 
@@ -160,8 +160,8 @@ def pinned_roots(source):
 
 
 def _check_pyz(dist, source, all_files, fails, counts):
-    """[pyz_app], [plugin_import], [pyz_roots] over the PYZ of each exe of `REQUIRED_EXES`
-    (review §S8 FIX-S8-1); each failure line names the exe."""
+    """[pyz_app], [plugin_import], [pyz_roots] over the PYZ of each exe of `REQUIRED_EXES`;
+    each failure line names the exe."""
     plugin_imports = {}
     for rel in all_files:
         if rel.startswith(BUILTIN_REL + "/") and rel.endswith(".py"):

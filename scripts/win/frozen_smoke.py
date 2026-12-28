@@ -1,4 +1,4 @@
-r"""Frozen smoke of the bundle (TP-9.1b FSM-01; D9-16, SAC-1, C24, PLG-1; notice N9-2).
+r"""Frozen smoke of the bundle (FSM-01): version, start, plugins, DPI, quit, Smart App Control, Defender.
 
 Usage: frozen_smoke.py --dist DIR --work DIR --out JSON
 
@@ -6,7 +6,7 @@ Steps, in order:
 1. SAC `VerifiedAndReputablePolicyState` (read-only registry read) and the newest
    CodeIntegrity Operational record id;
 2. `version_cli`: `<dist>\variety-cli.exe --version` → exit 0, stdout `variety <version>`, the
-   version from `variety_lib/varietyconfig.py` `get_version()` (review §S8 FIX-S8-2);
+   version from `variety_lib/varietyconfig.py` `get_version()`;
 3. `version_gui`: `<dist>\Variety.exe --version` → exit 0 (a windowed process has no stdout);
 4. `start_quit`: `start` of `<dist>\Variety.exe --profile <work>\smoke_profile`; the line
    `headless: profile` in `<work>\smoke_profile\variety.log` within `LOG_WAIT_S`, else the
@@ -25,10 +25,10 @@ Steps, in order:
 
 Every process gets `TEMP` and `TMP` = `<work>\tmp`, `QT_QPA_PLATFORM=offscreen` and
 `VARIETY_IPC_KEY_DIR=<work>\ipc`, and no `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` or `LANG` (a
-Start-menu launch has none; review §S8 FIX-S8-2, W2-SE1 F-6). A start that fails with Windows
-error 2 is retried once after `ERR2_WAIT_S` (review S4 R-7), recorded under the step.
+Start-menu launch has none). A start that fails with Windows error 2 (file held just after
+creation) is retried once after `ERR2_WAIT_S`, recorded under the step.
 
-Desktop guard (review §S6r P-2, notice N9-2b): the frozen start re-applies the current wallpaper
+Desktop guard: the frozen start re-applies the current wallpaper
 (`variety/core/engine.py:523-524`, `:1106-1160`), so every process start (both `--version`
 runs, the start, the quit) runs inside `desktop_guard()`, the live-test wrapper
 `tests/live/_desktop_state.py` `preserved_desktop_state()` (wallpaper, style, Run values,
@@ -39,7 +39,7 @@ written; a failed restore or verify on exit → `FAIL` with the message and `res
 
 Exit 4 on a Defender FAIL, else 5 on a desktop FAIL, else 3 on a SAC FAIL, else 1 on any FAIL,
 else 0. The record `{"steps": {...}, "exit": n, ...}` is written to `--out` in every case,
-with the `variety.log` lines holding `FileNotFoundError` or `No such file` (U9-1); the log is
+with the `variety.log` lines holding `FileNotFoundError` or `No such file`; the log is
 copied beside it as `<out>.variety.log`; then `<work>\smoke_profile`, `<work>\ipc` and
 `<work>\tmp` are removed.
 """
@@ -65,7 +65,7 @@ if str(CLONE) not in sys.path:
 
 from tests.live._desktop_state import (  # noqa: E402  (as scripts/win/restore_desktop_state.py)
     RESTORE_CMD, DesktopStateMismatch, StaleSnapshot, preserved_desktop_state)
-from variety_lib.varietyconfig import get_version  # noqa: E402  (review §S8 FIX-S8-2)
+from variety_lib.varietyconfig import get_version  # noqa: E402  (version the CLI must print)
 
 LIVE_CONF = CLONE / "tests" / "live" / "fixtures" / "live_variety.conf"
 EXE_MANIFEST = CLONE / "scripts" / "checks" / "exe_manifest.py"

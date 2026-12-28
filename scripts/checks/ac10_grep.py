@@ -1,4 +1,4 @@
-r"""AC-10 detector (TP-9.1a A10-01): no GTK, Cairo or D-Bus binding in the requirement lists,
+r"""GTK binding detector: no GTK, Cairo or D-Bus binding in the requirement lists,
 the running interpreter's distributions or the frozen bundle.
 
 Usage: ac10_grep.py [--requirements PATH]... [--venv] [--dist DIR]
@@ -8,7 +8,7 @@ Usage: ac10_grep.py [--requirements PATH]... [--venv] [--dist DIR]
   `project.dependencies`. Each entry's name is compared PEP 503 normalized with the package
   targets `pygobject`, `pycairo`, `dbus-python`.
 - `--venv`: every distribution of the running interpreter (`importlib.metadata`; no process
-  is started, harness rule 33).
+  is started).
 - `--dist DIR`: every file under DIR, one hit per file whose relative path holds a path component equal to a path target (`gi`,
   `cairo`, `dbus`, `_gi`, `_dbus_bindings`), a `.py`, `.pyc`, `.pyd` or `.dll` component whose
   text before its first `.` equals one, or a `<name>-<version>.dist-info` folder whose name is

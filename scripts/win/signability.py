@@ -1,4 +1,4 @@
-r"""Signability of the installer (TP-9.2 SIG-01; D9-11; FC-8; [Q-13]).
+r"""Signability of the installer (SIG-01): a test certificate signs it and the signature verifies.
 
 Usage: signability.py --installer PATH --sign-dir DIR --host-before FILE [--sign-root DIR]
 
@@ -10,11 +10,11 @@ each, JSON on stdout:
   status(path) -> {"status"}; new_cert() -> {"thumbprint", "stores"}; sign(path, thumbprint)
   -> {"status"}; remove_cert(thumbprint) -> {"removed", "stores"}; cert_state(thumbprint) ->
   {"present", "codesign_count", "codesign", "stores"} (`codesign`: sorted thumbprints of the
-  code-signing certificates in `Cert:\CurrentUser\My` and `\CA`; P-S12-1).
+  code-signing certificates in `Cert:\CurrentUser\My` and `\CA`).
 Order and lines (`<check>: PASS|FAIL (<status or reason>)`):
 1. `zero`: the installer's status must be `NotSigned`; a FAIL stops here (no certificate);
 2. copy to `<sign-dir>\signed.exe`; `new_cert`; `sign`; `signed`: the signed copy's status must
-   be neither `HashMismatch` nor `NotSupportedFileFormat` (the status is recorded; U9-9);
+   be neither `HashMismatch` nor `NotSupportedFileFormat` (the status is recorded);
 3. copy to `<sign-dir>\flipped.exe`; XOR 0xFF at `flip_offset(signed copy)`; `flip`: the status
    must be `HashMismatch`;
 4. `remove_cert` once a certificate exists (always); `cert_state`: `cert_removed` passes when
@@ -22,7 +22,7 @@ Order and lines (`<check>: PASS|FAIL (<status or reason>)`):
    read by the one `cert_state` call before `new_cert`, and the code-signing count equals the
    `code-signing count <n>` line of `--host-before`.
 The stores that held the thumbprint after `new_cert` and after `remove_cert` are printed
-(`stores: <step>: ...`; U9-24). Exit 1 when a check is FAIL, else 0.
+(`stores: <step>: ...`). Exit 1 when a check is FAIL, else 0.
 """
 
 import argparse

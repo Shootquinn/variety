@@ -1,4 +1,4 @@
-r"""End to end on the installed build (TP-9.3a; E2E-1; rule 32; C-3; notice N9-5).
+r"""End to end on the installed build: install, start, client checks, uninstall, residue.
 
 Usage: e2e_installed.py --installer PATH --run-id ID [--temp-root DIR] [--log-root DIR]
                         [--install-only | --uninstall-only]
@@ -16,7 +16,7 @@ Folders: install `%LOCALAPPDATA%\Programs\VarietyE2E`; profile
 `TEMP_ROOT` defaults to `variety-e2e` in the system temp folder and `LOG_ROOT` to `build\e2e`
 in the clone (ignored by git); `--temp-root` and `--log-root` replace them.
 
-Order: E-01 guard (rule 32; refusal → exit 2 before `desktop_guard`, nothing created); inside
+Order: E-01 guard (no existing install; refusal → exit 2 before `desktop_guard`, nothing created); inside
 `desktop_guard()` (`tests/live/_desktop_state.py` `preserved_desktop_state`): E-02 install,
 E-03 uninstall key, E-04 shortcut, E-05 start, E-09 DPI of the running `Variety.exe` (read while
 it runs, reported in E order), E-06 rotation, the I-checks (I-02..I-25, I-01 last; E-07 and
@@ -26,7 +26,7 @@ E-08 inside I-18), E-10, E-17; then always E-11 uninstall, E-12..E-15 residue, E
 Every child gets `child_env(work)`: `TEMP`/`TMP` = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` =
 `<work>\ipc`, no locale variable, no `QT_QPA_PLATFORM` (native platform), no `VARIETY_PLATFORM`
 (a pytest process sets it to `fake`, `tests/conftest.py:13`), no `PIP_NO_INDEX` and no
-`VARIETY_TEST_LIFT` (harness variables; S17b ruling). Exit 0 when every
+`VARIETY_TEST_LIFT` (harness variables). Exit 0 when every
 check is PASS or SKIPPED, 1 on a FAIL, 2 on a refusal or a desktop refusal on enter.
 The full interface is in `tests/checks/test_e2e_installed.py` and
 `tests/live/test_e2e_installed.py` (docstrings).
@@ -84,9 +84,9 @@ CONF_WAIT_S = 5
 POLL_S = 0.25
 LOAD_GUARD_S = 1.5
 LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
-# P-S17-1 (S17b): the fake-platform variables `tests/conftest.py` sets in a pytest process.
+# The fake-platform variables `tests/conftest.py` sets in a pytest process.
 TEST_ENV_VARS = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
-# P-S18-4 allow-list (review S20 FIX-S20-2): a child gets only these names (compared
+# Allow-list: a child gets only these names (compared
 # upper-case) from the base, plus `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`; a step that needs
 # another variable sets it explicitly. Locale, fake-platform and harness variables are outside.
 BASE_ENV_VARS = (
@@ -95,7 +95,7 @@ BASE_ENV_VARS = (
     "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
     "ALLUSERSPROFILE", "PUBLIC", "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432",
     "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432", "PSMODULEPATH")
-# AC-8 (notice N9-7): the hosts the installed app may name in its log with internet on.
+# Wallhaven run: the hosts the installed app may name in its log with internet on.
 AC8_HOSTS = ("wallhaven.cc", "w.wallhaven.cc")
 SERVER_OPTIONS_HOST = "raw.githubusercontent.com"
 AC8_WAIT_S = 180
@@ -208,7 +208,7 @@ def client(profile, work, *args):
     return r.returncode, r.stdout or "", r.stderr or ""
 
 
-# ------------------------------------------------------------------ rule 32
+# ------------------------------------------------------------------ install guard
 
 
 def _parts(p):
@@ -275,7 +275,7 @@ def seed_profile(profile, *, firstrun=True):
         if re.match(r"\s*(quotes_enabled|quotes_disabled_sources|internet_enabled)\s*=", ln):
             continue
         lines.append(ln)
-    # internet_enabled off: N9-5 allows no network (P-S16-1, S16b); `server_options_thread`
+    # internet_enabled off: the run allows no network; `server_options_thread`
     # returns when it is off (`variety/core/engine.py:930`).
     lines += ["internet_enabled = False",
               "quotes_enabled = True", "quotes_disabled_sources = %s" % disabled, "",
@@ -293,7 +293,7 @@ def seed_profile(profile, *, firstrun=True):
     return profile
 
 
-# ------------------------------------------------------------------ AC-8 (TP-9.3b; D9-8; D9-15)
+# ------------------------------------------------------------------ Wallhaven download run
 
 
 def ac8_folder(run_id):
@@ -303,7 +303,7 @@ def ac8_folder(run_id):
 
 
 def ac8_profile(profile, run_id, *, source="wallhaven"):
-    """`seed_profile`, then `internet_enabled = True` (this profile only, S17b ruling),
+    """`seed_profile`, then `internet_enabled = True` (this profile only),
     `download_folder`, the folder source off and one enabled downloader source."""
     profile = seed_profile(profile)
     conf = profile / "variety.conf"
@@ -366,7 +366,7 @@ _URL_RE = re.compile(r"https?://([^/\s'\"?:#]+)", re.IGNORECASE)
 
 
 def ac8_net(lines):
-    """NET (N9-7): the hosts of the URLs in the fetch lines; PASS when each is in AC8_HOSTS
+    """NET: the hosts of the URLs in the fetch lines; PASS when each is in AC8_HOSTS
     or is SERVER_OPTIONS_HOST (recorded), FAIL naming any other host (a stop)."""
     counts = {}
     for ln in network_lines(lines):
@@ -404,7 +404,7 @@ def exit_code(entries):
     return 1 if any(x["verdict"] == "FAIL" for x in entries) else 0
 
 
-# ------------------------------------------------------------------ I-checks (survey §7 order)
+# ------------------------------------------------------------------ I-checks
 
 
 def _i(n, dest, args, observable, irreversible=False):
@@ -454,7 +454,7 @@ _BY_ID = {c["id"]: c for c in I_CHECKS}
 RUN_ORDER = ["I-%02d" % n for n in range(2, 26)] + ["I-01"]
 
 
-# ------------------------------------------------------------------ log window (S14 S-1)
+# ------------------------------------------------------------------ log window
 
 
 _NET_RE = re.compile(r"server_options_thread\(\)|https?://")
@@ -462,7 +462,7 @@ _NET_SKIP_RE = re.compile(r": (load|_walk_modules|log_options)\(\) ")
 
 
 def network_lines(lines):
-    """P-S16-1: the log lines that record an outbound fetch."""
+    """The log lines that record an outbound fetch."""
     return [ln for ln in lines if _NET_RE.search(ln) and not _NET_SKIP_RE.search(ln)]
 
 
@@ -675,7 +675,7 @@ def _conf(profile, key):
 
 def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=time.sleep,
             windows=None, process=None, uia=None, side=None, install=None):
-    """The 25 I-checks in RUN_ORDER (see the E2E-01 docstring). E-07 and E-08 go to `side`."""
+    """The 25 I-checks in RUN_ORDER (see the docstring of the end-to-end test). E-07 and E-08 go to `side`."""
     profile = Path(profile)
     windows = windows or globals()["windows"]
     uia = uia or globals()["uia"]
@@ -765,13 +765,13 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
                              "skipped and counted (no --run-irreversible)", "SKIPPED"))
             continue
         if cid == "I-02":
-            # P-S16-5 (S16b): `process_urls` inserts the file only when it is neither the
+            # `process_urls` inserts the file only when it is neither the
             # current file nor the one before it (`variety/core/commands.py:506-507`), and
-            # its fetch thread (`:457`, started `:525`) runs after the client returns. In S16
-            # e2 the E-06 rotation had set wp_c.jpg 2.4 s before the queue call, so nothing
-            # was inserted and `--next` picked wp_b.jpg. The e2e sets wp_a.jpg first and sends
+            # its fetch thread (`:457`, started `:525`) runs after the client returns. When the
+            # E-06 rotation has just set wp_c.jpg, nothing is inserted and `--next` picks
+            # wp_b.jpg. The e2e sets wp_a.jpg first and sends
             # `--next` only after the `Adding fetched file <target>` line.
-            # FIX-S20-6 (P-S16b-3): rotation paused around the queue call; `--resume` is
+            # Rotation is paused around the queue call; `--resume` is
             # sent on every path before I-03. `next_wallpaper` is a manual change and runs
             # while paused.
             target = profile / "images" / "wp_c.jpg"
@@ -813,7 +813,7 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
             if cid == "I-06":
                 # I-05 left the current file in Favorites, and `move_to_favorites` skips a
                 # file whose name is there (`is_in_favorites`, `variety/core/engine.py:669-671`,
-                # `:1595`): I-06 moves wp_a.jpg, set first (correction 5, S16).
+                # `:1595`): I-06 moves wp_a.jpg, set first.
                 setup = profile / "images" / "wp_a.jpg"
                 so, err = call(["--set", str(setup)])
                 if err:
@@ -852,9 +852,9 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
                     spi = read_wallpaper()
                 except OSError as e:
                     spi = "error %s" % e
-            # Quotes are on (F-3), so the engine sets a generated `<p>\wallpaper\wallpaper-*`
+            # Quotes are on in the seed, so the engine sets a generated `<p>\wallpaper\wallpaper-*`
             # file (`variety/core/engine.py:1136-1157`); either that file, written after the
-            # call, or the target itself is the read-back (correction 3, S16).
+            # call, or the target itself is the read-back.
             gen = (spi and _inside(spi, profile / "wallpaper")
                    and os.path.basename(spi).startswith("wallpaper-")
                    and os.path.isfile(spi) and os.path.getmtime(spi) >= t_set - 1)
@@ -958,7 +958,7 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
 
 
 def _preferences(mk, call, poll, windows, pid, uia, profile, install, side, sleep):
-    """I-18 with E-07 and E-08 inside (S14 S-3: toggles 1.5 s after the window is visible)."""
+    """I-18 with E-07 and E-08 inside (toggles 1.5 s after the window is visible)."""
     base = {h for h, _t in windows(pid)} if pid else set()
     so, err = call(["--preferences"])
     if err:
@@ -1192,7 +1192,7 @@ def check_first_start(p3, work):
     proc = _popen([install_dir() / "Variety.exe", "--profile", p3], work)
     # `engine.start` runs the modal Welcome and Privacy Notice dialogs before `first_run`
     # (`variety/core/engine.py:159-161`, `:208-209`; `variety/qt/shell.py:276-292`): Continue,
-    # then the internet box off (no network, N9-5) and Accept (correction 7, S16).
+    # then the internet box off (no network) and Accept.
     dialogs = []
     deadline = time.monotonic() + START_WAIT_S
     pending = {"Welcome to Variety!": [("invoke", "continue_button")],
@@ -1288,7 +1288,7 @@ def body(args, p, entries, record):
             record.setdefault("known_bad_ended", []).append(end_installed_processes())
         return
     # The Downloads window lists `real_download_folder` (`variety/qt/shell.py:395-397`); an
-    # empty folder shows no window, so one fixture copy sits there (correction 6, S16). The
+    # empty folder shows no window, so one fixture copy sits there. The
     # folder lies inside the profile, so the engine uses it as is (`engine.py:339-347`).
     (profile / "Downloaded").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(FIXTURES / "wp_b.jpg", profile / "Downloaded" / "wp_d.jpg")
@@ -1335,7 +1335,7 @@ def _read_meta(path):
 
 
 def ac8_body(args, p, entries, record):
-    """AC-8: install, the AC-8 profile, start; A-01 a download in 180 s, A-02 `--set` it and
+    """Wallhaven run: install, the `ac8_profile` profile, start; A-01 a download in 180 s, A-02 `--set` it and
     read it back, I-01, A-03 the log scan. A-04 (E-11..E-16) is added by `main`."""
     profile, work = p["profile"], p["work"]
     for sub in ("tmp", "ipc"):
@@ -1389,8 +1389,8 @@ def ac8_body(args, p, entries, record):
                     spi = read_wallpaper()
                 except OSError as e:
                     spi = "error %s" % e
-            # Quotes are on in the seed (F-3): the engine sets a generated
-            # `<p>\wallpaper\wallpaper-*` file written after the call (I-07 rule, S16).
+            # Quotes are on in the seed: the engine sets a generated
+            # `<p>\wallpaper\wallpaper-*` file written after the call (as in I-07).
             gen = (spi and _inside(spi, profile / "wallpaper")
                    and os.path.basename(spi).startswith("wallpaper-")
                    and os.path.isfile(spi) and os.path.getmtime(spi) >= t_set - 1)
@@ -1499,7 +1499,7 @@ def main(argv=None):
     record["ci_events"] = events
     record["ci_install_hits"] = [e for e in events if _inside(e.get("path", "") or "C:\\x",
                                                               install_dir(), strict=False)]
-    # P-S16-1: every fetch line of the three copied logs; any line is a FAIL (N9-5 stop).
+    # Every fetch line of the three copied logs; any line is a FAIL (the run allows no network).
     net = {}
     for name in ("variety.log", "p2_variety.log", "p3_variety.log"):
         f = p["log"] / ("%s_%s" % (tag, name))
@@ -1509,7 +1509,7 @@ def main(argv=None):
     record["network_lines"] = net
     hits = [ln for v in net.values() for ln in v]
     if args.ac8:
-        # AC-8 (N9-7): fetch lines are expected; every URL host must be a Wallhaven host or
+        # Wallhaven run: fetch lines are expected; every URL host must be a Wallhaven host or
         # the recorded server-options host. A-04 = E-11..E-16 of the uninstall above.
         entries.append(ac8_net(hits))
         tail = [x for x in entries if x["id"] in ("E-11", "E-12", "E-13", "E-14", "E-15",

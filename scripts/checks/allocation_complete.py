@@ -1,4 +1,4 @@
-"""Allocation CSV check (TP-2.1 AL-01..AL-04; gameplan 2.1 output 1).
+"""Allocation CSV check: every upstream VarietyWindow method has one valid allocation row.
 
 Usage: py scripts\\checks\\allocation_complete.py tests\\core\\method_allocation.csv
        [--source <VarietyWindow.py>]
@@ -34,7 +34,7 @@ PLATFORM_BASE = CLONE / "variety" / "platform" / "base.py"
 
 
 def platform_members(path=PLATFORM_BASE):
-    """TP-2.3 done criterion: the abstract methods of class `Platform` in base.py, by AST."""
+    """The abstract methods of class `Platform` in base.py, by AST."""
     tree = ast.parse(Path(path).read_text(encoding="utf-8"))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Platform")
 
@@ -49,7 +49,7 @@ def platform_members(path=PLATFORM_BASE):
 
 PLATFORM_MEMBERS = platform_members()
 
-# Gameplan sub-tasks (Steps table); a/b halves and their 1/2 parts (3.1a1, 3.1a2) allowed.
+# Valid sub-task ids `<s>.<k>`; a/b halves and their 1/2 parts (3.1a1, 3.1a2) allowed.
 SUBTASKS = {"%d.%d" % (s, k) for s, n in
             ((1, 4), (2, 4), (3, 3), (4, 3), (5, 4), (6, 4), (7, 3), (8, 4), (9, 3), (10, 6))
             for k in range(1, n + 1)}

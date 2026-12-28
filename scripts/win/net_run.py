@@ -1,5 +1,4 @@
-r"""NET run with the `C:\tmp\variety` capture and clean (TP-9.3b; D-16; DELTAS U-4; D9-14;
-ruled S1: capture and clean, upstream test bodies unedited; notice N9-7 / N9-9).
+r"""NET run with the `C:\tmp\variety` capture and clean; the upstream test bodies stay unedited.
 
 Usage: net_run.py --work DIR [--root DIR]
 

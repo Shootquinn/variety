@@ -1,4 +1,4 @@
-# Defender detection list as JSON (TP-9.1b FSM-01 step 6; D9-16). Read only.
+# Defender detection list as JSON (FSM-01 step 6). Read only.
 # Prints {"status": "ok" | "denied" | "error", "detections": [{"resources": [...], "threat_id": n,
 # "time": "..."}], "error": "..."}; exit 0.
 $ErrorActionPreference = "Stop"

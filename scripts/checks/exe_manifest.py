@@ -1,4 +1,4 @@
-r"""Manifest reader (TP-9.1b MFR-01; C24; Qt `qwindowscontext.cpp:424-447`; U9-5, U9-12).
+r"""Manifest reader: DPI awareness of an exe or DLL (Qt `qwindowscontext.cpp:424-447`).
 
 Usage: exe_manifest.py <exe or dll>
 
@@ -6,8 +6,7 @@ Usage: exe_manifest.py <exe or dll>
 `LoadLibraryExW(LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)`,
 `EnumResourceNamesW`, `FindResourceW`, `LoadResource`, `LockResource`, `SizeofResource`; None
 when the file has none. A load that fails with Windows error 2 (file held just after creation
-or exit, probe 9f r1 and r3) is retried once after `ERR2_WAIT_S` (review S4 R-7) and the retry
-is printed.
+or exit) is retried once after `ERR2_WAIT_S` and the retry is printed.
 
 `verdict(text)`: effective awareness = `dpiAwareness` when present (first known value of its
 comma list: unaware, system, permonitor, permonitorv2), else `dpiAware` (`true` → System,

@@ -1,4 +1,4 @@
-r"""NL-01/NL-02 checker (TP-3.3; SE F-6; W2-N5): no Windows literals in the core or the
+r"""NL-01/NL-02 checker: no Windows literals in the core or the
 Core-boundary list.
 
 Usage: no_windows_literals.py [PATH ...]
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from core_boundary import CLONE, boundary_files  # sibling module (S14 C-49)
+from core_boundary import CLONE, boundary_files  # sibling module
 
 LITERALS = re.compile(
     r"LOCALAPPDATA|APPDATA|WINDIR|CREATE_NO_WINDOW"

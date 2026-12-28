@@ -1,6 +1,5 @@
 r"""Notices map: every binary of the bundle mapped to a component, a license and notice files;
-the third-party notices file written from the map (TP-9.2 NTC-01; C10, C18, C23; DD-4; D9-17;
-FC-27).
+the third-party notices file written from the map (NTC-01).
 
 Usage: notices_map.py --list FILE --map CSV --bundle DIR --out FILE
 
@@ -14,7 +13,7 @@ Usage: notices_map.py --list FILE --map CSV --bundle DIR --out FILE
   file under `--bundle`, any other entry a file relative to the map's folder. Rows that match
   no binary are allowed (pure-Python pins inside the PYZ, data files).
 - Failure lines `unmapped: <path>`, `row conflict: <component>: <field>` (rows of one
-  component must agree in `license`, `notices` and `source`; S14 FIX-S14-2) and
+  component must agree in `license`, `notices` and `source`) and
   `notice missing: <component>: <entry>`; exit 1 and `--out` is not written.
 - Exit 0: `--out` written in UTF-8. One section per component, in first-row order (rows that
   share a component share its section), opened by `=== <component> ===`, then the license
@@ -115,7 +114,7 @@ def _components(rows):
 
 def row_conflicts(rows):
     """`row conflict: <component>: <field>` for each field of `SHARED` in which a later row of
-    a component differs from its first row (S14 FIX-S14-2)."""
+    a component differs from its first row."""
     first, out = {}, []
     for row in rows:
         base = first.setdefault(row["component"], row)

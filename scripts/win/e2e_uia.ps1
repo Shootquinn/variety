@@ -1,7 +1,7 @@
-# UI Automation and shortcut reads for scripts\win\e2e_installed.py (TP-9.3a E-04, E-07, E-08, I-18).
+# UI Automation and shortcut reads for scripts\win\e2e_installed.py (E-04, E-07, E-08, I-18).
 # Usage: pwsh -NoProfile -File e2e_uia.ps1 -Action <state|on|off|close|invoke|uncheck|lnk> [-Hwnd N] [-Path P]
 #   state|on|off: the autostart box of the window Hwnd: AutomationId `autostart` (or ending in
-#     `.autostart`) first, then the name "Start Variety when the computer starts" (U9-14);
+#     `.autostart`) first, then the name "Start Variety when the computer starts";
 #     on/off toggle through TogglePattern only when the state differs.
 #   close: WindowPattern.Close on Hwnd.
 #   invoke|uncheck: the element of Hwnd whose AutomationId is Path (or ends in ".Path"):

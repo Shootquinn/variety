@@ -1,4 +1,4 @@
-"""Glade manifest generator (TP-7.1c GM-01..GM-05; gameplan 7.1; SURVEY §5).
+"""Glade manifest generator: every widget id of the live `.ui` files and its handlers.
 
 Usage, from the clone: `py scripts\\qt\\glade_manifest.py [--check] [--manifest PATH] [--hand PATH]`
 
@@ -55,8 +55,8 @@ from tests._harness import upstream_text  # noqa: E402
 UI = CLONE / "variety" / "data" / "ui"
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
-# The GTK sources (`PREFS`, `HANDLER_MODULES`) are read through `upstream_text` (plan rule 24;
-# TP-8.4, `[8.4a]`): `git show characterization-dr2:<path>`. They leave the tree at `[8.4b]`.
+# The GTK sources (`PREFS`, `HANDLER_MODULES`) are read through `upstream_text`:
+# `git show characterization-dr2:<path>`. They are no longer in the working tree.
 PREFS = "variety/PreferencesVarietyDialog.py"
 PREFS_UI = "PreferencesVarietyDialog.ui"
 FILES = ["AboutVarietyDialog.ui", "WelcomeDialog.ui", "PrivacyNoticeDialog.ui",

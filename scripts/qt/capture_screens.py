@@ -1,20 +1,20 @@
-r"""Screen capture for the visual gates (TP-6.4b; `tests/qt/affordance_standard.md` part A;
-DR-15; Manager Step 6 open §4 item 15, P-5).
+r"""Screen capture for the visual checks: PNG screens of unshown widgets with a JSON sidecar
+per screen.
 
 Usage: capture_screens.py --step {fixture,6_4,7_1,7_2,7_3,8_1,8_2,8_3} --out DIR
        [--scales A,B,...] [--scale S]
        [--text-scales A,B,...] [--own-text-size P] [--platform {offscreen,windows}]
        [--color-scheme {light,dark,system}] [--require-high-contrast]
 
-Writes `{dialog}_{tab}_{state}_{scale}.png` and, beside each, `.widgets.json` (the sidecar of
-part A) into DIR. `--step fixture`: the dialog of `tests/qt/fixtures/about_stub.py` in both
+Writes `{dialog}_{tab}_{state}_{scale}.png` and, beside each, `.widgets.json` (the sidecar)
+into DIR. `--step fixture`: the dialog of `tests/qt/fixtures/about_stub.py` in both
 states. `--step 6_4`: the tray menu and its Image and Quote submenus, each state of
 `tests/qt/tray_expected_states.json` built from its `state_values` (`file` → a JPEG named
 `file_basename` in a temp profile); a menu listed under `not_captured` is skipped. The tray is
 the one of the `Shell` that `tests/qt/_builder.py` `build(<profile>)` makes (its `FakeEngine`,
 a `QtUIPort`, a `FakePlatform`).
 
-`--step 7_1` (TP-7.1d CS-09, CS-01): the six small dialogs of `DIALOGS_71`, tab `main`, each
+`--step 7_1` (the small dialogs): the six small dialogs of `DIALOGS_71`, tab `main`, each
 built as its owner builds it and never shown. States: `defaults` (six), `all_on` (the two
 add dialogs while `validate` runs: `set_busy(True)`; the other four name `all_on` in the
 sidecar key `not_captured`) and `fit` (six). In `defaults` and `all_on` a top-level is
@@ -22,60 +22,59 @@ grabbed at `resize(sizeHint())`, in `fit` at `resize(640, 312)`. The `fit` scree
 a child of their own per scale (`--fit`), started only when the effective text factor is
 1.0: offscreen it runs on a 640 x 312 logical screen, given by a config file of 640 S x
 312 S device pixels that the parent writes to a temporary folder and passes as a path
-relative to the clone (`-platform offscreen:configfile=<path>`; rule 20, probes 7d, 7q); in
+relative to the clone (`-platform offscreen:configfile=<path>`); in
 a named run it runs on the host's screen. Every child that is no `fit` child also writes
 `tray_icon_<name>_<px>.png`, the six files of `variety.qt.tray.ICON_FILES` rendered at
 each size of `ICON_SIZES` in device pixels, 24 files. A `7_1` dialog is grabbed twice
 with an event pass between: the first grab lays the unshown dialog out, and a scroll bar
-that the layout no longer needs hides at the event pass (probe 7u; review S12 FIX-40).
+that the layout no longer needs hides at the event pass.
 The first grab is dropped. The add dialogs show the texts of the Reddit and Wallhaven source
 classes, read from the class with no instance and no network call. Offscreen, a `7_1` child
 runs with `QT_QPA_FONTDIR` = the Windows fonts folder and the application font
-`NATIVE_FONT`, the native font metrics (standard part E, row Native fonts offscreen); on a
+`NATIVE_FONT`, the native font metrics; on a
 host without that folder the offscreen font stays.
 
-`--step 7_2` (TP-7.2a CS-10, TP-7.2b CS-11): the Preferences dialog, built by
+`--step 7_2` (the General and Wallpaper pages): the Preferences dialog, built by
 `tests/qt/_builder.py` `build_prefs` with the slideshow capability (11 pages) on a new
 profile and never shown, then the set of `7_1`. One loop over the pages of
-`STEP_TABS[step]` (review S16 FIX-96; `PREFS_TABS` gives the `tab`: `general`,
+`STEP_TABS[step]` (`PREFS_TABS` gives the `tab`: `general`,
 `wallpaper`), the page current, dialog `preferences`. States: `defaults`, `all_on` (every
 `QCheckBox` of the page checked but those of `ALL_ON_OFF`, every check cell of an item view
 of the page checked and its first row selected) and, from the `fit` child, `fit` (640 x
 312, with the status message `FIT_STATUS`). `all_on` is taken on the dialog of a second rig
 (`_text_rig` on a second profile, started from the base font), with the state of every page
 set before the first grab: under the windows11 style an unshown grab draws no check mark on
-a box checked after its first paint (measurement M-2, `cr_scratch/step7_logs/S17_m2.txt`).
+a box checked after its first paint.
 `state_values`: each check box of the page by id (the filter boxes under `filters`), per
 item view `<id>` (one `[enabled, type]` per row) and `<id>_selected`, and
 `status_message`. `not_captured` is empty. The rig's file holds the Favorites row, the
 Fetched row, one row of the type `online` (`RIG_SOURCE`) and one of the type `folder`
-(`RIG_FOLDER`; review S18 FIX-115), with two configurable sources
+(`RIG_FOLDER`), with two configurable sources
 on `Options` (`Online`, `Local`), and `text_size_percent` = the child's text factor × 100,
-so the slider that `all_on` enables shows the factor and the font stays (FIX-101). After
+so the slider that `all_on` enables shows the factor and the font stays. After
 `defaults` of the General page each child takes four menu screens, `QMenu.grab()` with no
-`popup` and no `exec` (FIX-102): `preferences_general_add_menu_on` and `_add_menu_off`
+`popup` and no `exec`: `preferences_general_add_menu_on` and `_add_menu_off`
 (`internet_enabled` checked, unchecked), `_remove_menu_editable` and
 `_remove_menu_local` (the `online` row, the `folder` row selected: both entries enabled,
 then `remove_menu_delete_files` disabled); `state_values`
 holds `internet_enabled`, or `sources_selected` and `selected_type`. A menu sidecar holds
 `menu_enabled`, the menu's `isEnabled()`, and a menu entry's `enabled` is the menu's and
-the action's (review S18 FIX-115: a menu whose parent button is disabled draws every
-entry disabled). The children, the
+the action's (a menu whose parent button is disabled draws every entry disabled). The children, the
 font and the two grabs (`_settle`) are those of `7_1`; `manifest_id` is set for the ids of
 `_prefs.entries(STEP_TABS[step])`, for the filter check boxes and for the
-`quote_source_<name>` check boxes (FIX-118; the four text size ids carry null).
+`quote_source_<name>` check boxes (the four text size ids carry null).
 
-`--step 7_3` (TP-7.3 CS-12): the set of `7_2` and the Quotes and Clock pages (`tab`
+`--step 7_3`: the set of `7_2` and the Quotes and Clock pages (`tab`
 `quotes`, `clock`) in the three states; `STEP_TABS["7_3"]` names the four pages. The rig's
 engine holds the quote sources of `_prefs.QuoteJumble` (two fixture sources and
 `FortuneSource`); the platform has no `fortune` tool, so the Fortune box is disabled. The
 four value labels `<id>_value` carry a null `manifest_id`.
 
-`--step 8_1` (TP-8.1 CS-15): the set of `7_3` and the Slideshow and Downloading pages (`tab`
+`--step 8_1`: the set of `7_3` and the Slideshow and Downloading pages (`tab`
 `slideshow`, `downloading`) in the three states; `STEP_TABS["8_1"]` names the six pages. The
 three value labels of the Slideshow sliders carry a null `manifest_id`.
 
-`--step 8_2` (TP-8.2 CS-16): the set of `8_1` and the Filtering, Customize, Tips, Changelog
+`--step 8_2`: the set of `8_1` and the Filtering, Customize, Tips, Changelog
 and Donate pages (`tab` `filtering`, `customize`, `tips`, `changelog`, `donate`) in the three
 states; `STEP_TABS["8_2"]` names the 11 pages. The `all_on` rig's platform reports
 `lock_screen` True; `all_on` sets `icon` to `ALL_ON_ICON` (an image file) and replaces
@@ -85,7 +84,7 @@ folder that cannot be written), so each visibility dependent that can show is in
 False and leave `copyto_enabled` unchecked. `icon_chooser_browse` carries a null
 `manifest_id`.
 
-`--step 8_3` (TP-8.3 CS-17; standard part F): the set of `8_2` and the thumbnail window, its
+`--step 8_3` (adds the thumbnail window): the set of `8_2` and the thumbnail window, its
 context menu and the tray in the state `thumbs_history`, on a second rig (the rig of step
 `6_4`: no slideshow capability, as the tray table states). The window is the `Shell`'s, shown
 through `thumbs_toggle` with `ThumbsWindow.show` replaced by a function that does nothing,
@@ -106,40 +105,39 @@ listed folder (a listing names files on disk only), so its row has size 0 in eve
 - `tray_main_thumbs_history`, `tray_image_thumbs_history`, `tray_rating_thumbs_history`:
   the tray menu, its Image submenu and the rating menu with the History window showing,
   from the table's state `thumbs_history`.
-- `tray_main_thumbs_selector`, `tray_main_thumbs_downloads` (review S19 F8-60): the tray
+- `tray_main_thumbs_selector`, `tray_main_thumbs_downloads`: the tray
   menu with the Wallpaper Selector and with the Recent Downloads window showing, from the
   table's states of those names.
 A child at a text factor other than 1.0 writes the ten menu and tray screens and no
 thumbnail screen. Every child replaces `ThumbsWindow.show` for its whole run, `all_on`
 cancels the sources preview its row-0 selection arms, and a pending preview handle or a
-thumbnail window after a Preferences screen is a failure line (`_preview_failures`; review
-S19 F8-61). A thumbnail sidecar adds `kind`, `position`, `breadth`, `title` (the window
-title; review S19 F8-58), `screen` (the
+thumbnail window after a Preferences screen is a failure line (`_preview_failures`). A
+thumbnail sidecar adds `kind`, `position`, `breadth`, `title` (the window title), `screen` (the
 available geometry `[x, y, width, height]`), `geometry` (the window in screen coordinates),
 `rows` (per row `file`, `geometry` relative to the window, `pixmap_size` in device pixels,
 `active`, `in_viewport`) and `scroll` (`orientation`, `value`, `maximum`, `visible`).
 
-Sidecar keys from `[7.2b4] fix` (review S16). Top-level: `size` (the top-level's logical
-size at the grab) and `requested_size` (the size the capture asked for: FIX-99); on a
+Sizing and render sidecar keys. Top-level: `size` (the top-level's logical
+size at the grab) and `requested_size` (the size the capture asked for); on a
 dialog `resize_log`, the log of `_sized` (`requested_size`, `created`, `first`, `settled`
-and, when `settled` differs from the request, `second` after one more resize and settle:
-measurement M-3); on a `7_1` dialog of a child that is no `fit` child `tray_icon_spread`
-(measurement M-4): `threshold`, and per tray icon file the count of pixels whose channels
+and, when `settled` differs from the request, `second` after one more resize and
+settle); on a `7_1` dialog of a child that is no `fit` child `tray_icon_spread`:
+`threshold`, and per tray icon file the count of pixels whose channels
 differ by more than it, as rendered (`render`) and with the application font's style
 strategy `NoSubpixelAntialias` (`no_subpixel`). Per widget: `orientation` (`horizontal` or
-`vertical` on a `QScrollBar`, else null; FIX-97) and `cells_clipped` (on an item view the
+`vertical` on a `QScrollBar`, else null) and `cells_clipped` (on an item view the
 `[row, column]` cells the delegate paints cut, read from the paint by `_cells_clipped`,
-else null; FIX-98, review S18 FIX-109). Per menu entry: `tooltip`.
+else null). Per menu entry: `tooltip`.
 
-Sidecar keys from `[8.2] fix` (review S13). On a top-level that holds one `QTabBar`:
+Tab bar sidecar keys. On a top-level that holds one `QTabBar`:
 `current_tab_rect`, the rectangle of the current tab, and `tab_scroll_buttons`, the
 rectangles of the bar's scroll buttons that are not hidden, both in the top-level's
-coordinates (F8-36). A tab bar that is not visible keeps its scroll offset when its current
+coordinates. A tab bar that is not visible keeps its scroll offset when its current
 tab changes, and its show event brings the current tab into view (Qt 6.12.1
-`qtabbar.cpp:1450-1453`, `:1683-1691`; measurement N8-M3), so `_tab_into_view` sends that
+`qtabbar.cpp:1450-1453`, `:1683-1691`), so `_tab_into_view` sends that
 event to the unshown bar before each Preferences grab. On every Preferences sidecar,
 menus included: `capabilities`, the `lock_screen` and `slideshow` values of the rig's
-platform (F8-38).
+platform.
 
 With no `--scale` the script starts one child per scale of `--scales` (a comma list, each
 value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
@@ -148,18 +146,18 @@ value from `SWEEP`; default `1.0,1.5`; any other value exits 2) with the argv of
 `sys.executable` child. A scale child sets the environment of `scale_env(S)` before it builds
 the `QApplication`: `QT_SCREEN_SCALE_FACTORS` 2 per screen and `QT_SCALE_FACTOR` S / 2, so the
 device pixel ratio is S on any host. A per-screen factor replaces the factor Qt derives from
-the display's own scaling (150 % on the Step 6 host, `AppliedDPI` 144) only when it differs
-from 1 (Qt 6.12.1 `qhighdpiscaling.cpp:557-558`, `:604`); MEASURED S17b on that host, both
-screens: 1.0 and 1.5. `--platform windows` exits 2 before any Qt import when the environment
+the display's own scaling (for example 150 %, `AppliedDPI` 144) only when it differs
+from 1 (Qt 6.12.1 `qhighdpiscaling.cpp:557-558`, `:604`); on a 150 % host both screens
+give ratios 1.0 and 1.5. `--platform windows` exits 2 before any Qt import when the environment
 holds `QT_QPA_PLATFORM=offscreen` (every pytest run and every `child.py` child).
 
 Every image is `QWidget.grab()` or `QMenu.grab()` of a widget that is never shown. The script
 checks each grab: its device pixel ratio equals the scale, a menu image equals `sizeHint()` ×
 scale ± 1 px, and no image is one color; a failure prints the screen name and the exit code
 is 1. The sidecar key `device_pixel_ratio` records the ratio of the grab. The tray icon is
-hidden before exit. `sidecar_widgets(top)` is the in-process entry (CS-02).
+hidden before exit. `sidecar_widgets(top)` is the in-process entry.
 
-Sidecar keys from 7.1 (standard part A). Top-level: `size_hint` and `minimum_size_hint`
+Base sidecar keys. Top-level: `size_hint` and `minimum_size_hint`
 (`[w, h]`, logical), `screen` (the logical available size of the screen the child runs
 on), `palette` (the eight roles of `PALETTE` as `#rrggbb`), `color_scheme_requested` (the
 `--color-scheme` value) and, on a `7_1` screen, `not_captured`. Per widget: `manifest_id`
@@ -172,7 +170,7 @@ the viewport) and `text_clipped` (a label without word wrap narrower than its si
 a wrapped label lower than its height for its width, a check box narrower than its size
 hint, any other button narrower than its text).
 
-Text size (TP-7.1e CS-13; [Q-20]). `--text-scales` is a comma list of `TEXT_SWEEP` values
+Text size. `--text-scales` is a comma list of `TEXT_SWEEP` values
 (default `1.0`; any other value exits 2); the script starts one child per scale × text scale
 with `--text-scale T`. `--own-text-size P` (an integer 100..225, else exit 2) gives the
 fixture options `text_size_system` False and `text_size_percent` P. Every child builds the
@@ -184,7 +182,7 @@ A screen whose effective text factor is 1.0 keeps its name; any other gains the 
 `text_scale_factor`, the host's "Text size" as a percent, read through
 `variety.platform.windows.display.text_scale()` on `--platform windows` only; null offscreen.
 
-Color scheme and contrast (TP-7.1f2 CS-14; [Q-21], [Q-22]). `--color-scheme light|dark`
+Color scheme and contrast. `--color-scheme light|dark`
 (default `light`) sets that scheme on the application; `system` sets none, so a child
 started by `scripts/qt/contrast_run.py` draws with the contrast theme. Sidecar key
 `high_contrast`: the `HCF_HIGHCONTRASTON` bit of `SPI_GETHIGHCONTRAST`, read through
@@ -193,10 +191,10 @@ False offscreen with no Win32 call. With `--require-high-contrast`, and in every
 `--platform windows`, the children write to a temporary folder beside `--out` and the
 files move to `--out` only when every child exits 0; a child whose `high_contrast` is
 False at either read makes a `--require-high-contrast` set void: exit 1, no file kept.
-`scheme_void(platform, requested, reported)` (review S10s FIX-17): on `--platform windows`
+`scheme_void(platform, requested, reported)`: on `--platform windows`
 a `light` or `dark` request that Qt reports as another scheme, before or after the grabs
 of a child, makes the set void the same way. Offscreen Qt reports `Unknown` and keeps a
-light palette whatever the request (MEASURED S10e), so an offscreen set is never void
+light palette whatever the request, so an offscreen set is never void
 and its sidecars carry the request in `color_scheme_requested`.
 """
 
@@ -236,7 +234,7 @@ PREFS_TABS = {"general_tab_box": "general", "effects_box": "wallpaper", "quotes_
               "filtering_box": "filtering", "customize_box": "customize",
               "tips_and_tricks_box": "tips", "changelog_box": "changelog",
               "donate_box": "donate"}
-# the pages a step captures (review S16 FIX-96): a later step names its own
+# the pages a capture set takes: each later set names its own
 STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
              "7_3": ("general_tab_box", "effects_box", "quotes_box", "clock_box"),
              "8_1": ("general_tab_box", "effects_box", "quotes_box", "clock_box",
@@ -244,13 +242,13 @@ STEP_TABS = {"7_2": ("general_tab_box", "effects_box"),
 STEP_TABS["8_2"] = STEP_TABS["8_1"] + ("filtering_box", "customize_box",
                                        "tips_and_tricks_box", "changelog_box", "donate_box")
 STEP_TABS["8_3"] = STEP_TABS["8_2"]
-ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked (FIX-101)
+ALL_ON_OFF = ("text_size_system",)  # the boxes `all_on` leaves unchecked
 ALL_ON_ICON = 7  # `bindings.ICON_FILE`: `all_on` shows `icon_chooser` and its button
-ALL_ON_COPYTO = (True, False, True)  # `customize.copyto_state` in `all_on` (TP-8.2 CS-16)
-RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type (FIX-102)
-# the rig's one row of a type that is removable and not editable (review S18 FIX-115)
+ALL_ON_COPYTO = (True, False, True)  # `customize.copyto_state` in `all_on`
+RIG_SOURCE = "False|online|sunsets"  # the rig's one row of an editable type
+# the rig's one row of a type that is removable and not editable
 RIG_FOLDER = "False|folder|C:\\Users\\Public\\Pictures"
-SPREAD = 40  # M-4: a pixel is counted when its channels differ by more than this
+SPREAD = 40  # tray icon spread: a pixel is counted when its channels differ by more than this
 MANIFEST = CLONE / "tests" / "qt" / "glade_manifest.json"
 HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 # step 7_1: capture name -> (module of `variety.qt.dialogs`, class, `.ui` file)
@@ -266,9 +264,9 @@ DIALOGS_71 = {
 }
 ALL_ON_71 = ("add_configurable", "add_wallhaven")  # the dialogs with a busy state
 NO_ALL_ON = "no controller: the dialog has one state"
-FIT = (640, 312)  # the `fit` size and screen, logical pixels (standard part E; [Q-19])
-# the tray icon renders (TI-1): the sizes Qt asks Windows for at 100, 150, 200 and 300 %
-# (`GetSystemMetrics(SM_CXSMICON)`, probe 7s; review S12 FIX-36)
+FIT = (640, 312)  # the `fit` size and screen, logical pixels
+# the tray icon renders: the sizes Qt asks Windows for at 100, 150, 200 and 300 %
+# (`GetSystemMetrics(SM_CXSMICON)`)
 ICON_SIZES = (16, 24, 32, 48)
 NATIVE_FONT = ("Segoe UI", 9)  # the application font of a native run at text factor 1.0
 PALETTE = {"window": "Window", "window_text": "WindowText", "base": "Base", "text": "Text",
@@ -276,7 +274,7 @@ PALETTE = {"window": "Window", "window_text": "WindowText", "base": "Base", "tex
            "highlighted_text": "HighlightedText"}
 FAVORITE_OPERATIONS = "Downloaded:Copy\nFetched:Move\nOthers:Copy"
 TRAY_TABS = (("main", None), ("image", "image_menu"), ("quote", "quotes_menu"))
-# step 8_3 (TP-8.3 CS-17)
+# set 8_3: the thumbnail window
 THUMB_FILES = tuple("capture-thumb-%02d.png" % i for i in range(12))
 THUMB_MISSING = 5  # this file does not decode: a row of size 0
 THUMB_ACTIVE = 1  # `all_on`: the mark on this row; the file of the context menu
@@ -291,7 +289,7 @@ THUMB_FIT = (120, 300)  # the breadths of the `fit` screens
 THUMB_ORIGIN = {"sourceURL": "https://example.org/capture", "sourceName": "Fixture Source"}
 THUMB_MENUS = ("position", "size", "limit", "rating")  # the submenus, by entry id
 THUMB_TRAY = "thumbs_history"  # the table's state with the History window showing
-THUMB_TRAY_MAIN = ("thumbs_selector", "thumbs_downloads")  # `tray_main` alone (review S19)
+THUMB_TRAY_MAIN = ("thumbs_selector", "thumbs_downloads")  # `tray_main` alone
 THUMB_WAIT_S = 30.0
 
 
@@ -332,7 +330,7 @@ def _menu_entries(menu):
             kind = "check" if action.isCheckable() else "action"
         entries.append({
             "objectName": action.objectName(), "text": action.text(),
-            # a disabled menu draws every entry disabled (review S18 FIX-115)
+            # a disabled menu draws every entry disabled
             "enabled": menu.isEnabled() and action.isEnabled(),
             "geometry": [rect.x(), rect.y(), rect.width(), rect.height()],
             "class": type(action).__name__, "kind": kind,
@@ -342,15 +340,15 @@ def _menu_entries(menu):
 
 
 def _cells_clipped(view):
-    """The `[row, column]` cells of `view` that the delegate paints cut (review S18 FIX-109).
+    """The `[row, column]` cells of `view` that the delegate paints cut.
     Read on each cell that holds display text, outside the stretched last section of a
     horizontal header: the delegate paints the cell into an image of the cell's rectangle
     and into one twice as wide with the same left edge, with the option of
     `initViewItemOption` less `State_Selected`, `State_MouseOver` and `State_HasFocus`
     (the delegate's `paint` runs `initStyleOption` on it). The cell is listed when the two
     images differ inside the cell's width: an elided text ends in an ellipsis there, a
-    whole text paints the same in both. A cell of no width or height is listed. The hint
-    compare of S16 (FIX-93, FIX-98) held by construction on a column sized from that hint."""
+    whole text paints the same in both. A cell of no width or height is listed. A compare
+    against the size hint holds by construction on a column sized from that hint."""
     from PySide6.QtCore import QRect, Qt
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
@@ -410,7 +408,7 @@ def _text(widget):
 def _focus_order(top):
     """The visible, enabled widgets of `top` with `TabFocus` and no focus proxy, in
     focus-chain order (Qt gives the focus of a widget with a proxy to the proxy: one
-    stop; review S12s FIX-53)."""
+    stop)."""
     from PySide6.QtCore import Qt
 
     order, widget = [], top.nextInFocusChain()
@@ -505,14 +503,14 @@ def _grab(top):
 
 def _settle(app, top):
     """Lay the unshown `top` out: one grab, dropped, then an event pass, where a scroll bar
-    the layout no longer needs hides (probe 7u; review S12 FIX-40)."""
+    the layout no longer needs hides."""
     _grab(top)
     app.processEvents()
 
 
 def _sized(app, top, size):
     """Resize the unshown `top` to `size` and settle it; when the size it has then differs
-    (a first resize the screen capped: review S16 FIX-99, measurement M-3), resize and
+    (a first resize the screen capped), resize and
     settle once more. Returns the log: `requested_size`, `created` (the window existed
     before the first resize), `first` (the size after the first resize), `settled` and,
     after a second resize, `second`."""
@@ -542,7 +540,7 @@ def _one_color(image):
 
 def _tab_into_view(app, top):
     """Send each tab bar of the unshown `top` the show event that scrolls its current tab
-    into view (review S13 F8-36; `QTabBar::showEvent`, Qt 6.12.1 `qtabbar.cpp:1683-1691`).
+    into view (`QTabBar::showEvent`, Qt 6.12.1 `qtabbar.cpp:1683-1691`).
     Called after `_sized`, so the bar has the width of the grab."""
     from PySide6.QtGui import QShowEvent
     from PySide6.QtWidgets import QApplication, QTabBar
@@ -600,7 +598,7 @@ def _write(app, out, args, dialog, tab, state, top, state_values, ids=(), not_ca
     if resize_log is not None:
         side["resize_log"] = resize_log
     if isinstance(top, QMenu):
-        side["menu_enabled"] = top.isEnabled()  # review S18 FIX-115
+        side["menu_enabled"] = top.isEnabled()  # a disabled menu draws its entries disabled
     if getattr(args, "tray_spread", None) is not None:
         side["tray_icon_spread"] = args.tray_spread
     font = app.font()
@@ -760,7 +758,7 @@ def _spread(image):
 
 
 def _tray_spread(app):
-    """Measurement M-4 (review S16 §3): per tray icon render the `_spread` count, as the
+    """Tray icon spread: per tray icon render the `_spread` count, as the
     product renders it (`render`) and with the application font's style strategy
     `NoSubpixelAntialias` (`no_subpixel`; the font is set back after). No file is written."""
     from PySide6.QtCore import QSize
@@ -870,10 +868,10 @@ def _select_row(view, row=None):
 
 
 def _menu_screens(app, out, args, top, extra=None):
-    """The four menu screens of the General page (review S16 FIX-102): `QMenu.grab()` of
+    """The four menu screens of the General page: `QMenu.grab()` of
     `add_menu` with `internet_enabled` checked and unchecked and of `remove_menu` with the
     row of the type of `RIG_SOURCE` and with the row of the type of `RIG_FOLDER` selected
-    (review S18 FIX-115: a Favorites row disables `remove_sources` and with it the menu);
+    (a Favorites row disables `remove_sources` and with it the menu);
     no `popup`, no `exec`. The box and the selection end as they began."""
     from PySide6.QtWidgets import QCheckBox, QMenu
 
@@ -902,7 +900,8 @@ def _menu_screens(app, out, args, top, extra=None):
 
 def _prefs_state(app, out, args, rig, state, ids):
     """The screens of one state of the Preferences dialog of `rig`, one per page of
-    `STEP_TABS`. `all_on` is set on every page before the first grab (measurement M-2)."""
+    `STEP_TABS`. `all_on` is set on every page before the first grab: an unshown grab
+    draws no check mark on a box checked after its first paint."""
     from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView
 
     top, failures, parts = rig.prefs, [], {}
@@ -929,8 +928,7 @@ def _prefs_state(app, out, args, rig, state, ids):
                 _check_cells(view, True)
                 _select_row(view, 0)
         # the row-0 selection of the sources table arms the 300 ms thumbnail preview:
-        # canceled here, so no preview window is built during the grabs (review S19 F8-61;
-        # ER-8 section 3 "Named run" Found 1)
+        # canceled here, so no preview window is built during the grabs
         sources = getattr(top, "sources", None)
         if sources is not None:
             sources.cancel_preview()
@@ -956,7 +954,7 @@ def _prefs_state(app, out, args, rig, state, ids):
 
 def _preview_failures(rig, where):
     """The failure lines of a Preferences screen that left the sources preview live: a
-    pending preview handle, or a thumbnail window of the `Shell` (review S19 F8-61)."""
+    pending preview handle, or a thumbnail window of the `Shell`."""
     out = []
     sources = getattr(rig.prefs, "sources", None)
     if sources is not None and sources._preview is not None:
@@ -975,7 +973,7 @@ def _capture_preferences(app, out, args, rig, profile):
     if args.fit and args.text_size["effective"] != 1.0:
         return ["fit: the text factor is %r, the fit state is taken at 1.0 only"
                 % args.text_size["effective"]]
-    # the hand rows `filter_<name>` and `quote_source_<name>` (review S18 FIX-118)
+    # the hand rows `filter_<name>` and `quote_source_<name>`
     ids = ({row["id"] for row in _prefs.entries(STEP_TABS[args.step])}
            | {box.objectName() for box in rig.prefs.findChildren(QCheckBox)
               if box.objectName().startswith(("filter_", "quote_source_"))})
@@ -984,7 +982,7 @@ def _capture_preferences(app, out, args, rig, profile):
     else:
         failures = _prefs_state(app, out, args, rig, "defaults", ids)
         # `all_on` on a dialog no grab has painted: the windows11 style draws no check mark
-        # on a box checked after its first paint in an unshown grab (measurement M-2). The
+        # on a box checked after its first paint in an unshown grab. The
         # second rig starts from the base font, as the first did.
         scaled = QFont(app.font())
         app.setFont(args.base_font)
@@ -1108,7 +1106,7 @@ def _thumbs_menus(app, out, args, rig, profile, history):
     Image.new("RGB", (64, 48), (70, 110, 160)).save(tray_file, "JPEG")
     tray = rig.shell.tray
     # `thumbs_history` on the three menus; `thumbs_selector` and `thumbs_downloads` on the
-    # main menu, whose check marks alone change with the kind (review S19 F8-60)
+    # main menu, whose check marks alone change with the kind
     for name in (THUMB_TRAY,) + THUMB_TRAY_MAIN:
         state = table["states"][name]
         kind = state["thumbs_showing"]
@@ -1212,14 +1210,14 @@ def _text_rig(args, profile, lock_screen=False, prefs=True):
         from variety.Options import Options
 
         # two configurable sources, as an engine leaves them on the class, and one row of
-        # an editable type after the two rows every file holds (review S16 FIX-102)
+        # an editable type after the two rows every file holds
         sources = [_prefs.ConfigSource("Online", RIG_SOURCE.split("|")[1], True),
                    _prefs.ConfigSource("Local", "localsrc", False)]
         Options.CONFIGURABLE_IMAGE_SOURCES = sources
         Options.IMAGE_SOURCES = list(sources)
         Options.CONFIGURABLE_IMAGE_SOURCES_MAP = {s.get_source_type(): s for s in sources}
         # with the system box unchecked in `all_on` the slider shows the child's factor and
-        # the font stays (FIX-101)
+        # the font stays
         shown = round(args.text_scale * 100) if follow else percent
         conf = ("text_size_percent = %d\n[sources]\nsrc1 = True|favorites|The Favorites folder\n"
                 "src2 = True|fetched|The Fetched folder\nsrc3 = %s\nsrc4 = %s\n"
@@ -1312,8 +1310,8 @@ def _run_scale(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     args.base_font = QFont(app.font())  # the font a rig's `Shell` scales
-    # no thumbnail window is shown by a capture child, whatever builds it (review S19
-    # F8-61: the sources preview of a Preferences screen showed one for an event loop turn)
+    # no thumbnail window is shown by a capture child, whatever builds it (the sources
+    # preview of a Preferences screen can show one for an event loop turn)
     from variety.qt.thumbs.window import ThumbsWindow
 
     ThumbsWindow.show = lambda self: None
@@ -1403,7 +1401,7 @@ def main(argv=None):
 
 def _move_held(held, out):
     """Move every file of `held` into `out`, each move through `host_state.retry` (a sync
-    client or a scanner holds a new file open for a moment; review S12 FIX-38). 0, or 1
+    client or a scanner holds a new file open for a moment). 0, or 1
     when a move still fails: the files this call moved leave `out` and stderr names the
     file."""
     if str(SCRIPT.parent) not in sys.path:
@@ -1460,9 +1458,9 @@ def _run_children(args, out, extra=()):
 
 def _fit_arguments(platform, scale, folder):
     """The argv tail of the `fit` child. Offscreen: a screen config of `FIT` x `scale` device
-    pixels (`scale_env` divides it by `scale`: `FIT` logical, probe 7q) written to `folder`
+    pixels (`scale_env` divides it by `scale`: `FIT` logical) written to `folder`
     and named by a path relative to the clone; a path that holds a colon raises
-    `ValueError` (probe 7d: a drive-letter path kills the process)."""
+    `ValueError` (a drive-letter path kills the process)."""
     if platform != "offscreen":
         return ["--fit"]
     width, height = round(FIT[0] * scale), round(FIT[1] * scale)

@@ -1,5 +1,5 @@
-r"""Toast run: the one script that shows a notification on the desktop (TP-7.1f1; [Q-23];
-phase 3 plan rules 18, 19; TP-7.1b mechanisms (i), (iii)). A named run after its notice.
+r"""Toast run: the one script that shows a notification on the desktop. A named run after
+its notice.
 
 Usage: toast_run.py --out RECORD.json [--crop-dir DIR] [--dry-run] [--state-override N]
        toast_run.py --out WINDOWS.json --windows-only
@@ -10,22 +10,22 @@ engine, fake platform, temp profile) with the real `QSystemTrayIcon`. Every titl
 - A: `refresh_tray(TrayState(icon=None))`, then one `notify` (icon option "None").
 - B: one `notify`, then `refresh_tray(TrayState(icon="Light"))`.
 - C: two `notify` calls, then the refresh.
-- D: the calls of case A, after case C (review S12 FIX-28: the icon option "None" when
-  the notification is not the first of the process).
+- D: the calls of case A, after case C (the icon option "None" when the notification is
+  not the first of the process).
 
 Before case A it reads the notification state and stops with exit 4 and no notification when
 `stop_reason` gives a text: `SHQueryUserNotificationState` is not 5
 (`QUNS_ACCEPTS_NOTIFICATIONS`), or the value `ToastEnabled` of the HKCU key `TOAST_KEY` is
 present and 0 (absent is read as on). It changes no notification setting. The record is
 written before the first case and again at the end. The state is read again before each
-case into the case's `notification_state` (FIX-27).
+case into the case's `notification_state`.
 
-The notification host (review S12 FIX-23; MEASURED toast run 2, cases B and C). A toast is
+The notification host. A toast is
 a top-level window of class `TOAST_CLASS` owned by the process `TOAST_PROCESS`.
 `is_toast_host(window)` is the one predicate: `crop_choice`, `_crop`, the `shown_unread`
 branch of `diagnose` and `observer_handles` read windows that pass it and no other.
 
-The window walk (review S10s FIX-4). `_all_windows()` follows `FindWindowExW(None, previous,
+The window walk. `_all_windows()` follows `FindWindowExW(None, previous,
 None, None)` over every top-level window and keeps, per window: handle, class, owner process
 id and name, `IsWindowVisible`, `DwmGetWindowAttribute(DWMWA_CLOAKED)` and the rectangle. No
 window text is read. `EnumWindows` lists only top-level windows of desktop apps on Windows 8
@@ -53,20 +53,20 @@ Observers per notification, in this order (the record keeps each result):
   into `<crop dir>/<case>_crop.png`. No image of the whole desktop is taken. The grab copies
   a screen rectangle: a window that lies over the toast is in the picture.
 `verdict(record)`: SEEN (O1 read the token), IMAGE (O1 read no text, O3 saved a crop),
-DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN (FIX-25: an
+DELIVERED (O2 alone), NONE. `run_verdict`: PASS when every notification is SEEN (an
 IMAGE is a picture no script has read). `diagnose(case)` names what a case's record shows:
 `read`, `shown_unread`, `not_shown` or `blind`. The last stdout line holds the run verdict,
 the five verdicts and the four diagnoses.
 
 `--dry-run` replaces `showMessage` with a spy that makes no call, starts no observer, walks
 no window, takes no crop and sets `variety.qt.shell.tray_available` to return True (False
-offscreen, probe 7i); the spy records `isVisible()` and `icon().isNull()` at each call.
+offscreen); the spy records `isVisible()` and `icon().isNull()` at each call.
 `--state-override N` stands for both state reads and is accepted with `--dry-run` only, so a
 dry run makes no host read. Without `--dry-run` the script exits 2 when `QT_QPA_PLATFORM` is
-`offscreen`. `--windows-only` (probe 7p) runs the window walk once, writes the class counts
+`offscreen`. `--windows-only` runs the window walk once, writes the class counts
 and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
 
-Installed mode (TP-9.3b TR-2; D9-9; ruled S1, S14): `--installed <E2E-1> --profile <p>`, each
+Installed mode: `--installed <install folder> --profile <p>`, each
 refused without the other. The installed app raises each notification itself: a local image
 path sent to the running instance makes `process_urls` call `show_notification(_("Added to
 queue"), ...)` (`variety/core/commands.py:469-482`). The copies `<p>\tr2\Variety test <token>
@@ -77,12 +77,12 @@ each case's `variety-cli.exe` calls (`installed_calls`; D sends `--set-option ic
 first), observes as above (O1, O2, O3), and quits the process. Every child gets
 `installed_env(profile)`: `TEMP`/`TMP` = `<p>\..\e2e_work\tmp`, `VARIETY_IPC_KEY_DIR` =
 `<p>\..\e2e_work\ipc` (the `e2e_installed.paths` layout), and from the base only the names of
-`BASE_ENV_VARS`, the e2e allow-list (review S20 FIX-S20-2). The record adds `installed`,
+`BASE_ENV_VARS`, the e2e allow-list. The record adds `installed`,
 `servers` and per case `argv`, `server` and each call's exit; per notification O2's handler
-`PrimaryId` (U9-20).
+`PrimaryId`.
 `--dry-run --installed` writes the record with each case's `argv` and exits 0: no process, no
 observer, no window walk, no Qt import. The install and uninstall are `e2e_installed.py
---install-only` / `--uninstall-only` (S19).
+--install-only` / `--uninstall-only`.
 
 Exit: 0 the run verdict is PASS (dry run: the calls were 1, 1, 2 and 1); 1 otherwise; 2 usage;
 4 stopped by the notification state. This module imports no Qt and makes no Win32 call at
@@ -117,7 +117,7 @@ QUNS_ACCEPTS_NOTIFICATIONS = 5
 TOAST_KEY = r"Software\Microsoft\Windows\CurrentVersion\PushNotifications"
 TOAST_VALUE = "ToastEnabled"
 DATABASE = ("Microsoft", "Windows", "Notifications", "wpndatabase.db")  # under %LOCALAPPDATA%
-TOAST_PROCESS = "ShellExperienceHost.exe"  # MEASURED toast run 2 (cases B, C)
+TOAST_PROCESS = "ShellExperienceHost.exe"  # the process that owns a toast window
 TOAST_CLASS = "Windows.UI.Core.CoreWindow"
 # case → the labels of its titles
 CASES = {"A": ("A",), "B": ("B",), "C": ("C1", "C2"), "D": ("D",)}
@@ -139,8 +139,8 @@ HANDLES_LIMIT = 40  # handles in the observer's handle file
 DIAGNOSES = ("read", "shown_unread", "not_shown", "blind")
 FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
 INSTALLED_LABELS = ("A", "B", "C1", "C2", "D")
-# The allow-list of `scripts/win/e2e_installed.py` `BASE_ENV_VARS` (P-S18-4, review S20
-# FIX-S20-2; TRI-01 [case_commands] holds the two equal): an installed exe gets only these
+# The allow-list of `scripts/win/e2e_installed.py` `BASE_ENV_VARS` (a test holds
+# the two equal): an installed exe gets only these
 # names from the base, plus `TEMP`, `TMP`, `VARIETY_IPC_KEY_DIR`.
 BASE_ENV_VARS = (
     "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATH", "PATHEXT", "OS",
@@ -152,13 +152,13 @@ CLIENT_TIMEOUT_S = 30
 SERVER_WAIT_S = 60
 SERVER_EXIT_S = 20
 SERVER_POLL_S = 0.25
-# The start line `_wait_primary` of `scripts/win/e2e_installed.py` waits for (FIX-S20-3).
+# The start line `_wait_primary` of `scripts/win/e2e_installed.py` waits for.
 PROFILE_LINE = "headless: profile"
 
 
 def desktop_guard():
     """The live-test desktop wrapper (`tests/live/_desktop_state.py`), as
-    `scripts/win/frozen_smoke.py` uses it (FIX-S20-4)."""
+    `scripts/win/frozen_smoke.py` uses it."""
     from tests.live._desktop_state import preserved_desktop_state
     return preserved_desktop_state()
 
@@ -182,7 +182,7 @@ def _remove_log(path):
     Path(path).unlink(missing_ok=True)
 
 
-# ---- installed mode (TP-9.3b TR-2) ------------------------------------------------------------
+# ---- installed mode ------------------------------------------------------------------------
 
 def installed_copies(profile, token, source):
     """{label: <profile>\\tr2\\Variety test <token> <label>.jpg}, byte copies of `source`."""
@@ -208,12 +208,12 @@ def installed_server_argv(install, profile):
 
 
 def installed_servers():
-    """Per server process: the `icon` value of its conf at start and its cases (S14 S-5)."""
+    """Per server process: the `icon` value of its conf at start and its cases."""
     return [("None", ["A"]), ("Light", ["B", "C", "D"])]
 
 
 def installed_env(profile, base=None):
-    """`base` with the E2E-1 work folder `<profile>\\..\\e2e_work` (ruled S14, S-4)."""
+    """`base` with the e2e work folder `<profile>\\..\\e2e_work`."""
     base = os.environ if base is None else base
     env = {name: value for name, value in base.items() if name.upper() in BASE_ENV_VARS}
     work = Path(profile).parent / "e2e_work"
@@ -269,7 +269,7 @@ def _run_installed(app, args, record):
     record["servers_run"] = []
     for n, (icon, names) in enumerate(installed_servers(), 1):
         set_conf_icon(profile, icon)
-        # FIX-S20-3 (D-S19-1): a client sent before the server holds the instance lock
+        # a client sent before the server holds the instance lock
         # becomes the primary; the first `--get` waits for this server's start line.
         _remove_log(log)
         server = subprocess.Popen(installed_server_argv(install, profile), env=env,
@@ -314,7 +314,7 @@ def _run_installed(app, args, record):
 
 
 def run_installed_guarded(app, args, record):
-    """`_run_installed` inside `desktop_guard()` (FIX-S20-4). Returns 2 when the guard refuses
+    """`_run_installed` inside `desktop_guard()`. Returns 2 when the guard refuses
     on enter (no server started, record written, `desktop` REFUSED), 5 when its restore or
     verify fails on exit (`desktop` FAIL with `RESTORE_CMD`), else None (`desktop` PASS)."""
     from tests.live._desktop_state import RESTORE_CMD, DesktopStateMismatch, StaleSnapshot
@@ -368,7 +368,7 @@ def _installed_case(app, name, record, args, argvs, env):
         case["observer"]["killed"] = observer.killed
         case["observer"]["events"] = observer.events()
         case["diagnose"] = diagnose(case)
-    for item in case["notifications"]:  # the after-case read, a third source (FIX-S20-5)
+    for item in case["notifications"]:  # the after-case read, a third source
         for value in _handler_ids(database_path(), item["token"]):
             if value not in item.setdefault("primary_ids", []):
                 item["primary_ids"].append(value)
@@ -391,20 +391,20 @@ def verdict(record):
 
 
 def run_verdict(verdicts):
-    """PASS when every notification is SEEN (review S12 FIX-25)."""
+    """PASS when every notification is SEEN."""
     ok = bool(verdicts) and all(v == "SEEN" for v in verdicts)
     return "PASS" if ok else "FAIL"
 
 
 def is_toast_host(window):
     """True for a window record of the notification host: process `TOAST_PROCESS` (compared
-    without case) and class `TOAST_CLASS` (review S12 FIX-23)."""
+    without case) and class `TOAST_CLASS`."""
     return ((window.get("process") or "").lower() == TOAST_PROCESS.lower()
             and window.get("class") == TOAST_CLASS)
 
 
 def diagnose(case):
-    """What one case's record shows (review S10s FIX-7, S12 FIX-24, FIX-27). `read`: a
+    """What one case's record shows. `read`: a
     notification of the case is SEEN. `blind`: none is SEEN and the case's
     `notification_state` is present and not 5. `shown_unread`: a `window_changes` entry
     that passes `is_toast_host`, is visible, has `cloaked` 0 and is not `own` lies within
@@ -455,7 +455,7 @@ def window_changes(known, now):
 def crop_choice(now, changed, own):
     """O3's window: the first of `now` (walk order) whose handle is in `changed` and that
     passes `is_toast_host` and is visible, not cloaked, owned by a process outside `own` and
-    not empty; else None (review S12 FIX-23)."""
+    not empty; else None."""
     for window in now:
         if (window["handle"] in changed and is_toast_host(window) and window["visible"]
                 and not window["cloaked"] and window["pid"] not in own
@@ -465,7 +465,7 @@ def crop_choice(now, changed, own):
 
 
 def observer_handles(changed, now):
-    """The handle file's list (review S12 FIX-26): the handles of `changed` (oldest first)
+    """The handle file's list: the handles of `changed` (oldest first)
     whose window the walk `now` lists and `is_toast_host` passes, the newest
     `HANDLES_LIMIT`. A handle of a window that has gone is left out."""
     present = {window["handle"]: window for window in now}
@@ -506,7 +506,7 @@ def query_notifications(path, token):
 def notification_counts(path):
     """`{"notifications": rows of `Notification`, "max_order": its highest `Order` or None,
     "handlers": rows of `NotificationHandler`, "python_handlers": the handler rows whose
-    `PrimaryId` holds `python`}` (review S10s FIX-6). Read only; no `Payload` is read."""
+    `PrimaryId` holds `python`}`. Read only; no `Payload` is read."""
     db = sqlite3.connect(db_uri(path), uri=True)
     try:
         notifications, max_order = db.execute(
@@ -639,7 +639,7 @@ def _enum_handles():
 
 
 def _windows_only(out):
-    """Probe 7p (b): the walk alone. Class counts, no handle, no rectangle, no text."""
+    """The walk alone. Class counts, no handle, no rectangle, no text."""
     windows, listed = _all_windows(), _enum_handles()
     beyond = [w for w in windows if w["handle"] not in listed]
     shown = [w for w in beyond if w["visible"] and not w["cloaked"]]
@@ -718,7 +718,7 @@ class _Observer:
 
     def end(self):
         """Create the stop file, wait `OBSERVER_END_S` for the observer's own exit, kill only
-        after that (review S10s FIX-1)."""
+        after that."""
         self.stop_file.write_text("stop\n", encoding="utf-8")
         try:
             self.process.wait(timeout=OBSERVER_END_S)
@@ -732,8 +732,7 @@ class _Observer:
 
 def _crop(app, window, path):
     """O3: the window's rectangle alone, from the primary screen (physical pixels → Qt's
-    units). `ValueError` before any grab for a window that fails `is_toast_host` (review
-    S12 FIX-23)."""
+    units). `ValueError` before any grab for a window that fails `is_toast_host`."""
     if not is_toast_host(window):
         raise ValueError("no crop of a %r window of %r: not the notification host" % (
             window.get("class"), window.get("process")))
@@ -895,7 +894,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
 
 def notification_item(key, title, early, late, texts, crop):
-    """One notification of a case from the O2 reads during the case (FIX-S20-5): `early` and
+    """One notification of a case from the O2 reads during the case: `early` and
     `late` are row lists of `query_notifications`, an error text, or None (not read).
     `o2_reads` holds the two row counts (or the error text, or None); `o2_rows` the larger
     count; `primary_ids` the distinct `PrimaryId` values of both reads in read order."""
@@ -917,7 +916,7 @@ def notification_item(key, title, early, late, texts, crop):
 
 def _write(path, record):
     """The record through `host_state.write_state`, which tries its `os.replace` again on
-    `PermissionError` (`host_state.retry`; review S12 FIX-41)."""
+    `PermissionError` (`host_state.retry`)."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     host_state.write_state(path, json.loads(json.dumps(record)))  # tuples as lists
 
@@ -961,8 +960,8 @@ def main(argv=None):
         record["installed"] = str(args.installed)
         record["profile"] = str(args.profile)
         record["servers"] = installed_servers()
-    # The host-state read of rule 19. The source mode restores nothing; the installed mode
-    # runs inside `desktop_guard()` (`run_installed_guarded`, FIX-S20-4).
+    # The host-state read. The source mode restores nothing; the installed mode
+    # runs inside `desktop_guard()` (`run_installed_guarded`).
     if not args.dry_run:
         record["host"] = {"captured": host_state.capture(), "differs": None}
     _write(args.out, record)  # the state file, before the first notification
@@ -1015,7 +1014,7 @@ def main(argv=None):
     print("toast_run: %s %s; diagnose %s" % (
         record["verdict"], " ".join(verdicts),
         " ".join("%s=%s" % (name, cases.get(name, {}).get("diagnose")) for name in CASES)))
-    if guard_rc == 5:  # FIX-S20-4: a desktop restore failure stops for the orchestrator
+    if guard_rc == 5:  # a desktop restore failure stops the run
         return 5
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
 

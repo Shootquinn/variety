@@ -1,4 +1,4 @@
-r"""CHAR regression gate (TP-4.0 `char_deltas.py`; Phase 2 plan header, DELTAS rule).
+r"""Characterization regression gate: every change under tests/characterization/ has a DELTAS row.
 
 Usage: char_deltas.py <tag> [--repo PATH]
 

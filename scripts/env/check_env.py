@@ -1,14 +1,14 @@
-"""Phase 0 environment checks (TP-1.1, checks E-1..E-7).
+"""Development environment checks 1..7: venv, pip check, Qt, ImageMagick, pytest, metadata, wheels.
 
 Stdlib only; runs on the bare host interpreter (``py -3.14``). Every
 interpreter-dependent check runs against ``--python <target>`` in a ``-I``
-subprocess (E-2 is the one exception: it runs without ``-I`` so that a
+subprocess (check 2 is the one exception: it runs without ``-I`` so that a
 PYTHONPATH control can reach ``pip check``).
 
     py -3.14 scripts\\env\\check_env.py --python .venv\\Scripts\\python.exe
-    py -3.14 scripts\\env\\check_env.py --python <target> --probe   (network; S4 only)
+    py -3.14 scripts\\env\\check_env.py --python <target> --probe   (network; wheel probe)
 
-Output: one line per check, ``CHECK <n> <name>: OK|FAIL <reason>``; E-7
+Output: one line per check, ``CHECK <n> <name>: OK|FAIL <reason>``; check 7
 informational differences print ``NOTE``. Exit code = number of FAILs.
 """
 
@@ -31,7 +31,7 @@ EXIFTOOL = CLONE / "vendor" / "exiftool" / "exiftool.exe"
 
 TIMEOUT = 120
 
-# Wheel probe list (ruling a). Value = expected result.
+# Wheel probe list. Value = expected result.
 PROBE_REQUIRED = {
     "pyinstaller": "wheel",
     "setuptools-gettext": "wheel",
@@ -40,7 +40,7 @@ PROBE_REQUIRED = {
     "winrt-Windows.Storage": "wheel",
 }
 PROBE_INFORMATIONAL = {
-    "nuitka": "no-wheel",  # FC-28: sdist only on PyPI
+    "nuitka": "no-wheel",  # sdist only on PyPI
     "pyexiv2": "wheel",  # backend candidate
     "defusedxml": "wheel",  # Pillow getxmp() backend candidate
 }
@@ -144,8 +144,8 @@ def check_2_pip_check(args, decisions):
     argv = [args.python] + (["-S"] if args.no_site else []) + ["-m", "pip", "check"]
     rc, out, err = run(argv)
     msg = last_line(out if out.strip() else err)
-    # S3 FIX-2: an ambient PYTHONPATH reaches pip check; tag the line so G-1
-    # counts only untagged runs.
+    # An ambient PYTHONPATH reaches pip check; tag the line so a clean run can be
+    # told from one with PYTHONPATH set.
     pp = os.environ.get("PYTHONPATH", "")
     tag = " [PYTHONPATH=%s]" % pp if pp else ""
     if rc == 0:
@@ -373,7 +373,7 @@ def index_reachable(args):
     """True if the index answers for a package that always exists (pip).
 
     pip prints the same "No matching distribution" text for an unreachable
-    index as for a missing wheel (S4 FIX-3 control, case A), so no-wheel also
+    index as for a missing wheel, so no-wheel also
     needs positive evidence that the index responded.
     """
     rc, out, err = run([args.python, "-I", "-m", "pip", "index", "versions", "pip",
@@ -398,7 +398,7 @@ def run_probe(args):
         if rc == 0 and m:
             results.append({"package": pkg, "result": "wheel", "file": Path(m.group(1)).name})
         elif rc != 0 and nd:
-            # S3 FIX-3: no-wheel only on pip's own "no matching distribution",
+            # no-wheel only on pip's own "no matching distribution",
             # with the index shown reachable.
             if index is None:
                 index = index_reachable(args)
@@ -439,7 +439,7 @@ def main(argv=None):
     ap.add_argument("--no-site", action="store_true",
                     help="add -S to target runs (control: hides site-packages)")
     args = ap.parse_args(argv)
-    args.python = os.path.abspath(args.python)  # CG-1: checks start it from other folders
+    args.python = os.path.abspath(args.python)  # checks start it from other folders
 
     if args.probe:
         return run_probe(args)

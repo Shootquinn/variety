@@ -1,16 +1,16 @@
-"""Adapter layout check (TP-2.2a AD-01..AD-04; Manager §5 item 3).
+"""Adapter layout check: section markers, suffixed names and duplicate definitions.
 
 Usage: py scripts\\checks\\adapter_layout.py [tests\\characterization\\_subject.py]
 
 Rules over one module:
-- marker: a line matching `^# === 1\\.` (the Phase 0 section markers);
+- marker: a line matching `^# === 1\\.` (the numbered section markers of the first adapter layout);
 - suffix: a NAME token ending `_13`, `_14a` or `_14b` (by `tokenize`);
 - dup_name: a module-level name bound twice by `def`, `class`, assignment
   (plain and annotated targets; tuple targets unpacked) or import (bound
   name = `asname`, else the first dotted component). `AugAssign` modifies
-  a binding and is not counted (S6 FIX-B);
+  a binding and is not counted;
 - dup_body: two module-level functions whose bodies, leading docstring
-  excluded, have equal `ast.dump` (S6 FIX-C).
+  excluded, have equal `ast.dump`.
 Prints one line per problem, then `<n> problems`. Exit 0 only with 0
 problems. Stdlib only.
 """

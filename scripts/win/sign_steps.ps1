@@ -1,8 +1,8 @@
-# PowerShell steps of scripts\win\signability.py (TP-9.2 SIG-01; D9-11; [Q-13]). One step per
+# PowerShell steps of scripts\win\signability.py (SIG-01). One step per
 # call, JSON on stdout. Certificates: New-SelfSignedCertificate -Type CodeSigningCert
 # -CertStoreLocation Cert:\CurrentUser\My; the search and the removal cover every store under
-# Cert:\CurrentUser (-Recurse; U9-24). cert_state also returns codesign, the sorted thumbprints
-# of the code-signing certificates in Cert:\CurrentUser\My and \CA (P-S12-1); with no
+# Cert:\CurrentUser (-Recurse). cert_state also returns codesign, the sorted thumbprints
+# of the code-signing certificates in Cert:\CurrentUser\My and \CA; with no
 # -Thumbprint, present is false.
 # Usage: pwsh -NoProfile -File sign_steps.ps1 -Step <status|new_cert|sign|remove_cert|cert_state>
 #        [-Path FILE] [-Thumbprint HEX]

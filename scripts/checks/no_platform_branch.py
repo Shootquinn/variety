@@ -1,4 +1,4 @@
-r"""NL-03 checker (S21 4, `[5.3] fix`; W2-SE1 N-6; Core boundary): no platform branch in the core.
+r"""NL-03 checker (Core boundary): no platform branch in the core.
 
 Usage: no_platform_branch.py [ROOT]
 
@@ -16,7 +16,7 @@ from pathlib import Path
 
 CLONE = Path(__file__).resolve().parents[2]
 
-# (repo path, enclosing function) -> reason (S20r ruling on W2-SE1 N-6).
+# (repo path, enclosing function) -> reason.
 EXCLUSIONS = {
     ("variety/core/engine.py", "_maybe_copy_script"):
         "hook example suffix: on Windows the commented <script>.bat.example is copied, never the "

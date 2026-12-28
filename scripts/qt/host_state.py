@@ -1,13 +1,13 @@
-r"""Host state for the two host-change runs (TP-7.1f2; phase 3 plan rule 19; W2-SE1 N-2).
+r"""Host state for the two host-change runs: the toast run and the contrast run.
 
 `scripts/qt/toast_run.py` and `scripts/qt/contrast_run.py` take the same three steps from
 this module: the host-state read (`capture`), the state file (`write_state`, `read_state`) and
 the comparison after the run (`differs`). Every function reads; none writes to Windows. The
 one `SPI_SETHIGHCONTRAST` call is in `contrast_run.py` (CW-02). No Win32 call at import time.
 
-`retry(call)` (review S12 FIX-41) runs `call()` up to `WRITE_TRIES` times, `WRITE_RETRY_S`
+`retry(call)` runs `call()` up to `WRITE_TRIES` times, `WRITE_RETRY_S`
 apart, while it raises `PermissionError`: a sync client or a scanner holds a file under
-OneDrive open for a moment (MEASURED S11: `os.replace`, `[WinError 5]`). `write_state` runs
+OneDrive open for a moment (`os.replace` then raises `[WinError 5]`). `write_state` runs
 its `os.replace` through it.
 
 `capture()` → the nine `COMPARED` keys and the six `RECORDED` keys (HKCU unless noted):
@@ -20,10 +20,10 @@ its `os.replace` through it.
 - `accent_color`: `AccentColor` under `Software\Microsoft\Windows\DWM`;
 - `sys_colors`: `GetSysColor(0)` .. `GetSysColor(30)`, 31 integers;
 - recorded, not compared (Windows writes them at a contrast switch and no set call puts
-  them back; probes 7m, 7o; review S10s FIX-8): `default_scheme` (`lpszDefaultScheme` of
-  `SPI_GETHIGHCONTRAST`; empty → `High Contrast Black` at the first switch on the Step 7
-  host), `high_contrast_key` (every value of `...\HighContrast` as name → [type, data],
-  read with `winreg.EnumValue`; binary data as a hex string),
+  them back): `default_scheme` (`lpszDefaultScheme` of `SPI_GETHIGHCONTRAST`; an empty
+  value becomes `High Contrast Black` at the first switch on a host), `high_contrast_key`
+  (every value of `...\HighContrast` as name → [type, data], read with `winreg.EnumValue`;
+  binary data as a hex string),
   `high_contrast_scheme` (`High Contrast Scheme`) and `previous_high_contrast_scheme`
   (`Previous High Contrast Scheme MUI Value`) under `...\HighContrast`,
   `last_high_contrast_theme` (`LastHighContrastTheme` under `...\Themes`),
