@@ -87,7 +87,6 @@ REQUIRED_LICENSE = {
     r"\bimagemagick\b": ["LGPL-2.0", "MPL-1.1"],
 }
 NO_SUFFIX = (r"\bimagemagick\b", r"\blxml\b")  # license fields with no -or-later, no -only
-LIBICONV_URL = re.compile(r"https?://\S*libiconv-\d+(\.\d+)+\.tar\.gz")
 
 
 def _has_tag(source):
@@ -279,35 +278,129 @@ def test_ntc01_fc27(rig):
     assert nm.FC27_STATEMENT not in sections["CPython 3.14.10"]
 
 
+SOURCE_TEXT = (
+    "Each component above that is licensed under the GNU General Public License (GPL) or the "
+    "GNU Lesser General Public License (LGPL) is offered with its Corresponding Source. The "
+    "Corresponding Source of each one is available for copying at no charge from the locations "
+    "below, for as long as this release is offered. Each file named as a \"release asset\" is "
+    "attached to the GitHub release that offers this installer, at the \"Source archives\" "
+    "address. The ImageMagick line also names the source archives of its delegate libraries "
+    "under the LGPL and the Mozilla Public License 1.1. The certifi and httplib2 certificate "
+    "lines name where to obtain the source of the components under the Mozilla Public License "
+    "2.0.")
+RELEASE_URL = "https://github.com/Shootquinn/variety/releases/tag/phase4-gate"
+VARIETY_LINE = "Variety (this program): https://github.com/Shootquinn/variety/tree/phase4-gate"
+VARIETY_TREE = re.compile(r"/tree/phase\d+-gate$")
+ASSET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(tar\.gz|tar\.xz|tar\.bz2|zip)$")
+RELEASE_ASSETS = re.compile(r"release assets?: ([^;]+)$")
+LIBICONV_NAME = re.compile(r"libiconv-\d+(\.\d+)+\.tar\.gz")
+MARKER = re.compile(r"\[Q-\d+[a-z]?\]")
+PLANTED = "[Q-%d]" % 30
+
+
+def _asset_names(source):
+    """The names after `release asset:` or `release assets:` at the end of a source field."""
+    m = RELEASE_ASSETS.search(source)
+    return [] if m is None else [n.strip() for n in m.group(1).split(", ")]
+
+
+def _source_problem(row):
+    """None when a GPL or LGPL map row's source field meets the source rule, else a reason.
+    The Variety row names the fork tree at a `phase<n>-gate` tag and no release asset; every
+    other row names a URL with a tag or commit in its path and one or more release assets."""
+    urls = [u.rstrip(";,") for u in SOURCE_REF.findall(row["source"])]
+    names = _asset_names(row["source"])
+    if row["component"].startswith("Variety"):
+        if not any(VARIETY_TREE.search(u) for u in urls):
+            return "no phase gate tree URL"
+        return "names a release asset" if names else None
+    if not any(TAG_OR_COMMIT.search(u) for u in urls):
+        return "no tag or commit"
+    if not names:
+        return "no release asset"
+    bad = [n for n in names if not ASSET_NAME.match(n)]
+    return "asset name %s" % bad if bad else None
+
+
+def _written_problems(text):
+    """Reasons the written notices file breaks the source-section rules; [] when none."""
+    problems = []
+    marker = MARKER.search(text)
+    if marker:
+        problems.append("holds %s" % marker.group(0))
+    if "written offer" in text.lower():
+        problems.append("holds a written offer")
+    if "=== Source offer ===" in text:
+        problems.append("holds a Source offer section")
+    if "=== Source code ===" not in text:
+        problems.append("no Source code section")
+    return problems
+
+
 def test_ntc01_source_offer(rig):
-    """[source_offer] each GPL or LGPL row of the real map has a source URL with a tag or a
-    7-to-40-hex commit in the URL path (S8 T-5; known-bad in the node: the LGPL text URL
-    `https://www.gnu.org/licenses/lgpl-3.0.txt` has no tag); the written section lists each GPL
-    row's source and holds `[Q-30]`. REBIND S14 (FC9-6, FC9-11; P-S15-2): with the real lxml
-    row added to the fixture map, the section lists that row, holds a versioned libiconv
-    `.tar.gz` URL and holds no "exact tag or commit"."""
+    """[source_offer] each GPL or LGPL row of the real map meets the source rule (the Variety
+    row: the fork tree at a `phase<n>-gate` tag, no release asset; every other row: a tag or
+    commit in the URL path and release asset names of archive form). With the real Variety
+    and lxml rows added to the fixture map, the written file holds no former marker, no
+    written offer and no `Source offer` section; its `Source code` section opens with
+    `SOURCE_TEXT` and the release URL, lists the lxml row with a versioned libiconv archive,
+    lists each fixture row exactly when its license holds `GPL`, and ends with the Variety
+    line. Known-bads in the node: the tag regex refuses `tree/phase4-gate`; that URL passes
+    only for the Variety row; a row with no release asset fails; a planted marker fails."""
     nm, p, run = rig
-    bad = [(r["component"], r["source"]) for r in nm.read_map(REAL_MAP) if "GPL" in r["license"]
-           and not _has_tag(r["source"])]
-    assert bad == [], bad
-    assert not _has_tag("https://www.gnu.org/licenses/lgpl-3.0.txt")
-    assert _has_tag("https://github.com/Exiv2/exiv2/tree/v0.28.9")
-    # S14 REBIND (FC9-6, FC9-11; P-S15-2): the real lxml row joins the fixture map
-    lxml = next(r for r in nm.read_map(REAL_MAP) if r["component"].startswith("lxml"))
+    problems = []
+    real = nm.read_map(REAL_MAP)
+    problems += ["map %s: %s: %s" % (r["component"], _source_problem(r), r["source"])
+                 for r in real if "GPL" in r["license"] and _source_problem(r)]
+    # known-bads of the rule
+    assert not _has_tag("https://github.com/Shootquinn/variety/tree/phase4-gate")
+    gate = "https://github.com/Shootquinn/variety/tree/phase4-gate"
+    assert _source_problem({"component": "Variety (this program)", "source": gate}) is None
+    assert _source_problem({"component": "Other 1.0",
+                            "source": gate + "; release asset: other-1.0.tar.gz"})
+    assert _source_problem({"component": "exiv2 0.28.9",
+                            "source": "https://github.com/Exiv2/exiv2/tree/v0.28.9"}) \
+        == "no release asset"
+    assert _source_problem({"component": "exiv2 0.28.9",
+                            "source": "https://github.com/Exiv2/exiv2/tree/v0.28.9; "
+                                      "release asset: exiv2-0.28.9-Source.tar.gz"}) is None
+    variety = next(r for r in real if r["component"].startswith("Variety"))
+    lxml = next(r for r in real if r["component"].startswith("lxml"))
+    certifi = next(r for r in real if r["component"].startswith("certifi"))
     with open(p["map"], "a", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerow(["_internal/lxml/*", lxml["component"], lxml["license"],
-                                "notices/psf.txt", lxml["source"]])
+        writer = csv.writer(f)
+        writer.writerow(["_internal/lxml/*", lxml["component"], lxml["license"],
+                         "notices/psf.txt", lxml["source"]])
+        writer.writerow(["_internal/certifi/*", certifi["component"], certifi["license"],
+                         "notices/psf.txt", certifi["source"]])
+        writer.writerow(["_internal/variety/*", variety["component"], variety["license"],
+                         "notices/psf.txt", variety["source"]])
     rc, out = run()
     assert rc == 0, out
-    offer = _sections(p["out"].read_text(encoding="utf-8")).get("Source offer")
-    assert offer is not None, "no Source offer section"
-    assert "[Q-30]" in offer
-    assert "exact tag or commit" not in offer, offer
-    assert "%s: %s" % (lxml["component"], lxml["source"]) in offer
-    assert LIBICONV_URL.search(offer), offer
-    for row in FIX_ROWS:
-        line = "%s: %s" % (row[1], row[4])
-        assert (line in offer) == ("GPL" in row[2]), line
+    text = p["out"].read_text(encoding="utf-8")
+    problems += _written_problems(text)
+    assert _written_problems(text + "\n" + PLANTED + "\n")
+    section = _sections(text).get("Source code")
+    if section is not None:
+        head = "%s\n\nSource archives: %s\n\n" % (getattr(nm, "SOURCE_TEXT", None), RELEASE_URL)
+        if getattr(nm, "SOURCE_TEXT", None) != SOURCE_TEXT:
+            problems.append("SOURCE_TEXT differs from the notices wording")
+        if not section.lstrip("\n").startswith(head):
+            problems.append("section does not open with SOURCE_TEXT and the release URL")
+        if "%s: %s" % (lxml["component"], lxml["source"]) not in section:
+            problems.append("no lxml line")
+        if not LIBICONV_NAME.search(section):
+            problems.append("no versioned libiconv archive")
+        if "%s: %s" % (certifi["component"], certifi["source"]) not in section:
+            problems.append("no MPL-2.0 certifi line")
+        for row in FIX_ROWS:
+            line = "%s: %s" % (row[1], row[4])
+            if (line in section) != ("GPL" in row[2]):
+                problems.append("fixture line: %s" % line)
+        lines = [ln for ln in section.splitlines() if ln.strip()]
+        if not lines or lines[-1] != VARIETY_LINE:
+            problems.append("last line is not the Variety line: %r" % (lines[-1:],))
+    assert problems == [], "\n".join(problems)
 
 
 def test_ntc01_row_conflict(rig):

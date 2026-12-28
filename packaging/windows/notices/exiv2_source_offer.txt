@@ -8,5 +8,5 @@ Corresponding source:
 - pyexiv2 2.16.1, exiv2api.cpp and its build files: https://github.com/LeoHsiao1/pyexiv2/tree/v2.16.1
 - exiv2 0.28.9: https://github.com/Exiv2/exiv2/tree/v0.28.9
 
-The written offer in the "Source offer" section at the end of this file covers these
-components. [Q-30]
+The "Source code" section at the end of this file names the source archive of each of
+these components and where to copy it.

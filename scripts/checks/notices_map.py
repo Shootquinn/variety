@@ -20,9 +20,10 @@ Usage: notices_map.py --list FILE --map CSV --bundle DIR --out FILE
   share a component share its section), opened by `=== <component> ===`, then the license
   expression, the binaries mapped to it, and the text of each notice file. A notice file
   already written in an earlier section is named there by reference. The section of each
-  component that starts with `Qt` holds `FC27_STATEMENT`. Last, `=== Source offer ===`: one
-  line `<component>: <source>` per component whose license expression holds `GPL` (LGPL
-  included), the written-offer paragraph `OFFER` and the marker `[Q-30]` until Quinn answers.
+  component that starts with `Qt` holds `FC27_STATEMENT`. Last, `=== Source code ===`:
+  `SOURCE_TEXT`, the line `Source archives: <RELEASE_URL>`, then one line
+  `<component>: <source>` per component whose license expression holds `GPL` (LGPL
+  included) or `MPL`, in map order.
 """
 
 import argparse
@@ -40,15 +41,17 @@ FC27_STATEMENT = (
     "PySide6_Essentials 6.12.1, loaded at run time. You may replace them with a compatible "
     "version you build or obtain yourself, under the terms of the GNU Lesser General Public "
     "License version 3.")
-OFFER = (
-    "Written offer [Q-30]: for three years from the date you received this program, the "
-    "distributor named at the gate will give any third party, for a charge no more than the "
-    "cost of physically performing source distribution, a complete machine-readable copy of "
-    "the corresponding source code of each GPL and LGPL component listed above, at the version "
-    "listed, on a medium customarily used for software interchange. The source locations "
-    "above name the exact version: a tag, a commit or a versioned release archive. [Q-30]: "
-    "the wording and the party this offer names "
-    "wait on Quinn's answer at the Step 9 gate.")
+SOURCE_TEXT = (
+    "Each component above that is licensed under the GNU General Public License (GPL) or the "
+    "GNU Lesser General Public License (LGPL) is offered with its Corresponding Source. The "
+    "Corresponding Source of each one is available for copying at no charge from the locations "
+    "below, for as long as this release is offered. Each file named as a \"release asset\" is "
+    "attached to the GitHub release that offers this installer, at the \"Source archives\" "
+    "address. The ImageMagick line also names the source archives of its delegate libraries "
+    "under the LGPL and the Mozilla Public License 1.1. The certifi and httplib2 certificate "
+    "lines name where to obtain the source of the components under the Mozilla Public License "
+    "2.0.")
+RELEASE_URL = "https://github.com/Shootquinn/variety/releases/tag/phase4-gate"
 
 
 def read_map(path):
@@ -155,12 +158,14 @@ def render(rows, mapping, bundle, mapdir):
             out.append(_resolve(entry, bundle, mapdir).read_text(encoding="utf-8",
                                                                  errors="replace").rstrip())
         out.append("")
-    out.append("=== Source offer ===")
-    for comp, row in _components(rows):
-        if "GPL" in row["license"]:
-            out.append("%s: %s" % (comp, row["source"]))
+    out.append("=== Source code ===")
+    out.append(SOURCE_TEXT)
     out.append("")
-    out.append(OFFER)
+    out.append("Source archives: %s" % RELEASE_URL)
+    out.append("")
+    for comp, row in _components(rows):
+        if "GPL" in row["license"] or "MPL" in row["license"]:
+            out.append("%s: %s" % (comp, row["source"]))
     out.append("")
     return "\n".join(out)
 
