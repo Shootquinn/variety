@@ -1,20 +1,20 @@
-"""The General page of Preferences (TP-7.2b, `[7.2b1]`..`[7.2b3]`;
+"""The General page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` the time units; upstream
 `variety/PreferencesVarietyDialog.py:133-140` load, `:956-968` apply, `:1155-1168` autostart
 and the interval's sensitivity, `:402-472` the add menu, `:474-508` the remove menu).
 
 `build(dialog, page)` fills the `Page` `general_tab_box`; the controls under each heading sit
-in a `page.indented()` column (review S16 FIX-91):
+in a `page.indented()` column:
 - `label4`, the heading; `autostart`;
-- the text size controls ([Q-20], no Glade origin; the ids of `ADDED_IDS`, one waiver row
+- the text size controls (no Glade origin; the ids of `ADDED_IDS`, one waiver row
   each): `text_size_system`, `text_size_label` (buddy: the slider), `text_size_percent` (100
   to 225, single step 5, page step 25) and `text_size_value`. A user move of the slider shows
   the percent and posts the apply; a change of the box shows the system percent or the user's
   (`bindings.show_text_size`);
 - `change_enabled`, `change_interval_text` and `change_interval_time_unit` (`UNITS`: the item
   data is the unit in seconds), `change_on_start`;
-- `internet_enabled` (the GtkSwitch is a check box, A7) with the upstream tooltip. Glade's
-  `label1` is not built: the check box carries its text (waiver row `label1`; FIX-92);
+- `internet_enabled` (the GtkSwitch is a check box) with the upstream tooltip. Glade's
+  `label1` is not built: the check box carries its text (waiver row `label1`);
 - `label_images` (buddy: the table); `sources_scrolled_window`, which holds `sources`, a
   `sources.SourcesTable`, and takes the page's spare height; `dialog.sources`, the
   `sources.Sources` part of that id; `buttonbox` with `add_button`, `open_folder`,
@@ -29,8 +29,8 @@ in a `page.indented()` column (review S16 FIX-91):
   row is an image) follow the selection;
 - `label6`, `label7` and `favorites_folder_chooser`, a `FolderButton` under a `FolderChooser`,
   the part of that id, then `error_favorites`, the chooser's `error` label: "No write
-  permissions" after a pick of a folder that cannot be written (upstream `:1207-1212`;
-  FIX-90). The label takes the palette's text color, as `error` of the add dialogs does
+  permissions" after a pick of a folder that cannot be written (upstream `:1207-1212`).
+  The label takes the palette's text color, as `error` of the add dialogs does
   (Glade gives it a red foreground, `.ui:692`).
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the controls in Tab order.

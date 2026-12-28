@@ -1,4 +1,4 @@
-"""Blocking calls of the Qt shell (TP-7.1a; TP-7.1d DL-09; phase 3 plan harness rule 16).
+"""Blocking calls of the Qt shell (DL-09).
 
 Production reaches every call that spins a nested event loop through this module, by the
 module name read at the call (`_blocking.get_existing_directory(...)`; never `from
@@ -18,7 +18,7 @@ timer. This is the only module under `variety/qt/` that calls `QFileDialog.get*`
 - `get_font(initial, parent, title) -> QFont or None`: the system's font dialog; None when
   the user cancels.
 Each getter takes the opening window as `parent`. The five open native dialogs, whose modal
-loop `QCoreApplication.quit()` does not end (declared difference ND-1); no test opens one.
+loop `QCoreApplication.quit()` does not end; no test opens one.
 """
 
 from PySide6.QtWidgets import QColorDialog, QFileDialog, QFontDialog

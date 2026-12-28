@@ -1,4 +1,4 @@
-"""The Wallpaper page of Preferences (TP-7.2a, `[7.2a2]`; `.ui:735-960`; review S14 FIX-69).
+"""The Wallpaper page of Preferences (`.ui:735-960`).
 
 `build(dialog, page)` fills the `Page` `effects_box`: `wallpaper_auto_rotate`;
 `wallpaper_display_mode` with its label as buddy, `wallpaper_mode_description` (the

@@ -1,19 +1,18 @@
-"""`Shell`: the one owner of the engine-bound Qt parts (TP-7.1a QSH-01..QSH-03, QSH-06, QAL-01;
-QO-1; W2-SE1 F-1, F-2, F-4).
+"""`Shell`: the one owner of the engine-bound Qt parts (QSH-01..QSH-03, QSH-06, QAL-01).
 
 `Shell(facade, ui_port, platform, scheduler, app)` is built on the GUI thread after the port,
 once, by `variety.qt.app.run_loop`. It builds and holds `tray_icon` (a hidden
 `QSystemTrayIcon`), `watcher` (the
 `ClipboardWatcher` on `app.clipboard()`) and `tray` (`Tray(facade, platform, scheduler,
 tray_icon, self)`), then sets `ui_port.shell` to itself. Each part takes its collaborators by
-constructor; a part holds no port and reaches another part through the `Shell` (S6r, F-1).
+constructor; a part holds no port and reaches another part through the `Shell`.
 `alerts` holds every alert box still open. `close()` closes the parts in reverse order: the
 alert boxes (each closed and destroyed), the tray (`Tray.close()`: its pending handles
 cancelled, the icon hidden), the watcher; a second call does nothing. After `close()` no
-scheduler handle that a part posted is pending (S8 FIX-1).
+scheduler handle that a part posted is pending.
 
 `QtUIPort` forwards its 15 members here, each on the GUI thread:
-- `notify(title, message, icon, important)` (TP-7.1b): `tray.hold_visible(NOTIFY_MS +
+- `notify(title, message, icon, important)`: `tray.hold_visible(NOTIFY_MS +
   HIDE_MARGIN_MS)`, then `tray_icon.showMessage(title, message, Information, NOTIFY_MS)`,
   `Warning` with `important` (upstream urgency LOW / NORMAL, `VarietyWindow.py:1681-1696`);
   the `icon` argument is not used (the balloon shows the tray's icon).
@@ -21,7 +20,7 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   at Qt `v6.12.1`) and the Windows plugin installs no icon without an image
   (`qwindowssystemtrayicon.cpp:266-267`), so the hold comes first: with the `icon` option
   "None" the `Tray` shows the bundled Light icon for the window and hides it after
-  (mechanism (i); declared difference NT-1). This is the one `showMessage` call site (NT-06).
+  (mechanism (i); a difference from upstream). This is the one `showMessage` call site (NT-06).
   Before the first `refresh_tray` the notification joins `pending`, a list of `(title,
   message, important)` of at most `PENDING_MAX` entries; a later arrival drops the oldest
   entry and logs its title at INFO (mechanism (iii)). When `tray_available()` is False it
@@ -30,63 +29,63 @@ scheduler handle that a part posted is pending (S8 FIX-1).
   call (the seam the notification rows replace).
 - `refresh_tray(state)`: `tray.refresh(state)`; the first one then shows the pending
   notifications in post order.
-- `alert(title, message, important=False)`: non-blocking (alert form, ruled S1). One
+- `alert(title, message, important=False)`: non-blocking. One
   `QMessageBox` with OK, icon `Warning` when `important`, else `Information` (upstream
   `VarietyWindow.py:2068`, `:2446`), kept in `alerts` until it emits `finished`, then
-  destroyed with `deleteLater()` (S6 FIX-1: a closed box stayed in
+  destroyed with `deleteLater()` (without it a closed box stays in
   `QApplication.allWidgets()`, 5 widgets an alert), shown with `open()`. The scheduler
-  queue is never held by an alert. Declared difference AL-1: in `edit_prefs_file` the editor
+  queue is never held by an alert. Difference from upstream: in `edit_prefs_file` the editor
   starts while the notice is still on screen.
 - `quit()`: logs each pending notification's title at INFO, then ends the application's
   event loop.
-- `show_welcome()` (TP-7.1d; upstream `VarietyWindow.py:2414-2424`): the Welcome dialog,
+- `show_welcome()` (upstream `VarietyWindow.py:2414-2424`): the Welcome dialog,
   modal through `run_modal(dialog, hold_queue=True)`, destroyed after; returns None.
 - `ask_privacy()` (`VarietyWindow.py:2426-2443`): the Privacy Notice dialog the same way;
   returns the `internet_enabled` state when the dialog was accepted. `reject_button`, the
   window's close button and code 0 (the application quit with the dialog open) raise
   `PrivacyRejected`, which passes through `engine.start` to the host's start handler: the
   process exits 1 and `.firstrun` is not written (upstream `sys.exit(1)`, `:2433-2435`).
-- `show_preferences(page=None, focus_current=False)` (TP-7.2a PSP-01; upstream
+- `show_preferences(page=None, focus_current=False)` (PSP-01; upstream
   `VarietyWindow.py:229-243` at `07dab4c`): the Preferences dialog through
   `_open_once("preferences", ...)`, non-modal. A request while the dialog is hidden calls
   its `reload()` first; a request while it is visible raises it with its controls as they
-  are. `page` selects that notebook page. `focus_current` (`[7.2b2]`; upstream
+  are. `page` selects that notebook page. `focus_current` (upstream
   `VarietyWindow.py:2019-2027` at `07dab4c`): with `facade.get_source()` None, one
   `facade.show_notification("Current wallpaper is not in the image sources")` and no
   dialog; else the dialog's `focus_source(source)` after the show.
-- `preferences(create=True)` (review S14 FIX-65; W2-SE2 F-1): the Preferences dialog, the
+- `preferences(create=True)`: the Preferences dialog, the
   `preferences` window of `_windows`. The first call builds it unshown, linked to
   `open_url`; this is the one call of `PreferencesDialog(` (QB-02), and the test builder and
   `capture_screens.py` take the dialog here. With `create=False` and no dialog: None.
 - `server_status_changed()`: the open Preferences dialog shows the status message again
   (`update_status()`); with no dialog nothing is done.
-- `add_sources(source_type, locations) -> int` (`[7.2b2]`): the Preferences dialog's
+- `add_sources(source_type, locations) -> int`: the Preferences dialog's
   `add_sources`, the dialog built unshown when there is none.
-- `options_changed()` (`[7.2b1]`, OC-01): the Preferences dialog, when one is built, shows
+- `options_changed()` (OC-01): the Preferences dialog, when one is built, shows
   the engine's `change_enabled` (`PreferencesDialog.options_changed`); no apply is posted.
 - `thumbs_toggle(kind)`, `thumbs_showing(kind)`, `thumbs_add`, `thumbs_remove`,
-  `thumbs_mark_active`, `thumbs_repaint` (TP-8.3 `[8.3a3]`): one thumbnail window,
+  `thumbs_mark_active`, `thumbs_repaint`: one thumbnail window,
   `_windows["thumbs"]`, built here with the Shell's scheduler (the carrier's owner). A show
   destroys the window before it; a toggle ends with `facade.update_indicator`; a mark set
   with no window applies at the next show. A dropped window is stopped and hidden at once
-  and deleted from a posted call. From `[8.3b1]`: a left click on a row calls
+  and deleted from a posted call. A left click on a row calls
   `facade.move_to_history_position(row)` for the history kind, else
   `facade.set_wallpaper(file)`; the window's close is `thumbs_hide(force=True)`.
   `thumbs_hide(force=False)` leaves a pinned window (Preferences close).
   `thumbs_preview(rows, first=None)` shows the images of those sources table rows as kind
   None, unpinned, after a forced hide (upstream `PreferencesVarietyDialog.py:841-887`).
   `show_preferences(file=)` focuses the source of that file, and the preview shows the
-  file first (upstream `focus_in_preferences(widget, file)`). From `[8.3b2]`: the
+  file first (upstream `focus_in_preferences(widget, file)`). The
   window's context menu is `variety.qt.thumbs.menu.build_menu(window, shell, file)`;
   `thumbs_set_option(field, value)` writes one `ui.conf` value and repaints.
 - `close()` calls `shutdown()`, `hide()` and `deleteLater()` on each window of `_windows`
-  (SD-1): a load is stopped before its window is deleted.
+  a load is stopped before its window is deleted.
 
-Capabilities (review S17r-8; W2-SE1 F-4; QB-06). `caps` is `platform.capabilities()`, read
+Capabilities (QB-06). `caps` is `platform.capabilities()`, read
 once in `__init__` before the tray is built. `Shell.__init__` is the one caller of
 `capabilities()` under `variety/qt/**`; a part reads `shell.caps`.
 
-Pool owner (TP-8.3 `[8.3] fix`; review S17r; W2-SE1 F-1). `pool` is the one `QThreadPool` of
+Pool owner. `pool` is the one `QThreadPool` of
 `variety/qt/**` (QB-02), built here as a child of the application with
 `setMaxThreadCount(THUMBS_THREADS)` and passed by constructor to each `ThumbsWindow` and its
 `Loader`. `_thumbs_drop` stops a window's loader and returns; it waits for no job.
@@ -104,12 +103,12 @@ released the instance lock. The release of the `Shell` object runs no pool destr
 job that ends after the deadline posts to a stopped scheduler (`Loader.post` swallows
 `SchedulerStopped`) or to a stopped loader (`Loader._deliver` drops it).
 
-Members the tray entries call (S6r, F-1): `show_preferences(page=None, focus_current=False)`
+Members the tray entries call: `show_preferences(page=None, focus_current=False)`
 (`page` a notebook page id, `"quotes_box"` or `"donate_box"`; `focus_current` for "Where is it
 from?", upstream `VarietyWindow.py:342-345`), `show_about()`, `thumbs_toggle(kind)` and
-`thumbs_showing(kind)` (False until 8.3).
+`thumbs_showing(kind)`.
 
-Window route (TP-7.1d; ruled S6r; W2-SE1 F-3, F-4). `_windows` maps a name to its top-level
+Window route. `_windows` maps a name to its top-level
 window. `_open_once(name, factory)` builds the window at the first request and shows,
 raises and activates it at every request (upstream `VarietyWindow.py:185-200`).
 `show_about()` is `_open_once("about", ...)`, non-modal. A top-level window class is
@@ -120,15 +119,15 @@ constructed in this module only (QB-02) and has no parent. Every dialog's
 nothing is applied or written and no engine member is called. The pending apply and the
 load guard of the Preferences dialog are canceled first (`Binder.close()`).
 
-`run_modal(dialog, *, hold_queue=False)` is the one caller of `_blocking.run_modal` (S6r, F-4;
-QSH-06). A modal `exec` inside a scheduler callback holds every posted callback until the
-dialog closes, so inside one (`scheduler.in_callback()` True) it raises `RuntimeError` before
-the dialog shows, unless `hold_queue=True` (the two first-run dialogs, which run inside
+`run_modal(dialog, *, hold_queue=False)` is the one caller of `_blocking.run_modal` (QSH-06).
+A modal `exec` inside a scheduler callback holds every posted callback until the dialog closes,
+so inside one (`scheduler.in_callback()` True) it raises `RuntimeError` before the dialog shows,
+unless `hold_queue=True` (the two first-run dialogs, which run inside
 `engine.start`). A scheduler with no `in_callback` is read as not in a callback. It returns
 the dialog's code; 0 is the dismiss path for every caller.
 
-Text size (TP-7.1e TS-01..TS-04; [Q-20]; seam ruling TS-1). Qt 6.12.1 does not apply the
-Windows "Text size" setting (probe 7f), so the `Shell` sets the application font. It records
+Text size (TS-01..TS-04). Qt 6.12.1 does not apply the
+Windows "Text size" setting, so the `Shell` sets the application font. It records
 the base font (`QApplication.font()`) once at construction. `text_factor()` is the one copy
 of the rule: `facade.options` None, or its `text_size_system` True → `platform.text_scale()`;
 else `text_size_percent / 100`; the two are never multiplied. `apply_text_size()` calls
@@ -136,13 +135,13 @@ else `text_size_percent / 100`; the two are never multiplied. `apply_text_size()
 differs from the one last applied; this is the one application `setFont` site (QB-05). It
 runs at the end of `__init__`, on a poll every `TEXT_SIZE_POLL_MS` through
 `scheduler.call_later` (one handle pending at a time; no Qt signal names a text-size change)
-and on a direct call (`bindings.save`, 7.2b). A read that raises logs one WARNING, leaves the
+and on a direct call (`bindings.save`). A read that raises logs one WARNING, leaves the
 font and posts the next poll. An open window follows inside its layout; the `Shell` resizes
-none (probe 7j). `close()` cancels the poll and sets the base font again (W2-SE1 F-12: the
+none. `close()` cancels the poll and sets the base font again (the
 application font is process state).
 
-One writer (S6r, W2-SE1 F-6): the `Tray` owns the tray icon's image and visibility. `Shell`
-calls `show()`, `setIcon` and `hide()` nowhere (S8 FIX-1: `close()` calls `Tray.close()`).
+One writer: the `Tray` owns the tray icon's image and visibility. `Shell`
+calls `show()`, `setIcon` and `hide()` nowhere (`close()` calls `Tray.close()`).
 """
 
 import functools
@@ -361,7 +360,7 @@ class Shell:
             self.alerts.remove(box)
             box.deleteLater()
 
-    # ---- the thumbnail window (TP-8.3) --------------------------------------------------------
+    # ---- the thumbnail window --------------------------------------------------------------
 
     def thumbs_mark_active(self, file, position=None):
         self._thumbs_mark = (file, position)

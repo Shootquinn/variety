@@ -1,51 +1,51 @@
-"""The tray: icon and menu of the Qt shell (TP-6.4a TM-01..TM-06; DR-9; upstream
+"""The tray: icon and menu of the Qt shell (TM-01..TM-06; upstream
 `variety/indicator.py` `create_menu` `:59-312`, `left_click_event` `:323-331`, `set_icon`
 `:369-407`; `VarietyWindow.py` at `07dab4c`: `update_favorites_menuitems` `:695-722`,
 `update_indicator` `:724-919`, `update_indicator_icon` `:2570-2586`).
 
-`Tray(facade, platform, scheduler, icon, shell)` (S16r F-1; S6r, W2-SE1 F-1, N-4) is built on
+`Tray(facade, platform, scheduler, icon, shell)` is built on
 the GUI thread by `variety.qt.shell.Shell`, which hands it the tray icon (`Tray.icon`) and
 itself (`Tray.shell`); the tray holds no port. It sets `Tray.menu` as the icon's context menu;
 `Shell.refresh_tray(state)` calls `Tray.refresh(state)`. `Tray.actions`
 maps each `tests/qt/indicator_menu_spec.json` `id` (the upstream `Indicator` attribute) to its
 `QAction`; a submenu id maps to the `QAction` of the submenu. Labels are the upstream `_()`
 strings with the GTK `_` mnemonic written as Qt `&`. The slideshow entries exist when
-`shell.caps.slideshow` (upstream `indicator.py:283`; review S17r-8).
+`shell.caps.slideshow` (upstream `indicator.py:283`).
 
 Actions call `EngineFacade` members on `facade`, `manual=True` where upstream passed a widget.
 UI-side handlers: Copy to Clipboard → `clipboard.copy_quote`; History, Wallpaper Selector,
-Recent Downloads → `shell.thumbs_toggle(kind)` (windows at 8.3; the check mark follows
-`shell.thumbs_showing(kind)`, False until then); Preferences → `shell.show_preferences()`,
+Recent Downloads → `shell.thumbs_toggle(kind)` (the check mark follows
+`shell.thumbs_showing(kind)`); Preferences → `shell.show_preferences()`,
 Quote Preferences → `shell.show_preferences(page="quotes_box")`, Where is it from? →
 `shell.show_preferences(focus_current=True)`, Donate →
 `shell.show_preferences(page="donate_box")` and `platform.open_url(DONATE_URL)` (upstream
-`VarietyWindow.py:342-345`; pages at 7.2); About → `shell.show_about()` (dialog at 7.1d).
+`VarietyWindow.py:342-345`); About → `shell.show_about()`.
 
 `refresh(state)` is the UI half of `update_indicator` and `update_indicator_icon`: one pass over
 the `TrayState`. `icon` None hides the tray icon; "Light", "Dark", "1".."4" pick the bundled
-`variety-indicator*.svg` (TI-1: 48 x 48 at a 48 px request, where the PNG of each name gives
-22 x 22; probe 7b); a readable image path is used as the icon, loaded as given. After an
+`variety-indicator*.svg` (48 x 48 at a 48 px request, where the PNG of each name gives
+22 x 22); a readable image path is used as the icon, loaded as given. After an
 automatic change
 Trash, Copy and Move stay disabled for `REENABLE_MS` (upstream 2 s, `:906-914`), then take the
 values of the latest state; the delay is one `scheduler.call_later` handle, cancelled by the
 next refresh (no `QTimer` here, QB-02). The EXIF rating submenu is one `QMenu` (`Tray.rating_menu`),
 cleared and refilled on each refresh with `deleteable`; without it the entry has no menu.
 
-One writer (TP-7.1b; S6r, W2-SE1 F-6): the `Tray` owns the icon's image and visibility while
+One writer: the `Tray` owns the icon's image and visibility while
 the `Shell` lives. `hold_visible(ms)` is the notification's entry (mechanism (i)): it sets the
 bundled Light icon when the tray icon has none, calls `show()` and posts one
 `scheduler.call_later(ms, <release>)`; a hold that is pending is cancelled first, so the
 window restarts. The release calls `hide()` when the user's choice is still None. While a
 hold is pending `_set_icon(None)` records the choice and does not hide (a `NIM_DELETE`
 inside the window, `qwindowssystemtrayicon.cpp:160-165`, `:284-293` at Qt `v6.12.1`); a
-refresh that turns the icon on cancels the pending release. Declared difference NT-1: with
+refresh that turns the icon on cancels the pending release. Difference from upstream: with
 `icon` "None" the tray icon and its menu are in the notification area for the window.
-`close()` (S8 FIX-1) cancels the two handles the tray can hold pending, the hold release and
+`close()` cancels the two handles the tray can hold pending, the hold release and
 the 2 s re-enable, and hides the icon: after `Shell.close()` no handle that a part posted is
 pending.
 
 Left click (`activated`, reason `Trigger`) opens the menu at the cursor. Qt delivers no wheel
-events to a tray icon on Windows (S14 SC-1, `qwindowssystemtrayicon.cpp:370-423` at Qt
+events to a tray icon on Windows (`qwindowssystemtrayicon.cpp:370-423` at Qt
 `v6.12.1`): the scroll tip is built and hidden (`tests/qt/glade_waivers.csv`).
 """
 
@@ -200,7 +200,7 @@ class Tray:
         im.addSeparator()
         tip = add(im, "scroll_tip", _("Tip: Scroll wheel over icon\nfor Next and Previous"))
         tip.setEnabled(False)
-        tip.setVisible(False)  # S14 SC-1: no wheel events on a Windows tray icon
+        tip.setVisible(False)  # no wheel events on a Windows tray icon
         im.addSeparator()
         add(im, "pause_resume", _("Pause on current"), lambda: e.on_pause_resume())
         im.addSeparator()
@@ -211,7 +211,7 @@ class Tray:
         add(im, "google_image", _("Google Image Search"), lambda: e.google_image_search())
         im.addSeparator()
         add(im, "rating", _("Set EXIF Rating"))
-        self.rating_menu = QMenu(im)  # one menu, refilled per refresh (S16 FIX-1)
+        self.rating_menu = QMenu(im)  # one menu, refilled per refresh
 
         qm = QMenu(_("_Quote").replace("_", "&"), m)
         self.quotes_menu = qm

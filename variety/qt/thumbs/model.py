@@ -1,4 +1,4 @@
-"""`ThumbsModel`: the rows of the thumbnail strip (TP-8.3 `[8.3a2]`; upstream
+"""`ThumbsModel`: the rows of the thumbnail strip (upstream
 `variety/ThumbsWindow.py:181-269`, `:306-369`; `variety/ThumbsManager.py:334-341`).
 
 One row a file. A row holds its file, a `QPixmap` (null until the row's delivery) and its
@@ -99,7 +99,7 @@ class ThumbsModel(QAbstractListModel):
         pixmap = QPixmap.fromImage(image)
         extent = pixmap.width() if self.horizontal else pixmap.height()
         # `floor`: the row's device extent is at most the pixmap's, so no device pixel of
-        # the row is left to the view's `Base` (review S19 F8-55: 571 px at 1.5 rounded to
+        # the row is left to the view's `Base` (571 px at 1.5 rounded to
         # 381, a row of 571.5 device pixels)
         size = int(math.floor(extent / pixmap.devicePixelRatio()))
         for number, row in enumerate(self._rows):

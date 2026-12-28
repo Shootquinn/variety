@@ -1,42 +1,38 @@
-"""The Preferences dialog (TP-7.2a, `[7.2a2]`: the shell and the Wallpaper page; upstream
-`variety/PreferencesVarietyDialog.py` and `variety/data/ui/PreferencesVarietyDialog.ui`).
+"""The Preferences dialog (upstream `variety/PreferencesVarietyDialog.py` and
+`variety/data/ui/PreferencesVarietyDialog.ui`).
 
 `PreferencesDialog(shell, parent=None)` is a `BaseDialog("preferences_variety_dialog", title,
 scroll=False)`; the title is "Variety Preferences", with " (Profile: <name>)" on a profile
 that is not the default one (upstream `:87-90`). `Shell.preferences()` constructs it, and no
-other code does (QB-02; review S14 FIX-65).
-- `caps`: `shell.caps`, the value `Shell.__init__` read once (FIX-68; review S17r-8).
+other code does (QB-02).
+- `caps`: `shell.caps`, the value `Shell.__init__` read once.
 - `notebook`: a `QTabWidget` with the pages of `PAGES` in upstream order; the Slideshow page
   is built only with `caps.slideshow` (upstream `:84-85`). Each page is a `page.Page` (a
   `ScrollBody`) named by its page id: the notebook and the tab bar stay in view and a page
-  scrolls by itself (standard row Fit). The tab bar's two scroll buttons fill their
-  background with the window role (review S16 FIX-95). Close and `reject` empty the
-  favorites error label (FIX-90). The tab bar is the notebook's one Tab stop; a page is
-  a Tab stop only while it scrolls. A page module fills its page (FIX-69):
-  `wallpaper.build(dialog, page)`, `general.build(dialog, page)` for General
-  (`[7.2b1]`..`[7.2b3]`), `clock.build(dialog, page)` (`[7.3a]`) and
-  `quotes.build(dialog, page)` (`[7.3b]`), and `slideshow.build(dialog, page)`
-  (`[8.1b1]`) on a dialog that has the page, `downloading.build(dialog, page)`
-  (`[8.1b2]`), `filtering.build(dialog, page)` (`[8.2a1]`) and
-  `customize.build(dialog, page)` (`[8.2a2]`), and `static.build_tips`,
-  `static.build_changelog` and `static.build_donate` (`[8.2b]`): each of the 11 pages is
-  built.
+  scrolls by itself. The tab bar's two scroll buttons fill their background with the
+  window role. Close and `reject` empty the favorites error label. The tab bar is the
+  notebook's one Tab stop; a page is a Tab stop only while it scrolls. A page module fills
+  its page: `wallpaper.build(dialog, page)`, `general.build(dialog, page)`,
+  `clock.build(dialog, page)`, `quotes.build(dialog, page)`,
+  `slideshow.build(dialog, page)` on a dialog that has the page,
+  `downloading.build(dialog, page)`, `filtering.build(dialog, page)`,
+  `customize.build(dialog, page)`, and `static.build_tips`, `static.build_changelog` and
+  `static.build_donate`: each of the 11 pages is built.
 - `options_changed()`: the boxes of `ENGINE_SIDE` (`change_enabled`, `quotes_enabled`,
   `quotes_change_enabled`) show the values of `facade.options`; no apply is posted (OC-01).
 - `parts`: {id: part} of the parts the page modules made (`filters_grid`, `sources`,
   `favorites_folder_chooser`, `clock_font`, `clock_date_font`, `quotes_text_color`,
   `quotes_font`, `quotes_bg_color`, `quotes_sources_grid`). `find(id)` gives the part of
-  an id, else the widget named by it, else the menu entry named by it, else `KeyError`
-  (FIX-66).
-- `add_sources(type, locations) -> int` and `focus_source(source, image=None)` (`[7.2b2]`):
+  an id, else the widget named by it, else the menu entry named by it, else `KeyError`.
+- `add_sources(type, locations) -> int` and `focus_source(source, image=None)`:
   the `sources` part's `add` and, with the General page made current, its `focus`. Close,
   Escape and `save` cancel a pending thumbnail preview and call
-  `shell.thumbs_hide(force=False)` (`[8.3b1]`; upstream `:1205`).
+  `shell.thumbs_hide(force=False)` (upstream `:1205`).
 - `footer`: `status_message` (`.ui:4425`), then the box `dialog-action_area1` with `save`
   ("Close", `.ui:144`).
 - `binder`: the `bindings.Binder` of the dialog over `bindings.TABLE`.
 - `reload()` (upstream `reload`, `:124-373`): `binder.flush()` (a pending apply runs on the
-  controls as the user left them, FIX-70), the display modes of
+  controls as the user left them), the display modes of
   `facade.get_display_modes()` into `wallpaper_display_mode`, `binder.load()`, the mode
   description, `update_status()`. The constructor ends with it.
 - `update_status()` (upstream `:101-122`): the text of `facade.server_options
@@ -51,11 +47,10 @@ other code does (QB-02; review S14 FIX-65).
   (the GTK notebook shows every tab; Qt counts at most 200 px of the tab bar in the hint
   and scrolls the tabs). `minimumSizeHint()` stays small: on a narrower window the tab bar
   scrolls.
-- First show: the rule of `BaseDialog.setVisible` (review S14 FIX-75).
+- First show: the rule of `BaseDialog.setVisible`.
 
 A file that names a display mode no mode has: the combo box has no current item and an apply
-leaves the id in the file. Declared difference (review S14 FIX-59): upstream writes None
-(`:979`).
+leaves the id in the file. Upstream writes None (`:979`).
 """
 
 import logging
@@ -102,7 +97,7 @@ class PreferencesDialog(BaseDialog):
         self.shell = shell
         self.caps = shell.caps
         self.notebook = self.add(QTabWidget(self.body), "notebook")
-        # review S16 FIX-95: the two scroll buttons of the tab bar cover the tab under them
+        # the two scroll buttons of the tab bar cover the tab under them
         for button in self.notebook.tabBar().findChildren(QToolButton):
             button.setAutoFillBackground(True)
             button.setBackgroundRole(QPalette.ColorRole.Window)
@@ -175,8 +170,8 @@ class PreferencesDialog(BaseDialog):
         self.notebook.setCurrentWidget(page)
 
     def shutdown(self):
-        """No handle of the binder or of the sources preview stays posted (SD-1;
-        `Shell.close`)."""
+        """No handle of the binder or of the sources preview stays posted
+        (`Shell.close`)."""
         self.sources.cancel_preview()
         self.binder.close()
 

@@ -1,4 +1,4 @@
-"""Preferences bindings (TP-7.2a, `[7.2a1]`; upstream `variety/PreferencesVarietyDialog.py`:
+"""Preferences bindings (upstream `variety/PreferencesVarietyDialog.py`:
 `reload` `:124-373`, `apply` `:956-1153`, the apply timers `:938-954`, the time fields
 `:543-574`).
 
@@ -12,11 +12,11 @@ holds:
   `QComboBox` whose item data is the option value; with no current item the option keeps
   its value. `time`: `ids` is (a `QLineEdit`, a unit `QComboBox` whose item data is the
   unit in seconds); `minimum` is the least number of seconds written (upstream `read_time`).
-  `part` (review S14 FIX-66): `ids[0]` gives a part, an object that shows one option:
+  `part`: `ids[0]` gives a part, an object that shows one option:
   `load(value)` shows the option value, `save(current)` takes the value of the fresh read
   and returns the value to write, and the part calls its `on_change` (set by `connect()`)
   at a user change (`FolderChooser`, `FilterGrid`).
-  `custom` (FIX-67): `load(binder, options)` sets the widgets and `save(binder, options)`
+  `custom`: `load(binder, options)` sets the widgets and `save(binder, options)`
   writes the option (a row with `save` None writes none); `binder` gives `find`, `shell` and
   `state`, a dict the row's callables
   keep values in from one call to the next. An optional `after(binder, options)` runs once
@@ -29,40 +29,39 @@ holds:
 `SENSITIVITY` holds `(dependent id, controller ids, predicate)`: `predicate(values)` takes
 {controller id: its state} and returns the dependent's enabled state. The state of a check
 box is its checked state; a controller that is a part gives `state()` and calls its
-`on_state` (set by `connect()`) when that may have changed (review S14 FIX-81; the `sources`
-part, `sources.Sources`). `Binder.evaluate()` is the one function that sets the enabled state
+`on_state` (set by `connect()`) when that may have changed (the `sources` part,
+`sources.Sources`). `Binder.evaluate()` is the one function that sets the enabled state
 of a dependent, after every load and every change of a controller; a dependent with
 `dependents()` stands for the objects that call returns. No other module under
 `variety/qt/preferences/` calls `setEnabled`. `DONE_TABS` names the notebook pages whose
-controls are bound: the Wallpaper page (`effects_box`) at `[7.2a2]`, the General page
-(`general_tab_box`) at `[7.2b3]`. The `filters` row of Wallpaper is a `part` row on
+controls are bound. The `filters` row of Wallpaper is a `part` row on
 `filters_grid`: upstream sets the flag of each `options.filters` entry in place
 (`:1088-1089`).
 
-General page (TP-7.2b, `[7.2b1]`..`[7.2b3]`):
+General page:
 - `AUTOSTART_ROW` (source `platform`, no option): the load checks `autostart` with
   `platform.get_autostart(get_profile_path())` and keeps the value in `state`; the row has
   no `save`, and its `after` calls `platform.set_autostart(checked, get_profile_path())`
   only when the box differs from the value loaded or last set. Upstream calls
   `update_autostart()` after `options.write()` and `reload_config()`, and not at all
-  while the parent is not running (`:1132-1139`; review S16 FIX-89); it writes a
+  while the parent is not running (`:1132-1139`); it writes a
   `.desktop` file (`:1155-1164`).
 - `text_size_system` (`check`) and `TEXT_SIZE_ROW` (`custom`), the two `ADDED_OPTIONS`
-  ([Q-20]): the save writes `text_size_percent` only while the box is unchecked; the row's
-  `after` calls `shell.apply_text_size()`. `show_text_size(binder)` sets what the slider and
-  `text_size_value` show.
+  (the text size of the dialogs): the save writes `text_size_percent` only while the box
+  is unchecked; the row's `after` calls `shell.apply_text_size()`. `show_text_size(binder)`
+  sets what the slider and `text_size_value` show.
 - `change_enabled`, `change_interval` (`time`, `slow`), `change_on_start`,
   `internet_enabled`, `favorites_folder` (`part`, the `FolderChooser`).
-- `[7.2b2]`: `sources` (`part`, `sources.Sources`) and the five `SENSITIVITY` rows of the
+- `sources` (`part`, `sources.Sources`) and the five `SENSITIVITY` rows of the
   sources table (upstream `:792-832`, `:504`).
-- `[7.2b3]`: the `SENSITIVITY` row `add_menu_<name>` (upstream `:464-466`).
+- the `SENSITIVITY` row `add_menu_<name>` (upstream `:464-466`).
 
-Clock page (TP-7.3, `[7.3a]`; `clock_box` joins `DONE_TABS`): `clock_enabled` (`check`),
+Clock page (`clock_box` joins `DONE_TABS`): `clock_enabled` (`check`),
 `clock_font` and `clock_date_font` (`part`, a `font_control.FontControl`; upstream
 `:212-214`, `:1063-1065`).
 
-Quotes page (TP-7.3, `[7.3b]`; `quotes_box` joins `DONE_TABS`; upstream `:216-234`,
-`:1067-1086`). Two kinds (review S14 FIX-87): `value`, where `ids[0]` is a `QSlider` or a
+Quotes page (`quotes_box` joins `DONE_TABS`; upstream `:216-234`,
+`:1067-1086`). Two kinds: `value`, where `ids[0]` is a `QSlider` or a
 `QSpinBox`: the load sets `round(option * scale)` and the save writes `value()` as an `int`
 with `scale` 1 and `value() / scale` otherwise; `text`, where `ids[0]` is a `QLineEdit`,
 `slow` unless the row passes `apply`. Rows: three `check`; `quotes_change_interval` (`time`,
@@ -72,9 +71,9 @@ with `scale` 1 and `value() / scale` otherwise; `text`, where `ids[0]` is a `QLi
 `quote_source_<name>` of the option list). `SENSITIVITY` holds the two interval rows on
 `quotes_change_enabled` (upstream `:1170-1176`) and the row of `quotes_sources_grid`, which
 has no controller and the predicate False: `evaluate()` disables the objects of the part's
-`dependents()` (review S16 FIX-106).
+`dependents()`.
 
-Slideshow page (TP-8.1, `[8.1b1]`; `slideshow_box` joins `DONE_TABS`; upstream `:236-287`,
+Slideshow page (`slideshow_box` joins `DONE_TABS`; upstream `:236-287`,
 `:1091-1130`): 12 rows, each with `needs="slideshow"`. Four `check`;
 `slideshow_custom_folder` (`part`, a `FolderChooser` that writes a folder only while it can
 be read, `:1099-1100`); `slideshow_sort_order` and `slideshow_mode` (`combo` with `first`:
@@ -85,7 +84,7 @@ index, the first entry for anything else; the save writes `"All"` or the index a
 widget whose `value()` is a `float` loads and writes a `float`, `:1127`) and the three
 sliders with `scale` 100.
 
-Filtering page (TP-8.2, `[8.2a1]`; `filtering_box` joins `DONE_TABS`; upstream `:187-211`,
+Filtering page (`filtering_box` joins `DONE_TABS`; upstream `:187-211`,
 `:1031-1060`): 11 rows, each `fast`. Six `check` (`use_landscape_enabled` on
 `landscape_enabled`); `lightness_mode` on `lightness` and `min_rating` (`combo`: the item data
 is the option value); `MIN_SIZE_ROW` (`custom`: the load selects the first entry of
@@ -96,16 +95,16 @@ writes the `int` of the entry's text, `:1036-1039`); `desired_color` (`part`, a
 upstream `:1178-1192` and the row of `label9`, which has no controller and the predicate
 False (`.ui:3179`).
 
-Dependency form (TP-8.2, `[8.2a1]`; SN-1). `VISIBILITY` holds rows of the `SENSITIVITY`
+Dependency form. `VISIBILITY` holds rows of the `SENSITIVITY`
 shape; the predicate gives the dependent's visible state. `Binder.evaluate()` runs both
 lists: `_set` is the one writer of an enabled state and `_show(dependent, visible)` the one
 writer of a visible state (`setVisible` on the widget, or on each object of
 `dependents()`). The state of a `QComboBox` controller is its `currentIndex()`, and
 `connect()` connects its `currentIndexChanged`. `evaluate()` adds the key `"caps"` (the
-binder's `caps`) to the values of every predicate (LK-1, review S8): a predicate reads
+binder's `caps`) to the values of every predicate: a predicate reads
 `caps` None as every capability present, as `rows()` does.
 
-Customize page (TP-8.2, `[8.2a2]`; `customize_box` joins `DONE_TABS`; upstream `:152-185`,
+Customize page (`customize_box` joins `DONE_TABS`; upstream `:152-185`,
 `:990-1029`): five rows, each `fast`. `ICON_ROW` (`custom`): the index of `ICONS`; a stored
 text that is no entry shows `ICON_FILE` with the text in the part `icon_chooser`; at
 `ICON_FILE` the save writes that text when it names a readable file, else `Light`
@@ -117,18 +116,18 @@ shows `facade.get_actual_copyto_folder(<the stored text>)`; the save writes `Def
 the engine's default folder and the normalized path for another (`:1025-1029`); with no
 folder the option keeps its value. `SENSITIVITY` holds the three rows of upstream
 `:1246-1255`; `VISIBILITY` the seven dependents of `:1238-1271` and the row of
-`change_lock_screen_box`, which has no controller and reads `caps.lock_screen` (LK-1; C9).
+`change_lock_screen_box`, which has no controller and reads `caps.lock_screen`.
 A copy-to row reads the chooser part through `state()`: `is_default()` and, only while
 `copyto_enabled` is checked and a folder is held, `read()`, the triple the chooser holds.
-Rule (review S17r-9; W2-SE1 F-5): a predicate of `SENSITIVITY` or `VISIBILITY` reads held
+Rule: a predicate of `SENSITIVITY` or `VISIBILITY` reads held
 values and calls nothing that touches a file, a process or the platform; a part reads such
 a value where it changes (`CopyToChooser.set_folder`, `refresh`) and holds it.
 
 `Binder(shell, find, table=TABLE, sensitivity=SENSITIVITY, caps=None, visibility=VISIBILITY)`:
 `find(id)` gives the widget (or the part) of an id; `shell` gives the facade, the scheduler
-and `alert`; `caps` is the `Capabilities` the dialog read (`[8.1a]`, CAP-1). With no
+and `alert`; `caps` is the `Capabilities` the dialog read. With no
 `visibility`, `VISIBILITY` is read at construction by a binder built with neither `table`
-nor `sensitivity`; a binder given either one has no visibility rows (`[8.2a2]`).
+nor `sensitivity`; a binder given either one has no visibility rows.
 - `Row.needs` names a `Capabilities` field. `rows()` gives the rows in force: those with
   `needs` None or a true field of `caps`, and every row with `caps` None. `connect`, `load`,
   `show`, `held` and `save` read `rows()`: no id of a skipped row is passed to `find`, and
@@ -138,8 +137,8 @@ nor `sensitivity`; a binder given either one has no visibility rows (`[8.2a2]`).
 - `load()` (upstream `reload`): `flush()`, a fresh `Options()` read, every row's widgets
   set, then `evaluate()`. `loading` is True from the call until `LOADING_MS` later (upstream
   `:364-373`); a second `load()` inside that time starts the time again.
-- `flush()`: a pending apply runs now (`cancel()`, `save()`). Declared difference (review
-  S14 FIX-70; W2-SE2 N-3): upstream's `reload` leaves the apply timer running, and the
+- `flush()`: a pending apply runs now (`cancel()`, `save()`). Difference from upstream:
+  upstream's `reload` leaves the apply timer running, and the
   apply then writes the reloaded widgets, so a change made under 100 ms before the dialog
   was hidden and shown again is lost.
 - `save()` (upstream `apply`): a fresh `Options()` read, every row written, `write()`, then
@@ -151,11 +150,11 @@ nor `sensitivity`; a binder given either one has no visibility rows (`[8.2a2]`).
 - `changed(row)` posts `save` after `FAST_MS` or `SLOW_MS`; `post(delay_ms)` does it for a
   delay. A newer post replaces the pending one (`:946-954`); nothing is posted while
   `loading`. `cancel()` drops the pending apply; `close()` drops it and the load guard,
-  and nothing is posted on a closed binder (review S8 F8-20).
+  and nothing is posted on a closed binder.
   Delays are milliseconds on `shell.scheduler`.
 - `show(attr, value)`: the row of `attr` shows `value`; no apply is posted. `held(attr)`:
   the value the widgets of a `check` or `time` row hold.
-- `write(attr, value)` (`[7.2b2]`): one option no row binds is written now, on the calling
+- `write(attr, value)`: one option no row binds is written now, on the calling
   (GUI) thread, with one `facade.reload_config()`.
 - `options`: the last `Options` read.
 """
@@ -176,7 +175,7 @@ SLOW_MS = 1000  # upstream `delayed_apply_slow`, 1 s
 LOADING_MS = 1000  # the load guard
 TIME_SHOWN_MIN = 5  # upstream `set_time`: a time under 5 s shows as 5 s
 KINDS = ("check", "combo", "time", "part", "custom", "value", "text")
-ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # [Q-20]; no Glade origin
+ADDED_OPTIONS = ("text_size_system", "text_size_percent")  # dialog text size; no Glade origin
 DONE_TABS = ("general_tab_box", "effects_box", "quotes_box", "clock_box", "slideshow_box",
              "fetch_box", "filtering_box", "customize_box", "tips_and_tricks_box",
              "changelog_box", "donate_box")
@@ -507,7 +506,7 @@ SENSITIVITY = [
     # upstream `on_change_enabled_toggled`, `:1166-1168`
     ("change_interval_text", ("change_enabled",), lambda v: v["change_enabled"]),
     ("change_interval_time_unit", ("change_enabled",), lambda v: v["change_enabled"]),
-    # [Q-20]: the slider holds the user's value; it is off while the system value is used
+    # text size: the slider holds the user's value; it is off while the system value is used
     ("text_size_percent", ("text_size_system",), lambda v: not v["text_size_system"]),
     # an add-menu entry of a source that needs the internet (upstream `:464-466`); the
     # dependent is the part `general.AddEntries`
@@ -524,7 +523,7 @@ SENSITIVITY = [
     ("quotes_change_interval_time_unit", ("quotes_change_enabled",),
      lambda v: v["quotes_change_enabled"]),
     # no controller: the dependents are the check boxes of the quote sources whose tool the
-    # platform lacks (`quotes.QuoteSources.dependents()`; N-2; review S16 FIX-106)
+    # platform lacks (`quotes.QuoteSources.dependents()`)
     ("quotes_sources_grid", (), lambda v: False),
     # upstream `update_clipboard_state`, `:1221-1222`
     ("clipboard_use_whitelist", ("clipboard_enabled",), lambda v: v["clipboard_enabled"]),
@@ -556,7 +555,7 @@ VISIBILITY = [
     ("copyto_permissions_box", COPYTO, _copyto_box),
     ("copyto_write_permissions_warning", COPYTO, _copyto_write),
     ("copyto_read_permissions_warning", COPYTO, _copyto_read),
-    # no controller: the platform cannot set the lock screen (LK-1; C9)
+    # no controller: shown only while the platform can set the lock screen
     ("change_lock_screen_box", (), lambda v: v["caps"] is None or v["caps"].lock_screen),
 ]
 
@@ -578,7 +577,7 @@ class Binder:
         self._guard = None
         self._closed = False
 
-    # ---- the rows in force (CAP-1) ------------------------------------------------------------
+    # ---- the rows in force ----------------------------------------------------------------------
 
     def rows(self):
         """The rows of the table whose `needs` is None or names a true field of `caps`, in
@@ -766,8 +765,8 @@ class Binder:
         return self.find(row.ids[0]).isChecked() if row.kind == "check" else self._seconds(row)
 
     def write(self, attr, value):
-        """One option no row binds, written now (the Wallhaven key of the add dialog,
-        review S14 FIX-73, FIX-80): a fresh `Options()` read, the option set, `write()`, then
+        """One option no row binds, written now (the Wallhaven key of the add dialog):
+        a fresh `Options()` read, the option set, `write()`, then
         `facade.reload_config()` when `facade.running`. A pending apply stays posted."""
         facade = self.shell.facade
         try:

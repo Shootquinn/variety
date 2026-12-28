@@ -1,4 +1,4 @@
-"""Edit Favorite Operations (TP-7.1d DL-01, DL-07; upstream
+"""Edit Favorite Operations (DL-01, DL-07; upstream
 `variety/EditFavoriteOperationsDialog.py:62-64`,
 `variety/data/ui/EditFavoriteOperationsDialog.ui`).
 

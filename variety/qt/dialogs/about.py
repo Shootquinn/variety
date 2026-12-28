@@ -1,4 +1,4 @@
-"""About (TP-7.1d DL-01, DL-02; upstream `variety/AboutVarietyDialog.py:25`,
+"""About (DL-01, DL-02; upstream `variety/AboutVarietyDialog.py:25`,
 `variety_lib/AboutDialog.py:24`, `variety/data/ui/AboutVarietyDialog.ui:12-18`, `:31-32`).
 
 `AboutDialog()`: the logo, the program name, the version of `varietyconfig.get_version()`,

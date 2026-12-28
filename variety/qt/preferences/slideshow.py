@@ -1,4 +1,4 @@
-"""The Slideshow page of Preferences (TP-8.1, `[8.1b1]`;
+"""The Slideshow page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:2008-2664`, `:84-104` the four adjustments;
 upstream `variety/PreferencesVarietyDialog.py:236-287` load, `:1091-1130` apply,
 `:1298-1306` the two buttons, `:80-82` the folder chooser). The dialog builds the page only
@@ -24,7 +24,7 @@ in a `page.indented()` column:
 - `label80` and `btn_slideshow_start`: the pending apply is dropped, `Binder.save()` runs
   now, then `facade.on_start_slideshow()` (upstream `:1304-1306`).
 `slideshow_sources_enabled` posts the apply like the other boxes; upstream names no handler
-on it (`.ui:2068`) and writes it at the next apply. Declared difference SLS-1.
+on it (`.ui:2068`) and writes it at the next apply.
 
 `screens()` gives `(name, width, height)` per screen of `QGuiApplication.screens()`, the
 size in device pixels (upstream reads the GDK monitor's plug name and geometry, `:260-265`).

@@ -1,4 +1,4 @@
-"""Add Configurable (TP-7.1d DL-01, DL-06; upstream `variety/AddConfigurableDialog.py:30-44`,
+"""Add Configurable (DL-01, DL-06; upstream `variety/AddConfigurableDialog.py:30-44`,
 `variety/data/ui/AddConfigurableDialog.ui`).
 
 `AddConfigurableDialog(scheduler, on_add, parent=None)`. `set_source(source)` sets the window

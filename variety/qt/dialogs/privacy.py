@@ -1,4 +1,4 @@
-"""Privacy Notice (TP-7.1d DL-01, DL-03; upstream `variety/PrivacyNoticeDialog.py:22`,
+"""Privacy Notice (DL-01, DL-03; upstream `variety/PrivacyNoticeDialog.py:22`,
 `variety/data/ui/PrivacyNoticeDialog.ui`; `VarietyWindow.py:2426-2443` at `07dab4c`).
 
 `PrivacyNoticeDialog()`: `title`, `image`, `maintext` (two links), the row

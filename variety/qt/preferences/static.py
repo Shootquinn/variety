@@ -1,4 +1,4 @@
-"""The Tips, Changelog and Donate pages of Preferences (TP-8.2, `[8.2b]`;
+"""The Tips, Changelog and Donate pages of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:3900-4085`, `:4096-4281`, `:4292-4407`;
 upstream `variety/PreferencesVarietyDialog.py:335-348`). No page binds an option.
 
@@ -14,7 +14,7 @@ upstream `variety/PreferencesVarietyDialog.py:335-348`). No page binds an option
   `donate_bitcoin_address`, a read-only `QLineEdit` that holds the `.ui` text.
 A text view scrolls itself and Tab leaves it (`tabChangesFocus`); the GtkScrolledWindow
 around it is not built (waiver rows `tips_scrolled_window`, `changes_scrolled_window`). A
-links grid holds three bold labels, each above its link (`Page.link`, standard A8): the
+links grid holds three bold labels, each above its link (`Page.link`): the
 website and the issue page in the first column, the donation link in the second; the two
 columns have one width.
 """
@@ -67,8 +67,7 @@ def _view(page, name, title, text):
 def _links(page, rows):
     """The links grid: a row pair per entry of column 0; an entry of column 1 stands beside
     the last pair (`.ui:3966-4050`). The two columns are equal (`column-homogeneous`,
-    `.ui:3953`, `:4149`) and each cell starts at its column's left edge (`halign` start);
-    review S13 F8-34."""
+    `.ui:3953`, `:4149`) and each cell starts at its column's left edge (`halign` start)."""
     grid = QGridLayout()
     page.rows.addLayout(grid)
     left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -109,7 +108,7 @@ def build_changelog(dialog, page):
 
 def build_donate(dialog, page):
     page.heading(_("Donate to Variety"), "label30")
-    group = page.indented()  # the rows start right of the heading (review S13 F8-35)
+    group = page.indented()  # the rows start right of the heading
     page.label(_(THANKS), "label31", group, wrap=True)
     page.link(PAYPAL, "linkbutton4", _(PAYPAL_TEXT), group)
     row = QHBoxLayout()

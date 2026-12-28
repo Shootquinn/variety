@@ -1,18 +1,17 @@
-"""The Clock page of Preferences (TP-7.3, `[7.3a]`;
+"""The Clock page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:1803-1997`; upstream
 `variety/PreferencesVarietyDialog.py:212-214` load, `:1063-1065` apply).
 
 `build(dialog, page)` fills the `Page` `clock_box`:
 - `label28`, the heading; under it `clock_enabled` with the upstream tooltip, in which each
   `~/.config/variety/` of the `.ui` text (`:1832`) is the profile folder,
-  `get_profile_path()` (review S16 FIX-105: both files the text names are in the profile
-  folder on Windows);
+  `get_profile_path()` (both files the text names are in the profile folder on Windows);
 - `label52`, the heading "Appearance"; under it `label47` with `clock_font` and `label29`
   with `clock_date_font` (GtkFontButton → a `QPushButton` under a
-  `font_control.FontControl`, the part of that id in `dialog.parts`; standard A7), each
+  `font_control.FontControl`, the part of that id in `dialog.parts`), each
   label the buddy of its button, then the help label `label11` with its two links. The
   two font rows are rows of one grid: the labels share a column, so both buttons start at
-  one x and keep their own width (review S18 FIX-121).
+  one x and keep their own width.
 The three rows are in `bindings.TABLE`. The font defaults are those of a new profile
 (`variety/Options.py:735-736`).
 """
@@ -42,7 +41,7 @@ FONTS = (("clock_font", "label47", "Clock font: ", "Serif 70"),
 
 def font_row(dialog, page, label_at, button_at, name, label_id, text, default):
     """One font control of a page: the label added to the layout `label_at`, then the
-    button to `button_at` (a row layout for both on the Quotes page, `[7.3b]`; two cells of
+    button to `button_at` (a row layout for both on the Quotes page; two cells of
     one grid here). The `FontControl` is entered in `dialog.parts` under `name`; returns
     the button."""
     label = page.label(_(text), label_id, label_at)

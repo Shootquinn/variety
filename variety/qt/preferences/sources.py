@@ -1,4 +1,4 @@
-"""The sources table of the General page (TP-7.2b, `[7.2b2]`;
+"""The sources table of the General page (
 `variety/data/ui/PreferencesVarietyDialog.ui:105-116` `sources_model`, `:430` `sources`;
 upstream `variety/PreferencesVarietyDialog.py:289-295` load, `:510-541` toggle and the
 refresher rule, `:669-705` `add_sources`, `:707-715` focus, `:717-735` remove, `:737-785` edit,
@@ -12,17 +12,16 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   the user's click on a check cell: it sets the flag and calls `on_toggle(row)`.
 - `SourcesTable(parent)`: the `QTableView` `sources` over a `SourcesModel`; whole rows are
   selected, several at a time; Tab leaves the view. Its least height is the header, three
-  rows of the default section size and the frame (review S16 FIX-94). The header does not
-  highlight the sections of a selection (review S18 FIX-114).
+  rows of the default section size and the frame. The header does not highlight the
+  sections of a selection.
 - `SourcesDelegate(view)`: the view's delegate. Its size hint is the base hint widened by
-  `HINT_MARGINS` × (`PM_FocusFrameHMargin` + 1) (review S18 FIX-113, branch S). The header
+  `HINT_MARGINS` × (`PM_FocusFrameHMargin` + 1). The header
   sizes a column from that hint, and the `windows11` style paints a cell's text in less
-  than the base hint: measurement M-5 (`S19_m5_before.txt`, native plugin, scales 1.0,
-  1.5, 2.0, 3.0 and text 2.25) read "favorites" cut in a column of 52 px at hint 51 px,
-  shortfall 6 px on each of the five points at `PM_FocusFrameHMargin` 2, so
-  `HINT_MARGINS` is 2.
-- `Sources(dialog, view)`: the part of the `sources` row of `bindings.TABLE` (review S14
-  FIX-79) and the controller `sources` of `bindings.SENSITIVITY` (FIX-81).
+  than the base hint: with the native style plugin at scales 1.0, 1.5, 2.0, 3.0 and text
+  size 2.25, "favorites" is cut in a column of 52 px at hint 51 px, a shortfall of 6 px at
+  each point with `PM_FocusFrameHMargin` 2, so `HINT_MARGINS` is 2.
+- `Sources(dialog, view)`: the part of the `sources` row of `bindings.TABLE` and the
+  controller `sources` of `bindings.SENSITIVITY`.
   `load(sources)` shows the entries whose type is in
   `Options.get_all_supported_source_types()`, keeps the others in `kept` and clears the
   selection; `save(current)` returns the rows in table order, a `Texts.SOURCES` type with
@@ -37,18 +36,18 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   `AddConfigurableDialog` with the Preferences dialog as parent, window-modal (`open()`),
   and destroys it when it ends. A valid run adds the source, or writes the final query to
   the edited row. After a valid Wallhaven run the key goes to
-  `Binder.write("wallhaven_api_key", key)` on the GUI thread (FIX-80).
-  `add_images()` and `add_folders(type, title)` (`[7.2b3]`; upstream `:600-667`) ask
+  `Binder.write("wallhaven_api_key", key)` on the GUI thread.
+  `add_images()` and `add_folders(type, title)` (upstream `:600-667`) ask
   `_blocking.get_open_file_names` and `_blocking.get_existing_directory` with the
   Preferences dialog as parent and add the picked images, or the picked folder.
 
-  Thumbnail preview (TP-8.3 `[8.3b1]`; upstream `:818-824`, `:841-887`): a selection change
+  Thumbnail preview (upstream `:818-824`, `:841-887`): a selection change
   cancels the pending preview handle and, with a row selected, posts one through
   `shell.scheduler.call_later(PREVIEW_MS, ...)`; the handle calls
   `shell.thumbs_preview(<selected rows>, focused_image)`. `focus(source, image)` sets
   `focused_image`, the file the next preview shows first. `cancel_preview()` cancels the
   handle (Preferences close, `PreferencesDialog.shutdown`). `listing(rows)` gives
-  `(images, folders, order)` for table rows (review S17r-12): the `Shell` calls it with
+  `(images, folders, order)` for table rows: the `Shell` calls it with
   the enabled rows for the Wallpaper Selector and with the selected rows for the preview.
 
 Declared difference: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
@@ -165,7 +164,7 @@ class SourcesModel(QAbstractTableModel):
 
 class SourcesDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        # review S18 FIX-113: the base hint and HINT_MARGINS text margins of the view's style
+        # the base hint and HINT_MARGINS text margins of the view's style
         hint = super().sizeHint(option, index)
         view = self.parent()
         margin = view.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, option,
@@ -190,7 +189,7 @@ class SourcesTable(QTableView):
         header.setHighlightSections(False)
 
     def minimumSizeHint(self):
-        # review S16 FIX-94: never lower than the header and three rows
+        # never lower than the header and three rows
         hint = super().minimumSizeHint()
         rows = 3 * self.verticalHeader().defaultSectionSize()
         return QSize(hint.width(), self.horizontalHeader().sizeHint().height() + rows

@@ -1,4 +1,4 @@
-"""Shared parts of the dialogs (TP-7.1d; SW-1; standard part E rows Fit, Text, Keys).
+"""Shared parts of the dialogs: fit at any scale factor and text size, keyboard reach.
 
 - `BaseDialog(name, title, parent=None, *, scroll=True)`: a `QDialog` whose `objectName` is the
   Glade id of the `.ui` root, with the Variety window icon,
@@ -6,32 +6,32 @@
   (a `QVBoxLayout` with the margins of `rows`). Content widgets go into `self.body`, laid
   out by `self.rows` (a `QVBoxLayout`). `button_box(name)` builds the dialog's
   `QDialogButtonBox` as a child of the dialog and puts it in `footer`, so the button row
-  is in view at any dialog size while the content above it scrolls (review S12 FIX-29; D1
-  Fit). A dialog calls it after its content, which keeps the buttons last in the Tab
-  order. `link_activated(str)` carries every link a label of the dialog activates; `Shell`
-  connects that of a top-level dialog to `Shell.open_url`, and a dialog built with a
-  `BaseDialog` parent sends its own to the parent's (review S14 FIX-74). No dialog opens a
+  is in view at any dialog size while the content above it scrolls. A dialog calls it
+  after its content, which keeps the buttons last in the Tab order.
+  `link_activated(str)` carries every link a label of the dialog activates; `Shell` connects
+  that of a top-level dialog to `Shell.open_url`, and a dialog built with a
+  `BaseDialog` parent sends its own to the parent's. No dialog opens a
   link itself (`openExternalLinks()` False). With `scroll=False` (the Preferences dialog,
-  whose pages scroll one by one; review S12s FIX-54) no `ScrollBody` is built: `scroll` is
-  None and `body` is a plain `QWidget` above `footer`. First show (review S14 FIX-75): a
+  whose pages scroll one by one) no `ScrollBody` is built: `scroll` is
+  None and `body` is a plain `QWidget` above `footer`. First show: a
   dialog that was never resized takes its `sizeHint()`, bounded by the screen's available
   size less `PM_TitleBarHeight` in height. Qt caps a window that was never resized at 2/3
   of the screen (`QWidget.adjustSize`), where the content would scroll on a screen that
   holds it.
 - `ScrollBody`: a frameless `QScrollArea` whose `sizeHint()` is its content's, so a dialog at
   its natural size shows no scroll bar, and whose `minimumSizeHint()` stays small, so the
-  dialog fits a 640 x 312 screen (standard row Fit) and any text size: the content scrolls.
+  dialog fits a 640 x 312 screen and any text size: the content scrolls.
   It takes the keyboard (arrows, Page Up, Page Down) only while a scroll bar has a range.
 - `LinkLabel`: a `QLabel` whose links take the mouse and the keyboard and that is one Tab
-  stop (standard row Keys: Tab visits every interactive widget once). Entered by Tab it
+  stop (Tab visits every interactive widget once). Entered by Tab it
   marks its first link, by Shift+Tab its last; the arrow keys move the mark between its
   links; Enter opens the marked link through `linkActivated`; Tab and Shift+Tab leave. A
   plain `QLabel` takes the focus first and a link only at the next Tab, and on Shift+Tab
-  finds a link at position 0 again (probe 7q, MEASURED S11b). `setText` drops the mark: Qt
-  marks no link of a new text (review S14 FIX-76, MEASURED S15). Disabled, it holds its
+  finds a link at position 0 again. `setText` drops the mark: Qt
+  marks no link of a new text. Disabled, it holds its
   visible text as plain text, underlined when the whole text is one link, so the style
   draws it as any disabled label; enabled again it holds the rich link in the link color;
-  `text()` is the text as set in both states (review S13 F8-33, review S19 F8-57).
+  `text()` is the text as set in both states.
 - `has_link(text)`: True for a text that holds a link; the one copy of that test.
 - `rich(text)`: Pango markup as Qt rich text: `<span ...>` tags out, a newline as `<br>`.
   `heading(text)`: that text bold and one step larger, relative to the widget's font (no
@@ -102,12 +102,11 @@ class LinkLabel(QLabel):
     def _apply(self):
         """Give Qt the form of this moment. Enabled, or with no link: the text as set.
         Disabled with a link: the visible text as plain text, in an underlined font when
-        the whole text is one link, so the label holds no link color (review S19 F8-57). Qt
+        the whole text is one link, so the label holds no link color. Qt
         fixes a link's color when it reads rich text and draws rich text in the palette's
         disabled `WindowText`, which is the window text color on the native Light palette
-        (measurement N8-M5: `#000000`). The plain form draws `#787878` on the native Light
-        Customize page, where a disabled plain `QLabel` draws `#9b9b9b` (S25 set; review S27,
-        plan Open LK-4)."""
+        (`#000000`). The plain form draws `#787878` on the native Light
+        Customize page, where a disabled plain `QLabel` draws `#9b9b9b`."""
         plain = not self.isEnabled() and has_link(self._source)
         text = _visible(self._source) if plain else self._source
         under = plain and _ONE_LINK.match(self._source.strip()) is not None
@@ -230,7 +229,7 @@ class BaseDialog(QDialog):
             self.link_activated.connect(parent.link_activated)
 
     def shutdown(self):
-        """`Shell.close` calls this on each window before it hides and deletes it (SD-1).
+        """`Shell.close` calls this on each window before it hides and deletes it.
         A dialog that holds a scheduler handle or a worker overrides it."""
 
     def setVisible(self, visible):

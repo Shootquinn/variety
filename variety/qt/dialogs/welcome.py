@@ -1,4 +1,4 @@
-"""Welcome (TP-7.1d DL-01, DL-03; upstream `variety/WelcomeDialog.py:22`,
+"""Welcome (DL-01, DL-03; upstream `variety/WelcomeDialog.py:22`,
 `variety/data/ui/WelcomeDialog.ui`; `VarietyWindow.py:2414-2424` at `07dab4c`).
 
 `WelcomeDialog()`: `title`, `message`, `image1` (the tray screenshot), `message2` (with the

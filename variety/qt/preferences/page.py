@@ -1,4 +1,4 @@
-"""A page of the Preferences notebook (review S14 FIX-69; W2-SE2 F-7).
+"""A page of the Preferences notebook.
 
 `Page(dialog, page_id)` is the `ScrollBody` of one notebook page, named by its page id. Its
 `body` holds one column of rows, `rows`. A page module (`wallpaper.py`) builds its page with:
@@ -6,23 +6,23 @@
 - `indent()`: the width of a check box indicator and its label spacing (the Glade pages
   indent the rows under a heading by it);
 - `indented()`: a `QVBoxLayout` in the column, indented by `indent()`;
-- `grid()`: a `QGridLayout` in the column, for rows that share their columns (review S18
-  FIX-121). The grid has no indent of its own: a heading in it spans its columns and the
-  first widget of a row under the heading is added through a `Cell` with `indent`;
+- `grid()`: a `QGridLayout` in the column, for rows that share their columns. The grid has no
+  indent of its own: a heading in it spans its columns and the first widget of a row under
+  the heading is added through a `Cell` with `indent`;
 - `label(text, name, layout=None, *, wrap=False, italic=False)`: a `QLabel`; a text that
   holds a link gives a `LinkLabel` whose `linkActivated` goes out through the dialog's
   `link_activated`;
-- `link(uri, name, text=None, layout=None)` (`[8.2a2]`; GtkLinkButton, standard A8): a
+- `link(uri, name, text=None, layout=None)` (GtkLinkButton): a
   `LinkLabel` of one link to `uri`, routed as the links of `label`. It shows `text` with
   the URI as its tool tip, or the URI itself with no `text`;
 - `add(widget, name, layout=None)`: names the widget, adds it to `layout` and returns it;
 - `slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1, indent=0)`
-  (`[8.1a]`; C8-1): row `at` of `grid` in the columns `TITLE, LOW, TRACK, VALUE, HIGH`.
+  row `at` of `grid` in the columns `TITLE, LOW, TRACK, VALUE, HIGH`.
   `labels` is (title id, text, low id, text, high id, text); a row with no title id has no
   title label and its low label takes the indent and the buddy. It builds the `QSlider`
   `name` (0 to `maximum`) and the `ValueLabel` `<name>_value`, which shows the option
   value: the position with `scale` 1, `position / scale` with two decimals otherwise
-  (standard A7). Returns the slider;
+  Returns the slider;
 - `end()`: the stretch under the last row.
 `layout=None` is the column. A widget of a page has `body` as its parent.
 
@@ -41,7 +41,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSlider, QStyle,
 from variety.qt.dialogs._parts import LinkLabel, ScrollBody, bold, has_link
 from variety.Util import _
 
-TITLE, LOW, TRACK, VALUE, HIGH = range(5)  # the columns of a slider row (review S18 FIX-121)
+TITLE, LOW, TRACK, VALUE, HIGH = range(5)  # the columns of a slider row
 NO_MINIMUM = 0  # `QWidget.minimumWidth()` of a widget with no minimum set
 
 

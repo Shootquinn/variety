@@ -1,4 +1,4 @@
-"""The Quotes page of Preferences (TP-7.3, `[7.3b]`;
+"""The Quotes page of Preferences (
 `variety/data/ui/PreferencesVarietyDialog.ui:971-1792`, `:64-83` the four adjustments;
 upstream `variety/PreferencesVarietyDialog.py:216-234` load, `:320-333` the quote source
 check boxes, `:1067-1086` apply, `:1170-1176` the interval's sensitivity).
@@ -11,22 +11,22 @@ check boxes, `:1067-1086` apply, `:1170-1176` the interval's sensitivity).
 - `label41`, four rows: `label54` with `quotes_text_color` and `label50` with
   `quotes_font` (a `font_control.FontControl`); `quotes_text_shadow`; `label51` with
   `quotes_bg_color`; `label53` with `quotes_bg_opacity` between `label64` and `label65`.
-  Declared difference: Glade has two rows (`box28` `.ui:1121`, `box29` `.ui:1212`); the
+  Difference from Glade: Glade has two rows (`box28` `.ui:1121`, `box29` `.ui:1212`); the
   page's least width with two rows is 898 px in the offscreen font, over the 778 px a
-  page has on an 800 px screen (MEASURED, `cr_scratch/step7_logs/S17b/probe_q.py`);
+  page has on an 800 px screen;
 - `label43`: `quotes_hpos`, `quotes_width` and `quotes_vpos`, each between its two end
-  labels, one a row. Declared difference: Glade puts `quotes_width` (`box32`, `.ui:1399`) in
-  the row of `quotes_hpos`; three rows keep the page inside 640 px with no horizontal
-  scroll bar (standard row Fit). The four slider rows and the heading `label43` between
+  labels, one a row. Difference from Glade: Glade puts `quotes_width` (`box32`, `.ui:1399`)
+  in the row of `quotes_hpos`; three rows keep the page inside 640 px with no horizontal
+  scroll bar. The four slider rows and the heading `label43` between
   them are rows of one `Page.grid()` with the columns title, low label, track, value, high
-  label: the tracks share both ends and the values a column, at any text size (review S18
-  FIX-121). The three differences have waiver rows (`box28`, `box32`,
+  label: the tracks share both ends and the values a column, at any text size. The three
+  differences have waiver rows (`box28`, `box32`,
   `quotes_sources_grid` in `tests/qt/glade_waivers.csv`);
 - `label42`: `label48`, `quotes_sources_grid`, `label49` (the link "More plugins"),
   `label38`, then `quotes_tags` and `quotes_authors` with their labels and examples.
 A GtkScale is a `QSlider` (0 to 100, single step 1, page step 10, `.ui:64-83`) with a
-`QLabel` `<id>_value` that shows its value and with its title label as buddy (standard A7),
-built by `Page.slider_row` (`[8.1a]`): the value label's width follows the font.
+`QLabel` `<id>_value` that shows its value and with its title label as buddy,
+built by `Page.slider_row`: the value label's width follows the font.
 The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSITIVITY`.
 `tab_chain(dialog)` gives the widgets whose Tab order follows a load.
 
@@ -45,8 +45,7 @@ high, with a frame of one logical pixel in the color of the button palette's rol
 `ButtonText` in the color group of the button's state (the color of a button label when
 enabled, the disabled text color when disabled), so a color equal to the button face shows
 its extent; the control is an event filter of its button and draws the swatch again on
-`FontChange`, `PaletteChange`, `StyleChange` (review S18 FIX-120), `DevicePixelRatioChange`
-and `EnabledChange` (review S27 F8-80).
+`FontChange`, `PaletteChange`, `StyleChange`, `DevicePixelRatioChange` and `EnabledChange`.
 
 `QuoteSources(parent, dialog)` is the part of the `quotes_disabled_sources` row, in
 `dialog.parts` as `quotes_sources_grid` and as `quote_source_<name>` (the id of the option
@@ -57,10 +56,10 @@ is the plugin's name, the tooltip its description, checked when the name is not 
 in box order (`:1084-1086`), and `current` while the engine has no jumble (no box was
 built). `dependents()` gives the boxes of the plugins whose tool the platform lacks
 (`TOOLS`: plugin class name → `Capabilities` field; `FortuneSource` while
-`dialog.caps.fortune` is False, N-2): the `SENSITIVITY` row of `quotes_sources_grid`, which
-has no controller, disables them at each `Binder.evaluate()` (review S16 FIX-106); their
-checked state and tooltip are as loaded. Declared difference: upstream lays the boxes out
-four a row (`:331`); two a row keep six plugin names inside 640 px.
+`dialog.caps.fortune` is False): the `SENSITIVITY` row of `quotes_sources_grid`, which
+has no controller, disables them at each `Binder.evaluate()`; their
+checked state and tooltip are as loaded. Difference from upstream: upstream lays the boxes
+out four a row (`:331`); two a row keep six plugin names inside 640 px.
 """
 
 from PySide6.QtCore import QEvent, QObject, QSize
@@ -78,10 +77,10 @@ from variety.Util import _
 
 SOURCE_COLUMNS = 2
 SWATCH_CHARS = 6  # the swatch's width in average character widths; its height is one line
-# the changes of the button after which the swatch is drawn again (review S18 FIX-120)
-# `DevicePixelRatioChange` (`[8.1a]`): Qt sends it to every child widget of a window whose
+# the changes of the button after which the swatch is drawn again
+# `DevicePixelRatioChange`: Qt sends it to every child widget of a window whose
 # ratio changed (`qwidgetwindow.cpp:772-796` at v6.12.1)
-# `EnabledChange` (`[8.4] fix 3`, review S27 F8-80): the frame is `ButtonText` in the color
+# `EnabledChange`: the frame is `ButtonText` in the color
 # group of the button's state, and Qt sends the event after it sets `WA_Disabled`
 # (`qwidget.cpp:3397`, `:3432-3433` at v6.12.1)
 REDRAW_ON = (QEvent.Type.FontChange, QEvent.Type.PaletteChange, QEvent.Type.StyleChange,
@@ -269,7 +268,7 @@ def build(dialog, page):
     backdrop = row(looks)
     color(backdrop, "quotes_bg_color", "label51", "Backdrop color: ")
     backdrop.addStretch(1)
-    # review S18 FIX-121: the four slider rows are rows of one grid, the heading between
+    # the four slider rows are rows of one grid, the heading between
     scales = page.grid()
     scales.setColumnStretch(TRACK, 1)
     slider(scales, 0, "quotes_bg_opacity")

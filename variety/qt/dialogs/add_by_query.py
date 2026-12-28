@@ -1,14 +1,14 @@
-"""The base of the add-by-query dialogs (TP-7.1d DL-04; upstream
+"""The base of the add-by-query dialogs (DL-04; upstream
 `variety/AbstractAddByQueryDialog.py:24-93`).
 
 `AbstractAddByQueryDialog(scheduler, parent=None)` builds the ten widgets both add `.ui`
 files share: `title`, `instruction`, `short_instruction` (the buddy of `query`), `query`,
-`message`, `spinner` (the GtkSpinner as a busy `QProgressBar`, standard A7), `error`,
+`message`, `spinner` (the GtkSpinner as a busy `QProgressBar`), `error`,
 `buttonbox`, `btn_ok`, `btn_cancel`. A subclass adds rows to `self.extra`, between the query
 and the message, and supplies `validate(query) -> (final_query, error or None)` and
 `commit(final_query)`. `btn_ok` is the default button (`has_default`,
 `AddConfigurableDialog.ui:50`, `AddWallhavenDialog.ui:53`): Return in `query` starts the
-run (`activates_default`, `:136`, `:133`). DECLARED difference (review S12 FIX-33): Return
+run (`activates_default`, `:136`, `:133`). Difference from upstream: Return
 in any other line edit of a subclass does the same in Qt.
 
 `btn_ok` with an empty query closes the dialog (`:56-58`). Else `set_busy(True)` disables
@@ -19,12 +19,12 @@ error text is shown in `error`, the controls are enabled again and `query` takes
 (`:87-91`). A `validate` that raises is logged and its message shown as the error (upstream
 left the dialog disabled). A result that arrives after the dialog has ended is dropped. The
 post sits in a `try` that returns on `SchedulerStopped`: a request that ends after the
-scheduler stopped has no GUI thread to report to (review W2-SE1 F-3).
+scheduler stopped has no GUI thread to report to.
 `set_edited_row(row)` keeps the row and writes `row[2]` to `query` (`:52-54`).
 
 The dialog is opened from a Qt slot of its parent window (`show()` or `open()`), never by
 `exec` inside a scheduler callback: the drain would hold the worker's post until the dialog
-closed (TP-7.1a). It is closed when `isVisible()` is False; its opener calls `deleteLater()`.
+closed. It is closed when `isVisible()` is False; its opener calls `deleteLater()`.
 """
 
 import functools
