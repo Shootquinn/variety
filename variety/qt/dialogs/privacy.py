@@ -2,7 +2,7 @@
 `variety/data/ui/PrivacyNoticeDialog.ui`; `VarietyWindow.py:2426-2443` at `07dab4c`).
 
 `PrivacyNoticeDialog()`: `title`, `image`, `maintext` (two links), the row
-`privacy_internet_label` + `internet_enabled` (the GtkSwitch as a `QCheckBox`, standard A7;
+`privacy_internet_label` + `internet_enabled` (the GtkSwitch as a `QCheckBox`;
 checked at build, `PrivacyNoticeDialog.ui:144-151`; the label is its buddy) and, in
 `action-area`, `accept_button` (the default button, focused) and `reject_button`.
 `Shell.ask_privacy` runs it modal and reads `internet_enabled`; `reject_button`, Esc and the

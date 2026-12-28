@@ -50,8 +50,8 @@ open folder and use, `:835-839` the row forms, `:890-896`, `:919-924` the add di
   `(images, folders, order)` for table rows: the `Shell` calls it with
   the enabled rows for the Wallpaper Selector and with the selected rows for the preview.
 
-Declared difference: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
-Declared difference: a preview still pending when Preferences closes is canceled (upstream
+Difference from upstream: `open_folder()` calls `platform.open_path` (upstream runs `xdg-open`).
+Difference from upstream: a preview still pending when Preferences closes is canceled (upstream
 lets its 0.3 s timer show the window after the close).
 """
 

@@ -7,7 +7,7 @@ handlers).
 in a `page.indented()` column:
 - `label66` (Indicator Icon): `label71` with `icon` (the nine entries of `ICON_TEXTS`;
   `bindings.ICON_ROW`), then `icon_chooser`, a `QLineEdit` with the button
-  `icon_chooser_browse` (GtkFileChooserButton, A7): the button asks
+  `icon_chooser_browse` (GtkFileChooserButton): the button asks
   `_blocking.get_open_file(<the window>, "Select an icon", <the folder of the text>,
   IMAGES)` and puts a picked path in the line; `""` changes nothing. A change of the line's
   text posts the apply. The two are the `dependents()` of the part `icon_chooser`

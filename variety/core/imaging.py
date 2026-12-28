@@ -43,7 +43,7 @@ class ImagingMixin:
 
     def get_magick_cmd(self):
         """Path of ImageMagick's `magick` from the platform, or None with one WARNING
-        (D-14b-1: no `convert` fallback; on Windows it is System32's FAT-to-NTFS tool)."""
+        (DL-17: no `convert` fallback; on Windows it is System32's FAT-to-NTFS tool)."""
         magick = self.platform.tool_path("magick")
         if magick is None:
             logger.warning("ImageMagick not found: no magick command runs")
@@ -64,7 +64,7 @@ class ImagingMixin:
         args = [magick, filename, "-scale", f"{w}x{h}^"]
 
         logger.info(lambda: f"Applying filter: {filter_str}")
-        # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+        # Placeholders replaced inside each token AFTER the split (DL-19): a path with
         # backslashes or spaces stays one token, verbatim
         basename = os.path.basename(filename)
         args.extend(
@@ -330,8 +330,8 @@ class ImagingMixin:
     def get_actual_copyto_folder(self, option=None):
         option = option or self.options.copyto_folder
         if option == "Default":
-            # the pictures folder (known_folders()["pictures"]); D-14b-3 removed the
-            # is_home_encrypted -> /usr/share/backgrounds branch
+            # the pictures folder (known_folders()["pictures"]); the upstream
+            # is_home_encrypted -> /usr/share/backgrounds branch is removed
             return self.platform.known_folders()["pictures"]
         else:
             return os.path.normpath(option)

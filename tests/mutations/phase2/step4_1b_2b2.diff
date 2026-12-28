@@ -24,7 +24,7 @@ index 0d6ccde..1d40ac0 100644
                  if options.pause:
                      self.on_pause_resume(change_enabled=False)
 diff --git a/variety/core/imaging.py b/variety/core/imaging.py
-index 2308a17..705c63e 100644
+index f81210c..dff4515 100644
 --- a/variety/core/imaging.py
 +++ b/variety/core/imaging.py
 @@ -61,7 +61,7 @@ class ImagingMixin:
@@ -35,7 +35,7 @@ index 2308a17..705c63e 100644
 +        args = [magick, filename, f"{w}x{h}^"]
  
          logger.info(lambda: f"Applying filter: {filter_str}")
-         # Placeholders replaced inside each token AFTER the split (D-14b-4): a path with
+         # Placeholders replaced inside each token AFTER the split (DL-19): a path with
 diff --git a/variety/platform/base.py b/variety/platform/base.py
 index 142f0d0..042f662 100644
 --- a/variety/platform/base.py

@@ -31,7 +31,7 @@ The rows are in `bindings.TABLE`; the enabled states are rows of `bindings.SENSI
 `tab_chain(dialog)` gives the widgets whose Tab order follows a load.
 
 `ColorControl(button, on_change=None, name="", title="", default=None)` (GtkColorButton → a
-swatch button that opens `QColorDialog`, A7) is the part of `quotes_text_color`,
+swatch button that opens `QColorDialog`) is the part of `quotes_text_color`,
 `quotes_bg_color` and, on the Filtering page, `desired_color`: `load(value)` takes the
 option's three 0-255 components (`default` for an empty value: the Filtering page's option
 starts at None, upstream `:188-195`) and shows them as the button's icon; `save(current)`

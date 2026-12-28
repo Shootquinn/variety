@@ -22,7 +22,7 @@ def set_profile_path(profile_path, *, default=None, profiles=None):
     if not profile_path:
         profile_path = default
 
-    # D-13-5: a native absolute path, or one holding "/" or os.sep, is a path; anything
+    # DL-9: a native absolute path, or one holding "/" or os.sep, is a path; anything
     # else is a name, put under the profiles root
     if not (os.path.isabs(profile_path) or "/" in profile_path or os.sep in profile_path):
         profile_path = profiles.rstrip("/\\") + "/" + profile_path

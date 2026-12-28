@@ -1642,7 +1642,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
             elif folder_lower == "fetched":
                 folder = self.options.fetched_folder
 
-            # "others" matches every file; folderpath("") would be ".\" (D-14a-4)
+            # "others" matches every file; folderpath("") would be ".\" (DL-13)
             folder = "" if folder_lower == "others" else Util.folderpath(folder)
 
             if file_normpath.startswith(folder):

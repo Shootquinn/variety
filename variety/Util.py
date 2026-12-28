@@ -681,7 +681,7 @@ class Util:
 
     @staticmethod
     def collapseuser(path):
-        # M5 (D-13-1/2): the home is escaped and matched with either separator; the
+        # The home is escaped and matched with either separator; the
         # separator after it is kept. A path equal to the home, or one whose prefix only
         # resembles it, comes back unchanged (upstream requires the separator).
         home = os.path.expanduser("~").rstrip("/\\")
