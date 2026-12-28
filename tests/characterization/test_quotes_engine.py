@@ -1,4 +1,4 @@
-"""TP-1.3 test_quotes_engine.py (13 cases). All INV.
+"""Quotes engine (13 cases). All INV.
 
 The engine comes from `_subject.make_quotes_engine` (fake parent, fake quote
 sources, threads never started). Randomness is fixed by a single candidate or
@@ -145,5 +145,5 @@ def test_q06_update_plugins_activation():
     assert (before, after) == ((True, True, ["A", "B"]), (True, False, ["A"]))
 
 
-# random.choice([bad, good]) picks `bad` first under this seed (MEASURED at red).
+# random.choice([bad, good]) picks `bad` first under this seed.
 SEED_BAD_FIRST = 1

@@ -1,4 +1,4 @@
-"""TP-1.4a B-01, B-02: characterization tests reach upstream only through _subject (SE B-1).
+"""B-01, B-02: characterization tests reach upstream only through _subject.
 
 AST scan of tests/characterization/*.py except _subject.py (fixtures/ is not
 scanned as suite code). Rules:
@@ -13,8 +13,8 @@ scanned as suite code). Rules:
 3. no `*.setattr(X, ...)`, `setattr(X, ...)` or `patch.object(X, ...)` where X
    is rooted in a name imported from `variety`/`jumble`, or in `_subject`
    (patching the adapter's own module bindings, e.g. `_subject.Util`);
-4. no `expect_violation("gi")` (SE F-2, S9a): a characterization case that
-   expects a gi call freezes toolkit behavior that 2.4 removes.
+4. no `expect_violation("gi")`: a characterization case that expects a gi
+   call freezes toolkit behavior that the Qt port removes.
 """
 
 import ast

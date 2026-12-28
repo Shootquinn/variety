@@ -1,7 +1,7 @@
-"""Characterization suite configuration (TP header; Design Notes, Characterization adapter).
+"""Characterization suite configuration.
 
-Shared by 1.3, 1.4a and 1.4b; none of them edits it. Fixtures a sub-task
-needs go in its own test module.
+Shared by every CHAR test module. Fixtures one module needs go in that
+module.
 
 - Every item under tests/characterization/ carries the `characterization`
   marker (CHAR selects on it), applied here, not per test.

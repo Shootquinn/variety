@@ -1,34 +1,29 @@
 """Characterization adapter: the one binding between the CHAR tests and the code they test.
 
 Characterization tests never construct a subject or name a patch target
-directly; they call the functions in this module. Through Phase 0 the adapter
-binds to upstream (`variety.Util`, `VarietyWindow.__new__`, ...); in 2.2b,
-2.4, 3.1 and 3.2 it rebinds to the new seams. Test bodies and expected values
-do not change from tag `characterization-baseline` through the Step 3 gate;
-this file is the one place that may change.
+directly; they call the functions in this module. The adapter first bound to
+upstream (`variety.Util`, `VarietyWindow.__new__`, ...) and now binds to the
+seams that replaced it. Test bodies and expected values stay fixed; this file
+is the one place that changes when the code under test moves.
 
-Layout (2.2a, by seam). The Phase 1 rebinding table names the sub-task that
-rebinds each function and supersedes the "Rebinds in" notes in the
-docstrings below.
+Layout, by seam:
 
 - common: paths, the patch registry, tmp and home, options, profile state,
   option registries, the global `random`, recorders.
-- Scheduler: `Timers`, `_Proxy`, `_SyncScheduler`, `sync_timers` (rebound
-  2.2b: the current Scheduler in `variety.core.scheduler`).
+- Scheduler: `Timers`, `_Proxy`, `_SyncScheduler`, `sync_timers` (the
+  current Scheduler in `variety.core.scheduler`).
 - Platform: display size, pictures folder, image size, metadata, rating,
-  fonts, pixbuf formats (display, pictures, pixbuf formats rebind 2.4b).
+  fonts, pixbuf formats.
 - engine: `_Subject`, `make_engine_subject`, `ui`, `record_engine`,
   `seed_engine_random`, `patch_time`, `REFRESH_LEVEL`, the quotes engine
-  (rebound [3.1a1]: `_Subject(VarietyEngine)`; methods not moved yet are
-  grafted from VarietyWindow by name, `_GRAFTED`, through [3.2b1]; from
-  [3.2b2] no VarietyWindow import, `_GRAFTED` empty, B-04).
-- commands/imaging: `dispatch` (2.2b, 3.2), subprocess, executable, magick,
-  colors, display modes (rebind 3.2; [3.2a]: magick and font files on
-  FakePlatform, the imaging half of `subprocess` in `variety.core.imaging`;
-  [3.2b1]: the hook half of `subprocess` and the executable bit as instance
-  stand-ins `run_hook` / `resolve_hook` on the FakePlatform, and a no-backend
-  apply/read standing in for upstream `gsettings = None`; [3.2b2]: `dispatch`
-  → `engine.dispatch`/`query`, `ui` maps `thumbs_toggle`/`show_preferences`).
+  (`_Subject(VarietyEngine)`; no VarietyWindow import, `_GRAFTED` empty).
+- commands/imaging: `dispatch`, subprocess, executable, magick, colors,
+  display modes (magick and font files on FakePlatform; the imaging half of
+  `subprocess` in `variety.core.imaging`; the hook half of `subprocess` and
+  the executable bit as instance stand-ins `run_hook` / `resolve_hook` on the
+  FakePlatform; a no-backend apply/read standing in for upstream
+  `gsettings = None`; `dispatch` → `engine.dispatch`/`query`; `ui` maps
+  `thumbs_toggle`/`show_preferences`).
 
 Imports sit at the top of the file. One definition per name, no duplicate
 function bodies, no section markers and no section-suffixed names: AD-01..AD-04
@@ -37,24 +32,21 @@ The adapter core's tests are A-01 and A-02 in tests/harness/test_adapter_core.py
 Both files sit outside CHAR's frozen tree: they test the adapter, which is
 meant to change.
 
-REBIND rule (Phase 1 plan header). Every edit to this file is a REBIND: the
-edit; the retargeted mutation hunks named for it in tests/mutations/phase1/
-applied, their named characterization tests failing, then reversed; CHAR 266
-passed with the CHAR diff clean outside this file; a Process Learning row.
-CHAR green alone does not pass a REBIND: an adapter that no longer reaches
-the moved code also stays green.
+Rebinding check. An edit to this file is checked by applying the retargeted
+mutation hunks for it in tests/mutations/phase1/, confirming their named
+characterization tests fail, reversing them, and running all CHAR tests with
+the CHAR diff clean outside this file. CHAR passing alone proves nothing: an
+adapter that no longer reaches the moved code also passes.
 
-Layering rule (S9b F-4): a helper that replaces a module object in an
-engine module wraps the object currently there (real or an earlier
-`_Proxy`), never `._real`, so an earlier override in the same test stays in
-force. `seed_engine_random` replaces the module `random` with a
-`random.Random(n)` by design; it carries no override to keep. While methods
-were split between VarietyWindow and `variety.core.engine` ([3.1a1] to
-[3.2b1]), `sync_timers`, `seed_engine_random`, `patch_time` and `patch_colors`
-patched both modules; from [3.2b2] `_engine_modules()` is `variety.core.engine` alone;
-from [3.2a] `seed_engine_random`, `patch_time` and `patch_subprocess` also
-patch `variety.core.imaging` (`_imaging_module`), which reads `random`, `time`
-and `subprocess` and has no `threading` or `DominantColors`.
+Layering rule: a helper that replaces a module object in an engine module
+wraps the object currently there (real or an earlier `_Proxy`), never
+`._real`, so an earlier override in the same test stays in force.
+`seed_engine_random` replaces the module `random` with a `random.Random(n)`
+by design; it carries no override to keep. `_engine_modules()` is
+`variety.core.engine` alone. `seed_engine_random`, `patch_time` and
+`patch_subprocess` also patch `variety.core.imaging` (`_imaging_module`),
+which reads `random`, `time` and `subprocess` and has no `threading` or
+`DominantColors`.
 
 Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 (a module-level pytest.MonkeyPatch). tests/characterization/conftest.py calls
@@ -62,10 +54,9 @@ Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 patch, home or tmp binding outlives its test.
 
 Mutation diffs (known-bad) live in tests/mutations/phase0/ and
-tests/mutations/phase1/, outside tests/characterization/, which CHAR freezes
-(SE F-3).
+tests/mutations/phase1/, outside tests/characterization/, which CHAR freezes.
 
-Tmp rule (TP header, rule 4): the adapter creates files and folders only under
+Tmp rule: the adapter creates files and folders only under
 the test's `tmp_path`. A test that has not called `set_home` gets
 `<tmp_path>/home` (forward slashes) at its first `make_options` or
 `make_engine_subject`.
@@ -177,8 +168,7 @@ def _path_key(p):
 
 def _engine_modules():
     """Modules whose `threading`, `random`, `time` and `DominantColors` the subject's
-    methods read: `variety.core.engine`. REBIND [3.2b2]: VarietyWindow left with the
-    last graft (no VarietyWindow import, B-04)."""
+    methods read: `variety.core.engine`. No VarietyWindow module is imported."""
     return (_engine_module,)
 
 
@@ -188,7 +178,7 @@ def set_home(path):
     """`~` → `path` for this test (USERPROFILE, which ntpath.expanduser reads; and HOME).
 
     The string is used as given: forward or back slashes matter upstream
-    (Util.collapseuser, TP-1.3 U-07, O-12). Returns it.
+    (Util.collapseuser; CHAR cases U-07, O-12). Returns it.
     """
     home = os.fspath(path)
     _setenv("USERPROFILE", home)
@@ -231,7 +221,7 @@ def make_options(conf_text=None, *, read=True):
 
 @contextlib.contextmanager
 def profile_state():
-    """Save `variety.profile.__profile_path`; restore it on exit (and at test end). Rebinds in 5.4."""
+    """Save `variety.profile.__profile_path`; restore it on exit (and at test end)."""
     saved = getattr(_profile_module, _PROFILE_VAR)
     _patch(_profile_module, _PROFILE_VAR, saved)
     try:
@@ -290,7 +280,7 @@ class Recorder:
 
 
 # ==========================================================================
-# Scheduler seam (rebound 2.2b)
+# Scheduler seam
 # ==========================================================================
 
 
@@ -355,20 +345,19 @@ class _SyncScheduler:
 
 
 def sync_timers(*, run=True):
-    """Timers in the VarietyWindow module and the current Scheduler are recorded and,
+    """Timers in `variety.core.engine` and the current Scheduler are recorded and,
     with run=True, run at once.
 
     `threading.Timer(d, f, args, kwargs).start()` records ("Timer", d, f, args)
     and calls f in the caller's thread (seconds, as passed); `cancel()` before
     start() still records and runs (upstream never cancels these timers).
-    The current Scheduler (`variety.core.scheduler._current`, 2.2b) is a
+    The current Scheduler (`variety.core.scheduler._current`) is a
     `_SyncScheduler`: `call_later(ms, f, *a)` records ("timeout_add", ms, f, a)
     (upstream `GObject.timeout_add`); `call_soon(f, *a)` records
     ("call_soon", 0, f, a) (upstream `Util.add_mainloop_task`, `@on_gtk`);
     each calls f(*a) once. An exception from f propagates to the caller.
-    Every other `threading` name is the real one. Patched in VarietyWindow
-    and `variety.core.engine` ([3.1a1]); `variety.core.engine` alone from
-    [3.2b2]. Returns the Timers log.
+    Every other `threading` name is the real one. Patched in
+    `variety.core.engine`. Returns the Timers log.
     """
     log = Timers(run)
 
@@ -400,7 +389,7 @@ def sync_timers(*, run=True):
 def patch_display_size(w, h, total=None):
     """Primary display (w, h); multimonitor total `total` (default (w, h)).
 
-    REBIND 2.4b: sets the session FakePlatform geometry (physical pixels,
+    Sets the session FakePlatform geometry (physical pixels,
     scale 1.0, so `hidpi_scaled` True and False both give (w, h)); the
     `Util` delegates run. The per-test platform reset (tests/conftest.py)
     restores the default geometry.
@@ -415,7 +404,7 @@ def patch_pictures_folder(path=None):
     None reproduces upstream's own fallback (Util.py:849-853 at the tag).
     Options.set_defaults (:735) calls it on every read, so make_options
     applies the None form unless the test already called this.
-    REBIND 2.4b (DELTAS U-2): sets FakePlatform `known_folders()["pictures"]`
+    Sets FakePlatform `known_folders()["pictures"]`
     (a callable for None, resolved at each call); the `Util` delegate runs.
     The per-test platform reset restores the default folder.
     """
@@ -431,7 +420,7 @@ def patch_image_size(fn_or_map):
     {path: (w, h) | BaseException} map (keys normpath+normcase). An unmapped path
     logs a `subject` violation, so upstream's bare `except:` cannot hide a test
     that forgot a path. Returns the list of paths passed to get_size, in call
-    order. Rebinds in 2.4 (Pillow-backed get_size)."""
+    order."""
     reads = []
     if callable(fn_or_map):
         fn = fn_or_map
@@ -488,7 +477,7 @@ def patch_rating(mapping):
     """`Util.get_rating(path)` → mapping[path] (normpath+normcase keys; unmapped → None).
 
     A BaseException instance or class as the value is raised. Returns the
-    list of paths read. Rebinds in 2.4 (metadata backend).
+    list of paths read.
     """
     table = {_path_key(k): v for k, v in mapping.items()}
     reads = []
@@ -509,10 +498,9 @@ def patch_fonts(mapping):
 
     mapping: gtk font name → (fcmatch_name, size, font_file).
     `Util.gtk_to_fcmatch_font(gtk)` → (fcmatch_name, size); an unmapped name
-    raises KeyError. File half (REBIND [3.2a]; was `VarietyWindow.resolve_font_path`
-    keyed by fcmatch_name): FakePlatform `find_font_file(family, weight, style)` →
+    raises KeyError. File half: FakePlatform `find_font_file(family, weight, style)` →
     font_file, keyed by `fontspec.parse(gtk)`, the key `ImagingMixin.resolve_font_path`
-    looks up (TP-3.2 named edits); an unmapped font returns None. Gtk half: 6.2.
+    looks up; an unmapped font returns None.
     """
     by_gtk = dict(mapping)
 
@@ -528,12 +516,12 @@ def patch_fonts(mapping):
 
 
 def patch_pixbuf_formats(formats):
-    """`variety.Util._IMAGE_FORMATS` → set(formats). REBIND 2.4b (was `_PIXBUF_SUPPORTED_FORMATS`)."""
+    """`variety.Util._IMAGE_FORMATS` → set(formats) (upstream `_PIXBUF_SUPPORTED_FORMATS`)."""
     _patch(_util_module, "_IMAGE_FORMATS", set(formats))
 
 
 # ==========================================================================
-# engine (rebinds 3.1)
+# engine
 # ==========================================================================
 
 
@@ -544,20 +532,19 @@ SUBJECT_MISS_ALLOWED = frozenset({"display_modes_cache"})  # :1427
 
 
 class _Subject(VarietyEngine):
-    """VarietyEngine (REBIND [3.1a1]; was VarietyWindow built with __new__).
+    """VarietyEngine (upstream: VarietyWindow built with __new__).
 
-    Strict (TP-1.4; SE F-2): reading a field that is not set logs a `subject`
+    Strict: reading a field that is not set logs a `subject`
     violation and raises `SubjectFieldMissing` (a HarnessViolation, so
     neither upstream's `except Exception` nor `hasattr` stops it; a bare
     `except:` does, and the harness phase wrappers then fail the test from
     the log). Kind `subject` is the only missing-field signal. Names in
     SUBJECT_MISS_ALLOWED and dunders raise plain AttributeError.
 
-    Graft rule (TP-3.1 REBIND, S1; [3.1a1] to [3.2b1]): VarietyWindow methods
-    CHAR reached on the subject before their half moved them were grafted by
-    name (`_GRAFTED`). REBIND [3.2b2]: the 4 core/commands names moved to
-    `CommandsMixin`; the 4 qt/ UI handlers leave through the `ui` mapping of
-    `UIPort.thumbs_toggle` / `show_preferences` (GR-2). No graft remains.
+    No VarietyWindow method is grafted onto the subject (`_GRAFTED` is empty).
+    The core/commands names live on `CommandsMixin`; the qt/ UI handlers are
+    reached through the `ui` mapping of `UIPort.thumbs_toggle` /
+    `show_preferences`.
     """
 
     def __getattr__(self, name):
@@ -567,8 +554,7 @@ class _Subject(VarietyEngine):
             "subject", violations.SubjectFieldMissing, "_Subject.%s read before it was set" % name)
 
 
-# Grafted VarietyWindow names. MEASURED 47 at [3.1a1] (S5_grafted_reach.txt), 40 at
-# [3.1a2], 23 at [3.1b], 11 at [3.2a], 8 at [3.2b1]; empty at [3.2b2] (B-04).
+# Grafted VarietyWindow names: none remain.
 _GRAFTED = ()
 
 
@@ -594,9 +580,9 @@ def _source_paths(options, source_type):
 
 
 def make_engine_subject(**fields):
-    """A `_Subject` with the fields start()/reload_config would set (TP-1.4).
+    """A `_Subject` with the fields start()/reload_config would set.
 
-    Defaults (DERIVED from VarietyWindow.start, prepare_config_folder,
+    Defaults (from upstream VarietyWindow.start, prepare_config_folder,
     reload_config, load_banned, load_history, load_last_change_time,
     start_threads, create_downloaders_cache): options from `make_options()`;
     folders under tmp_path; empty queues; Events and Locks created, no thread
@@ -605,10 +591,10 @@ def make_engine_subject(**fields):
     jumble, thumbs_manager, clipboard (strict misses until a test sets them).
     `fields` override defaults; individual_images, folders, filters and
     real_download_folder derive from the final `options` unless given.
-    REBIND [3.1a1]: built by `VarietyEngine.__init__` with a Scheduler that
+    Built by `VarietyEngine.__init__` with a Scheduler that
     forwards to `current()`, a recording ThreadCheckingUIPort on it and
     `get_platform()` (E-17); no quote renderer (CHAR never draws a quote).
-    REBIND [3.2b1] (SWE S10 WP mapping): "no backend", standing in for
+    "No backend", standing in for
     upstream `gsettings = None`: the FakePlatform's `_apply_wallpaper` and
     `_apply_lock_screen` do nothing and `_read_wallpaper` returns None for
     this test (instance stand-ins through `_patch`).
@@ -700,7 +686,7 @@ UI_TARGETS = (
     "process_urls",
 )
 
-# REBIND [3.2b2] (S4b GR-2): UIPort calls recorded under the qt/ handler names CHAR asserts.
+# UIPort calls recorded under the qt/ handler names CHAR asserts.
 _THUMBS_TOGGLE = {
     "history": "show_hide_history",
     "downloads": "show_hide_downloads",
@@ -730,12 +716,12 @@ def ui(subject, recorder=None):
     """Record the UI_TARGETS on `subject` (each returns None). Returns the Recorder.
 
     Pass `recorder` to log into an existing Recorder (one ordered log).
-    REBIND [3.1a1]: the subject's `ui_port` becomes a fresh recording
+    The subject's `ui_port` becomes a fresh recording
     ThreadCheckingUIPort on its Scheduler (UIPort calls the engine makes
     off the owner thread fail the test); the UI_TARGETS hooks stay.
-    REBIND [3.2b2] (GR-2): the four qt/ handlers (`show_hide_history`,
+    The four qt/ handlers (`show_hide_history`,
     `show_hide_downloads`, `show_hide_wallpaper_selector`,
-    `on_mnu_preferences_activate`) left UI_TARGETS; `ui_port.thumbs_toggle(kind)`
+    `on_mnu_preferences_activate`) are not in UI_TARGETS; `ui_port.thumbs_toggle(kind)`
     and `ui_port.show_preferences()` are logged under those names into the
     same Recorder (`_MappedUIPort`).
     """
@@ -763,8 +749,8 @@ def seed_engine_random(n):
 
     Fixes `random.random()/choice()/shuffle()` draws (change_wallpaper :1717,
     select_random_images :1612) without touching the global generator. One
-    generator serves `variety.core.engine` ([3.1a1]; VarietyWindow too until
-    [3.2b2]) and `variety.core.imaging` ([3.2a]: the filter choice), so the draw
+    generator serves `variety.core.engine` and `variety.core.imaging` (the
+    filter choice), so the draw
     sequence is the upstream one. Returns the generator.
     """
     rng = random.Random(n)
@@ -777,10 +763,9 @@ def patch_time(t):
     """`time.time()` in the engine modules → t; `time.localtime()` → localtime(t).
 
     Every other `time` name goes to each module's current `time` (real or an
-    earlier proxy): earlier overrides stay in force (S9b F-4). REBIND [3.1a1]:
-    VarietyWindow and `variety.core.engine`; REBIND [3.2a]: also
-    `variety.core.imaging` (the clock's `strftime(..., localtime())`); REBIND
-    [3.2b2]: VarietyWindow half dropped.
+    earlier proxy): earlier overrides stay in force. Patched in
+    `variety.core.engine` and `variety.core.imaging` (the clock's
+    `strftime(..., localtime())`).
     """
     for module in _engine_modules() + (_imaging_module,):
         current = module.time
@@ -791,7 +776,7 @@ def patch_time(t):
         _patch(module, "time", _Proxy(current, time=lambda: t, localtime=_localtime))
 
 
-# RefreshLevel (ALL, FILTERS_AND_TEXTS, TEXTS, CLOCK_ONLY). REBIND [3.1a1]: variety.core.engine.
+# RefreshLevel (ALL, FILTERS_AND_TEXTS, TEXTS, CLOCK_ONLY) from variety.core.engine.
 REFRESH_LEVEL = _engine_module.RefreshLevel
 
 
@@ -846,7 +831,7 @@ class FakeQuoteSource(IQuoteSource):
 
 
 class _QuotesParent(VarietyEngine):
-    """The VarietyEngine QuotesEngine reads (REBIND [3.1a1]: was a plain object): options,
+    """The VarietyEngine QuotesEngine reads (upstream: a plain object): options,
     jumble, config_folder, quote, scheduler; show_notification and refresh_texts are
     recorded."""
 
@@ -865,7 +850,7 @@ def make_quotes_engine(options, sources):
 
     Mirrors QuotesEngine.start() (:56-78) without its two threads: update_plugins(),
     then prepared [], position 0, locks/events, cache {}, started/running True.
-    Notifications: `engine.parent.recorder.of("show_notification")`. Rebinds in 3.1.
+    Notifications: `engine.parent.recorder.of("show_notification")`.
     """
     _ensure_home()
     config_folder = os.path.join(os.fspath(_tmp_root()), "quotes_config") + os.sep
@@ -900,7 +885,7 @@ def make_quotes_engine(options, sources):
 
 
 # ==========================================================================
-# commands and imaging (rebind 3.2)
+# commands and imaging
 # ==========================================================================
 
 
@@ -929,15 +914,15 @@ def dispatch(argv, initial_run=False, subject=None):
     "Options.set_options") and every Scheduler `call_later` (upstream
     `GObject.timeout_add`; as Call("timeout_add", (ms,), {}), logged before
     its callback runs) into one ordered log. subject: a make_engine_subject() result; None builds one.
-    Returns (return_value, calls). Rebinds in 3.2 (commands).
-    REBIND [3.2b2] (TP-3.2 REBIND; S6r split): `engine.dispatch(argv, initial_run)`,
-    then the return value `engine.query(argv)` (upstream computed the reply after
-    scheduling; the sync scheduler has run the closure by then). CHAR ruling 2
-    (SWE S12): `None` when the argv parses to `quit` (the engine's `query` returns
-    `""`). S13 C-45: also `None` when the argv does not parse (upstream's swallowed
-    parser ValueError, C-07; `query` returns `""` there) and when a callback the
-    sync scheduler ran inside `dispatch` raised (upstream's one `try` returned None;
-    `step1_3.diff` parity, 49).
+    Returns (return_value, calls).
+    Calls `engine.dispatch(argv, initial_run)`, then takes the return value from
+    `engine.query(argv)` (upstream computed the reply after scheduling; the sync
+    scheduler has run the closure by then). The return value is `None` when the
+    argv parses to `quit` (the engine's `query` returns `""`), when the argv does
+    not parse (upstream swallowed the parser ValueError, C-07; `query` returns `""`
+    there), and when a callback the sync scheduler ran inside `dispatch` raised
+    (upstream's one `try` returned None; the `step1_3.diff` mutation fails 49 CHAR
+    tests either way).
     """
     s = subject if subject is not None else make_engine_subject()
     rec = ui(s)
@@ -987,28 +972,26 @@ def dispatch(argv, initial_run=False, subject=None):
 # -------------------------------- tools: subprocess, executable bit, magick
 
 def patch_subprocess(rc=0, output=b"", raises=None):
-    """`subprocess` in the VarietyWindow module → an argv recorder. Nothing is spawned.
+    """`subprocess` in the imaging and commands modules → an argv recorder. Nothing is spawned.
 
     `run(argv, ...)` → CompletedProcess(argv, rc, stdout=output);
     `check_call` → 0, or CalledProcessError when rc != 0;
     `check_output` → output, or CalledProcessError when rc != 0.
     `raises` (an exception instance) is raised by each of the three instead.
-    `Popen` and `call` are recorded and spawn nothing (guard; no 1.4b path
+    `Popen` and `call` are recorded and spawn nothing (guard; no CHAR case
     reaches them). Exception classes, PIPE etc. are the real ones.
     Returns the Recorder; Call.name is the subprocess function name.
-    Layers on the module's current `subprocess` (S9b F-4).
-    REBIND [3.2a] (imaging half): the same recorder also replaces `subprocess`
-    in `variety.core.imaging` (the four magick runs), layered on that module's
-    own object. REBIND [3.2b1] (hook half; SWE S10 WP mapping): the FakePlatform's
+    Layers on the module's current `subprocess`.
+    Imaging half: the recorder replaces `subprocess` in `variety.core.imaging`
+    (the four magick runs), layered on that module's own object. Hook half: the FakePlatform's
     `run_hook(path, args, *, timeout)` → an instance stand-in recording into the
     same Recorder: `args == []` (get hook) as Call("check_output", (path,), {}),
     else Call("check_call", ([path, *args],), {"timeout": timeout}); it returns
     HookResult(None, "", True) for `raises` TimeoutExpired, HookResult(returncode,
     "", False) for CalledProcessError, else HookResult(rc, output.decode(), False).
     The hook argv is built by `Platform.set_wallpaper` / `set_lock_screen`.
-    [3.2b1] (C-37): the VarietyWindow half left with the move (VarietyWindow no
-    longer imports `subprocess`); `variety.core.commands` (slideshow `call` and
-    `Popen`) gets the same recorder as a guard.
+    `variety.core.commands` (slideshow `call` and `Popen`) gets the same
+    recorder as a guard.
     """
     rec = Recorder()
 
@@ -1072,8 +1055,8 @@ def patch_executable(paths):
     """The hook scripts in `paths` are the ones that resolve (upstream: executable).
 
     On Windows X_OK is true for any existing file, so the scripts' executable
-    bit is the adapter's to state. REBIND [3.2b1] (SWE S10 WP mapping; was
-    `os.access(p, os.X_OK)` in the VarietyWindow module): the FakePlatform's
+    bit is the adapter's to state (upstream: `os.access(p, os.X_OK)` in
+    VarietyWindow). The FakePlatform's
     `resolve_hook(name, *, script=None)` → an instance stand-in returning
     `script` when `_path_key(script)` is in `paths`, else None. A later call
     replaces the stand-in for the rest of the test.
@@ -1089,8 +1072,8 @@ def patch_executable(paths):
 def patch_magick(path_or_none):
     """FakePlatform `tool_path("magick")` → path_or_none (`set_tool`).
 
-    REBIND [3.2a]: was `shutil.which("magick")` in the VarietyWindow module and a
-    fresh `functools.cache` of the static `get_magick_cmd`; `ImagingMixin.get_magick_cmd`
+    Upstream used `shutil.which("magick")` in VarietyWindow and a `functools.cache`
+    of the static `get_magick_cmd`; `ImagingMixin.get_magick_cmd`
     reads `self.platform.tool_path("magick")` with no cache and falls back to
     "convert" on None (I-04). FakePlatform is reset per test (PS-09), so no value
     outlives the test.
@@ -1101,16 +1084,14 @@ def patch_magick(path_or_none):
 # ------------------------------------------- imaging: colors, display modes
 
 def patch_colors(mapping):
-    """`DominantColors(img, ...)` in the VarietyWindow module → mapped colors.
+    """`DominantColors(img, ...)` in `variety.core.engine` → mapped colors.
 
     `get_dominant_colors()` returns mapping[img], the upstream tuple
     `(total, [(count, (r, g, b)), ...], lightness, width, height)`. The
     static helpers (`contains_color`, `diff`, ...) stay upstream's.
     An unmapped image logs a `subject` violation and raises
-    SubjectFieldMissing at construction (S9a F-2). Returns the list of
-    images constructed. Rebinds in 3.2. Patched in VarietyWindow and
-    `variety.core.engine` (`image_ok`, [3.1a1]); `variety.core.engine` alone
-    from [3.2b2].
+    SubjectFieldMissing at construction. Returns the list of
+    images constructed. Patched in `variety.core.engine` (`image_ok`).
     """
     table = {_path_key(k): v for k, v in mapping.items()}
     built = []
@@ -1136,8 +1117,8 @@ def display_modes():
     """The display modes of the builtin display-mode plugins, in upstream order.
 
     Jumble loads `variety/plugins/builtin/display_modes`; the list comes from
-    `get_display_modes` on a strict subject holding only that jumble (REBIND
-    [3.2a]: `ImagingMixin.get_display_modes`, reached through `_Subject(VarietyEngine)`).
+    `get_display_modes` on a strict subject holding only that jumble
+    (`ImagingMixin.get_display_modes`, reached through `_Subject(VarietyEngine)`).
     """
     jumble = Jumble([str(BUILTIN_PLUGINS / "display_modes")])
     jumble.load()
@@ -1153,8 +1134,8 @@ def set_display_modes(subject, modes):
     `set_wallpaper_param`, `imagemagick_cmd`, `fixed_image_path`, or an
     Exception instance raised by the mode's fn. Upstream's own cache field
     (`display_modes_cache`, :1427) is set. Returns the list of paths each fn
-    was called with. Fake modes; 1.3's `display_modes()` returns the real
-    builtin ones (S9b merge ruling: not a duplicate, owner 1.4b).
+    was called with. Fake modes; `display_modes()` returns the real
+    builtin ones.
     """
     calls = []
 

@@ -1,7 +1,7 @@
-"""TP-1.4a W-01..W-19: VarietyWindow behavior groups (history, queues, filters, favorites).
+"""W-01..W-19: VarietyWindow behavior groups (history, queues, filters, favorites).
 
-Every case is INV (green on unmodified upstream at 07dab4c) unless labelled
-INV-DEFECT. Subjects, patches and recorders come from _subject only.
+Every case is INV (green on unmodified upstream at 07dab4c); DELTAS.md records
+each change. Subjects, patches and recorders come from _subject only.
 Line references are VarietyWindow.py at 07dab4c.
 """
 
@@ -335,7 +335,7 @@ def test_w09_remove_from_queues(case, tmp_path):
         assert s.prepared == ["c"]
     else:
         f = str(tmp_path / "f")
-        sib = str(tmp_path / "f2")  # M6 fixed at [5.4a] (DL-12): f2 is not "in" f
+        sib = str(tmp_path / "f2")  # DL-12: f2 is not "in" f
         x, z = os.path.join(f, "x.jpg"), os.path.join(sib, "z.jpg")
         y, w = str(tmp_path / "y.jpg"), str(tmp_path / "w.jpg")
         s = _subject.make_engine_subject(used=[x, y, z, w], position=3, prepared=[x, y, z])
@@ -528,7 +528,7 @@ def _w15_subject(tmp_path):
 @pytest.mark.parametrize("case", ["favorite", "not_writable", "unknown"])
 def test_w15_determine_favorites_operation(case, tmp_path):
     """W-15 (INV, :2197-2226). [unknown] gives the POSIX result ("copy") on Windows,
-    reached through the in-loop default (:2224) since D-14a ([5.4a], DL-13)."""
+    reached through the in-loop default (:2224) since DL-13."""
     s, f = _w15_subject(tmp_path)
     if case == "favorite":
         _files(s.options.favorites_folder, "pic.jpg")
@@ -547,8 +547,8 @@ def test_w15_determine_favorites_operation(case, tmp_path):
 
 @pytest.mark.parametrize("case", ["folder_match", "keywords", "others"])
 def test_w15_folder_match_defect(case, tmp_path):
-    r"""W-15 (INV, survey §12: Util.py:731-732, VarietyWindow.py:2218; D-14a-1..4 fixed at
-    [5.4a], DL-13): the POSIX results on Windows paths.
+    r"""W-15 (INV, Util.py:731-732, VarietyWindow.py:2218; DL-13): the POSIX results on
+    Windows paths.
     """
     s, f = _w15_subject(tmp_path)
     if case == "folder_match":

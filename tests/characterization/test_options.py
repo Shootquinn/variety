@@ -1,4 +1,4 @@
-"""TP-1.3 test_options.py (13 cases). All INV unless marked INV-DEFECT.
+"""Options read and write (13 cases). All INV; DELTAS.md records each change.
 
 Options are built by `_subject.make_options` (configfile under tmp_path; home
 `<tmp_path>/home` in forward slashes unless a test calls `set_home` first).
@@ -60,8 +60,8 @@ def _registries():
 
 def _shipped_text():
     """The shipped variety.conf as prepare_config_folder writes it for the default profile on
-    upstream's paths. [5.4c] (DL-16) put `${profile}` and `${system_wallpapers}` tokens in the
-    shipped file; their upstream values give back the text the snapshot was taken from."""
+    upstream's paths. The shipped file holds `${profile}` and `${system_wallpapers}` tokens
+    (DL-16); their upstream values give back the text the snapshot was taken from."""
     with open(SHIPPED_CONF, encoding="utf8", newline="") as f:
         text = f.read()
     return text.replace("${profile}", "~/.config/variety/").replace(
@@ -145,7 +145,7 @@ def test_o07_favorites_operations_parsed():
 
 
 def test_o08_favorites_operations_drive_colon_kept():
-    """INV (M4 fixed at [5.4a], DL-11): the pair splits at its last colon only."""
+    """INV (DL-11): the pair splits at its last colon only."""
     opts = _subject.make_options("favorites_operations = C:\\x:copy\n")
     assert opts.favorites_operations == [["C:\\x", "copy"]]
 
@@ -196,11 +196,11 @@ def test_o11_set_options_writes_key_keeps_others():
 
 
 def test_o12_write_with_native_home_writes(tmp_path, caplog):
-    """INV (M5 fixed at [4.1a], DELTAS DL-8; was INV-DEFECT `..._writes_nothing`): with a
+    """INV (DL-8; formerly `..._writes_nothing`): with a
     native home `collapseuser` no longer raises inside write()'s try (:766); the file is
     rewritten holding the two changed values and the collapsed download folder, the native
     home appears in neither form, and no ERROR is logged."""
-    home = tmp_path / "Users" / "charuser"  # `\\U` broke the unescaped regex before M5
+    home = tmp_path / "Users" / "charuser"  # `\\U` broke the unescaped regex before DL-7
     home.mkdir(parents=True)
     _subject.set_home(str(home))
     opts = _subject.make_options("change_interval = 600\n")

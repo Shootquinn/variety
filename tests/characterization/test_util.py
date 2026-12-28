@@ -1,4 +1,4 @@
-"""TP-1.3 test_util.py (24 cases). All INV unless marked INV-DEFECT."""
+"""Util helpers (24 cases). All INV; DELTAS.md records each change."""
 
 import os
 import re
@@ -145,7 +145,7 @@ def test_u07_collapseuser_non_home_unchanged():
 
 
 def test_u07_collapseuser_backslash_home():
-    """INV (M5 fixed at [4.1a], DELTAS DL-7; was INV-DEFECT `..._raises`): a native home is
+    """INV (DL-7; formerly `..._raises`): a native home is
     escaped and matched with its separator kept."""
     _subject.set_home("C:\\Users\\charuser")
     assert Util.collapseuser("C:\\Users\\charuser\\.config\\variety") == "~\\.config\\variety"
@@ -155,14 +155,14 @@ def test_u07_collapseuser_backslash_home():
 
 
 def test_u08_folderpath_windows():
-    assert Util.folderpath("C:\\a\\b") == "c:\\a\\b\\"  # D-14a-1 fixed at [5.4a], DL-13
+    assert Util.folderpath("C:\\a\\b") == "c:\\a\\b\\"  # DL-13
 
 
 # ------------------------------------------------------------------ U-09 (2)
 
 
 def test_u09_file_in_case_sensitive():
-    """INV (M6 fixed at [5.4a], DL-12): normcase; NTFS paths are case-insensitive."""
+    """INV (DL-12): normcase; NTFS paths are case-insensitive."""
     assert (Util.file_in("C:\\a\\b.txt", "C:\\a"), Util.file_in("C:\\A\\b.txt", "C:\\a")) == (True, True)
 
 

@@ -1,4 +1,4 @@
-"""TP-1.4b imaging builders (I-01..I-09). INV unless labelled INV-DEFECT.
+"""Imaging builders (I-01..I-09). All INV; DELTAS.md records each change.
 
 Source: variety/VarietyWindow.py :1252-1540. No built command is ever executed:
 every test runs with `subprocess` in the VarietyWindow module replaced by a
@@ -59,7 +59,7 @@ def test_i01_argv():
 
 
 def test_i01_filepath_one_token():
-    """I-01[unquoted] (D-14b-4, DL-19, `[6.1b1]`): %FILEPATH% is substituted inside each token
+    """I-01[unquoted] (DL-19): %FILEPATH% is substituted inside each token
     after POSIX shlex.split, so an unquoted Windows path is one token, verbatim."""
     s = _subject.make_engine_subject(filters=["-set comment %FILEPATH%"])
     argv = s.build_imagemagick_filter_cmd(r"C:\img\pic.jpg", r"C:\out\t.jpg")
@@ -132,8 +132,8 @@ def test_i04_magick_found():
 
 
 def test_i04_magick_absent_no_command():
-    """I-04 (DL-17, D-14b-1, `[6.1a]`): no magick → `get_magick_cmd()` None; auto-rotate on
-    returns its input and runs nothing (was "convert", INV-DEFECT)."""
+    """I-04 (DL-17): no magick → `get_magick_cmd()` None; auto-rotate on
+    returns its input and runs nothing (upstream returned "convert")."""
     s = _subject.make_engine_subject()
     _subject.patch_magick(None)
     rec = _subject.patch_subprocess(rc=0)
@@ -203,7 +203,7 @@ def test_i05_fixed_image_path():
 
 
 def test_i05_exception_returns_os_tuple():
-    """I-05 (D-14b-2, DL-18, `[6.1b1]`): an exception in the mode fn → `(to_set, "os")`."""
+    """I-05 (DL-18): an exception in the mode fn → `(to_set, "os")`."""
     s, _called = _mode_subject("bad", [("bad", RuntimeError("mode failed"))])
     assert s.apply_display_mode(TO_SET) == (TO_SET, "os")
 
@@ -255,7 +255,7 @@ def test_i07_all_runs_filter():
 
 
 def test_i08_copyto_default():
-    """I-08 (INV; D-14b-3 fixed at [5.4c], DL-15): "Default" → the pictures folder
+    """I-08 (INV; DL-15): "Default" → the pictures folder
     (`known_folders()["pictures"]`); the `is_home_encrypted` branch is gone.
     """
     s = _subject.make_engine_subject()

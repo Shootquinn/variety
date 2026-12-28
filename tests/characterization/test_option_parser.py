@@ -1,4 +1,4 @@
-"""TP-1.3 test_option_parser.py (37 cases). All INV."""
+"""Command-line option parser (37 cases). All INV."""
 
 import pytest
 

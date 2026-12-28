@@ -1,4 +1,4 @@
-"""TP-1.3 M-03 fixture plugin (loaded by Jumble, not collected by pytest)."""
+"""M-03 fixture plugin (loaded by Jumble, not collected by pytest)."""
 
 from jumble.IPlugin import IPlugin
 
