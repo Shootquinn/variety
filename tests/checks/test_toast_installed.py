@@ -29,6 +29,10 @@ Interface fixed by this red stage (DECLARED, S13; S14 S-4, S-5):
   walks no window, imports no Qt, writes the record with `"installed": <install>`,
   `"servers": installed_servers()` and each case's `argv` list (= `installed_calls`), and
   exits 0.
+- S20 (FIX-S20-2..5): `BASE_ENV_VARS` equal to the e2e allow-list; `PROFILE_LINE`; seam
+  `desktop_guard()`; `run_installed_guarded(app, args, record) -> 2 | 5 | None`;
+  `notification_item(key, title, early, late, texts, crop) -> dict`; `servers_run[n]` gains
+  `started` and `log`.
 """
 
 import importlib.util
@@ -36,6 +40,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from configobj import ConfigObj
@@ -177,3 +182,155 @@ def test_dry_run(paths, tmp_path, monkeypatch):
     copies = tr.installed_copies(profile, record["token"], FIXTURE)
     calls = tr.installed_calls(install, profile, copies)
     assert {c: record["cases"][c]["argv"] for c in "ABCD"} == calls
+
+
+class _FakeServer:
+    def __init__(self, n):
+        self.pid = 1000 + n
+        self.n = n
+        self.code = None
+
+    def poll(self):
+        return self.code
+
+    def wait(self, timeout=None):
+        self.code = 0 if self.code is None else self.code
+        return self.code
+
+    def kill(self):
+        self.code = "killed"
+
+
+@pytest.fixture
+def rig(paths, tmp_path, monkeypatch):
+    """`_run_installed` with `Popen`, the client, the Qt pump, the case and the desktop guard
+    replaced (S20 FIX-S20-3, -4). The fake pump writes `headless: profile` into the current
+    server's log on its second call; one event list holds every call."""
+    tr = _module()
+    install, profile = paths
+    (profile / "variety.conf").write_text("change_interval = 60\n", encoding="utf-8")
+    log = profile / "variety.log"
+    state = SimpleNamespace(tr=tr, install=install, profile=profile, log=log, events=[],
+                            servers=[], pumps=0, guard_error=None, guard_exit_error=None)
+
+    def fake_popen(argv, **kw):
+        state.events.append(("popen", log.exists()))
+        server = _FakeServer(len(state.servers) + 1)
+        state.servers.append(server)
+        state.pumps = 0
+        return server
+
+    def fake_pump(app, seconds):
+        state.pumps += 1
+        if state.pumps == 2 and state.servers:
+            log.write_text("INFO: t: main() 'headless: profile %s server %d'\n"
+                           % (profile, state.servers[-1].n), encoding="utf-8")
+
+    def fake_client(argv, env):
+        text = log.read_text(encoding="utf-8") if log.exists() else ""
+        state.events.append((argv[3] if len(argv) > 3 else "-", tr.PROFILE_LINE in text))
+        if "--quit" in argv and state.servers:
+            state.servers[-1].code = 0
+        return 0, ""
+
+    def fake_case(app, name, record, args, argvs, env):
+        state.events.append(("case", name))
+        record["cases"][name] = {"notifications": []}
+
+    class Guard:
+        def __enter__(self):
+            state.events.append(("desktop_enter",))
+            if state.guard_error is not None:
+                raise state.guard_error
+
+        def __exit__(self, *exc):
+            state.events.append(("desktop_exit",))
+            if state.guard_exit_error is not None:
+                raise state.guard_exit_error
+            return False
+
+    monkeypatch.setattr(tr.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(tr, "_pump", fake_pump)
+    monkeypatch.setattr(tr, "_client", fake_client)
+    monkeypatch.setattr(tr, "_installed_case", fake_case)
+    monkeypatch.setattr(tr, "desktop_guard", Guard)
+    state.args = SimpleNamespace(installed=str(install), profile=str(profile),
+                                 out=str(tmp_path / "out" / "rec.json"))
+    state.record = {"token": TOKEN, "cases": {}}
+    return state
+
+
+def test_start_wait(rig):
+    """[start_wait] (FIX-S20-3, D-S19-1): per server the log `<profile>\\variety.log` is
+    removed before `Popen` (a stale log, then the first server's log, never reach the next
+    start); no `--get` is sent before that log holds `headless: profile`; after each server
+    exits its log is copied to `<out dir>\\<out stem>_server<n>_variety.log`, named in
+    `servers_run[n]["log"]`."""
+    tr = rig.tr
+    rig.log.write_text("INFO: t: main() 'headless: profile old run'\n", encoding="utf-8")
+    tr._run_installed(None, rig.args, rig.record)
+    pops = [e for e in rig.events if e[0] == "popen"]
+    assert pops == [("popen", False), ("popen", False)], rig.events
+    gets = [e for e in rig.events if e[0] == "--get"]
+    assert gets and all(has for _n, has in gets), rig.events
+    assert [e[1] for e in rig.events if e[0] == "case"] == ["A", "B", "C", "D"]
+    runs = rig.record["servers_run"]
+    assert [r["up"] for r in runs] == [True, True], runs
+    out = Path(rig.args.out)
+    for n, run in enumerate(runs, 1):
+        kept = out.with_name("%s_server%d_variety.log" % (out.stem, n))
+        assert run["log"] == str(kept), run
+        assert ("server %d" % n) in kept.read_text(encoding="utf-8")
+
+
+def test_desktop_guard(rig):
+    """[desktop_guard] (FIX-S20-4): `run_installed_guarded` enters `desktop_guard()` before the
+    first `Popen` and leaves it after the last server (`desktop` PASS); `StaleSnapshot` on
+    enter → exit 2, `Popen` 0 calls, record written with `desktop` REFUSED;
+    `DesktopStateMismatch` on exit → `desktop` FAIL with the restore command, exit 5."""
+    from tests.live._desktop_state import RESTORE_CMD, DesktopStateMismatch, StaleSnapshot
+
+    tr = rig.tr
+    assert tr.run_installed_guarded(None, rig.args, rig.record) is None
+    names = [e[0] for e in rig.events]
+    assert names[0] == "desktop_enter" and names[-1] == "desktop_exit", names
+    assert names.count("popen") == 2 and names.count("case") == 4
+    assert rig.record["desktop"] == {"result": "PASS"}
+
+    rig.events.clear()
+    rig.servers.clear()
+    rig.guard_error = StaleSnapshot("snapshot from an earlier run exists")
+    record = {"token": TOKEN, "cases": {}}
+    assert tr.run_installed_guarded(None, rig.args, record) == 2
+    assert [e for e in rig.events if e[0] == "popen"] == []
+    saved = json.loads(Path(rig.args.out).read_text(encoding="utf-8"))
+    assert saved["desktop"]["result"] == "REFUSED", saved
+    assert "earlier run" in saved["desktop"]["message"]
+
+    rig.events.clear()
+    rig.guard_error = None
+    rig.guard_exit_error = DesktopStateMismatch("desktop state not restored")
+    record = {"token": TOKEN, "cases": {}}
+    assert tr.run_installed_guarded(None, rig.args, record) == 5
+    assert record["desktop"]["result"] == "FAIL"
+    assert record["desktop"]["restore_cmd"] == RESTORE_CMD
+    assert "not restored" in record["desktop"]["message"]
+
+
+def test_primary_ids():
+    """[primary_ids] (FIX-S20-5, U9-20): `notification_item(key, title, early, late, texts,
+    crop)` builds one notification from the O2 rows read during the case: an early read with
+    one row `PrimaryId` `X` and a late read with none → `primary_ids == ["X"]`,
+    `o2_reads == [1, 0]`, `o2_rows` 1, verdict DELIVERED; distinct values in read order; an
+    error text or an unread early read is kept in `o2_reads` and adds no id."""
+    tr = _module()
+    item = tr.notification_item("%s A" % TOKEN, "Variety test %s A" % TOKEN,
+                                [{"PrimaryId": "X"}], [], [], None)
+    assert item["primary_ids"] == ["X"] and item["o2_reads"] == [1, 0], item
+    assert item["o2_rows"] == 1 and item["verdict"] == "DELIVERED"
+    item = tr.notification_item("k", "t", [{"PrimaryId": "X"}, {"PrimaryId": "Y"}],
+                                [{"PrimaryId": "Y"}, {"PrimaryId": "Z"}], [], None)
+    assert item["primary_ids"] == ["X", "Y", "Z"] and item["o2_reads"] == [2, 2]
+    item = tr.notification_item("k", "t", None, "error: locked", [], None)
+    assert item["primary_ids"] == [] and item["o2_reads"] == [None, "error: locked"]
+    assert item["o2_rows"] == 0 and item["verdict"] == "NONE"

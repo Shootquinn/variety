@@ -151,6 +151,35 @@ BASE_ENV_VARS = (
 CLIENT_TIMEOUT_S = 30
 SERVER_WAIT_S = 60
 SERVER_EXIT_S = 20
+SERVER_POLL_S = 0.25
+# The start line `_wait_primary` of `scripts/win/e2e_installed.py` waits for (FIX-S20-3).
+PROFILE_LINE = "headless: profile"
+
+
+def desktop_guard():
+    """The live-test desktop wrapper (`tests/live/_desktop_state.py`), as
+    `scripts/win/frozen_smoke.py` uses it (FIX-S20-4)."""
+    from tests.live._desktop_state import preserved_desktop_state
+    return preserved_desktop_state()
+
+
+def _log_has(path, text):
+    try:
+        return text in Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def _remove_log(path):
+    """Remove a server log before the next start; a held file is tried again 10 times 0.1 s
+    apart (OneDrive, indexer), then the error is raised."""
+    for _ in range(10):
+        try:
+            Path(path).unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.1)
+    Path(path).unlink(missing_ok=True)
 
 
 # ---- installed mode (TP-9.3b TR-2) ------------------------------------------------------------
@@ -235,16 +264,27 @@ def _run_installed(app, args, record):
     calls = installed_calls(install, profile, copies)
     env = installed_env(profile)
     head = [str(install / "variety-cli.exe"), "--profile", str(profile)]
+    out = Path(args.out)
+    log = profile / "variety.log"
     record["servers_run"] = []
-    for icon, names in installed_servers():
+    for n, (icon, names) in enumerate(installed_servers(), 1):
         set_conf_icon(profile, icon)
+        # FIX-S20-3 (D-S19-1): a client sent before the server holds the instance lock
+        # becomes the primary; the first `--get` waits for this server's start line.
+        _remove_log(log)
         server = subprocess.Popen(installed_server_argv(install, profile), env=env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.DEVNULL)
-        run = {"icon": icon, "cases": names, "pid": server.pid, "up": False}
+        run = {"icon": icon, "cases": names, "pid": server.pid, "started": False, "up": False,
+               "log": None}
         record["servers_run"].append(run)
         deadline = time.monotonic() + SERVER_WAIT_S
         while time.monotonic() < deadline and server.poll() is None:
+            if _log_has(log, PROFILE_LINE):
+                run["started"] = True
+                break
+            _pump(app, SERVER_POLL_S)
+        while run["started"] and time.monotonic() < deadline and server.poll() is None:
             if _client(head + ["--get"], env)[0] == 0:
                 run["up"] = True
                 break
@@ -255,12 +295,45 @@ def _run_installed(app, args, record):
                     _installed_case(app, name, record, args, calls[name], env)
                     _write(args.out, record)
         finally:
-            run["quit"] = _client(head + ["--quit"], env)[0]
+            if run["started"]:
+                run["quit"] = _client(head + ["--quit"], env)[0]
+            else:  # no start line: a `--quit` client could take the lock itself
+                run["quit"] = None
+                if server.poll() is None:
+                    server.kill()
             try:
                 run["exit"] = server.wait(timeout=SERVER_EXIT_S)
             except subprocess.TimeoutExpired:
                 server.kill()
                 run["exit"] = "killed"
+            if log.is_file():
+                kept = out.with_name("%s_server%d_variety.log" % (out.stem, n))
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(log, kept)
+                run["log"] = str(kept)
+
+
+def run_installed_guarded(app, args, record):
+    """`_run_installed` inside `desktop_guard()` (FIX-S20-4). Returns 2 when the guard refuses
+    on enter (no server started, record written, `desktop` REFUSED), 5 when its restore or
+    verify fails on exit (`desktop` FAIL with `RESTORE_CMD`), else None (`desktop` PASS)."""
+    from tests.live._desktop_state import RESTORE_CMD, DesktopStateMismatch, StaleSnapshot
+
+    entered = False
+    try:
+        with desktop_guard():
+            entered = True
+            _run_installed(app, args, record)
+        record["desktop"] = {"result": "PASS"}
+    except (StaleSnapshot, DesktopStateMismatch) as e:
+        if not entered:
+            record["desktop"] = {"result": "REFUSED", "message": str(e)}
+            _write(args.out, record)
+            return 2
+        record["desktop"] = {"result": "FAIL", "message": str(e), "restore_cmd": RESTORE_CMD}
+        print("desktop: restore failed; run %s" % RESTORE_CMD, file=sys.stderr)
+        return 5
+    return None
 
 
 def _installed_case(app, name, record, args, argvs, env):
@@ -295,8 +368,10 @@ def _installed_case(app, name, record, args, argvs, env):
         case["observer"]["killed"] = observer.killed
         case["observer"]["events"] = observer.events()
         case["diagnose"] = diagnose(case)
-    for item in case["notifications"]:
-        item["primary_ids"] = _handler_ids(database_path(), item["token"])
+    for item in case["notifications"]:  # the after-case read, a third source (FIX-S20-5)
+        for value in _handler_ids(database_path(), item["token"]):
+            if value not in item.setdefault("primary_ids", []):
+                item["primary_ids"].append(value)
     for call in case["calls"]:
         del call["at"]
 
@@ -764,7 +839,7 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
 
     def rows(key):
         try:
-            return len(query_notifications(database, key))
+            return query_notifications(database, key)
         except sqlite3.Error as e:
             return "error: %s" % e
 
@@ -814,14 +889,30 @@ def _observe(app, name, token, labels, titles, args, case, observer, before):
     late = [rows(key) for key in keys]
     texts = observer.texts()
     for index, key in enumerate(keys):
-        counts = [n for n in ((early or [0] * len(keys))[index], late[index])
-                  if isinstance(n, int)]
-        item = {"token": key, "title": titles[index], "o1_texts": texts,
-                "o2_rows": max(counts, default=0),
-                "o2_reads": [(early or [None] * len(keys))[index], late[index]],
-                "o3_crop": crop or None}
-        item["verdict"] = verdict(item)
-        case["notifications"].append(item)
+        case["notifications"].append(notification_item(
+            key, titles[index], early[index] if early is not None else None, late[index],
+            texts, crop))
+
+
+def notification_item(key, title, early, late, texts, crop):
+    """One notification of a case from the O2 reads during the case (FIX-S20-5): `early` and
+    `late` are row lists of `query_notifications`, an error text, or None (not read).
+    `o2_reads` holds the two row counts (or the error text, or None); `o2_rows` the larger
+    count; `primary_ids` the distinct `PrimaryId` values of both reads in read order."""
+    reads, counts, ids = [], [], []
+    for rows in (early, late):
+        if isinstance(rows, list):
+            reads.append(len(rows))
+            counts.append(len(rows))
+            for row in rows:
+                if row.get("PrimaryId") not in ids:
+                    ids.append(row.get("PrimaryId"))
+        else:
+            reads.append(rows)
+    item = {"token": key, "title": title, "o1_texts": texts, "o2_rows": max(counts, default=0),
+            "o2_reads": reads, "primary_ids": ids, "o3_crop": crop or None}
+    item["verdict"] = verdict(item)
+    return item
 
 
 def _write(path, record):
@@ -870,7 +961,9 @@ def main(argv=None):
         record["installed"] = str(args.installed)
         record["profile"] = str(args.profile)
         record["servers"] = installed_servers()
-    if not args.dry_run:  # the host-state read of rule 19; the run restores nothing
+    # The host-state read of rule 19. The source mode restores nothing; the installed mode
+    # runs inside `desktop_guard()` (`run_installed_guarded`, FIX-S20-4).
+    if not args.dry_run:
         record["host"] = {"captured": host_state.capture(), "differs": None}
     _write(args.out, record)  # the state file, before the first notification
     if record["stopped"]:
@@ -896,9 +989,14 @@ def main(argv=None):
         import variety.qt.shell as shell_mod
 
         shell_mod.tray_available = lambda: True
+    guard_rc = None
     if args.installed:
-        _run_installed(app, args, record)
+        guard_rc = run_installed_guarded(app, args, record)
         _write(args.out, record)
+        if guard_rc == 2:
+            print("toast_run: desktop guard refused, no server started: %s"
+                  % record["desktop"]["message"], file=sys.stderr)
+            return 2
     else:
         for name in CASES:
             _run_case(app, name, record["token"], args, record)
@@ -917,6 +1015,8 @@ def main(argv=None):
     print("toast_run: %s %s; diagnose %s" % (
         record["verdict"], " ".join(verdicts),
         " ".join("%s=%s" % (name, cases.get(name, {}).get("diagnose")) for name in CASES)))
+    if guard_rc == 5:  # FIX-S20-4: a desktop restore failure stops for the orchestrator
+        return 5
     return 0 if record["verdict"] == "PASS" and counts == WANT_CALLS else 1
 
 
