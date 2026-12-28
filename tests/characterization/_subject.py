@@ -806,7 +806,7 @@ class FakeQuoteSource(IQuoteSource):
 
     @classmethod
     def get_info(cls):
-        return {"name": "FakeQuoteSource", "description": "1.3 fake", "version": "0", "author": "-"}
+        return {"name": "FakeQuoteSource", "description": "fake quote source", "version": "0", "author": "-"}
 
     def needs_internet(self):
         return self._needs_internet
@@ -865,7 +865,7 @@ def make_quotes_engine(options, sources):
         src.path = os.path.join(plugin_folder, src.name + ".py")
         src.folder = plugin_folder
         jumble.plugins.append({"plugin": src, "class": type(src),
-                               "info": {"name": src.name, "description": "1.3 fake",
+                               "info": {"name": src.name, "description": "fake quote source",
                                         "version": "0", "author": "-"}})
     parent.jumble = jumble
 
@@ -1074,8 +1074,8 @@ def patch_magick(path_or_none):
 
     Upstream used `shutil.which("magick")` in VarietyWindow and a `functools.cache`
     of the static `get_magick_cmd`; `ImagingMixin.get_magick_cmd`
-    reads `self.platform.tool_path("magick")` with no cache and falls back to
-    "convert" on None (I-04). FakePlatform is reset per test (PS-09), so no value
+    reads `self.platform.tool_path("magick")` with no cache and returns None with one
+    WARNING when it is None (I-04). FakePlatform is reset per test (PS-09), so no value
     outlives the test.
     """
     get_platform().set_tool("magick", os.fspath(path_or_none) if path_or_none is not None else None)

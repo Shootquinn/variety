@@ -6,4 +6,4 @@ from jumble.IPlugin import IPlugin
 class CharPluginAlpha(IPlugin):
     @classmethod
     def get_info(cls):
-        return {"name": "Alpha", "description": "M-03 fixture", "version": "1.0", "author": "1.3"}
+        return {"name": "Alpha", "description": "M-03 fixture", "version": "1.0", "author": "test"}
