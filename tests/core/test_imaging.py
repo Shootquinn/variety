@@ -177,7 +177,7 @@ def test_im04_delegation_3_2a():
     rows = sorted({r["method"] for r in _csv_rows()
                    if r["kind"] == "method" and r["destination"] == "core/imaging"
                    and r["subtask"] == "3.2a"})
-    assert rows, "no core/imaging 3.2a rows"
+    assert rows, "no core/imaging rows with subtask 3.2a"
     problems = [(m, "not defined on ImagingMixin")
                 for m in rows if m not in vars(module.ImagingMixin)]
     # Call closure over ImagingMixin (pylint skips no-member on *Mixin).

@@ -156,7 +156,7 @@ def test_pft01_dialog_shell(case, make, tmp_path):
                                               if page.widget() is not None else [])]
                 for page in later}
         assert held == {page.objectName(): [] for page in later}, held
-        assert set(_prefs.STEP_8) <= set(held), sorted(held)
+        assert set(_prefs.UNBOUND_TABS) <= set(held), sorted(held)
 
 
 @pytest.mark.parametrize("case", ["modes", "description", "filters", "filters_refresh"])

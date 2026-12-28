@@ -126,7 +126,7 @@ def test_gt02_handlers(rig):
     connected, and that connection does not cover an `AcceptRole` button. The
     manifest lists 7 handlers
     over the six dialogs (`reset`, and `btn_ok` and `btn_cancel` in three dialogs). Then
-    each d2 dialog: no listed handler without a receiver."""
+    each edit dialog (`_dialogs.EDIT`): no listed handler without a receiver."""
     from PySide6.QtCore import SIGNAL
     from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton
 
@@ -167,13 +167,13 @@ def test_gt02_handlers(rig):
         "add_wallhaven": both,
         "edit_favorite_operations": both + [("reset", "clicked")]}, listed
     failures = {}
-    for name in _dialogs.D2:
+    for name in _dialogs.EDIT:
         top = _dialogs.make(name, rig)
         try:
             failures[name] = _unconnected(top, _dialogs.entries(name))
         finally:
             top.deleteLater()
-    assert failures == {name: [] for name in _dialogs.D2}, failures
+    assert failures == {name: [] for name in _dialogs.EDIT}, failures
 
 
 # ---- GT-02, Preferences shell and Wallpaper tab --------------------------------------------------

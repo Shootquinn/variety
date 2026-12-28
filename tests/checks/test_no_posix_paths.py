@@ -23,7 +23,7 @@ CONF = "variety/data/config/variety.conf"
 
 
 def _run(*paths):
-    assert CHECKER.is_file(), "checker missing: %s (5.4c implement)" % CHECKER
+    assert CHECKER.is_file(), "checker missing: %s" % CHECKER
     return subprocess.run([sys.executable, str(CHECKER), *map(str, paths)],
                           capture_output=True, text=True, cwd=CLONE, timeout=120)
 

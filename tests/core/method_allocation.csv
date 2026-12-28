@@ -1,7 +1,7 @@
 kind,method,survey_class,destination,subtask,note
 method,get_instance,toolkit-free,deleted: singleton accessor; no caller at 07dab4c (git grep); the shell holds the engine,3.1a1,
 method,__init__,toolkit-free,core/engine,3.1a1,"VarietyEngine(options, scheduler, ui_port, platform); class-level `instance` pointer dropped with get_instance"
-method,start,mixed,core/engine,3.1a2,"engine half: running flag, config folder, first-run detection, upgrade, plugins, queues, reload_config, threads; delayed start (:183 GObject.timeout_add 1000) via Scheduler.call_later from 2.2b"
+method,start,mixed,core/engine,3.1a2,"engine half: running flag, config folder, first-run detection, upgrade, plugins, queues, reload_config, threads; delayed start (:183 GObject.timeout_add 1000) via Scheduler.call_later"
 method,start,mixed,qt/app,6.3,"UI collaborators the shell creates: thumbs manager, preferences dialog, tray, clipboard; first-run dialogs through UIPort.show_welcome/ask_privacy. AL-08 path 5: variety/__init__.py:262 window.start"
 method,start,mixed,deleted: GNOME gsettings handle (:110-115); the Platform backend owns wallpaper get/set,3.2b1,
 method,on_mnu_about_activate,ui-only,qt/dialogs,7.1,About dialog
@@ -56,11 +56,11 @@ method,purge_downloaded,toolkit-free,core/engine,3.1b,
 method,set_wp_throttled,mixed,core/engine,3.1a2,threading.Timer(0) kept
 method,set_wp_throttled,mixed,UIPort.thumbs_mark_active,3.1a2,:1245
 method,get_magick_cmd,toolkit-free,core/imaging,3.2a,
-method,get_magick_cmd,toolkit-free,Platform.tool_path,3.2a,"tool_path(""magick""); never System32 convert.exe (DELTAS D-14b-1)"
+method,get_magick_cmd,toolkit-free,Platform.tool_path,3.2a,"tool_path(""magick""); never System32 convert.exe (DELTAS DL-17)"
 method,build_imagemagick_filter_cmd,toolkit-free,core/imaging,3.2a,
 method,build_imagemagick_clock_cmd,toolkit-free,core/imaging,3.2a,
 method,resolve_font_path,toolkit-free,core/imaging,3.2a,
-method,resolve_font_path,toolkit-free,Platform.find_font_file,3.2a,fc-match (:1307) replaced; fontspec from 2.4
+method,resolve_font_path,toolkit-free,Platform.find_font_file,3.2a,fc-match (:1307) replaced
 method,replace_clock_filter_fonts,toolkit-free,core/imaging,3.2a,
 method,replace_clock_filter_offsets,toolkit-free,core/imaging,3.2a,
 method,refresh_wallpaper,toolkit-free,core/engine,3.1a2,
@@ -105,7 +105,7 @@ method,open_file,mixed,core/commands,3.2b1,
 method,open_file,mixed,Platform.open_path,3.2b1,xdg-open (:1954)
 method,on_show_origin,mixed,core/commands,3.2b1,
 method,on_show_origin,mixed,Platform.open_url,3.2b1,webbrowser.open_new_tab (:1959); folder fallback via open_folder
-method,on_show_author,ui-only,core/commands,3.2b1,survey ui-only by the webbrowser heuristic; body is state + open_url
+method,on_show_author,ui-only,core/commands,3.2b1,classed ui-only by the webbrowser heuristic; body is state + open_url
 method,on_show_author,ui-only,Platform.open_url,3.2b1,:1966
 method,get_source,toolkit-free,core/engine,3.1b,
 method,focus_in_preferences,mixed,qt/preferences,7.2,"Qt side reads EngineFacade.current, get_source, show_notification"

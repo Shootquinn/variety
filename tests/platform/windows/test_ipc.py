@@ -570,7 +570,7 @@ def test_er01_raises_lines():
     assert bad == [], docs
 
 
-def test_er04_raises_lines_s21():
+def test_er04_raises_lines():
     """ER-04: the `base.py` `ipc_send` docstring holds a `Raises`
     line naming `OSError`; `set_lock_screen` and `resolve_hook` each hold a line starting
     `Raises` or `Never raises`."""

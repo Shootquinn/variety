@@ -38,7 +38,7 @@ def _image(tmp_path, name="a.jpg", folder="images"):
     return str(p)
 
 
-# E-03 (the `VarietyWindow` forwarders of the `3.1a` rows) is retired with
+# E-03 (the `VarietyWindow` forwarders of the engine methods) is retired with
 # `variety/VarietyWindow.py`, which is removed.
 
 

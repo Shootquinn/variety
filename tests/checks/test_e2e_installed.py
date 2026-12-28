@@ -110,7 +110,7 @@ SCRIPT = CLONE / "scripts" / "win" / "e2e_installed.py"
 FIXTURES = CLONE / "tests" / "fixtures"
 QUOTES = CLONE / "variety" / "plugins" / "builtin" / "quotes"
 LOCALE_VARS = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
-SURVEY_DESTS = ["quit", "args", "set_options", "trash", "favorite", "movefavorite",
+OPTION_DESTS = ["quit", "args", "set_options", "trash", "favorite", "movefavorite",
                 "set_wallpaper", "fast_forward", "next", "previous", "pause", "resume",
                 "toggle_pause", "toggle_no_effects", "history", "downloads", "selector",
                 "preferences", "quotes_fast_forward", "quotes_next", "quotes_previous",
@@ -550,8 +550,8 @@ def test_checks_25(rig):
     assert len(dests) == 24
     assert len(checks) == 25
     assert [c["id"] for c in checks] == ["I-%02d" % i for i in range(1, 26)]
-    assert [c["dest"] for c in checks] == SURVEY_DESTS
-    assert set(SURVEY_DESTS) == dests | {"args"}
+    assert [c["dest"] for c in checks] == OPTION_DESTS
+    assert set(OPTION_DESTS) == dests | {"args"}
     assert [c["id"] for c in checks if c["irreversible"]] == ["I-04"]
     for c in checks:
         args = [a.format(profile="P") for a in c["args"]]

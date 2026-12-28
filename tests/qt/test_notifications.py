@@ -149,7 +149,7 @@ def _count_hides(monkeypatch, icon):
 
 @pytest.mark.parametrize("case", ["plain", "important"])
 def test_nt01_notify(case, port_spy):
-    """NT-01 (rewritten at 7.1b): after `refresh_tray(TrayState(icon="Light"))`, [plain]
+    """NT-01: after `refresh_tray(TrayState(icon="Light"))`, [plain]
     `notify("t", "m")` → one call `("t", "m", Information, 5000)` with `isVisible()` True and
     `icon().isNull()` False at the call; [important] `important=True` → `Warning`.
     `isVisible` is not patched."""

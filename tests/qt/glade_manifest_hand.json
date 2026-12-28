@@ -38,14 +38,14 @@
 ],
 "excluded_sites": [
 {"site": "variety/PreferencesVarietyDialog.py:594", "reason": "Gtk.Image: the preview pane inside a file chooser; Qt's file dialog draws its own"},
-{"site": "variety/PreferencesVarietyDialog.py:609", "reason": "Gtk.FileChooserDialog (Add Images): a native chooser, QFileDialog at 7.2; no widget of the Preferences dialog"},
+{"site": "variety/PreferencesVarietyDialog.py:609", "reason": "Gtk.FileChooserDialog (Add Images): a native chooser, QFileDialog in Qt; no widget of the Preferences dialog"},
 {"site": "variety/PreferencesVarietyDialog.py:619", "reason": "Gtk.FileFilter: the image name filter of the Add Images chooser; a QFileDialog name filter, no widget"},
-{"site": "variety/PreferencesVarietyDialog.py:650", "reason": "Gtk.FileChooserDialog (Add Folders and albums): a native chooser, QFileDialog at 7.2"},
+{"site": "variety/PreferencesVarietyDialog.py:650", "reason": "Gtk.FileChooserDialog (Add Folders and albums): a native chooser, QFileDialog in Qt"},
 {"site": "variety/PreferencesVarietyDialog.py:1143", "reason": "Gtk.MessageDialog: the error box of apply(); an alert through the Shell, no widget of the Preferences dialog"},
 {"site": "variety/FolderChooser.py:33", "reason": "Gtk.Box inside a FolderChooser button; the four folder_chooser_* rows stand for it"},
 {"site": "variety/FolderChooser.py:34", "reason": "Gtk.Label with the folder text inside a FolderChooser button; the button's text in Qt"},
 {"site": "variety/FolderChooser.py:35", "reason": "Gtk.Image with the folder icon inside a FolderChooser button; the button's icon in Qt"},
-{"site": "variety/FolderChooser.py:66", "reason": "Gtk.FileChooserDialog (Choose a folder): a native chooser, QFileDialog.getExistingDirectory at 7.2"}
+{"site": "variety/FolderChooser.py:66", "reason": "Gtk.FileChooserDialog (Choose a folder): a native chooser, QFileDialog.getExistingDirectory in Qt"}
 ],
 "sensitivity": [
 {"line": 466, "id": "add_menu_<name>", "kind": "menu_item", "controllers": {"internet_enabled": [true, false], "add_menu_<name>": ["needs_internet", "no_internet_needed"]}, "cases": [{"when": {"internet_enabled": true, "add_menu_<name>": "needs_internet"}, "enabled": true}, {"when": {"internet_enabled": false, "add_menu_<name>": "needs_internet"}, "enabled": false}, {"when": {"internet_enabled": true, "add_menu_<name>": "no_internet_needed"}, "enabled": true}, {"when": {"internet_enabled": false, "add_menu_<name>": "no_internet_needed"}, "enabled": true}]},

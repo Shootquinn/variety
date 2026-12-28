@@ -1,4 +1,4 @@
-r"""UR-01: core `get_desktop_wallpaper` parses a `file:` URI (DELTAS D-14b-5).
+r"""UR-01: core `get_desktop_wallpaper` parses a `file:` URI.
 
 Behavior under test: after the quote strip, a value starting with `file:` →
 `urllib.request.url2pathname(value, require_scheme=True)`; the `file://` substring removal

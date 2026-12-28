@@ -154,7 +154,7 @@ SENSITIVITY_EXCEPTIONS = ("text_size_percent", "quotes_sources_grid", "label9")
 def test_pfc01_all_options(case, tmp_path, monkeypatch):
     """PFC-01, the all-options sweep (zero check). [all_57] the option list holds 57 rows;
     `DONE_TABS` equals the 11 page ids of `dialog.PAGES` in order; `_prefs.OPEN_TABS` and
-    `_prefs.STEP_8` are empty; `missing(TABLE, DONE_TABS, listed_options())` is empty; the
+    `_prefs.UNBOUND_TABS` are empty; `missing(TABLE, DONE_TABS, listed_options())` is empty; the
     bound attributes are the 57, `filters` (`IN_PLACE`) and `ADDED_OPTIONS`. [windows_caps]
     a dialog on the capability set of Windows (`lock_screen` False, `slideshow` False)
     and a file that holds a value other than the default for each of the 12 Slideshow
@@ -175,7 +175,7 @@ def test_pfc01_all_options(case, tmp_path, monkeypatch):
     pages = [row[0] for row in dialog_module.PAGES]
     assert (len(listed), len(pages)) == (57, 11)
     assert list(bindings.DONE_TABS) == pages, bindings.DONE_TABS
-    assert (_prefs.OPEN_TABS, _prefs.STEP_8) == ((), ())
+    assert (_prefs.OPEN_TABS, _prefs.UNBOUND_TABS) == ((), ())
     if case == "all_57":
         gaps = _prefs.missing(bindings.TABLE, bindings.DONE_TABS, listed)
         print("PFC-01 all_57: %d listed, %d missing" % (len(listed), len(gaps)))

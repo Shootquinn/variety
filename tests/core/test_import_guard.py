@@ -223,7 +223,7 @@ AG01_ANCHORS = ("variety/Util.py", "variety/Options.py", "variety/platform/fake.
 
 def _guard(name):
     g = globals()
-    assert name in g, "import guard: %s missing (3.3 implement)" % name
+    assert name in g, "import guard: %s missing" % name
     return g[name]
 
 

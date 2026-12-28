@@ -462,7 +462,7 @@ def test_pfr01_round_trip_downloading(attr, tmp_path, monkeypatch, watchdog):  #
 # The hand lists of the two tabs (upstream `variety/PreferencesVarietyDialog.py:152-211`
 # load, `:990-1060` apply). `check`, `combo` and `text` rows go through `_prefs.DRIVERS`;
 # `min_size`, `desired_color` and the three `custom` rows of Customize have the drivers
-# below. Interface: `tests/qt/_prefs.py` (8.2a), `tests/qt/test_prefs_filtering.py`,
+# below. Interface: `tests/qt/_prefs.py`, `tests/qt/test_prefs_filtering.py`,
 # `tests/qt/test_prefs_customize.py`.
 
 FILTERING_KINDS = {

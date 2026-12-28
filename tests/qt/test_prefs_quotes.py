@@ -402,7 +402,7 @@ def test_sl01_slider_helper(case, make, tmp_path):
     sliders share x and right edge and their value labels share x (the asserts of CS-12
     (d)). [font_quotes] the dialog shown offscreen, the text factor set to 2.25 and applied
     live by `Shell.apply_text_size()`, then a wait of 2 s at most for the labels' font and
-    the page layout (harness rule 21): the four `<id>_value` labels share x and each
+    the page layout: the four `<id>_value` labels share x and each
     `minimumWidth()` is at least `fontMetrics().horizontalAdvance("100")` at the new font;
     with every slider at 0 and then at 100 the sliders keep one x and one right edge."""
     from tests.qt._util import spin

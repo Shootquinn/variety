@@ -146,7 +146,7 @@ def test_al07_named_rows():
     problems = []
     for m in ("register_clipboard", "quote_copy_to_clipboard"):
         if not any(r["subtask"] == "6.3" for r in by.get(m, [])):
-            problems.append("%s: no row moving at 6.3" % m)
+            problems.append("%s: no row with subtask 6.3" % m)
     if not any(r["destination"] == "UIPort.alert" for r in by.get("move_or_copy_file", [])):
         problems.append("move_or_copy_file: no UIPort.alert row (:2068)")
     if not any(r["destination"] in ("UIPort.alert", "UIPort.confirm")

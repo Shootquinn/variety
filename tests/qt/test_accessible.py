@@ -84,14 +84,14 @@ def _ids(name):
     return {row["id"] for row in _dialogs.entries(name)}
 
 
-@pytest.mark.parametrize("case", ["d1", "known_bad", "d2"])
+@pytest.mark.parametrize("case", ["info", "known_bad", "edit"])
 def test_ax01_names_and_roles(case, rig):
     """AX-01. [known_bad] a fixture dialog: a `QLineEdit` with no buddy and no
     accessible name is the one line; with `setAccessibleName` it passes; a `QLineEdit` with
     a buddy label, a `QCheckBox` and a button-box button and the tab bar of a `QTabWidget` (role
     `PageTabList`, named by its current tab) pass; the `QTabWidget` itself is outside the
-    classes. [d1] About, Welcome, Privacy Notice: no line, and each dialog gives at
-    least one widget to the row. [d2] Add Configurable, Add Wallhaven, Edit Favorite
+    classes. [info] About, Welcome, Privacy Notice: no line, and each dialog gives at
+    least one widget to the row. [edit] Add Configurable, Add Wallhaven, Edit Favorite
     Operations: the same; a `FolderChooser` button has a name and the role `Button` before
     and after `set_folder`. Each node prints the name and role it met per widget."""
     from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QLabel,
@@ -121,7 +121,7 @@ def test_ax01_names_and_roles(case, rig):
         assert ax_failures(top, ids - {"plain_edit"} | {"x"}) == []
         top.deleteLater()
         return
-    names = _dialogs.D1 if case == "d1" else _dialogs.D2
+    names = _dialogs.INFO if case == "info" else _dialogs.EDIT
     failures, counts = {}, {}
     for name in names:
         top = _dialogs.make(name, rig)
@@ -135,7 +135,7 @@ def test_ax01_names_and_roles(case, rig):
             top.deleteLater()
     assert failures == {name: [] for name in names}, failures
     assert all(count >= 1 for count in counts.values()), counts
-    if case == "d2":
+    if case == "edit":
         from variety.qt.dialogs.folder_chooser import FolderChooser
 
         top = QDialog()

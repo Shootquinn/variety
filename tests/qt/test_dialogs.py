@@ -361,7 +361,7 @@ def _cycle(name, rig):
         _dialogs.child(dialog, "about_close", QAbstractButton).click()
         assert spin(lambda: not dialog.isVisible())
         return
-    if name in _dialogs.D1:
+    if name in _dialogs.INFO:
         top, button, call = {
             "welcome": ("welcome_dialog", "continue_button", rig.port.show_welcome),
             "privacy": ("PrivacyNoticeDialog", "accept_button", rig.port.ask_privacy)}[name]

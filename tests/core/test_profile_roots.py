@@ -1,4 +1,4 @@
-r"""PF-01..PF-04, PK-01: profile roots (DELTAS D-13-5).
+r"""PF-01..PF-04, PK-01: profile roots (DELTAS DL-9).
 
 Behavior under test:
 - `set_profile_path(p, *, default=None, profiles=None)`: falsy `p` → `default` (None →
@@ -46,7 +46,7 @@ def profile_globals():
 
 
 def test_pf01_relative_separator_path_is_path():
-    """PF-01 (DELTAS D-13-5): a relative value holding the native separator is a path;
+    """PF-01 (DELTAS DL-9): a relative value holding the native separator is a path;
     upstream reads it as a name under ~/.config/variety-profiles."""
     profile.set_profile_path("p\\q")
     assert profile.get_profile_path(expanded=False) == "p\\q/"

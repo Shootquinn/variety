@@ -128,7 +128,7 @@ TOP = "preferences_variety_dialog"
 TITLES = ("General", "Wallpaper", "Quotes", "Clock", "Slideshow", "Downloading", "Filtering",
           "Customize", "Tips", "Changelog", "Donate")
 # Pages not yet bound; empty: every page is in `bindings.DONE_TABS`
-STEP_8 = ()
+UNBOUND_TABS = ()
 IN_PLACE = {"filters": "effects_box"}
 # Pages bound in part, outside `bindings.DONE_TABS`; empty: no page is under construction.
 OPEN_TABS = ()

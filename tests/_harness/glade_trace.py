@@ -46,7 +46,7 @@ A7 = {
     "GtkMenu": ("QMenu",),
     "GtkMenuItem": ("QAction",),
     "GtkSeparatorMenuItem": ("QAction",),
-    # the substitutions of standard A7
+    # Gtk classes with no direct Qt equivalent and their substitutes
     "GtkSwitch": ("QCheckBox",),
     "GtkFileChooserButton": ("QLineEdit",),  # with a "Browse…" button
     "GtkColorButton": ("QPushButton",),  # a swatch that opens `QColorDialog`

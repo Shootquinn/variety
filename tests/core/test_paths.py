@@ -117,7 +117,7 @@ def test_od01_options_default_source(tmp_path, monkeypatch):
 
 
 def test_ct01_copyto_default(tmp_path, monkeypatch, scheduler, ui):
-    """CT-01 (D-14b-3): `copyto_folder = Default` → FakePlatform `pictures`, also with
+    """CT-01: `copyto_folder = Default` → FakePlatform `pictures`, also with
     `Util.is_home_encrypted` patched True."""
     from tests.core._engine_support import _make_engine
     from variety.platform import get_platform

@@ -38,20 +38,20 @@ HAND = CLONE / "tests" / "qt" / "glade_manifest_hand.json"
 WAIVERS = CLONE / "tests" / "qt" / "glade_waivers.csv"
 
 DIALOGS = {
-    "about": ("about", "AboutDialog", "about_variety_dialog", "AboutVarietyDialog.ui", "d1"),
-    "welcome": ("welcome", "WelcomeDialog", "welcome_dialog", "WelcomeDialog.ui", "d1"),
+    "about": ("about", "AboutDialog", "about_variety_dialog", "AboutVarietyDialog.ui", "info"),
+    "welcome": ("welcome", "WelcomeDialog", "welcome_dialog", "WelcomeDialog.ui", "info"),
     "privacy": ("privacy", "PrivacyNoticeDialog", "PrivacyNoticeDialog",
-                "PrivacyNoticeDialog.ui", "d1"),
+                "PrivacyNoticeDialog.ui", "info"),
     "add_configurable": ("add_configurable", "AddConfigurableDialog", "add_configurable_dialog",
-                         "AddConfigurableDialog.ui", "d2"),
+                         "AddConfigurableDialog.ui", "edit"),
     "add_wallhaven": ("add_wallhaven", "AddWallhavenDialog", "add_wallhaven_dialog",
-                      "AddWallhavenDialog.ui", "d2"),
+                      "AddWallhavenDialog.ui", "edit"),
     "edit_favorite_operations": ("edit_favorite_operations", "EditFavoriteOperationsDialog",
                                  "edit_favorite_operations_dialog",
-                                 "EditFavoriteOperationsDialog.ui", "d2"),
+                                 "EditFavoriteOperationsDialog.ui", "edit"),
 }
-D1 = tuple(name for name, row in DIALOGS.items() if row[4] == "d1")
-D2 = tuple(name for name, row in DIALOGS.items() if row[4] == "d2")
+INFO = tuple(name for name, row in DIALOGS.items() if row[4] == "info")
+EDIT = tuple(name for name, row in DIALOGS.items() if row[4] == "edit")
 FAVORITE_TEXT = "Downloaded:Copy\nOthers:Move"
 
 
@@ -117,7 +117,7 @@ def make(name, rig, *, added=None, api_key=STORED_KEY, source=None, text=FAVORIT
     def on_add(*args):
         added.append(args)
 
-    if name in D1:
+    if name in INFO:
         return cls()
     if name == "edit_favorite_operations":
         return cls(text, parent)
