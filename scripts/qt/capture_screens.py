@@ -217,7 +217,7 @@ SCRIPT = Path(__file__).resolve()
 CHILD = CLONE / "tests" / "_harness" / "child.py"
 TABLE = CLONE / "tests" / "qt" / "tray_expected_states.json"
 SCALES = (1.0, 1.5)  # the visual-gate scales, the default of `--scales`
-SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # standard part E
+SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)  # the scale factors `--scales` accepts
 TEXT_SWEEP = (1.0, 1.25, 1.5, 1.75, 2.0, TEXT_SCALE_MAX)  # the text factors of `--text-scales`
 COLOR_SCHEMES = ("light", "dark", "system")
 OWN_TEXT_MIN = 100  # `--own-text-size`, percent; the top is `TEXT_SCALE_MAX` × 100
@@ -1050,7 +1050,7 @@ def _thumbs_shown(app, rig, kind, mark=(None, None)):
 
 
 def _thumbs_extra(win):
-    """The thumbnail sidecar keys of standard part F."""
+    """The thumbnail sidecar keys."""
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QGuiApplication
 
@@ -1074,7 +1074,7 @@ def _thumbs_extra(win):
                      "in_viewport": start + extent > 0 and start < length
                      if extent else 0 <= start <= length})
     return {"kind": win.kind, "position": win.position, "breadth": win.breadth,
-            "title": win.windowTitle(),  # an unshown, frameless grab draws none (A3)
+            "title": win.windowTitle(),  # an unshown, frameless grab draws none
             "screen": [area.x(), area.y(), area.width(), area.height()],
             "geometry": [win.x(), win.y(), win.width(), win.height()], "rows": rows,
             "scroll": {"orientation": "horizontal" if win.horizontal else "vertical",

@@ -49,7 +49,7 @@ def platform_members(path=PLATFORM_BASE):
 
 PLATFORM_MEMBERS = platform_members()
 
-# Valid sub-task ids `<s>.<k>`; a/b halves and their 1/2 parts (3.1a1, 3.1a2) allowed.
+# Valid sub-task ids `<s>.<k>`, with an optional a/b half and an optional 1/2 part.
 SUBTASKS = {"%d.%d" % (s, k) for s, n in
             ((1, 4), (2, 4), (3, 3), (4, 3), (5, 4), (6, 4), (7, 3), (8, 4), (9, 3), (10, 6))
             for k in range(1, n + 1)}

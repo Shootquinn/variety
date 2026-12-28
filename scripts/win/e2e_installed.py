@@ -231,7 +231,7 @@ def _names_forbidden(arg, forbidden):
 
 
 def guard(install, profile, work, argv, check_existing=True):
-    """Rule 32: a refusal text, or None."""
+    """Pre-install guard: a refusal text, or None."""
     if _parts(install) != _parts(install_dir()):
         return "install folder %s is not %s" % (install, install_dir())
     for label, p in (("profile", profile), ("work", work)):
@@ -1454,7 +1454,7 @@ def main(argv=None):
                                               "ac8" if args.ac8 else "e2e")
     record = {"installer": str(args.installer), "run_id": args.run_id, "mode": tag,
               "started": datetime.datetime.now().astimezone().isoformat()}
-    entries = [entry("E-01", "rule 32 guard", "uninstall key, install folder, Start menu "
+    entries = [entry("E-01", "pre-install guard", "uninstall key, install folder, Start menu "
                      "folder, Variety* Run values; argument paths", "absent; no real folder",
                      "none present", "PASS")]
     entered = False

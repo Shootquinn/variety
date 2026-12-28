@@ -16,8 +16,7 @@ the running interpreter; with `--site DIR`, every distribution under DIR. `--all
 default scope to every distribution of the running interpreter and only reports (exit 0).
 One line per distribution `<name> <version> | <field> | <expression> | <verdict>`; then
 `FAIL: <name>: <verdict>` per failure and `distributions: <n>; failed: <m>`. Exit 1 when a
-distribution in scope is `non-free`, `unknown` or missing, else 0. No process is started
-(harness rule 33).
+distribution in scope is `non-free`, `unknown` or missing, else 0. No process is started.
 """
 
 import argparse

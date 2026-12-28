@@ -39,15 +39,15 @@ EXCLUSIONS = {
     # variety/profile.py:81
     ('variety/profile.py',
      '~/.config/autostart'):
-        'Linux .desktop autostart path; Windows autostart is the Run key (5.2a)',
+        'Linux .desktop autostart path; Windows autostart is the Run key',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/'):
-        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py',
     # variety/Util.py:719
     ('variety/Util.py',
      '/home/.ecryptfs/'):
-        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py after D-14b-3',
+        'is_home_encrypted ecryptfs probe (Linux); caller: variety/qt/preferences/customize.py',
     # variety/data/config/variety.conf:213
     ('variety/data/config/variety.conf',
      '# quotes_unix_cmd = /bin/python3 ~/scripts/life_calendar.py'):
