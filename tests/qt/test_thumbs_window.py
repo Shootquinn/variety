@@ -1,9 +1,8 @@
-"""TW-01, TU-01, AX-01, KB-01: the thumbnail window (TP-8.3 `[8.3b]`, third point `b1`;
-standard parts E and F; upstream `variety/ThumbsWindow.py:38-116`, `:146-163`, `:277-302`,
-`:345-360`, `:381-434`; `variety/ThumbsManager.py:284-322`, `:343-351`, `:366-392`,
-`:442-462`; `variety/PreferencesVarietyDialog.py:818-887`, `:1205`).
+"""TW-01, TU-01, AX-01, KB-01: the thumbnail window (upstream `variety/ThumbsWindow.py:38-116`,
+`:146-163`, `:277-302`, `:345-360`, `:381-434`; `variety/ThumbsManager.py:284-322`,
+`:343-351`, `:366-392`, `:442-462`; `variety/PreferencesVarietyDialog.py:818-887`, `:1205`).
 
-Interface this suite fixes (DECLARED, red stage S12), added to the one of
+Interface this suite fixes, added to the one of
 `tests/qt/test_thumbs_port.py`:
 - `ThumbsWindow` is a frameless top-level with `Qt.WindowDoesNotAcceptFocus`, the title of
   its kind and the application icon; focus policy `NoFocus` on the window, the view and
@@ -11,7 +10,7 @@ Interface this suite fixes (DECLARED, red stage S12), added to the one of
   along the strip has the policy `ScrollBarAsNeeded`, the other `ScrollBarAlwaysOff`.
 - Its rectangle is `core.thumbs.strip_rect(<available geometry of the primary screen>,
   position, breadth, model.total(), bar=<the scroll bar's extent>)` after each delivery
-  (review S19 F8-54: a strip longer than the screen is wider across by its scroll bar).
+  (a strip longer than the screen is wider across by its scroll bar).
   A pixmap is `ceil(breadth × the window's device pixel ratio)` across the strip.
 - A left click on a row calls `facade.move_to_history_position(row)` for kind `history`,
   else `facade.set_wallpaper(file)`. `close()` hides with force.
@@ -102,7 +101,7 @@ def _bar(win):
 
 
 def _placed(rig, win, position, size):
-    """Review S19 F8-54: a strip longer than the screen is wider across by its scroll bar
+    """A strip longer than the screen is wider across by its scroll bar
     (`strip_rect(..., bar=)`); a shorter one takes nothing from `bar`."""
     from variety.core import thumbs
 
@@ -176,7 +175,7 @@ def _preview(rig, count, advance=300):
                                   "click_other", "close", "mark_paint", "hover", "preview",
                                   "preview_order", "limit_apply", "seam"])
 def test_tw01_window(case, build, tmp_path):
-    """TW-01 (RED-B). [flags] the window of each kind is a top-level with
+    """TW-01. [flags] the window of each kind is a top-level with
     `FramelessWindowHint` and `WindowDoesNotAcceptFocus`, its kind's title and a non-null
     icon. [place] at each of the four positions the rectangle equals `strip_rect` of the
     primary screen's available geometry after the deliveries (condition wait); four
@@ -189,19 +188,19 @@ def test_tw01_window(case, build, tmp_path):
     [mark_paint] the mark on row 1: a grab holds a `Highlight` band of 5 × the row's
     length in that row and no `Highlight` pixel in another row; the band is on the row's
     top edge at `bottom` and on its left edge at `left`, and no other edge and no inner
-    part of the row holds the color (review S13 F8-45). [hover] 40 files (9,600
+    part of the row holds the color. [hover] 40 files (9,600
     px): one handle pending after `Enter`; the pointer at 10 % of the strip lowers the
     scroll value over 80 steps, at 90 % raises it; paused, 80 steps move nothing; resumed
     and moved, they do; `Leave` leaves the handles of before `Enter`. [preview] two
     selected rows: no window at 299 ms, at 300 ms a window of kind None with their
     images; closing Preferences hides it; a left click on a row of the preview pins it,
-    and closing Preferences then leaves it (review S13 F8-43); with History showing a
+    and closing Preferences then leaves it; with History showing a
     selection replaces the History window with the preview; a History window with no
     selection change stays at Preferences close. [preview_order] one album-by-filename row: by
     name; one album-by-date row: by modification time; `show_preferences(file=)`: that
     file first.
     [limit_apply] limit 10 on 40 files → the first 10.
-    Review S19: [place] also on 40 files at each position: the scroll bar along the strip
+    [place] also on 40 files at each position: the scroll bar along the strip
     is visible, the viewport's extent across equals `win.across`, each row lies inside it
     and the rectangle equals `strip_rect(..., bar=<the bar's extent>)`. [seam] an image
     856 × 571 at ratio 1.5 on a vertical model gives the size 380 (`floor`), and
@@ -240,7 +239,7 @@ def test_tw01_window(case, build, tmp_path):
             assert not any(rig.shell.thumbs_showing(kind) for kind in _thumbs.KINDS)
             rig.prefs.reject()
             assert _thumbs.pump(rig.scheduler, lambda: _thumbs.window(rig.shell) is None)
-            # review S13 F8-43 (`ThumbsManager.py:310`): a left click on a row of the
+            # upstream `ThumbsManager.py:310`: a left click on a row of the
             # unpinned preview pins it, and Preferences close then leaves the window.
             # Known-bad `preview_click_no_pin`: the click handler does not pin.
             _select(rig, by_name)
@@ -253,7 +252,7 @@ def test_tw01_window(case, build, tmp_path):
             assert _thumbs.window(rig.shell) is pinned and pinned.isVisible()
             pinned.close()
             assert _thumbs.pump(rig.scheduler, lambda: _thumbs.window(rig.shell) is None)
-            # review S13 section 3 row 3 (upstream `PreferencesVarietyDialog.py:846`): the show
+            # upstream `PreferencesVarietyDialog.py:846`: the show
             # starts with a forced hide, so a selection replaces the pinned History window
             # with the unpinned preview.
             history = _show(rig, "history")
@@ -288,7 +287,7 @@ def test_tw01_window(case, build, tmp_path):
             if position == "bottom":
                 assert win.model.total() == 480
             rig.close()
-        # review S19 F8-54 (D3 thumbnail A1; Open SB-1): on a strip longer than the screen
+        # on a strip longer than the screen
         # the scroll bar along the strip shows, the window is wider across the strip by the
         # bar's extent and the rows keep the full breadth. Known-bad `bar_inside`: `_place`
         # passes no `bar`.
@@ -324,7 +323,7 @@ def test_tw01_window(case, build, tmp_path):
             rig.close()
         return
     if case == "seam":
-        # review S19 F8-55 (D3 thumbnail A1 seam; Open SM-1): a row of 381 logical pixels at
+        # a row of 381 logical pixels at
         # ratio 1.5 is 571.5 device pixels over a pixmap of 571. Known-bad `size_rounded`:
         # the row extent rounded.
         from PySide6.QtGui import QImage
@@ -460,7 +459,7 @@ def test_tw01_window(case, build, tmp_path):
         counts = [_count(image, rect, highlight, ratio) for rect in rows]
         assert counts[0] == counts[2] == counts[3] == 0, counts
         assert 0.9 * band <= counts[1] <= 1.1 * band, (counts, band)
-        # review S13 F8-45 (upstream `ThumbsWindow.py:346-353`): the bar is on the row's top
+        # upstream `ThumbsWindow.py:346-353`: the bar is on the row's top
         # edge on a horizontal strip and on its left edge on a vertical one; no other
         # edge of the row holds the color. Known-bad `mark_outer_edge`: the bar on the
         # bottom edge of a `bottom` strip.
@@ -490,9 +489,9 @@ def test_tw01_window(case, build, tmp_path):
 
 
 def test_tu01_ui_conf_at_start(build):
-    """TU-01 [startup_read] (RED-B): `ui.conf` with top, 180, 50 before the first show: the
+    """TU-01 [startup_read]: `ui.conf` with top, 180, 50 before the first show: the
     window is at the top edge of the available geometry, 180 high and its scroll bar's
-    extent more (review S19 F8-54: 50 files scroll), and holds the first 50 of 80 files."""
+    extent more (50 files scroll), and holds the first 50 of 80 files."""
     rig = build(count=80, ui=("top", 180, 50))
     win = _show(rig, count=50)
     assert (win.position, win.breadth) == ("top", 180)
@@ -504,7 +503,7 @@ def test_tu01_ui_conf_at_start(build):
 
 
 def test_ax01_thumbnail_window(build):
-    """AX-01 (RED-B; [Q-24] C8): the list view's accessible name is the window title and
+    """AX-01: the list view's accessible name is the window title and
     its role is neither `NoRole` nor `Client`; each row gives its file's base name, as
     `AccessibleTextRole` and as the name of a child of the view's interface, in row
     order."""
@@ -527,10 +526,10 @@ def test_ax01_thumbnail_window(build):
 
 
 def test_kb01_thumbnail_window_takes_no_focus(build):
-    """KB-01 [no_focus] (RED-B; upstream `set_accept_focus(False)`,
+    """KB-01 [no_focus] (upstream `set_accept_focus(False)`,
     `variety/ThumbsWindow.py:47`): the window, its view and every child widget have the
     focus policy `NoFocus`, so the Tab set is empty; no widget of the window has the focus
-    after the show. The keyboard route to each kind is its tray entry (KB rows of 6.4)."""
+    after the show. The keyboard route to each kind is its tray entry."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QWidget
 

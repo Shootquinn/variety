@@ -1,9 +1,8 @@
-"""KB-01: key events on the dialogs of capture step `7_1` (TP-7.1d; AT-1; standing row Keys;
-probe 7l: `QTest.keyClick` moves the focus of a dialog shown offscreen). Harness rules 16,
-18: every dialog is shown under the offscreen platform with the watchdog armed; none is run
-by `exec`.
+"""KB-01: key events on the dialogs of capture set `7_1` (`QTest.keyClick` moves the focus
+of a dialog shown offscreen). Every dialog is shown under the offscreen platform with the
+watchdog armed; none is run by `exec`.
 
-`tab_failures(dialog)` (DECLARED, red stage S10e2; 7.2 and 7.3 call it per page). The set is
+`tab_failures(dialog)` (the Preferences tests call it per page). The set is
 every visible, enabled child of `dialog` whose `focusPolicy()` holds `TabFocus`. The
 expected order is the focus chain (`nextInFocusChain()`, the order `focus_index` numbers)
 from the widget that holds the focus once the dialog is shown and active. One line per
@@ -11,14 +10,14 @@ defect: no focus widget at the start; a Tab that does not land on the next widge
 chain; the walk not back at the first widget after one Tab per widget; the same for
 Shift+Tab against the reversed chain.
 
-`link_keys(dialog, name)` (review S12 FIX-31; standard row Keys, the `LinkLabel` form). The
+`link_keys(dialog, name)` (the `LinkLabel` form). The
 label `name` holds two links. The keys, each from the widget that holds the focus: Tab
 from the widget before the label in the chain, Enter; Right, Enter; Right, Enter (the mark
 stays on the last link); Left, Enter; then Shift+Tab from the widget after the label,
 Enter; then, with the mark on the last link, `setText` with a new text that holds the same
-links, Right, Enter (review S14 FIX-76: a new text starts with no mark, so Right marks the
-first link). It returns one `(step, focus on the label, the addresses `linkActivated`
-emitted at that Enter, the marked link's text)` per Enter.
+links, Right, Enter (a new text starts with no mark, so Right marks the first link). It
+returns one `(step, focus on the label, the addresses `linkActivated` emitted at that
+Enter, the marked link's text)` per Enter.
 """
 
 import pytest
@@ -49,8 +48,7 @@ def _show(dialog):
 
 def focus_chain(dialog):
     """The widgets of the row's set in focus-chain order, the focus widget first. A widget
-    with a focus proxy is outside the set: Qt gives its focus to the proxy, one stop
-    (review S12s FIX-53)."""
+    with a focus proxy is outside the set: Qt gives its focus to the proxy, one stop."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QWidget
 
@@ -146,18 +144,18 @@ def link_keys(dialog, name):
 
 
 def test_kb01_small(rig):
-    """KB-01 [small] (RED-B). Control first, a fixture dialog shown offscreen with a line
+    """KB-01 [small]. Control first, a fixture dialog shown offscreen with a line
     edit, a `QPlainTextEdit` and two buttons: Tab stops in the text box (it takes the key)
     and the row names it; with `setTabChangesFocus(True)` the walk passes, four widgets in
     the chain. Then each of the six dialogs: at least one widget in the set and no line;
     Space on the focused `internet_enabled` of Privacy Notice unchecks it and a second Space
-    checks it; Esc hides About. Link keys (review S12 FIX-31) on Privacy Notice `maintext`
+    checks it; Esc hides About. Link keys on Privacy Notice `maintext`
     and Add Wallhaven `wallhaven_nsfw_notice`, two links each: Tab in, Enter →
     `linkActivated` once with the first link's address; Right, Enter → the second; Right
     again, Enter → the second; Left, Enter → the first; Shift+Tab in from the next widget,
-    Enter → the last; a new text set on the focused label, Right, Enter → the first (review
-    S14 FIX-76); the focus stays on the label and the dialog stays open. Each of the six
-    dialogs is shown at `_dialogs.first_show_size` (FIX-75)."""
+    Enter → the last; a new text set on the focused label, Right, Enter → the first; the
+    focus stays on the label and the dialog stays open. Each of the six dialogs is shown at
+    `_dialogs.first_show_size`."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import (QCheckBox, QDialog, QLineEdit, QPlainTextEdit, QPushButton,
@@ -218,19 +216,19 @@ def test_kb01_small(rig):
     assert all(size == want for size, want in shown.values()), shown
 
 
-# ---- KB-01, Preferences shell (TP-7.2a, `[7.2a2]`; probe 7l) ------------------------------------
+# ---- KB-01, Preferences shell -------------------------------------------------------------------
 
 
 def test_kb01_preferences(tmp_path, watchdog):  # noqa: F811
-    """KB-01 [pages] (RED-B). The Preferences dialog shown offscreen with the slideshow
+    """KB-01 [pages]. The Preferences dialog shown offscreen with the slideshow
     capability, the focus on the tab bar of `notebook`: Ctrl+Tab moves through the 11
     pages in order and wraps to the first; Ctrl+Shift+Tab from the first page gives the
     last. With the Wallpaper page current: the Tab walk of `tab_failures` gives no line; the
     chain starts at the tab bar, holds `wallpaper_auto_rotate`, `wallpaper_display_mode`
     and every filter check box in that order and ends at `save`; `notebook` itself and a
-    page that does not scroll are no Tab stops (the tab bar is the stop; probe 7l: its
-    scroll buttons are stops while shown); Space on the focused `wallpaper_auto_rotate`
-    unchecks it and a second Space checks it. Control first (review S12s FIX-53): a
+    page that does not scroll are no Tab stops (the tab bar is the stop; its scroll
+    buttons are stops while shown); Space on the focused `wallpaper_auto_rotate`
+    unchecks it and a second Space checks it. Control first: a
     fixture dialog with a `QTabWidget` of two pages and a check box gives a chain that
     holds the tab bar and no `QTabWidget` (Qt gives the focus of a widget with a focus
     proxy to the proxy: one stop, `qapplication.cpp:2001-2014` at `v6.12.1`), and
@@ -312,7 +310,7 @@ def test_kb01_preferences(tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- KB-01, General tab (TP-7.2b, `[7.2b2]`; probes 7l, 7v) -------------------------------------
+# ---- KB-01, General tab -------------------------------------------------------------------------
 
 GENERAL_ORDER = ["autostart", "text_size_system", "change_enabled", "change_interval_text",
                  "change_interval_time_unit", "change_on_start", "internet_enabled", "sources",
@@ -321,7 +319,7 @@ GENERAL_ORDER = ["autostart", "text_size_system", "change_enabled", "change_inte
 
 
 def test_kb01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """KB-01 General (RED-B). The Preferences dialog shown offscreen with the rows of
+    """KB-01 General. The Preferences dialog shown offscreen with the rows of
     `_prefs.source_fixture`, the General page current and the `online` row selected (the
     five buttons of the table enabled). The focus chain from the tab bar holds the ids of
     `GENERAL_ORDER` in that order (the `.ui` order, `text_size_system` after `autostart`)
@@ -391,9 +389,9 @@ def test_kb01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F81
         rig.close()
 
 
-# ---- KB-01, Quotes and Clock tabs (TP-7.3, `[7.3b]`; probe 7l) ----------------------------------
+# ---- KB-01, Quotes and Clock tabs ---------------------------------------------------------------
 
-# reading order, read from the `.ui` (review S16 FIX-108): the children of each `GtkBox` by
+# reading order, read from the `.ui`: the children of each `GtkBox` by
 # `position`. `quotes_box` `:971`: the options box `:995` (1) with `quotes_enabled` `:1001`
 # (0) and `box30` `:1018` (1, the interval controls); `box26` `:1115` (3) with `box28`
 # `:1121` (text color, font, shadow) and `box29` `:1212` (backdrop color, opacity); `box31`
@@ -415,7 +413,7 @@ QUOTES_SLIDERS = {"quotes_bg_opacity": 55, "quotes_hpos": 100, "quotes_width": 7
 
 
 def test_kb01_preferences_quotes_clock(tmp_path, watchdog):  # noqa: F811
-    """KB-01 Quotes and Clock (RED-B). The Preferences dialog shown offscreen with the
+    """KB-01 Quotes and Clock. The Preferences dialog shown offscreen with the
     `QuoteJumble` of `_prefs.quote_fixture`, the `fortune` capability and
     `quotes_change_enabled` True, so every control of the two pages is enabled. With the
     Quotes page current, the focus chain from the tab bar holds the ids of `QUOTES_ORDER`
@@ -486,7 +484,7 @@ def test_kb01_preferences_quotes_clock(tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- KB-01, Slideshow and Downloading (TP-8.1, `[8.1b]`; AT-1) ----------------------------------
+# ---- KB-01, Slideshow and Downloading -----------------------------------------------------------
 # The order of the controls in the `.ui`: `slideshow_box` `:2049`, `:2068`, `:2086`, `:2111`,
 # `:2129`, `:2184`, `:2259`, `:2295`, `:2384`, `:2442`, `:2496`, `:2549`, `:2591`, `:2638`;
 # `fetch_box` `:2726`, `:2837`, `:2859`, `:2890`.
@@ -502,7 +500,7 @@ SLIDESHOW_STEPS = {"slideshow_fade": (40, 5), "slideshow_zoom": (20, 5), "slides
 
 
 def test_kb01_preferences_slideshow_downloading(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """KB-01 Slideshow and Downloading (RED-B). The Preferences dialog shown offscreen on a
+    """KB-01 Slideshow and Downloading. The Preferences dialog shown offscreen on a
     rig with the slideshow capability and `clipboard_enabled` True, so every control of
     the two pages is enabled. With the Slideshow page current, the focus chain from the tab
     bar holds the ids of `SLIDESHOW_ORDER` in that order, each once, and ends at `save`;
@@ -513,8 +511,8 @@ def test_kb01_preferences_slideshow_downloading(tmp_path, monkeypatch, watchdog)
     `SLIDESHOW_ORDER`; `tab_failures` gives no line; Tab on the focused `clipboard_hosts`
     moves the focus to the next stop of the chain and leaves its text (`tabChangesFocus`).
     With four keys typed into the edit first, no apply is posted before the Tab (0 `write`
-    after 5 s) and the Tab posts one: 0 `write` at 99 ms, one at 100 ms (review S4 F8-10).
-    Each read after a key waits on its condition, 2 s at most (harness rule 21)."""
+    after 5 s) and the Tab posts one: 0 `write` at 99 ms, one at 100 ms.
+    Each read after a key waits on its condition, 2 s at most."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QDoubleSpinBox, QPlainTextEdit, QSlider, QTabWidget
@@ -598,7 +596,7 @@ def test_kb01_preferences_slideshow_downloading(tmp_path, monkeypatch, watchdog)
         rig.close()
 
 
-# ---- KB-01, Filtering and Customize (TP-8.2, `[8.2a]`; AT-1) ------------------------------------
+# ---- KB-01, Filtering and Customize -------------------------------------------------------------
 
 FILTERING_ORDER = ["landscape_enabled", "min_size_enabled", "min_size", "lightness_enabled",
                    "lightness", "desired_color_enabled", "desired_color", "min_rating_enabled",
@@ -615,7 +613,7 @@ COMBO_KEYS = {"min_size": (1, "Key_Down", 2), "lightness": (0, "Key_Down", 1),
 
 
 def test_kb01_preferences_filtering_customize(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """KB-01 Filtering and Customize (RED-B). The Preferences dialog shown offscreen on a
+    """KB-01 Filtering and Customize. The Preferences dialog shown offscreen on a
     profile with the five `*_enabled` filters True, `icon` a file, `copyto_enabled` True
     with a folder that is not the default, `customize.copyto_state` replaced, and the
     platform's `lock_screen` False. With the Filtering page current the focus chain from
@@ -626,8 +624,7 @@ def test_kb01_preferences_filtering_customize(tmp_path, monkeypatch, watchdog): 
     `copyto_fix_permissions` are no Tab stop; `tab_failures` gives no line. On each combo
     of `COMBO_KEYS`, focused on its page: the key moves the index by one and the opposite
     key moves it back. With `icon` at index 0 the chain holds neither `icon_chooser` nor
-    `icon_chooser_browse`. Each read after a key waits on its condition, 2 s at most
-    (harness rule 21)."""
+    `icon_chooser_browse`. Each read after a key waits on its condition, 2 s at most."""
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QCheckBox, QComboBox, QTabWidget

@@ -1,7 +1,7 @@
-"""AX-01: accessible name and role of every interactive widget (TP-7.1d; [Q-24] C8; standing
-row Names; `qaccessiblewidget.cpp:322-333`, `:43-53` at Qt `v6.12.1`; probe 7l).
+"""AX-01: accessible name and role of every interactive widget
+(`qaccessiblewidget.cpp:322-333`, `:43-53` at Qt `v6.12.1`).
 
-`ax_failures(top, ids)` (DECLARED, red stage S10e2; 7.2 and 7.3 call it per page): over the
+`ax_failures(top, ids)` (the Preferences tests call it per page): over the
 widgets of `top` whose class is one of `CLASSES` and that are in the row's set, one line per
 widget whose `QAccessible` interface is missing, gives an empty `text(Name)` or gives a role
 other than the one of `ROLES` for its class; a class outside `ROLES` passes on any role but
@@ -72,7 +72,7 @@ def ax_failures(top, ids, seen=None):
             seen.append((label, role, interface.text(QAccessible.Text.Name)))
         want = ROLES.get(_dialogs.qt_class(widget))
         if want == "Button" and getattr(widget, "menu", lambda: None)() is not None:
-            want = "ButtonMenu"  # a `QPushButton` that holds a menu (MEASURED S13c, 7.2b)
+            want = "ButtonMenu"  # a `QPushButton` that holds a menu (measured offscreen)
         if not interface.text(QAccessible.Text.Name).strip():
             out.append("%s: empty name" % label)
         if (want is not None and role != want) or role in REFUSED:
@@ -86,7 +86,7 @@ def _ids(name):
 
 @pytest.mark.parametrize("case", ["d1", "known_bad", "d2"])
 def test_ax01_names_and_roles(case, rig):
-    """AX-01 (RED-B). [known_bad] a fixture dialog: a `QLineEdit` with no buddy and no
+    """AX-01. [known_bad] a fixture dialog: a `QLineEdit` with no buddy and no
     accessible name is the one line; with `setAccessibleName` it passes; a `QLineEdit` with
     a buddy label, a `QCheckBox` and a button-box button and the tab bar of a `QTabWidget` (role
     `PageTabList`, named by its current tab) pass; the `QTabWidget` itself is outside the
@@ -150,11 +150,11 @@ def test_ax01_names_and_roles(case, rig):
         top.deleteLater()
 
 
-# ---- AX-01, Preferences shell and Wallpaper tab (TP-7.2a, `[7.2a2]`) ----------------------------
+# ---- AX-01, Preferences shell and Wallpaper tab ------------------------------------------------
 
 
 def test_ax01_preferences(tmp_path, watchdog):  # noqa: F811
-    """AX-01 (RED-B; [Q-24] C8), on the built, unshown Preferences dialog with the
+    """AX-01, on the built, unshown Preferences dialog with the
     Wallpaper page current: no line from `ax_failures` over the ids of
     `_prefs.entries(DONE_TABS)` with one id per filter check box; the row met the tab bar
     of `notebook` as `PageTabList` named "Wallpaper", `save` as `Button` named "Close",
@@ -187,7 +187,7 @@ def test_ax01_preferences(tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- AX-01, General tab (TP-7.2b, `[7.2b2]`) ----------------------------------------------------
+# ---- AX-01, General tab ------------------------------------------------------------------------
 
 GENERAL_ROLES = {
     "autostart": "CheckBox", "change_enabled": "CheckBox", "change_interval_text": "EditableText",
@@ -200,7 +200,7 @@ GENERAL_ROLES = {
 
 def cell_names(view):
     """The accessible names of the `Cell` children of an item view's interface, in order
-    (MEASURED S13c, probe 7v: a table of two rows and three columns gives six, row by row,
+    (measured offscreen: a table of two rows and three columns gives six, row by row,
     each the cell's `AccessibleTextRole`, else its text)."""
     from PySide6.QtGui import QAccessible
 
@@ -211,7 +211,7 @@ def cell_names(view):
 
 
 def test_ax01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """AX-01 General (RED-B; [Q-24] C8), on the built, unshown Preferences dialog with the
+    """AX-01 General, on the built, unshown Preferences dialog with the
     rows of `_prefs.source_fixture` and the General page current. Control first: a fixture
     table of two rows whose first cell is a check cell with no text → `cell_names` gives
     an empty name for each; with an `AccessibleTextRole` text → none is empty; a
@@ -282,7 +282,7 @@ def test_ax01_preferences_general(tmp_path, monkeypatch, watchdog):  # noqa: F81
         rig.close()
 
 
-# ---- AX-01, Clock (`[7.3a]`) and Quotes (`[7.3b]`) tabs (TP-7.3) --------------------------------
+# ---- AX-01, Clock and Quotes tabs --------------------------------------------------------------
 
 CLOCK_ROLES = {"clock_enabled": "CheckBox", "clock_font": "Button", "clock_date_font": "Button"}
 QUOTES_ROLES = {
@@ -293,7 +293,7 @@ QUOTES_ROLES = {
     "quotes_bg_opacity": "Slider", "quotes_hpos": "Slider", "quotes_width": "Slider",
     "quotes_vpos": "Slider", "quotes_authors": "EditableText", "quotes_tags": "EditableText"}
 # control id → the id of the label that names it; the four sliders have theirs as buddy.
-# Read from the `.ui` (review S16 FIX-108): `:971-1997` holds no `mnemonic_widget`; the
+# Read from the `.ui`: `:971-1997` holds no `mnemonic_widget`; the
 # label is the child at `position` 0 of the control's `GtkBox`, or the last id label before
 # the control in it: `box28` `label54` `:1126` (0), `quotes_text_color` `:1139` (1),
 # `label50` `:1153` (2), `quotes_font` `:1168` (3); `box29` `label51` `:1216` (0),
@@ -349,7 +349,7 @@ def _ax01_tab(tab, tmp_path):
             assert text and text in met[control][1], (control, text, met[control])
             if roles[control] == "Slider":
                 assert label.buddy() is _dialogs.child(top, control), (control, label.buddy())
-            if control in SWATCHES:  # review S18 FIX-117
+            if control in SWATCHES:  # swatch name carries the loaded color
                 loaded = tuple(int(c) for c in getattr(_prefs.file_options(), control))[:3]
                 assert loaded == SWATCHES[control], (control, loaded)
                 want = "%s: %d, %d, %d" % ((text,) + loaded)
@@ -360,7 +360,7 @@ def _ax01_tab(tab, tmp_path):
 
 
 def test_ax01_preferences_clock(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Clock (RED-B; `[7.3a]`; [Q-24] C8), on the built, unshown Preferences dialog
+    """AX-01 Clock, on the built, unshown Preferences dialog
     with the Clock page current: no line from `ax_failures` over the ids of
     `_prefs.entries(DONE_TABS)`; the row met `clock_enabled` as `CheckBox` and the two font
     controls as `Button`, each with a name; the name of `clock_font` holds the text of
@@ -370,23 +370,22 @@ def test_ax01_preferences_clock(tmp_path, watchdog):  # noqa: F811
 
 
 def test_ax01_preferences_quotes(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Quotes (RED-B; `[7.3b]`; [Q-24] C8), on the built, unshown Preferences dialog
+    """AX-01 Quotes, on the built, unshown Preferences dialog
     with the `QuoteJumble` of `_prefs.quote_fixture` and the Quotes page current: no line
     from `ax_failures` over the ids of `_prefs.entries(DONE_TABS)` and the three quote
     source check boxes; the row met each id of `QUOTES_ROLES` with that role and a name,
     and each quote source check box as `CheckBox` with a name; the names of the font
     control and of the two color buttons hold the text of their labels (`label50`,
     `label54`, `label51`); each of the four sliders is the buddy of its label (`label53`,
-    `label57`, `label44`, `label61`) and its name holds that label's text. Review S18
-    FIX-117: the accessible name of each of the two swatch buttons, on the widget and in
+    `label57`, `label44`, `label61`) and its name holds that label's text. The
+    accessible name of each of the two swatch buttons, on the widget and in
     the row met, equals `<label>: <r>, <g>, <b>` of the loaded option (`SWATCHES`)."""
     _ax01_tab("quotes", tmp_path)
 
 
-# ---- AX-01, Slideshow and Downloading tabs (TP-8.1, `[8.1b]`; [Q-24] C8) ------------------------
-# Roles outside `ROLES`, MEASURED offscreen at S3 (`cr_scratch/step8_logs/S3/p_roles.out.json`;
-# TP-8.1 UNVERIFIED (4)): a `QDoubleSpinBox` reports `SpinBox`, a `QPlainTextEdit`
-# `EditableText`.
+# ---- AX-01, Slideshow and Downloading tabs -----------------------------------------------------
+# Roles outside `ROLES`, measured offscreen: a `QDoubleSpinBox` reports `SpinBox`, a
+# `QPlainTextEdit` `EditableText`.
 
 SLIDESHOW_ROLES = {
     "slideshow_favorites_enabled": "CheckBox", "slideshow_sources_enabled": "CheckBox",
@@ -451,7 +450,7 @@ def _ax01_tab_81(tab, tmp_path):
 
 
 def test_ax01_preferences_slideshow(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Slideshow (RED-B; `[8.1b]`), on the built, unshown Preferences dialog of a rig
+    """AX-01 Slideshow, on the built, unshown Preferences dialog of a rig
     with the slideshow capability, the Slideshow page current: no line from `ax_failures`
     over the ids of `_prefs.entries(DONE_TABS)`; the row met each id of `SLIDESHOW_ROLES`
     with that role and a name (`slideshow_seconds` as `SpinBox`); the three combo boxes and
@@ -462,7 +461,7 @@ def test_ax01_preferences_slideshow(tmp_path, watchdog):  # noqa: F811
 
 
 def test_ax01_preferences_downloading(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Downloading (RED-B; `[8.1b]`), the Downloading page current: no line from
+    """AX-01 Downloading, the Downloading page current: no line from
     `ax_failures`; `fetched_folder_chooser` is a `Button`, the buddy of `label15`, with a
     name that holds that label's text; the two check boxes are `CheckBox`;
     `clipboard_hosts` is `EditableText` with a name; the tab bar is a `PageTabList` named
@@ -470,7 +469,7 @@ def test_ax01_preferences_downloading(tmp_path, watchdog):  # noqa: F811
     _ax01_tab_81("downloading", tmp_path)
 
 
-# ---- AX-01, Filtering and Customize (TP-8.2, `[8.2a]`; [Q-24] C8) -------------------------------
+# ---- AX-01, Filtering and Customize tabs -------------------------------------------------------
 
 FILTERING_ROLES = dict(
     dict.fromkeys(("landscape_enabled", "min_size_enabled", "lightness_enabled",
@@ -493,9 +492,9 @@ TABS_82 = {"filtering": ("filtering_box", "Filtering", FILTERING_ROLES, ()),
 
 
 def _ax01_page_82(spec, tmp_path, texts=()):
-    """One page of TP-8.2 by the TP-7.1d criterion. `spec`: (page id, tab title, {id:
-    role}, the link labels of the page). `texts`: the text views and line edits of the
-    page that hold a name."""
+    """One Filtering or Customize page by the `ax_failures` criterion. `spec`: (page id,
+    tab title, {id: role}, the link labels of the page). `texts`: the text views and line
+    edits of the page that hold a name."""
     from PySide6.QtGui import QAccessible
     from PySide6.QtWidgets import QLabel
 
@@ -537,7 +536,7 @@ def _ax01_page_82(spec, tmp_path, texts=()):
 
 
 def test_ax01_preferences_filtering(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Filtering (RED-B; `[8.2a]`), on the built, unshown Preferences dialog, the
+    """AX-01 Filtering, on the built, unshown Preferences dialog, the
     Filtering page current: no line from `ax_failures` over the ids of
     `_prefs.entries(DONE_TABS)`; the row met each id of `FILTERING_ROLES` with that role
     and a name; the names of the three combo boxes, `name_regex` and `desired_color` hold
@@ -547,7 +546,7 @@ def test_ax01_preferences_filtering(tmp_path, watchdog):  # noqa: F811
 
 
 def test_ax01_preferences_customize(tmp_path, watchdog):  # noqa: F811
-    """AX-01 Customize (RED-B; `[8.2a]`), the Customize page current: no line from
+    """AX-01 Customize, the Customize page current: no line from
     `ax_failures`; each id of `CUSTOMIZE_ROLES` has that role and a name
     (`icon_chooser_browse` and the hidden `change_lock_screen_box` included); the names of
     `icon`, `favorites_operations` and `copyto_folder_chooser` hold the texts of `label71`,

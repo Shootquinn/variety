@@ -1,6 +1,6 @@
-"""Shared pieces of the thumbnail rows (TP-8.3; red stage S12).
+"""Shared pieces of the thumbnail tests.
 
-8.3a block (model, loader, port members):
+Model, loader and port members:
 - `color(i)`: the fill color of fixture image `i`, distinct for `i` < 42.
 - `images(folder, count, size=(64, 32), prefix="img")` → the paths of `count` PNG files, image
   `i` filled with `color(i)`; a solid color survives a scaled decode, so a pixmap's center
@@ -21,9 +21,9 @@
 - `wait_loaded(scheduler, win)`: the window's pool is done and every delivery has run.
 - `calls(engine, name)`: the recorded calls of one facade member.
 - `write_ui_conf(profile, position, size, limit)`: the three thumbnail keys of `ui.conf`
-  (review S13 F8-39: TP-01 [repaint] of `[8.3a3]` uses it).
+  (TP-01 [repaint] uses it).
 
-8.3b block (window, menu, capture): `SPEC`, `spec()`,
+Window, menu and capture members: `SPEC`, `spec()`,
 `expected(spec, file, origin=None, operation=None)`, `walk(menu)`, `compare(want, got)`,
 `actions(menu)`, `action(menu, id)`, `checked(menu, id)`, `origin_label(name)`, `STARS`,
 `pointer(win, kind, fraction)`, `KINDS`, `TITLES`. A menu entry's `objectName()` is its spec id.
@@ -162,7 +162,7 @@ def pointer(win, kind, fraction=0.5):
     QApplication.sendEvent(viewport, event)
 
 
-# ---- 8.3b: the context menu spec ---------------------------------------------------------------
+# ---- the context menu spec ---------------------------------------------------------------------
 
 SPEC = Path(__file__).resolve().parent / "thumbs_menu_spec.json"
 STARS = ["★" * n for n in range(5, 0, -1)]
@@ -181,8 +181,8 @@ def origin_label(source_name):
 def expected(menu_spec, file, origin=None, operation=None):
     """`(path, label, kind)` per spec entry in order for `file`. `origin` is the metadata's
     `sourceName`; with None the `when: metadata` entry is left out. The `basename` entry
-    carries the file's base name as written. `operation` is the file's favorites operation
-    (review S19 F8-62): the texts of the copy and the move entry follow the rule of
+    carries the file's base name as written. `operation` is the file's favorites operation.
+    The texts of the copy and the move entry follow the rule of
     `variety.qt.tray.favorites_labels` (upstream `VarietyWindow.py:703-722`): `copy` and
     `both` give the move entry without its mnemonic, `favorite` gives the copy entry as
     `Already in Favorites`; `move` and None leave the spec labels. An entry the rule hides

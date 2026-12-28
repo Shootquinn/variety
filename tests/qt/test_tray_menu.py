@@ -1,22 +1,22 @@
-"""TM-01..TM-06: the tray menu (TP-6.4a; DR-9; upstream `variety/indicator.py` `create_menu`
+"""TM-01..TM-06: the tray menu (upstream `variety/indicator.py` `create_menu`
 `:59-312`, `left_click_event` `:323-331`, `set_icon` `:369-407`; `VarietyWindow.py:695-722`
 `update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
 at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
 
-Interface this suite fixes (DECLARED, red stage S13): `variety.qt.tray.Tray(facade, platform,
-scheduler, icon, shell)` (S16r F-1; S6r, W2-SE1 F-1) is built on the GUI thread by the `Shell`
-(7.1a2; the rig is the one of `tests/qt/_builder.py`). It takes the Shell's tray icon as
+Interface this suite fixes: `variety.qt.tray.Tray(facade, platform, scheduler, icon, shell)`
+is built on the GUI thread by the `Shell` (the rig is the one of `tests/qt/_builder.py`).
+It takes the Shell's tray icon as
 `Tray.icon` and sets `Tray.menu` (a `QMenu`) as its context menu;
 `QtUIPort.refresh_tray(state)` reaches `Tray.refresh(state)` through the Shell.
 `Tray.actions` maps each spec
 `id` (the upstream `Indicator` attribute) to its `QAction`; submenu entries map to the
 `QAction` of the submenu. `Tray.icon_path` is the file of the last icon set: the bundled
-`.svg` of a name (TI-1, 7.1b), a user file as given. The slideshow
+`.svg` of a name, a user file as given. The slideshow
 entries exist when `platform.capabilities().slideshow`. Actions call `EngineFacade`
-members on `facade` (`manual=True` where upstream passed a widget, Seams note). `activated`
+members on `facade` (`manual=True` where upstream passed a widget). `activated`
 with reason `Trigger` calls `Tray.menu.popup(<pos>)`.
 
-The spec is `tests/qt/indicator_menu_spec.json` (written S13 from `indicator.py`, `source` =
+The spec is `tests/qt/indicator_menu_spec.json` (written from `indicator.py`, `source` =
 the line of each item's constructor).
 """
 
@@ -33,7 +33,7 @@ from tests.qt._util import spin
 
 CLONE = Path(__file__).resolve().parents[2]
 SPEC = Path(__file__).resolve().parent / "indicator_menu_spec.json"
-INDICATOR = "variety/indicator.py"   # read at the tag through `upstream_text` (`[8.4a]`, TP-8.4)
+INDICATOR = "variety/indicator.py"   # read at the tag through `upstream_text`
 MEDIA = CLONE / "variety" / "data" / "media"
 TARGET_PATH = {"menu": (), "image_menu": ("&Image",), "quotes_menu": ("&Quote",)}
 
@@ -89,8 +89,8 @@ def rig(tmp_path):
 def test_tm01_menu_equals_spec(case, rig):
     """TM-01 [zero] the spec against itself through `_compare` → equal; [built] built menu ==
     spec; [missing_action] (known-bad) one `QAction` removed from the built menu → a difference
-    naming its label. [built] also: the scroll tip is built and hidden (S14 SC-1; Qt delivers no
-    wheel events to a Windows tray icon)."""
+    naming its label. [built] also: the scroll tip is built and hidden (Qt delivers no wheel
+    events to a Windows tray icon)."""
     tray, _port, _engine = rig
     want = _expected(_spec())
     if case == "zero":
@@ -101,7 +101,7 @@ def test_tm01_menu_equals_spec(case, rig):
     diffs = _compare(want, _walk(tray.menu))
     if case == "built":
         assert diffs == [], diffs
-        assert not tray.actions["scroll_tip"].isVisible()  # S14 SC-1 (FIX-2)
+        assert not tray.actions["scroll_tip"].isVisible()  # no wheel events on a tray icon
     else:
         assert any("'About'" in d and d.startswith("missing") for d in diffs), diffs
 
@@ -205,10 +205,10 @@ TM03 = ["deleteable", "favs_copy", "favs_move", "favs_both", "favs_none", "favs_
 @pytest.mark.parametrize("case", TM03)
 def test_tm03_dynamic_items(case, rig, monkeypatch):
     """TM-03: `port.refresh_tray(TrayState(...))`, then the menu (upstream `update_indicator`
-    `VarietyWindow.py:724-919`, `update_favorites_menuitems` `:695-722`). [rating] (S16 FIX-1):
+    `VarietyWindow.py:724-919`, `update_favorites_menuitems` `:695-722`). [rating]:
     one rating `QMenu` over three refreshes, the entries of upstream
     `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`), `Util.set_rating` and
-    `on_rating_changed` per entry. [labels] (S16 FIX-3): `&` shown as written, the engine's
+    `on_rating_changed` per entry. [labels]: `&` shown as written, the engine's
     doubled `_` of a folder label (`engine.py:688`) shown once."""
     tray, port, engine = rig
     a = tray.actions
@@ -217,7 +217,7 @@ def test_tm03_dynamic_items(case, rig, monkeypatch):
         assert a["trash"].isEnabled() and a["rating"].isEnabled()
         port.refresh_tray(_state(deleteable=False))
         assert not a["trash"].isEnabled() and not a["rating"].isEnabled()
-    elif case == "favs_favorite":  # S14 FIX-4; upstream :706-709
+    elif case == "favs_favorite":  # upstream :706-709
         port.refresh_tray(_state(favs_op="favorite"))
         assert a["copy_to_favorites"].isVisible() and not a["copy_to_favorites"].isEnabled()
         assert a["copy_to_favorites"].text() == "Already in Favorites"
@@ -230,12 +230,12 @@ def test_tm03_dynamic_items(case, rig, monkeypatch):
                           None: (False, False)}[op]
         assert (a["copy_to_favorites"].isVisible(), a["move_to_favorites"].isVisible()) \
             == (copy_v, move_v)
-        # S14 FIX-3; upstream :701-702 (a hidden entry is also disabled)
+        # upstream :701-702 (a hidden entry is also disabled)
         assert (a["copy_to_favorites"].isEnabled(), a["move_to_favorites"].isEnabled()) \
             == (op in ("copy", "both"), op in ("move", "both"))
         if op == "move":
             assert a["move_to_favorites"].text() == "Move to &Favorites"  # upstream :712
-    elif case == "auto_changed":  # S14 FIX-4; upstream :696-699, :906-914
+    elif case == "auto_changed":  # upstream :696-699, :906-914
         import variety.qt.tray as tray_mod
 
         monkeypatch.setattr(tray_mod, "REENABLE_MS", 0)
@@ -341,7 +341,7 @@ BUNDLED = {"Light": "variety-indicator.svg", "Dark": "variety-indicator-dark.svg
 
 @pytest.mark.parametrize("case", ["light", "dark", "num1", "current"])
 def test_tm05_icon_file(case, rig, tmp_path):
-    """TM-05 (rewritten at 7.1b, TI-1): `TrayState.icon` "Light" / "Dark" / "1" → the bundled
+    """TM-05: `TrayState.icon` "Light" / "Dark" / "1" → the bundled
     `variety-indicator*.svg`; a readable image path → that file, loaded as given (upstream
     `indicator.py:369-407`)."""
     tray, port, _engine = rig
@@ -359,10 +359,10 @@ def test_tm05_icon_file(case, rig, tmp_path):
 
 @pytest.mark.parametrize("icon", list(BUNDLED))
 def test_tm05_hidpi(icon, rig):
-    """TM-05 [hidpi] (TI-1; probe 7b; S6 FIX-7): per bundled name, the icon the tray holds
+    """TM-05 [hidpi]: per bundled name, the icon the tray holds
     (`tray.icon.icon()`) gives `actualSize(QSize(48, 48))` = 48 x 48 and a 48 x 48 pixmap
-    that holds more than one color; `Tray.icon_path` is the `.svg` of the name. On the PNG:
-    22 x 22 (MEASURED S18)."""
+    that holds more than one color; `Tray.icon_path` is the `.svg` of the name. The PNG
+    gives 22 x 22."""
     from PySide6.QtCore import QSize
 
     tray, port, _engine = rig
@@ -379,7 +379,7 @@ def test_tm05_hidpi(icon, rig):
 
 
 def test_tm05_svg_plugin(tmp_path):
-    """TM-05 [svg_plugin] (invariant; probe 7b: `qsvg.dll`, `qsvgicon.dll`): `svg` is a
+    """TM-05 [svg_plugin] (invariant; plugins `qsvg.dll`, `qsvgicon.dll`): `svg` is a
     supported image format and the Light SVG gives a 48 x 48 pixmap. Control: a `.svg` path
     that does not exist → `pixmap(48, 48).isNull()` True."""
     from PySide6.QtGui import QIcon, QImageReader

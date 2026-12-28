@@ -1,4 +1,4 @@
-"""QC-01: the Qt test platform (TP-6.3a a1; Manager §4 item 15; SE N-3).
+"""QC-01: the Qt test platform (offscreen platform and the `qt` marker of `tests/qt/`).
 
 [offscreen] inside a `qt` item the platform is `offscreen`. [marker] a pytester inner run of a
 copy of `tests/qt/conftest.py` with one unmarked test in its directory: `-m "not qt"`
@@ -37,8 +37,8 @@ def test_qc01_marker(pytester):
     r.assert_outcomes(passed=1)
 
 
-# ---- HT-01: teardown of the `tests/qt` builder (TP-8.1, `[8.1] fix`; harness rule 22) ----------
-# Interface (DECLARED, red stage S3):
+# ---- HT-01: teardown of the `tests/qt` builder ---------------------------------------------------
+# Interface:
 # - `_builder.build` and `_builder.build_prefs` record each `Shell` they return; an autouse
 #   fixture of `tests/qt/conftest.py` runs after each node: `Shell.close()` on each recorded
 #   shell, `close()` and `deleteLater()` on every top-level widget the node left, one
@@ -51,8 +51,7 @@ def test_qc01_marker(pytester):
 
 HT01_NODES = "tests/qt/fixtures/ht01_nodes.py"
 HT01_LINE = "qt widgets alive at session end: "
-# fixed S4 (review §S4 F8-8): the fixture file starts with 0 widgets and holds 225 after one
-# rig (MEASURED, `cr_scratch/step8_logs/S4/ht01_base.txt`: `HT01 base 0`)
+# The fixture file starts with 0 widgets and holds 225 after one rig (`HT01 base 0`).
 HT01_BOUND = 0
 
 
@@ -80,7 +79,7 @@ def _ht01_base(stdout):
 
 
 def test_ht01_per_node(tmp_path):
-    """HT-01 [per_node] (RED-B). The three nodes of `ht01_nodes.py` each build a
+    """HT-01 [per_node]. The three nodes of `ht01_nodes.py` each build a
     Preferences rig and leave it open: the inner run passes 3, so nodes 2 and 3 started
     with the widget count node 1 started with. Control: with `HT01_TEARDOWN_OFF=1` (the
     module's `QT_TEARDOWN` False) the same run fails nodes 2 and 3 and exits 1."""
@@ -94,7 +93,7 @@ def test_ht01_per_node(tmp_path):
 
 
 def test_ht01_session_line(tmp_path):
-    """HT-01 [session_line] (RED-B). The inner run prints `qt widgets alive at session
+    """HT-01 [session_line]. The inner run prints `qt widgets alive at session
     end: <n>` once and writes `<n>` to the `--qt-widget-count` file; `<n>` equals the
     count node 1 started with and is at most `HT01_BOUND`."""
     count_file = tmp_path / "count.txt"

@@ -1,4 +1,4 @@
-"""Shared helpers for tests/qt (TP-6.3a): event-loop spin and host-state save/restore."""
+"""Shared helpers for tests/qt: event-loop spin and host-state save/restore."""
 
 import logging
 import time
@@ -37,16 +37,16 @@ def host_state(monkeypatch):
     previous = scheduler_mod.current()
     yield
     scheduler_mod.set_current(previous)
-    # S6 FIX-3: `setLevel` clears the logger's `isEnabledFor` cache; an attribute patch of
+    # `setLevel` clears the logger's `isEnabledFor` cache; an attribute patch of
     # `level` leaves the answer a test cached (`b86b6ae`)
     log.setLevel(level)
 
 
 def offscreen_screen_args(config):
-    """The `child.py` argv tail that gives a child the offscreen screen of `config` (phase 3
-    plan rule 20; CS-13 [config_path]): `["-platform", "offscreen:configfile=<config>"]`.
+    """The `child.py` argv tail that gives a child the offscreen screen of `config`
+    (CS-13 [config_path]): `["-platform", "offscreen:configfile=<config>"]`.
     `config` is a path relative to the clone. A path that holds a colon raises `ValueError`:
-    a drive-letter path kills the process with exit 0xC0000409 and no output (probe 7d)."""
+    a drive-letter path kills the process with exit 0xC0000409 and no output."""
     config = str(config)
     if ":" in config:
         raise ValueError("offscreen config path %r holds a colon; pass a path relative to "
@@ -71,7 +71,7 @@ def contrast(a, b):
 def best_row_contrast(image, background):
     """The contrast against the `QColor` `background` of the best pixel row of the
     `QImage` `image`: per row the lowest ratio over the middle half of the columns, then
-    the highest row (review S12 FIX-34; S12s FIX-46: DL-05 and the S15 listing)."""
+    the highest row."""
     columns = range(image.width() // 4, max(image.width() * 3 // 4, image.width() // 4 + 1))
     return max(min(contrast(image.pixelColor(x, y), background) for x in columns)
                for y in range(image.height()))
@@ -82,7 +82,7 @@ WATCHDOG_MS = 5000
 
 @pytest.fixture
 def watchdog():
-    """Harness rule 16 (phase 3 plan header): armed before any row that reaches `exec` or leaves
+    """Armed before any row that reaches `exec` or leaves
     a dialog open. A `QTimer` rejects every visible top-level each 5 s (a second modal opened
     after the first shot is rejected by the next one); the test then fails at teardown with the
     class names it found. Teardown also closes any top-level a row left visible."""

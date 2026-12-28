@@ -1,13 +1,13 @@
-"""FS-02: the font control of the Clock and Quotes tabs (TP-7.3, `[7.3a]`; FS-1; standard A7:
-GtkFontButton → a button that shows the font and opens `QFontDialog`; upstream
+"""FS-02: the font control of the Clock and Quotes tabs (GtkFontButton → a button that
+shows the font and opens `QFontDialog`; upstream
 `variety/PreferencesVarietyDialog.py:213-214`, `:217` `set_font_name`, `:1063-1066`
 `get_font_name`; `variety/core/fontspec.py:62-103`; `variety/Options.py:735-736`, `:740`).
 Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`; no font dialog
 opens: `_blocking.get_font` is replaced.
 
-Interface this suite fixes (DECLARED, red stage S15c), on top of `tests/qt/_prefs.py`:
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `variety/qt/preferences/font_control.py`: `FontControl(button, default, on_change=None)`,
-  the part of a `part` row (`bindings.py`, review S14 FIX-66). It holds the option string.
+  the part of a `part` row (`bindings.py`). It holds the option string.
   `load(value)` keeps `value` and shows it: the button's text holds the family through
   `fontspec.windows_family` and the size of `fontspec.parse(value)`. `save(current)` returns
   the held string, byte for byte (`current` while none was loaded). A click asks
@@ -18,7 +18,7 @@ Interface this suite fixes (DECLARED, red stage S15c), on top of `tests/qt/_pref
 - A string `fontspec.parse` rejects (a `px` size, an empty string): the control shows
   `default`, logs one WARNING on a `variety` logger at that load, and `save` still returns
   the stored string until a pick.
-- Clock page `clock_box` (`[7.3a]`): `clock_enabled` (`QCheckBox`), `clock_font` and
+- Clock page `clock_box`: `clock_enabled` (`QCheckBox`), `clock_font` and
   `clock_date_font` (`QPushButton`; `dialog.find(id)` gives the `FontControl`, entered in
   `dialog.parts`), with the defaults `Serif 70` and `Serif 30`. `bindings.TABLE` holds
   `clock_enabled` (`check`), `clock_font` and `clock_date_font` (`part`), each `fast`;
@@ -84,7 +84,7 @@ def _apply_other(rig):
 
 @pytest.mark.parametrize("case", ["untouched", "pick", "cancel", "tail", "px", "every_written"])
 def test_fs02_font_control(case, make, monkeypatch, caplog):
-    """FS-02 (RED-B). [untouched] `clock_font = Serif 70` in the file: the button shows
+    """FS-02. [untouched] `clock_font = Serif 70` in the file: the button shows
     Times New Roman and 70, `find("clock_font")` is a part of `dialog.parts`, and an apply
     of another control leaves the text `Serif 70` in the file. [pick] a click with
     `_blocking.get_font` replaced by one that returns Arial bold 24: it is asked once with
@@ -96,7 +96,7 @@ def test_fs02_font_control(case, make, monkeypatch, caplog):
     the load logs one WARNING on a `variety` logger, and an apply of another control
     leaves `Sans 12px` in the file; a pick then writes `Arial 12`. [every_written] for the
     36 fonts of the FS-03 table the string the control holds after the pick is
-    `fontspec.format(FontSpec(family, weight, style, size))` (review S16 FIX-104): the 24
+    `fontspec.format(FontSpec(family, weight, style, size))`: the 24
     of Segoe UI and Arial are `<family>[ Bold][ Italic] <size>`, the 12 of Times New Roman
     carry Pango's family comma; each parses back to the picked family, weight, style and
     size, and `format(parse(s)) == s`; the last one, `Times New Roman, Bold Italic 70`, is

@@ -1,11 +1,11 @@
-"""TS-01..TS-04: the application text size (TP-7.1e; [Q-20]; seam ruling TS-1; W2-SE1 F-12, N-1;
-`qapplication.cpp:1365-1371`, `:1754-1762` at Qt `v6.12.1`; probe 7j, ER-7 §0b).
+"""TS-01..TS-04: the application text size (the Windows "Text size" setting and the two
+text-size options; `qapplication.cpp:1365-1371`, `:1754-1762` at Qt `v6.12.1`).
 
-Interface this suite fixes (DECLARED, red stage S9):
+Interface this suite fixes:
 - `variety.platform.fake.FakePlatform.set_text_scale(value)`; `text_scale()` returns the value
   (the float 1.0 by default) and records `("text_scale", ())` in `calls`.
 - `tests/qt/_builder.py` `build(profile, *, platform=None, scheduler=None, engine=None,
-  slideshow=False)` (harness rule 17): a collaborator passed in is used as given; a scheduler
+  slideshow=False)`: a collaborator passed in is used as given; a scheduler
   passed in is neither started nor stopped by the rig. The rows pass a `FakePlatform` with
   the text scale set, a `ManualScheduler` and a `FakeEngine` whose `options` is set, since the
   `Shell` applies the factor in `__init__`.
@@ -19,7 +19,7 @@ Interface this suite fixes (DECLARED, red stage S9):
   a poll every `TEXT_SIZE_POLL_MS` through `scheduler.call_later`, and on a direct call.
   A `platform.text_scale()` that raises: one record at WARNING or above on the `variety`
   logger, the font unchanged, the poll posted again.
-- `Shell.close()` cancels the poll and sets the base font again (F-12: the application font
+- `Shell.close()` cancels the poll and sets the base font again (the application font
   is process state and the `qt` session holds one `QApplication`).
 Every row puts the application font of its start back (`base`), also when it fails.
 """
@@ -101,7 +101,7 @@ def test_ts01_shell_applies(case, tmp_path, base):
     2000. [base_once] 1.5, then 2.25 and `apply_text_size()` → base × 2.25 (a base read from
     the scaled font gives base × 3.375). [no_options] `facade.options` None → the system
     factor. [close] one poll is pending after construction; after `Shell.close()` no handle
-    the Shell's parts posted is pending and the font is the base font. [restore] (F-12) a
+    the Shell's parts posted is pending and the font is the base font. [restore] a
     build at 2.25, then `rig.close()` → `QApplication.font()` equals the font read before
     the build."""
     from PySide6.QtWidgets import QApplication
@@ -184,7 +184,7 @@ def test_ts03_poll(case, tmp_path, base, monkeypatch):
     the options object replaced by one with follow False and 200 → base × 2 at the period.
     [no_churn] (zero) five periods with no change → 0 `QApplication.setFont` calls, with the
     platform read at least five times; then the fake goes to 1.5 and one period later the
-    spy holds exactly 1 call and the font is base × 1.5 (S10 FIX-2: the control that the
+    spy holds exactly 1 call and the font is base × 1.5 (the control that the
     spy sees the production call). [read_raises] `text_scale` raising `OSError` for one
     period → one record at WARNING or above, the font unchanged; with the read working
     again the next poll applies 1.5."""
@@ -263,10 +263,10 @@ def _clipped(widget):
 @pytest.mark.parametrize("case", ["relayout", "menu"])
 def test_ts04_open_windows(case, tmp_path, base, watchdog):  # noqa: F811
     """TS-04, factor 1.0 → 2.25 by `apply_text_size()`, then a wait of 2 s at most for the
-    facts below, each asserted after the wait (review S18 FIX-119). [relayout] a
+    facts below, each asserted after the wait. [relayout] a
     dialog shown offscreen: a child label's font is base × 2.25, the dialog's `sizeHint()`
     has grown on both axes, its size is at least `minimumSizeHint()` and no child's text is
-    clipped (probe 7j: an open window follows inside its layout; the Shell resizes none).
+    clipped (an open window follows inside its layout; the Shell resizes none).
     [menu] the tray `QMenu`'s `font()` is at the target and its `sizeHint()` has grown."""
     from PySide6.QtWidgets import QLabel, QWidget
 
@@ -297,8 +297,8 @@ def test_ts04_open_windows(case, tmp_path, base, watchdog):  # noqa: F811
                     and not any(_clipped(w) for w in named)
                     and all(dialog.rect().contains(w.geometry()) for w in named))
 
-        # review S18 FIX-119: the layout follows the font change over posted events; wait
-        # for it, 2 s at most (a fixed 50 ms fails with 60,200 widgets alive, S19b)
+        # The layout follows the font change over posted events; wait
+        # for it, 2 s at most (a fixed 50 ms fails with 60,200 widgets alive)
         spin(settled, timeout=2.0)
         grown = top.sizeHint()
         assert grown.width() > hint.width() and grown.height() > hint.height(), (hint, grown)

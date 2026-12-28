@@ -1,4 +1,4 @@
-# Upstream option list (TP-7.1c PO-01; AC-4): every `self.options.X =` target of
+# Upstream option list (PO-01): every `self.options.X =` target of
 # variety/PreferencesVarietyDialog.py (57), the notebook page that holds its widgets
 # and their Glade ids (tests/qt/glade_manifest.json, tests/qt/glade_manifest_hand.json).
 # option attr | tab | Glade id(s). `autostart` is no row: update_autostart (:1155-1164)

@@ -1,12 +1,12 @@
-"""BL-01: the `tests/qt` builder (TP-7.1a; W2-SE1 N-4; harness rule 17;
-`scripts/qt/capture_screens.py` `FakeEngine`; `variety/core/facade.py` `EngineFacade`).
+"""BL-01: the `tests/qt` builder (`scripts/qt/capture_screens.py` `FakeEngine`;
+`variety/core/facade.py` `EngineFacade`).
 
-Interface this suite fixes (DECLARED, red stage S3), module `tests/qt/_builder.py`:
+Interface this suite fixes, module `tests/qt/_builder.py`:
 - `ENGINE_EXTRAS`: the names `FakeEngine` exposes that are no `EngineFacade` member; it holds
   `calls`, `scheduler`, `query` and `dispatch` (the pair `host.make_ipc_handler` calls).
 - `FakeEngine(scheduler=None)`: reading an `EngineFacade` method gives a recorder that appends
   `(name, args, kwargs)` to `calls` and returns None; the 10 facade attributes read without a
-  raise; any other public name raises `AttributeError` (S16r F-1 e).
+  raise; any other public name raises `AttributeError`.
 - `build(profile, *, slideshow=False)` → a rig with `app` (the running `QApplication`),
   `scheduler` (a started `QtScheduler`), `engine` (`FakeEngine`), `platform`
   (`variety.platform.fake.FakePlatform` on `profile`, `slideshow` as its capability), `port`
@@ -77,11 +77,11 @@ def test_bl01_capture_uses():
     assert imports, "capture_screens.py does not import %s" % BUILDER
 
 
-# ---- BL-02 (TP-7.2a; W2-SE1 F-5; harness rules 15, 17) ------------------------------------------
-# The builder extension (DECLARED, red stage S13r; full text in `tests/qt/_prefs.py`):
+# ---- BL-02 ---------------------------------------------------------------------------------------
+# The builder extension (full text in `tests/qt/_prefs.py`):
 # `MODES`, `PrefsEngine`, `build_prefs(profile, *, conf="", modes=MODES, scheduler=None,
-# slideshow=False, dialog=True, default_profile=False)`. [profile] is a `[7.2a1]` node and
-# builds no dialog; [child] is a `[7.2a2]` node (review S12s FIX-50).
+# slideshow=False, dialog=True, default_profile=False)`. [profile] builds no dialog;
+# [child] builds the dialog in a child process.
 
 CHILD = CLONE / "tests" / "_harness" / "child.py"
 BL02_DRIVER = """
@@ -129,19 +129,18 @@ def _bl02_child(tmp_path):
 @pytest.mark.timeout(120)
 @pytest.mark.parametrize("case", ["profile", "child"])
 def test_bl02_preferences_builder(case, tmp_path):
-    """BL-02 (RED-B). [profile] `build_prefs(<tmp_path>/profile, dialog=False)`: `prefs` is
+    """BL-02 [profile] `build_prefs(<tmp_path>/profile, dialog=False)`: `prefs` is
     None; `conf` is `<tmp_path>/profile/variety.conf`; the engine's `Options` and a new
     `Options()` read that file; the platform is a `FakePlatform` rooted at the profile;
     the engine is `running`, gives three display modes, the first `os`, and records
-    `reload_config`; the path is outside the host roots of rule 15 while
+    `reload_config`; the path is outside the host roots the profile guard protects while
     `%LOCALAPPDATA%\\variety\\variety.conf` is inside, and the hook is installed; after
     `close()` the three profile globals are the ones from before the build and a second
     `close()` does nothing; inside the rig `Options.folders_provider` is the rig platform's
-    `known_folders`, and after `close()` it is the object from before the build (review S14
-    FIX-71; W2-SE2 N-7). [child] a `child.py` child builds the dialog offscreen from
+    `known_folders`, and after `close()` it is the object from before the build. [child] a `child.py` child builds the dialog offscreen from
     `build_prefs`, prints its 10 pages and its `Options` path under `tmp_path`; `rig.prefs`
     is the `preferences` window of `Shell._windows`, `show_preferences()` leaves one
-    Preferences top-level and its `link_activated` has one receiver (FIX-65; W2-SE2 F-1);
+    Preferences top-level and its `link_activated` has one receiver;
     it closes and exits 0."""
     import importlib
     import os

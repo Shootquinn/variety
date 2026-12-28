@@ -1,6 +1,5 @@
-"""DL-04..DL-08: the add dialogs, Edit Favorite Operations and the folder chooser (TP-7.1d;
-harness rule 16; review S10s FIX-14, FIX-20: the rows of `[7.1d2]`, moved here from
-`tests/qt/test_dialogs.py`). The interface is DECLARED in the docstring of
+"""DL-04..DL-08: the add dialogs, Edit Favorite Operations and the folder chooser (moved here
+from `tests/qt/test_dialogs.py`). The interface is stated in the docstring of
 `tests/qt/test_dialogs_open.py`; the builders are in `tests/qt/_dialogs.py`.
 """
 
@@ -54,7 +53,7 @@ def _busy(dialog):
 
 @pytest.mark.parametrize("case", ["empty", "off_thread", "invalid", "valid", "edited_row"])
 def test_dl04_add_by_query(case, rig):
-    """DL-04 (RED-B; a fixture subclass of `AbstractAddByQueryDialog`). [empty] (zero) a
+    """DL-04 (a fixture subclass of `AbstractAddByQueryDialog`). [empty] (zero) a
     blank query and `btn_ok` → closed, `validate` not called. [off_thread] `validate` runs
     on another thread with the stripped query; while it runs `buttonbox` and `query` are
     disabled, `message` and `spinner` visible and the dialog open; released → closed.
@@ -62,7 +61,7 @@ def test_dl04_add_by_query(case, rig):
     `query` enabled, `message` and `spinner` hidden, no `commit`. [valid] `commit` once with
     the final query on the GUI thread, then closed; `btn_ok` is the default button of the
     built, unshown dialog and of the shown one, `btn_cancel` is not, and the run starts
-    with Return in `query`, no click (review S12 FIX-33; `AddConfigurableDialog.ui:50`,
+    with Return in `query`, no click (`AddConfigurableDialog.ui:50`,
     `:136`). [edited_row] `set_edited_row(row)` writes `row[2]` to `query` and keeps the
     row."""
     from PySide6.QtCore import Qt
@@ -137,16 +136,16 @@ def _style_name():
 
 @pytest.mark.parametrize("case", ["saved", "invalid_key"])
 def test_dl05_add_wallhaven(case, rig, monkeypatch):
-    """DL-05 (RED-B; `AddWallhavenDialog.py:34-41`). [saved] a valid run passes the typed key
+    """DL-05 (`AddWallhavenDialog.py:34-41`). [saved] a valid run passes the typed key
     to `source.validate(query, api_key=...)` on a thread other than the GUI thread and
     commits; `dialog.api_key` is the stored key before the run and the typed key after it;
-    the run makes 0 `Options.write` calls (review S14 FIX-73: the opener writes the key on
+    the run makes 0 `Options.write` calls (the opener writes the key on
     the GUI thread); the dialog is built under a `BaseDialog` parent that went through
     `Shell._linked`, and one `linkActivated` of `wallhaven_nsfw_notice` gives one
-    `Platform.open_url` (FIX-74); before the run the grab of
+    `Platform.open_url`; before the run the grab of
     `wallhaven_separator` on the shown dialog holds a pixel row whose contrast against
     `palette.window` is at least 3, under the style of the test process (`fusion`) and
-    under the `windows11` style set on the line (review S12 FIX-34; probe 7t; control:
+    under the `windows11` style set on the line (control:
     `contrast` of black on white is 21, of `#dadada` on `#f3f3f3` under 1.3).
     [invalid_key] `validate` returning
     an error leaves `dialog.api_key` at the stored key, makes 0 `Options.write` calls, shows
@@ -210,7 +209,7 @@ def test_dl05_add_wallhaven(case, rig, monkeypatch):
 
 @pytest.mark.parametrize("case", ["set_source", "commit"])
 def test_dl06_add_configurable(case, rig):
-    """DL-06 (RED-B; `AddConfigurableDialog.py:30-44`). [set_source] the window title is
+    """DL-06 (`AddConfigurableDialog.py:30-44`). [set_source] the window title is
     `Variety - add <name> source`; `title`, `instruction` and `short_instruction` show the
     source's name and two instructions. [commit] with an edited row, the add callback gets
     (source type, stripped query, that row) once."""
@@ -244,10 +243,10 @@ def test_dl06_add_configurable(case, rig):
 
 @pytest.mark.parametrize("case", ["reset", "roundtrip"])
 def test_dl07_edit_favorite_operations(case, rig):
-    """DL-07 (RED-B; `EditFavoriteOperationsDialog.py:62-64`). [reset] `reset` writes the
+    """DL-07 (`EditFavoriteOperationsDialog.py:62-64`). [reset] `reset` writes the
     three-line default and leaves the dialog open; the dialog is shown at its size hint
     and with the three lines the vertical scroll bar of `text` is hidden with `maximum()`
-    0 (review S12 FIX-35), while 200 lines show it (control). [roundtrip] for three texts:
+    0, while 200 lines show it (control). [roundtrip] for three texts:
     text in, `btn_ok`, `result_text()` equals it."""
     from PySide6.QtWidgets import QAbstractButton, QPlainTextEdit
 
@@ -283,13 +282,13 @@ def test_dl07_edit_favorite_operations(case, rig):
 
 @pytest.mark.parametrize("case", ["set", "browse_ok", "browse_cancel", "disabled"])
 def test_dl08_folder_chooser(case, monkeypatch, watchdog):  # noqa: F811
-    """DL-08 (RED-B; `FolderChooser.py:52-89`). [set] the button text is
+    """DL-08 (`FolderChooser.py:52-89`). [set] the button text is
     `Util.collapseuser(normpath(folder))`, its tooltip and `get_folder()` the normalized
     folder. [browse_ok] a click calls the replaced `_blocking.get_existing_directory`
     once with the button's window, the title `Choose a folder` and the current folder; the
     returned path becomes the folder and `on_change` runs once. [browse_cancel] `""` →
     folder unchanged, `on_change` not called. [disabled] `set_sensitive(False)` disables the
-    button, `True` enables it. The watchdog is armed (rule 16; S10s FIX-14): a
+    button, `True` enables it. The watchdog is armed: a
     production that bound the getter at import would open Qt's own folder dialog."""
     from PySide6.QtWidgets import QPushButton, QWidget
 

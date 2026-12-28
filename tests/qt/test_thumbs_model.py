@@ -1,7 +1,7 @@
-"""TM-10: the thumbnail model (TP-8.3 `[8.3a]`; upstream `variety/ThumbsWindow.py:181-269`,
+"""TM-10: the thumbnail model (upstream `variety/ThumbsWindow.py:181-269`,
 `:306-369`; `variety/ThumbsManager.py:334-341`).
 
-Interface this suite fixes (DECLARED, red stage S12): `variety.qt.thumbs.model`.
+Interface this suite fixes: `variety.qt.thumbs.model`.
 - `ThumbsModel(kind=None, horizontal=True, parent=None)`, a `QAbstractListModel` of one
   column. `kind` is `history`, `downloads`, `selector` or None.
 - Roles: `Qt.ItemDataRole.DecorationRole` → a `QPixmap`, null until the row's delivery;
@@ -61,7 +61,7 @@ def _active(model):
 @pytest.mark.parametrize("case", ["rows", "deliver", "stale", "add_front", "add_back", "remove",
                                   "mark_file", "mark_position", "missing_file"])
 def test_tm10_model(case):
-    """TM-10 (RED-B). [rows] five files → five rows of one column, each with its file, a
+    """TM-10. [rows] five files → five rows of one column, each with its file, a
     null pixmap, size 0 and no mark; a child index has no rows; a second `set_files`
     gives a greater generation and one model reset. [deliver] one `dataChanged` for the
     row; the pixmap has the image's size and color; the size is the width on a horizontal
