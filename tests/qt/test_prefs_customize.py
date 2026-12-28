@@ -1,12 +1,12 @@
-"""CZ-01, LS-01: the Customize page of Preferences and its lock-screen box (TP-8.2,
-`[8.2a]`; `variety/data/ui/PreferencesVarietyDialog.ui:3386-3889`; upstream
+"""CZ-01, LS-01: the Customize page of Preferences and its lock-screen box
+(`variety/data/ui/PreferencesVarietyDialog.ui:3386-3889`; upstream
 `variety/PreferencesVarietyDialog.py:152-185` load, `:990-1029` apply, `:1226-1296` the
 handlers). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`.
 No file dialog, folder dialog or blocking dialog opens: `_blocking.get_open_file` and the
 folder getter are replaced, and the Edit Favorite Operations dialog is driven by a timer
 (`_dialogs.drive`). `customize.copyto_state` is replaced in every node.
 
-Interface this suite fixes (DECLARED, red stage S7), on top of `tests/qt/_prefs.py` (8.2a):
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.DONE_TABS` holds `customize_box`. Page `customize_box` holds by `objectName`:
   the `QComboBox` `icon` (nine entries) and `favorites_operations` (four); the `QLineEdit`
   `icon_chooser` with the `QPushButton` `icon_chooser_browse`; the `QPushButton`
@@ -94,7 +94,7 @@ def _lines(operations):
 @pytest.mark.parametrize("case", ["icon", "icon_file", "favops", "favops_edit", "copyto",
                                   "copyto_default", "fix_permissions", "icon_row"])
 def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
-    """CZ-01 (RED-B). [icon_row] (review S13 F8-32, RED-B at `311b52b`) on the unshown dialog,
+    """CZ-01. [icon_row] on the unshown dialog,
     200 px wider than its hint: `icon` has one x and one width with the entry "Light"
     (`icon_chooser` hidden), with "Custom image..." (shown) and with "Light" again; that
     width is the combo's hint width and `label71` has its hint width. [icon] the nine
@@ -309,7 +309,7 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
         rig.copyto["state"] = _prefs.COPYTO_OK
 
     monkeypatch.setattr(Util, "superuser_exec", staticmethod(superuser_exec))
-    # `[8.3] fix 2` (review S17r-9): the chooser holds the triple it read at `set_folder`
+    # the chooser holds the triple it read at `set_folder`
     rig.copyto["state"] = (False, False, True)
     chooser.set_folder(chooser.get_folder())
     chooser.on_change()
@@ -332,13 +332,13 @@ def test_cz01_customize_tab(case, make, tmp_path, monkeypatch):
     notes = [call for call in rig.engine.calls if call[0] == "show_notification"]
     assert len(notes) == 1, notes
     assert notes[0][1][0] == "Could not adjust permissions"
-    assert str(other) in notes[0][1][1], notes[0][1]  # the wording is open (FP-1)
+    assert str(other) in notes[0][1][1], notes[0][1]  # the wording is open
     assert _prefs.shown(dialog, "copyto_permissions_box") is True
 
 
 @pytest.mark.parametrize("case", ["copyto_reads", "fix_unsupported"])
 def test_cz01_copyto_held(case, make, tmp_path, monkeypatch, caplog):
-    """CZ-01 (RED-B at `c2b7c71`; `[8.3] fix 2`; review S17r-9, S17r-10; W2-SE1 F-5, F-7).
+    """CZ-01: the copy-to folder state is read once per event and held.
     [copyto_reads] `customize.copyto_state` is the counter of `_prefs.copyto_fixture`. One
     call at the load. With the state behind the counter changed: 0 calls during three
     `Binder.evaluate()`, a toggle of `copyto_enabled` off and on and a selection in the
@@ -435,7 +435,7 @@ def test_cz01_copyto_held(case, make, tmp_path, monkeypatch, caplog):
 
 
 def test_cz01_copyto_state(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """CZ-01 [copyto_state] (RED-B; review S8 F8-26; upstream `:1258-1263`; HE-1). The
+    """CZ-01 [copyto_state] (upstream `:1258-1263`). The
     function itself, `customize.copyto_state(folder)` → `(under_encrypted, can_write,
     can_read)`, with `os.path.expanduser("~")` and `Util.is_home_encrypted` replaced. A
     writable folder → `(False, True, True)`. `os.access` refusing the folder →
@@ -517,7 +517,7 @@ def _lock_failures(rig):
 
 @pytest.mark.parametrize("case", ["hidden", "windows_caps"])
 def test_ls01_lock_screen_box(case, make, monkeypatch):
-    """LS-01 (RED-B; C9, R-5). [hidden] on a platform with `lock_screen` False the check
+    """LS-01. [hidden] on a platform with `lock_screen` False the check
     box `change_lock_screen_box` exists, is not visible and is outside the Tab chain, and
     its `check` row is in `Binder.rows()`; a file with `change_lock_screen = True` shows it
     checked and still holds True after an apply of `copyto_enabled`; with `lock_screen`

@@ -1,8 +1,8 @@
-"""PFR-01: round trip of the Wallpaper bindings (TP-7.2a, `[7.2a2]`; gameplan Preferences
-check; upstream `variety/PreferencesVarietyDialog.py:141-145` load, `:1088-1089` filters
-written in place). The interface is in `tests/qt/_prefs.py`. Per binding: a value that is
-not the default is set on the control of the built dialog, the apply runs 100 ms later on
-the `ManualScheduler`, and a fresh `Options` read of `<tmp_path>/profile/variety.conf` holds
+"""PFR-01: round trip of the Wallpaper bindings (upstream
+`variety/PreferencesVarietyDialog.py:141-145` load, `:1088-1089` filters written in place).
+The interface is in `tests/qt/_prefs.py`. Per binding: a value that is not the default is
+set on the control of the built dialog, the apply runs 100 ms later on the
+`ManualScheduler`, and a fresh `Options` read of `<tmp_path>/profile/variety.conf` holds
 it. The rows read are the rows of `bindings.TABLE` on the tab `effects_box`.
 """
 
@@ -18,7 +18,7 @@ KINDS = {"wallpaper_auto_rotate": "check", "wallpaper_display_mode": "combo",
 @pytest.mark.parametrize("case", ["wallpaper_auto_rotate", "wallpaper_display_mode", "filters",
                                   "load"])
 def test_pfr01_round_trip_wallpaper(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 (RED-B). The table binds `wallpaper_auto_rotate` (`check`),
+    """PFR-01. The table binds `wallpaper_auto_rotate` (`check`),
     `wallpaper_display_mode` (`combo`) and `filters` (`part`) on `effects_box`, each
     `fast`. [wallpaper_auto_rotate] default True, unchecked → False in the file.
     [wallpaper_display_mode] default `os`, the item `zoom` chosen → `zoom`. [filters] every
@@ -63,7 +63,7 @@ def test_pfr01_round_trip_wallpaper(case, tmp_path, monkeypatch, watchdog):  # n
         if case == "wallpaper_auto_rotate":
             rotate.setChecked(False)
         elif case == "wallpaper_display_mode":
-            # the `combo` driver of `_prefs.DRIVERS` (review S16 FIX-108): the table's one
+            # the `combo` driver of `_prefs.DRIVERS`: the table's one
             # `combo` row; it takes the first item that is not the start value
             assert _prefs.DRIVERS["combo"](dialog, rows[case], "os") == "zoom"
             assert mode.currentData() == "zoom"
@@ -84,8 +84,8 @@ def test_pfr01_round_trip_wallpaper(case, tmp_path, monkeypatch, watchdog):  # n
         rig.close()
 
 
-# ---- PFR-01, General (TP-7.2b; interface in `tests/qt/test_prefs_general.py`) ------------------
-# `[7.2b1]`: seven cases. The `sources` case joins at `[7.2b2]`.
+# ---- PFR-01, General (interface in `tests/qt/test_prefs_general.py`) ----------------------------
+# Seven cases. The `sources` round trip is `test_pfr01_round_trip_sources`.
 
 GENERAL_KINDS = {"change_enabled": "check", "change_on_start": "check",
                  "internet_enabled": "check", "change_interval": "time",
@@ -96,7 +96,7 @@ GENERAL_KINDS = {"change_enabled": "check", "change_on_start": "check",
                                   "internet_enabled", "favorites_folder", "text_size_system",
                                   "text_size_percent"])
 def test_pfr01_round_trip_general(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 General (RED-B; upstream `variety/PreferencesVarietyDialog.py:135-140`,
+    """PFR-01 General (upstream `variety/PreferencesVarietyDialog.py:135-140`,
     `:956-968`). The table binds the six attributes of `GENERAL_KINDS` and
     `text_size_percent` on `general_tab_box`; `change_interval` is `slow`, the others
     `fast`; the two text size rows have the source `added`. Per case: the default of a new
@@ -115,8 +115,7 @@ def test_pfr01_round_trip_general(case, tmp_path, monkeypatch, watchdog):  # noq
     rig = _prefs.rig(tmp_path / "profile", scheduler=ManualScheduler())
     try:
         dialog, clock = rig.prefs, rig.scheduler
-        # the rows of this node's own attributes (review S14 FIX-79): `sources` joins the tab
-        # at `[7.2b2]`
+        # the rows of this node's own attributes; `sources` has its own node
         rows = {attr: row for attr, row in _prefs.bound(bindings.TABLE).items()
                 if attr in GENERAL_KINDS or attr == "text_size_percent"}
         assert {attr: row.kind for attr, row in rows.items()
@@ -177,14 +176,14 @@ def test_pfr01_round_trip_general(case, tmp_path, monkeypatch, watchdog):  # noq
         rig.close()
 
 
-# ---- PFR-01, `sources` (TP-7.2b, `[7.2b2]`; interface in `tests/qt/test_prefs_sources.py`) -----
+# ---- PFR-01, `sources` (interface in `tests/qt/test_prefs_sources.py`) --------------------------
 
 
 def test_pfr01_round_trip_sources(tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 `sources` (RED-B; upstream `variety/PreferencesVarietyDialog.py:289-295`,
+    """PFR-01 `sources` (upstream `variety/PreferencesVarietyDialog.py:289-295`,
     `:966-976`). The table binds `sources` on `general_tab_box` with one `part`, `fast`
-    row (review S14 FIX-79), and `general_tab_box` is in `DONE_TABS` or, until `[7.2b3]`,
-    in `_prefs.OPEN_TABS` (FIX-77). The table shows the file's rows. One row
+    row, and `general_tab_box` is in `DONE_TABS` or
+    in `_prefs.OPEN_TABS`. The table shows the file's rows. One row
     toggled → one write at 100 ms and the flag in the file; one row added through
     `add_sources` → a second write and the row in the file, after the rows the table held;
     one row removed through the remove menu → a third write and the row gone. After each
@@ -244,7 +243,7 @@ def test_pfr01_round_trip_sources(tmp_path, monkeypatch, watchdog):  # noqa: F81
         rig.close()
 
 
-# ---- PFR-01, Clock (`[7.3a]`) and Quotes (`[7.3b]`) (TP-7.3; review S14 FIX-87; W2-SE2 N-9) ----
+# ---- PFR-01, Clock and Quotes ----------------------------------------------------------------------
 # One driver per kind (`_prefs.DRIVERS`) over the `TABLE` rows of the tab, against the hand
 # list of the tab's attributes below (upstream `variety/PreferencesVarietyDialog.py:212-234`
 # load, `:1063-1086` apply). Interface: `tests/qt/test_prefs_quotes.py`,
@@ -306,7 +305,7 @@ def _round_trip_73(tab, kinds, attr, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("attr", sorted(CLOCK_KINDS))
 def test_pfr01_round_trip_clock(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Clock (RED-B; `[7.3a]`). `clock_box` is in `DONE_TABS` and the `TABLE` rows of
+    """PFR-01 Clock. `clock_box` is in `DONE_TABS` and the `TABLE` rows of
     the tab are the three of `CLOCK_KINDS` (`clock_enabled` a `check`, the two fonts `part`
     rows on a `FontControl`), each `fast`, source `options`. Per option: the default of a
     new profile shows on the row's widgets, the driver of the row's kind sets another
@@ -317,7 +316,7 @@ def test_pfr01_round_trip_clock(attr, tmp_path, monkeypatch, watchdog):  # noqa:
 
 @pytest.mark.parametrize("attr", sorted(QUOTES_KINDS))
 def test_pfr01_round_trip_quotes(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Quotes (RED-B; `[7.3b]`). `quotes_box` is in `DONE_TABS` and the `TABLE` rows
+    """PFR-01 Quotes. `quotes_box` is in `DONE_TABS` and the `TABLE` rows
     of the tab are the 14 of `QUOTES_KINDS`: four `check`, one `time` (minimum 10 s), four
     `value`, two `text`, and four `part` rows (the two color buttons, the font control and
     the quote source grid, loaded from the `QuoteJumble` of `_prefs.quote_fixture`). The
@@ -326,7 +325,7 @@ def test_pfr01_round_trip_quotes(attr, tmp_path, monkeypatch, watchdog):  # noqa
     _round_trip_73("quotes_box", QUOTES_KINDS, attr, tmp_path, monkeypatch)
 
 
-# ---- PFR-01, Slideshow and Downloading (TP-8.1, `[8.1b]`; W2-SE2 N-9) ---------------------------
+# ---- PFR-01, Slideshow and Downloading ------------------------------------------------------------
 # The hand lists of the two tabs (upstream `variety/PreferencesVarietyDialog.py:147-150`,
 # `:236-287` load, `:981-988`, `:1091-1130` apply). `check`, `combo` and `value` rows go
 # through `_prefs.DRIVERS`; the two folder parts, the monitor combo and the hosts edit have
@@ -435,7 +434,7 @@ def _round_trip_81(tab, kinds, attr, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("attr", sorted(SLIDESHOW_KINDS))
 def test_pfr01_round_trip_slideshow(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Slideshow (RED-B; `[8.1b]`), on a rig with the slideshow capability and the
+    """PFR-01 Slideshow, on a rig with the slideshow capability and the
     two screens of `_prefs.SCREENS`. `slideshow_box` is in `DONE_TABS` and the `TABLE` rows
     of the tab are the 12 of `SLIDESHOW_KINDS`: four `check`, one `part` (the folder
     chooser), two `combo`, one `custom` (the monitor), four `value` (`slideshow_seconds`
@@ -450,7 +449,7 @@ def test_pfr01_round_trip_slideshow(attr, tmp_path, monkeypatch, watchdog):  # n
 
 @pytest.mark.parametrize("attr", sorted(DOWNLOADING_KINDS))
 def test_pfr01_round_trip_downloading(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Downloading (RED-B; `[8.1b]`). `fetch_box` is in `DONE_TABS` and the `TABLE`
+    """PFR-01 Downloading. `fetch_box` is in `DONE_TABS` and the `TABLE`
     rows of the tab are the four of `DOWNLOADING_KINDS`: `fetched_folder` (`part`), two
     `check`, `clipboard_hosts` (`custom`); each `fast`, source `options`, `needs` None.
     The criterion of PFR-01 Slideshow per option; `clipboard_hosts`: the seven default
@@ -459,7 +458,7 @@ def test_pfr01_round_trip_downloading(attr, tmp_path, monkeypatch, watchdog):  #
     _round_trip_81("fetch_box", DOWNLOADING_KINDS, attr, tmp_path, monkeypatch)
 
 
-# ---- PFR-01, Filtering and Customize (TP-8.2, `[8.2a]`; W2-SE2 N-9) -----------------------------
+# ---- PFR-01, Filtering and Customize --------------------------------------------------------------
 # The hand lists of the two tabs (upstream `variety/PreferencesVarietyDialog.py:152-211`
 # load, `:990-1060` apply). `check`, `combo` and `text` rows go through `_prefs.DRIVERS`;
 # `min_size`, `desired_color` and the three `custom` rows of Customize have the drivers
@@ -574,7 +573,7 @@ def _round_trip_82(tab, kinds, attr, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("attr", sorted(FILTERING_KINDS))
 def test_pfr01_round_trip_filtering(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Filtering (RED-B; `[8.2a]`). `filtering_box` is in `DONE_TABS` and the `TABLE`
+    """PFR-01 Filtering. `filtering_box` is in `DONE_TABS` and the `TABLE`
     rows of the tab are the 11 of `FILTERING_KINDS`: six `check`, two `combo` whose item
     data is the option value (`lightness_mode` 0 and 1, `min_rating` 1 to 5), `min_size`
     (`custom`), `desired_color` (`part`, a `ColorControl`) and `name_regex` (`text`); each
@@ -588,7 +587,7 @@ def test_pfr01_round_trip_filtering(attr, tmp_path, monkeypatch, watchdog):  # n
 
 @pytest.mark.parametrize("attr", sorted(CUSTOMIZE_KINDS))
 def test_pfr01_round_trip_customize(attr, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """PFR-01 Customize (RED-B; `[8.2a]`), on a rig whose platform reports `lock_screen`
+    """PFR-01 Customize, on a rig whose platform reports `lock_screen`
     True, with `customize.copyto_state` replaced. `customize_box` is in `DONE_TABS` and the
     `TABLE` rows of the tab are the five of `CUSTOMIZE_KINDS`: `icon`,
     `favorites_operations` and `copyto_folder` (`custom`), `change_lock_screen` and

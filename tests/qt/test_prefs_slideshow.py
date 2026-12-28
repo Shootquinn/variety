@@ -1,12 +1,12 @@
-"""SS-01, SL-01 [font_slideshow]: the Slideshow page of Preferences (TP-8.1, `[8.1b]`;
-`variety/data/ui/PreferencesVarietyDialog.ui:2008-2664` the page, `:84-104` the four
+"""SS-01, SL-01 [font_slideshow]: the Slideshow page of Preferences
+(`variety/data/ui/PreferencesVarietyDialog.ui:2008-2664` the page, `:84-104` the four
 adjustments; upstream `variety/PreferencesVarietyDialog.py:236-287` load, `:1091-1130`
 apply, `:1298-1306` the two buttons, `:80-82` the folder chooser). Every dialog is built by
 `_builder.build_prefs` with the slideshow capability on a profile under `tmp_path`; the
 screens are `_prefs.SCREENS`; no folder dialog opens: `_blocking.get_existing_directory` is
 replaced.
 
-Interface this suite fixes (DECLARED, red stage S3), on top of `tests/qt/_prefs.py` (8.1):
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.DONE_TABS` holds `slideshow_box`. Page `slideshow_box` holds by `objectName`:
   the four `QCheckBox` `slideshow_favorites_enabled`, `slideshow_sources_enabled`,
   `slideshow_downloads_enabled`, `slideshow_custom_enabled`; `slideshow_custom_chooser`;
@@ -33,8 +33,8 @@ from tests.qt._util import watchdog  # noqa: F401 (fixture)
 PAGE = "slideshow_box"
 SORT = ["Random", "Name, asc", "Name, desc", "Date, asc", "Date, desc"]
 MODES = ["Fullscreen", "Desktop", "Maximized", "Window"]
-# the entry texts of the two combo boxes (`.ui:2188-2192`, `:2299-2302`; S5: the red stage
-# compared the texts with the option values)
+# the entry texts of the two combo boxes (`.ui:2188-2192`, `:2299-2302`); they differ from
+# the option values
 SORT_TEXTS = ["Random", "By name, A to Z", "By name, Z to A", "By date, oldest first",
               "By date, newest first"]
 MODE_TEXTS = ["Fullscreen", "Desktop (stays below other windows)", "Maximized window",
@@ -85,7 +85,7 @@ def _dynamics():
 @pytest.mark.parametrize("case", ["sort_order", "monitor", "mode", "seconds", "sliders",
                                   "reset", "start", "custom_folder"])
 def test_ss01_slideshow_tab(case, make, tmp_path, monkeypatch):
-    """SS-01 (RED-B). [sort_order] five entries whose item data is `SORT` in order; a
+    """SS-01. [sort_order] five entries whose item data is `SORT` in order; a
     stored `Date, asc` shows index 3; a value outside the five shown through
     `Binder.show` gives index 0. [monitor] with the two screens of `_prefs.SCREENS` the
     entries are `All`, `1 - A, 1920x1080`, `2 - B, 1280x1024`; a stored `2` shows index 2;
@@ -242,10 +242,10 @@ def test_ss01_slideshow_tab(case, make, tmp_path, monkeypatch):
 
 
 def test_sl01_font_slideshow(make):
-    """SL-01 [font_slideshow] (RED-B; probe 8b). The dialog shown offscreen on the
+    """SL-01 [font_slideshow]. The dialog shown offscreen on the
     Slideshow page, the text factor set to 2.25 and applied live by
     `Shell.apply_text_size()`, then a wait of 2 s at most for the labels' font and the page
-    layout (harness rule 21): the three `<id>_value` labels share x; each `minimumWidth()`
+    layout: the three `<id>_value` labels share x; each `minimumWidth()`
     is at least `fontMetrics().horizontalAdvance` of the widest text of its slider
     (`1.00`, `1.00`, `0.20`) at the new font; the three sliders share x and right edge with
     every slider at its minimum and at its maximum."""

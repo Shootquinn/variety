@@ -1,11 +1,11 @@
-"""DN-01: the Downloading page of Preferences (TP-8.1, `[8.1b]`;
-`variety/data/ui/PreferencesVarietyDialog.ui:2675-2922`; upstream
+"""DN-01: the Downloading page of Preferences
+(`variety/data/ui/PreferencesVarietyDialog.ui:2675-2922`; upstream
 `variety/PreferencesVarietyDialog.py:147-150` load, `:981-988` apply, `:1214-1219` the
 folder's error text, `:1221-1224` the clipboard state, `:76-78` the folder chooser). Every
 dialog is built by `_builder.build_prefs` on a profile under `tmp_path`; no folder dialog
 opens: `_blocking.get_existing_directory` is replaced.
 
-Interface this suite fixes (DECLARED, red stage S3), on top of `tests/qt/_prefs.py` (8.1):
+Interface this suite fixes, on top of `tests/qt/_prefs.py`:
 - `bindings.DONE_TABS` holds `fetch_box`. Page `fetch_box` holds by `objectName`:
   `fetched_folder_chooser` (a `FolderButton`; its `FolderChooser` is the part of that id
   and has `error_fetched` as its error label); `error_fetched` (a `QLabel`, plain text, no
@@ -53,13 +53,13 @@ def make(tmp_path, watchdog):  # noqa: F811
 @pytest.mark.parametrize("case", ["fetched_folder", "fetched_unwritable", "hosts",
                                   "hosts_focus_out"])
 def test_dn01_downloading_tab(case, make, tmp_path, monkeypatch):
-    """DN-01 (RED-B). [fetched_folder] the chooser shows the profile's `Fetched` folder; a
+    """DN-01. [fetched_folder] the chooser shows the profile's `Fetched` folder; a
     pick through its button writes the folder after 100 ms and `error_fetched` is empty.
     [fetched_unwritable] a pick of a folder `os.access` refuses shows "No write
     permissions" in `error_fetched` (plain text, no style sheet, right of the button's
     left edge on the page) and the apply leaves the option; a writable pick clears the
     text and is written; a text shown again is empty after `on_save_clicked` and after
-    `reject` (review S8 F8-19). [hosts] a file with `a.com,b.org` shows two lines; the text
+    `reject`. [hosts] a file with `a.com,b.org` shows two lines; the text
     `a.com, c.net` is written as `["a.com", "c.net"]`; `clipboard_hosts` is enabled with
     `clipboard_enabled` off and on, and has `tabChangesFocus`. [hosts_focus_out] four keys
     typed into the edit post no apply (0 `write` after 5 s); `FocusOut` posts one: 0
@@ -113,7 +113,7 @@ def test_dn01_downloading_tab(case, make, tmp_path, monkeypatch):
         assert error.text() == ""
         applied(2)
         assert _prefs.same_folder(_prefs.file_options().fetched_folder, picked)
-        # review S8 F8-19 (upstream `close`, `:925-927`): the text does not outlive the
+        # upstream `close`, `:925-927`: the text does not outlive the
         # window, by Save and by Cancel
         left = {}
         for name, close in (("save", dialog.on_save_clicked), ("reject", dialog.reject)):

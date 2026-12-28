@@ -1,5 +1,5 @@
-"""GT-02: the Glade trace of the six small dialogs (TP-7.1d; NR-4; standard A2, A7; W2-SE1
-F-10 d; helper `tests/_harness/glade_trace.py`, TP-7.1c GT-01).
+"""GT-02: the Glade trace of the six small dialogs (helper `tests/_harness/glade_trace.py`,
+checked by GT-01).
 
 Per dialog, on a built, unshown dialog (`tests/qt/_dialogs.py` `make`):
 - the expected set is `_dialogs.entries(name)`: the manifest entries of the dialog's `.ui`
@@ -7,15 +7,15 @@ Per dialog, on a built, unshown dialog (`tests/qt/_dialogs.py` `make`):
 - the widget list is `_dialogs.walk(top)`: the top-level and every child widget, shown or
   hidden, by `objectName` and Qt class. `scripts/qt/capture_screens.py` `sidecar_widgets`
   lists the visible children alone, without the top-level, so it is not the list of this
-  row (ER-7 §1d).
+  check.
 [forward]: `missing` and `wrong_class` empty. [reverse]: `extra` empty. [handlers]: for each
 entry that lists a handler, the widget of that `objectName` has at least one receiver on the
 Qt signal `glade_trace.SIGNALS` gives for the Gtk signal (`QObject.receivers`), beyond the
 receivers Qt itself holds: a `QDialogButtonBox` connects `clicked` of every button it is given
-(`BOX_RECEIVERS`, 1; MEASURED S10e2 in the control of the node). A box button passes on two
+(`BOX_RECEIVERS`, 1; the control of the node reads it). A box button passes on two
 receivers of its own signal, or on one receiver of the box signal of its role (`BOX_SIGNALS`:
 `accepted()` for `AcceptRole`, `rejected()` for `RejectRole`, `clicked(QAbstractButton*)` for
-any other role), the usual Qt wiring (review S10s FIX-16).
+any other role), the usual Qt wiring.
 """
 
 import pytest
@@ -96,7 +96,7 @@ def _unconnected(top, rows):
 @pytest.mark.parametrize("case", ["forward", "reverse"])
 @pytest.mark.parametrize("name", list(_dialogs.DIALOGS))
 def test_gt02_trace(name, case, rig):
-    """GT-02 (RED-B). Control first, the hand-built dialog: `missing` names the four
+    """GT-02. Control first, the hand-built dialog: `missing` names the four
     manifest widgets it lacks, `extra` names `added_by_hand` alone (a hidden widget counts
     as present, a `qt_` name as no element) and `wrong_class` names `message`, a
     `GtkLabel` built as a `QPushButton`. Then the dialog: [forward] 0 missing, 0 wrong
@@ -118,12 +118,12 @@ def test_gt02_trace(name, case, rig):
 
 
 def test_gt02_handlers(rig):
-    """GT-02 [handlers] (RED-B; `QObject.receivers`, `QtCore.pyi:6190`). Control first: a
+    """GT-02 [handlers] (`QObject.receivers`, `QtCore.pyi:6190`). Control first: a
     fixture dialog whose `btn_ok` has no slot → `btn_ok: clicked(bool)`; after one `connect`
     → none; a row whose widget is absent → `reset: no widget`; a button given to a
     `QDialogButtonBox` has `BOX_RECEIVERS` receivers before any `connect` and is named until
     one is made; a `Cancel` button of the box is named until the box's `rejected` is
-    connected, and that connection does not cover an `AcceptRole` button (S10s FIX-16). The
+    connected, and that connection does not cover an `AcceptRole` button. The
     manifest lists 7 handlers
     over the six dialogs (`reset`, and `btn_ok` and `btn_cancel` in three dialogs). Then
     each d2 dialog: no listed handler without a receiver."""
@@ -176,25 +176,25 @@ def test_gt02_handlers(rig):
     assert failures == {name: [] for name in _dialogs.D2}, failures
 
 
-# ---- GT-02, Preferences shell and Wallpaper tab (TP-7.2a, `[7.2a2]`) ----------------------------
+# ---- GT-02, Preferences shell and Wallpaper tab --------------------------------------------------
 
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 (RED-B), on the built, unshown Preferences dialog with the slideshow
+    """GT-02, on the built, unshown Preferences dialog with the slideshow
     capability. The expected set is `_prefs.entries(DONE_TABS)`: the entries outside every
     tab (`preferences_variety_dialog`, `dialog-action_area1`, `save`, `notebook`,
     `status_message`), the entries and hand rows of the done tabs, and the page root of
     every other tab; the repeated row `filter_<name>` stands for one check box per
     `options.filters` entry. [forward] 0 missing, 0 wrong class, and the set holds the
     Wallpaper ids. [reverse] 0 extra, the widgets of a tab of `_prefs.OPEN_TABS` that have
-    an entry left out (review S14 FIX-77); control first: the walk of a fixture `QTabWidget`
+    an entry left out; control first: the walk of a fixture `QTabWidget`
     holds no `QToolButton`, while `findChildren(QToolButton)` gives the two scroll
     buttons Qt puts in a `QTabBar` (`_dialogs.walk` leaves out every child of a
-    `QTabBar`; review S12s FIX-52). [handlers] the handlers
+    `QTabBar`). [handlers] the handlers
     listed by the entries that need a widget are those of `save` and of the Wallpaper
     entries (and `destroy` of the top-level, which `findChildren` does not give); each has
-    a receiver by the TP-7.1d criterion, and
+    a receiver by the criterion of `test_gt02_handlers`, and
     `wallpaper_display_mode`, which lists two handlers on `changed`, has two receivers."""
     from PySide6.QtCore import SIGNAL
     from PySide6.QtWidgets import QComboBox, QTabWidget, QToolButton, QWidget
@@ -213,12 +213,12 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
         assert {"save", "notebook", "status_message", "wallpaper_auto_rotate",
                 "wallpaper_display_mode", "wallpaper_mode_description", "filter_<name>",
                 "display_mode_label", "general_tab_box", "donate_box"} <= ids, sorted(ids)
-        # 7.2b: the names of the add-menu entries and the entries of each `QMenu`, read once
+        # the names of the add-menu entries and the entries of each `QMenu`, read once
         # `general_tab_box` is a done tab (GT-02 General below reads that page's handlers)
         names = _prefs.repeated_names(_prefs.file_options())
         missing, extra, wrong = glade_trace.trace(rows, walk_with_actions(top),
                                                   _dialogs.waivers(), names)
-        # 7.3: the value label of a slider has no entry of its own (standard A7)
+        # the value label of a slider has no entry of its own (GtkScale → QSlider + label)
         extra = [name for name in extra if name not in _prefs.value_labels(rows)]
         # the rows this node reads the handlers of: outside every tab, and Wallpaper
         rows = [row for row in rows
@@ -237,7 +237,7 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
             assert [w for w in walked if w["class"] == "QToolButton"] == [], walked
             assert {"fixture_tabs"} <= {w["objectName"] for w in walked}
             assert [w for w in walked if w["class"] == "QTabBar"] != [], walked
-            # review S14 FIX-77: a widget of an open tab that has an entry is no extra one
+            # a widget of an open tab that has an entry is no extra one
             open_ids = {row["id"] for row in _prefs.entries(_prefs.OPEN_TABS)}
             assert [name for name in extra if name not in open_ids] == [], extra
         else:
@@ -257,7 +257,7 @@ def test_gt02_preferences(case, tmp_path, watchdog):  # noqa: F811
         rig.close()
 
 
-# ---- GT-02, General tab (TP-7.2b, `[7.2b2]`) ----------------------------------------------------
+# ---- GT-02, General tab -------------------------------------------------------------------------
 
 GENERAL = "general_tab_box"
 NO_WIDGET = ("sources_selection", "sources_enabled_checkbox_renderer", "treeviewcolumn1",
@@ -289,8 +289,8 @@ def walk_with_actions(top):
 
 def _item_baselines(view):
     """The receivers Qt itself holds on a new view of the view's Qt class: `doubleClicked`
-    of the view and `selectionChanged` of its selection model (MEASURED S13c, probe 7v: a
-    `QTableWidget` holds 1 and 4)."""
+    of the view and `selectionChanged` of its selection model (a new `QTableWidget` holds 1
+    and 4)."""
     from PySide6 import QtWidgets
     from PySide6.QtCore import SIGNAL
     from PySide6.QtGui import QStandardItemModel
@@ -318,10 +318,9 @@ def _menu_unconnected(button, baseline):
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noqa: F811
-    """GT-02 General (RED-B), on the built, unshown Preferences dialog with the rows and
+    """GT-02 General, on the built, unshown Preferences dialog with the rows and
     sources of `_prefs.source_fixture`; `general_tab_box` is in `DONE_TABS`. The expected
-    set is `_prefs.entries(DONE_TABS)` (from the 7.3 red stage; the two tabs of 7.2 before
-    it); the repeated row
+    set is `_prefs.entries(DONE_TABS)`; the repeated row
     `add_menu_<name>` stands for the four fixed entries and one per configurable source.
     The widget list is `walk_with_actions`; control first: a fixture button with a menu of
     two named entries gives both as `QAction` there and neither in `_dialogs.walk`.
@@ -330,11 +329,12 @@ def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noq
     and the eight add-menu entries. [handlers] the handlers listed by the General entries
     that need a widget are `GENERAL_HANDLERS`. `add_button` and `remove_sources` meet
     theirs by a menu (Qt opens the menu of a `QPushButton` at the press and connects no
-    `clicked` receiver: MEASURED S13c, probe 7v) whose every enabled entry has a
+    `clicked` receiver) whose every enabled entry has a
     `triggered` receiver beyond Qt's own; control: a fixture entry with no slot is named.
     `sources` has a `doubleClicked` receiver, and its selection model a `selectionChanged`
     receiver (`sources_selection`, `changed`), beyond those of a new view of its class.
-    Every other listed handler has a receiver by the TP-7.1d criterion; `change_enabled`,
+    Every other listed handler has a receiver by the criterion of `test_gt02_handlers`;
+    `change_enabled`,
     with two handlers on `toggled`, has two. The three handlers of `sources_model` (a
     change, an insert and a removal post the apply) are read by PFR-01 `sources`."""
     from PySide6.QtCore import SIGNAL
@@ -376,7 +376,7 @@ def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noq
 
         top = rig.prefs
         assert GENERAL in bindings.DONE_TABS, bindings.DONE_TABS
-        # 7.3: every done tab, so that a widget of a later done page is no extra one
+        # every done tab, so that a widget of a later done page is no extra one
         rows = _prefs.entries(bindings.DONE_TABS)
         names = _prefs.repeated_names(_prefs.file_options())
         sources = sorted(s.get_source_name() for s in fx.sources.values())
@@ -430,7 +430,7 @@ def test_gt02_preferences_general(case, tmp_path, monkeypatch, watchdog):  # noq
         rig.close()
 
 
-# ---- GT-02, Clock (`[7.3a]`) and Quotes (`[7.3b]`) tabs (TP-7.3) --------------------------------
+# ---- GT-02, Clock and Quotes tabs ---------------------------------------------------------------
 
 CLOCK_HANDLERS = [("clock_date_font", "font-set"), ("clock_enabled", "toggled"),
                   ("clock_font", "font-set")]
@@ -445,7 +445,7 @@ QUOTES_HANDLERS = [
     ("quotes_vpos", "value-changed"), ("quotes_width", "value-changed")]
 SCALES = ("quotes_bg_opacity", "quotes_hpos", "quotes_width", "quotes_vpos")
 # the Glade containers the Quotes page lays out another way, each with a waiver row of
-# `tests/qt/glade_waivers.csv` (review S18 section 3 row 9, FIX-118)
+# `tests/qt/glade_waivers.csv`
 LAYOUT_WAIVERS_73 = ("box28", "box32", "quotes_sources_grid")
 TABS_73 = {
     "clock": ("clock_box", CLOCK_HANDLERS,
@@ -498,7 +498,7 @@ def _gt02_tab(tab, case, tmp_path):
                 assert len(boxes) == 3 and set(boxes) <= set(want), (boxes, sorted(want))
                 assert {name: found.get(name) for name in boxes} == dict.fromkeys(
                     boxes, "QCheckBox")
-                # review S18 FIX-118: the three declared layout differences of the page
+                # the three waived layout differences of the page
                 assert set(LAYOUT_WAIVERS_73) <= {row["id"] for row in own}
                 with open(_dialogs.WAIVERS, newline="", encoding="utf-8") as f:
                     held = {row["Glade id"]: (row["clause"], row["approver"],
@@ -508,8 +508,8 @@ def _gt02_tab(tab, case, tmp_path):
         elif case == "reverse":
             labels = _prefs.value_labels(rows)
             if tab == "quotes":
-                # standard A7: a `GtkScale` is a `QSlider` with a value label. The page's
-                # own entries are read (S3, TP-8.1: Slideshow holds three more scales)
+                # a `GtkScale` maps to a `QSlider` with a value label. The page's own
+                # entries are read (the Slideshow page holds three more scales)
                 mine = _prefs.value_labels(own)
                 assert mine == {name + "_value" for name in SCALES}, mine
                 assert {name: found.get(name) for name in mine} == dict.fromkeys(
@@ -536,37 +536,38 @@ def _gt02_tab(tab, case, tmp_path):
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_clock(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Clock (RED-B; `[7.3a]`), on the built, unshown Preferences dialog;
+    """GT-02 Clock, on the built, unshown Preferences dialog;
     `clock_box` is in `DONE_TABS` and the expected set is `_prefs.entries(DONE_TABS)`.
     [forward] 0 missing, 0 wrong class; `clock_enabled` is a `QCheckBox`, the two font
-    buttons `QPushButton` (A7), `label52` and `label11` `QLabel`. [reverse] 0 extra, a
-    value label of a `GtkScale` entry left out (A7). [handlers] the handlers listed by the
-    Clock entries are `CLOCK_HANDLERS`, and each has a receiver by the TP-7.1d criterion
-    (`font-set` → `clicked(bool)` of the button)."""
+    buttons `QPushButton` (a `GtkFontButton` maps to a push button), `label52` and
+    `label11` `QLabel`. [reverse] 0 extra, a value label of a `GtkScale` entry left out.
+    [handlers] the handlers listed by the Clock entries are `CLOCK_HANDLERS`, and each has
+    a receiver by the criterion of `test_gt02_handlers` (`font-set` → `clicked(bool)` of
+    the button)."""
     _gt02_tab("clock", case, tmp_path)
 
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_quotes(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Quotes (RED-B; `[7.3b]`), on the built, unshown Preferences dialog with the
+    """GT-02 Quotes, on the built, unshown Preferences dialog with the
     `QuoteJumble` of `_prefs.quote_fixture`; `quotes_box` is in `DONE_TABS`. The repeated
     row `quote_source_<name>` stands for one check box per plugin of the jumble (three).
     [forward] 0 missing, 0 wrong class; the 14 controls have the classes of `TABS_73` and
     the three quote source check boxes are `QCheckBox`; each id of `LAYOUT_WAIVERS_73` is
     an entry of the page and has a waiver row with the clause "no removed features", the
-    approver SWE S18 and the sub-task 7.3b (review S18 FIX-118). [reverse] 0 extra: the
+    approver "code review" and the sub-task value "7.3b". [reverse] 0 extra: the
     four value labels `<id>_value` of the `GtkScale` entries are `QLabel` and have no entry
-    of their own (standard A7: GtkScale → QSlider + value label). [handlers] the handlers
-    listed by the Quotes entries are `QUOTES_HANDLERS`; each has a receiver by the TP-7.1d
-    criterion; `quotes_change_enabled`, with two handlers on `toggled`, has two; each quote source
-    check box has a `toggled` receiver."""
+    of their own (GtkScale → QSlider + value label). [handlers] the handlers
+    listed by the Quotes entries are `QUOTES_HANDLERS`; each has a receiver by the
+    criterion of `test_gt02_handlers`; `quotes_change_enabled`, with two handlers on
+    `toggled`, has two; each quote source check box has a `toggled` receiver."""
     _gt02_tab("quotes", case, tmp_path)
 
 
-# ---- GT-02, Slideshow and Downloading tabs (TP-8.1, `[8.1b]`; NR-4) -----------------------------
+# ---- GT-02, Slideshow and Downloading tabs ------------------------------------------------------
 # The handlers the entries of each page list on a widget, sorted. The three `GtkScale` entries
 # and `slideshow_sources_enabled` list none: the scales' `value-changed` handlers sit on
-# their `GtkAdjustment` (`.ui:84-104`), and the check box has none upstream (SLS-1).
+# their `GtkAdjustment` (`.ui:84-104`), and the check box has none upstream.
 
 SLIDESHOW_HANDLERS = [
     ("btn_slideshow_reset", "clicked"), ("btn_slideshow_start", "clicked"),
@@ -602,7 +603,7 @@ TABS_81 = {
         "clipboard_hosts": "QPlainTextEdit", "label12": "QLabel", "label15": "QLabel",
         "label16": "QLabel", "label17": "QLabel", "label18": "QLabel"}),
 }
-# the texts of the two labels that describe a drop on the launcher icon (Open DD-8)
+# the texts of the two labels that describe a drop on the launcher icon
 DROP_LABELS = {"label16": "Drag and drop", "label17": "Variety's icon in the launcher"}
 
 
@@ -645,7 +646,7 @@ def _gt02_tab_81(tab, case, tmp_path):
                 assert shown["error_fetched1"] == ""
             else:
                 assert all(shown[name].startswith(text) for name, text in DROP_LABELS.items())
-                # review S4 F8-11: the scrolled window of the hosts edit has a waiver row
+                # the scrolled window of the hosts edit has a waiver row
                 import csv
 
                 assert "hosts_scrolled_window" in {row["id"] for row in own}
@@ -683,7 +684,7 @@ def _gt02_tab_81(tab, case, tmp_path):
             loose = ["%s: %s" % (name, signal) for name, signal in by_signal
                      if signal and _dialogs.child(top, name).receivers(SIGNAL(signal)) < 1]
             if tab == "slideshow":
-                # the adjustments' `value-changed` handlers and the SLS-1 check box
+                # the adjustments' `value-changed` handlers and the sources check box
                 loose += [name for name in SCALES_81
                           if _dialogs.child(top, name).receivers(SIGNAL("valueChanged(int)")) < 1]
                 if _dialogs.child(top, "slideshow_sources_enabled").receivers(
@@ -701,36 +702,37 @@ def _gt02_tab_81(tab, case, tmp_path):
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_slideshow(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Slideshow (RED-B; `[8.1b]`), on the built, unshown Preferences dialog of a
+    """GT-02 Slideshow, on the built, unshown Preferences dialog of a
     rig with the slideshow capability; `slideshow_box` is in `DONE_TABS`; the page has 46
     manifest entries and one hand row. [forward] 0 missing, 0 wrong class; the 16 ids of
     `TABS_81` have its classes (`slideshow_seconds` a `QDoubleSpinBox`, the three scales
     `QSlider`); each label of the page shows its manifest text and `error_fetched1` shows
     none. [reverse] 0 extra: the three value labels `<id>_value` are `QLabel` with no entry
-    of their own (standard A7), and the page holds no other named widget without an entry.
+    of their own, and the page holds no other named widget without an entry.
     [handlers] the handlers listed on the page's widgets are `SLIDESHOW_HANDLERS`; each
-    has a receiver by the TP-7.1d criterion, `slideshow_seconds` on `valueChanged(double)`;
-    each of the three sliders has a `valueChanged(int)` receiver and
-    `slideshow_sources_enabled` a `toggled` receiver (SLS-1)."""
+    has a receiver by the criterion of `test_gt02_handlers`, `slideshow_seconds` on
+    `valueChanged(double)`; each of the three sliders has a `valueChanged(int)` receiver and
+    `slideshow_sources_enabled` a `toggled` receiver (upstream lists no handler for it)."""
     _gt02_tab_81("slideshow", case, tmp_path)
 
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_downloading(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Downloading (RED-B; `[8.1b]`); `fetch_box` is in `DONE_TABS`; the page has 16
+    """GT-02 Downloading; `fetch_box` is in `DONE_TABS`; the page has 16
     manifest entries and one hand row. [forward] 0 missing (`hosts_scrolled_window`
     included: a widget or a waiver row), 0 wrong class; the ten ids of `TABS_81` have its
     classes (`clipboard_hosts` a `QPlainTextEdit`); each label shows its manifest text,
-    `label16` and `label17` with the drop-target strings (NR-4; Open DD-8). [reverse] 0
+    `label16` and `label17` with the drop-target strings. [reverse] 0
     extra; no value label. [handlers] the handlers listed are `DOWNLOADING_HANDLERS`; the
     four `toggled` handlers have receivers and `clipboard_enabled` has two; the
     `focus-out-event` of `clipboard_hosts` is DN-01 [hosts_focus_out]."""
     _gt02_tab_81("downloading", case, tmp_path)
 
 
-# ---- GT-02, Filtering and Customize tabs (TP-8.2, `[8.2a]`; NR-4) -------------------------------
+# ---- GT-02, Filtering and Customize tabs --------------------------------------------------------
 # Per page: (page id, manifest entries + hand rows, the handlers its entries list on a
-# widget, sorted; {id: Qt class}; the names A7 allows with no entry, {name: Qt class};
+# widget, sorted; {id: Qt class}; the names the class mapping allows with no entry,
+# {name: Qt class};
 # {id: (Qt signal, receivers)} for an id with two handlers on one signal; the labels read
 # by a text of their own, {id: text}).
 
@@ -773,7 +775,8 @@ TABS_82 = {
 
 
 def _gt02_page_82(spec, case, tmp_path, done=None):
-    """One page of TP-8.2 by the TP-8.1 criterion. `spec`: a `TABS_82` value. `done`: the
+    """One page of `TABS_82` by the criterion of `_gt02_tab_81`. `spec`: a `TABS_82` value.
+    `done`: the
     page ids the entries are read for (default `DONE_TABS`)."""
     from PySide6.QtCore import SIGNAL
     from PySide6.QtWidgets import QLabel, QWidget
@@ -832,13 +835,14 @@ def _gt02_page_82(spec, case, tmp_path, done=None):
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_filtering(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Filtering (RED-B; `[8.2a]`), on the built, unshown Preferences dialog;
+    """GT-02 Filtering, on the built, unshown Preferences dialog;
     `filtering_box` is in `DONE_TABS`; the page has 29 manifest entries. [forward] 0
     missing, 0 wrong class; the 18 ids of `TABS_82` have its classes (`desired_color` a
     `QPushButton`, the three combos `QComboBox`, `name_regex` a `QLineEdit`); each label
     shows its manifest text. [reverse] 0 extra, and the page holds no named widget without
     an entry. [handlers] the handlers listed on the page's widgets are
-    `FILTERING_HANDLERS`; each has a receiver by the TP-7.1d criterion (`color-set` on
+    `FILTERING_HANDLERS`; each has a receiver by the criterion of `test_gt02_handlers`
+    (`color-set` on
     `clicked(bool)`, `changed` on `currentIndexChanged(int)` of a combo and
     `textChanged(QString)` of the line); each of the five check boxes with two `toggled`
     handlers has two receivers (the apply and the sensitivity pass)."""
@@ -847,13 +851,13 @@ def test_gt02_preferences_filtering(case, tmp_path, watchdog):  # noqa: F811
 
 @pytest.mark.parametrize("case", ["forward", "reverse", "handlers"])
 def test_gt02_preferences_customize(case, tmp_path, watchdog):  # noqa: F811
-    """GT-02 Customize (RED-B; `[8.2a]`); `customize_box` is in `DONE_TABS`; the page has
+    """GT-02 Customize; `customize_box` is in `DONE_TABS`; the page has
     32 manifest entries and one hand row. [forward] 0 missing, 0 wrong class; the 22 ids
     of `TABS_82` have its classes (`icon_chooser` a `QLineEdit`, `copyto_faq_link` a
     `QLabel`, `change_lock_screen_box` a `QCheckBox` on a platform that hides it); each
     label shows its manifest text and `label19` holds `Privacy warning`. [reverse] 0
-    extra: `icon_chooser_browse` is a `QPushButton` with no entry of its own (standard
-    A7: GtkFileChooserButton → line edit and "Browse…" button). [handlers] the handlers
+    extra: `icon_chooser_browse` is a `QPushButton` with no entry of its own
+    (GtkFileChooserButton → line edit and "Browse…" button). [handlers] the handlers
     listed are `CUSTOMIZE_HANDLERS`; each has a receiver (`selection-changed` on
     `textChanged(QString)`); `icon`, `favorites_operations` and `copyto_enabled` have two
     (the apply and the form pass); the second `clicked` handler of
@@ -861,12 +865,12 @@ def test_gt02_preferences_customize(case, tmp_path, watchdog):  # noqa: F811
     _gt02_page_82(TABS_82["customize"], case, tmp_path)
 
 
-# ---- GT-03 (TP-8.3 `[8.3b]`; NR-4; standard part F) --------------------------------------------
+# ---- GT-03, thumbnail context menu ---------------------------------------------------------------
 
 @pytest.mark.parametrize("case", ["forward", "reverse"])
 def test_gt03_thumbs_menu(case, tmp_path, monkeypatch):
-    """GT-03 (RED-B): the thumbnail context menu against `tests/qt/thumbs_menu_spec.json`
-    (the window has no Glade file; the spec is its manifest, standard part F), built
+    """GT-03: the thumbnail context menu against `tests/qt/thumbs_menu_spec.json`
+    (the window has no Glade file; the spec is its manifest), built
     unshown for a History file whose metadata holds `sourceURL` and `sourceName` and whose
     favorites operation is `move`. [forward] every spec entry (path, label, kind) is in
     the built menu, and every spec id is the `objectName()` of one entry. [reverse] the

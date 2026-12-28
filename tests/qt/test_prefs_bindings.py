@@ -1,5 +1,5 @@
 """PB-01, PA-01: binding kinds and apply timing of `variety/qt/preferences/bindings.py`
-(TP-7.2a, `[7.2a1]`; upstream `variety/PreferencesVarietyDialog.py:543-592` time fields,
+(upstream `variety/PreferencesVarietyDialog.py:543-592` time fields,
 `:926-961` close and apply, `:1132-1153` write and failure, `:364-373` the load guard;
 `.ui:16-41` time units 1, 60, 3600, 86400). The interface is in `tests/qt/_prefs.py`.
 
@@ -95,10 +95,10 @@ class Fixture:
 @pytest.mark.parametrize("case", ["check", "combo", "part", "time_set", "time_read_min",
                                   "time_read_bad", "custom"])
 def test_pb01_binding_kinds(case, make, tmp_path):
-    """PB-01 (RED-B). Each case: the file's value on the widget after `load()`, the
+    """PB-01. Each case: the file's value on the widget after `load()`, the
     widget's value in the file after `save()`. [check] False in the file → unchecked;
     checked → True. [combo] `zoom` in the file → the item whose data is `zoom`; the third
-    item chosen → its id. [part] (review S14 FIX-66; W2-SE2 F-2) a `part` row on a
+    item chosen → its id. [part] a `part` row on a
     `FolderChooser`: `load(value)` puts the file's folder on the chooser, `save(current)`
     gives the folder set on it, and the chooser's `on_change` posts the apply; a fixture
     part records `load` with the option value and `save` with the fresh value; on the
@@ -107,14 +107,14 @@ def test_pb01_binding_kinds(case, make, tmp_path):
     [time_set] 900 → `15` minutes; 5 → `5` seconds; 86400 → `1` days; 3 → `5`
     seconds (`:543-551`; `Options.read` and `set_time` both raise 3 to 5). [time_read_min]
     `1` seconds with minimum 5 → 5 (`:562-574`). [time_read_bad] `abc` → the file's value
-    stays. [custom] (FIX-67; W2-SE2 F-3) a `custom` row: `load()` calls its `load` once and
+    stays. [custom] a `custom` row: `load()` calls its `load` once and
     `save()` its `save` once, each with `(binder, options)`; `binder` gives `find`, `shell`
     and the dict `state`, which holds a value from the load at the save; `after(binder,
     options)` runs once per apply, after `reload_config`, and not at all with
     `facade.running` False; `_prefs.bound` lists the row by `attr`."""
     from variety.qt.preferences import bindings
 
-    # 7.3 adds `value` and `text` (review S14 FIX-87; `test_pb01_value_text_kinds`)
+    # `value` and `text` are checked by `test_pb01_value_text_kinds`
     assert {"check", "combo", "time", "part", "custom"} <= set(bindings.KINDS), bindings.KINDS
     if case == "check":
         rig = make("wallpaper_auto_rotate = False\n")
@@ -254,16 +254,15 @@ def test_pb01_binding_kinds(case, make, tmp_path):
 
 @pytest.mark.parametrize("case", ["value", "text"])
 def test_pb01_value_text_kinds(case, make, monkeypatch):
-    """PB-01 [value], [text] (RED-B; TP-7.3, `[7.3b]`; review S14 FIX-87; W2-SE2 F-6;
-    upstream `variety/PreferencesVarietyDialog.py:964-1131`: 8 `get_value` and 4 `get_text`
-    reads). `KINDS` holds the seven kinds. `Row` takes `scale=1`. [value] `ids[0]` is a
-    `QSlider` or a `QSpinBox`: `load()` sets `setValue(round(option * scale))`, `save()`
-    writes `value()` as an `int` with `scale` 1 and `value() / scale` otherwise (a 0-1
-    option on a 0-100 slider with `scale=100`); a user change posts the apply after
-    `FAST_MS`. [text] `ids[0]` is a `QLineEdit`: `load()` sets the text, `save()` writes
-    `text()`; `Row(attr, ids, tab, "text").apply` is `slow` with no `apply` passed and
-    `fast` when passed, and a row of another kind stays `fast`; a user change gives 0
-    `write` at 999 ms and one at 1,000."""
+    """PB-01 [value], [text] (upstream `variety/PreferencesVarietyDialog.py:964-1131`:
+    8 `get_value` and 4 `get_text` reads). `KINDS` holds the seven kinds. `Row` takes
+    `scale=1`. [value] `ids[0]` is a `QSlider` or a `QSpinBox`: `load()` sets
+    `setValue(round(option * scale))`, `save()` writes `value()` as an `int` with `scale` 1
+    and `value() / scale` otherwise (a 0-1 option on a 0-100 slider with `scale=100`); a
+    user change posts the apply after `FAST_MS`. [text] `ids[0]` is a `QLineEdit`: `load()`
+    sets the text, `save()` writes `text()`; `Row(attr, ids, tab, "text").apply` is `slow`
+    with no `apply` passed and `fast` when passed, and a row of another kind stays `fast`;
+    a user change gives 0 `write` at 999 ms and one at 1,000."""
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QDialog, QLineEdit, QSlider, QSpinBox, QVBoxLayout
 
@@ -336,7 +335,7 @@ def test_pb01_value_text_kinds(case, make, monkeypatch):
 
 
 def test_pb01_value_float(make, monkeypatch):
-    """PB-01 [value_float] (RED-B; TP-8.1, `[8.1b]`; `variety/qt/preferences/bindings.py:
+    """PB-01 [value_float] (`variety/qt/preferences/bindings.py:
     380-381`, `:408-410`; upstream `variety/PreferencesVarietyDialog.py:1127`;
     `.ui:94-99`). Kind `value` on a `QDoubleSpinBox` (0.5 to 1000, step 0.5, one decimal),
     `scale` 1, bound to `slideshow_seconds`: `load()` of a file with 6.5 shows 6.5;
@@ -391,10 +390,10 @@ def test_pb01_value_float(make, monkeypatch):
 @pytest.mark.parametrize("case", ["delayed", "coalesce", "slow", "loading", "close",
                                   "window_close", "fresh", "error"])
 def test_pa01_apply_timing(case, make, monkeypatch):
-    """PA-01 (RED-B; delays in milliseconds on the `Scheduler`). [delayed] one change → 0
+    """PA-01 (delays in milliseconds on the `Scheduler`). [delayed] one change → 0
     `write` at 99 ms, one `write` and one `reload_config` at 100 ms; with `facade.running`
-    False the next change gives one `write` and 0 `reload_config` (upstream `:1134-1135`;
-    review S12s FIX-55). [coalesce] 5 changes 10
+    False the next change gives one `write` and 0 `reload_config` (upstream `:1134-1135`).
+    [coalesce] 5 changes 10
     ms apart → one apply, 100 ms after the last. [slow] a change of the time text → 0
     `write` at 999 ms, one at 1,000; a check change 500 ms after a text change replaces the
     pending apply: one `write`, at 600 ms. [loading] `load()` of a file whose values differ
@@ -403,13 +402,13 @@ def test_pa01_apply_timing(case, make, monkeypatch):
     and 0 `write` at the click; 0 `write` at 99 ms; one `write` and one `reload_config` at
     100 ms; a click while `loading` → hidden, one `trigger_download`, no apply. [window_close]
     the window closed → hidden, one `trigger_download`, 0 `write` after 1,000 ms; with an
-    apply pending from an earlier change the close leaves it: one `write` at its time
-    (W2-SE1 N-7); Escape on the shown dialog → hidden, one more `trigger_download`, no
-    further `write` after 1,000 ms (review S14 FIX-61).
+    apply pending from an earlier change the close leaves it: one `write` at its time;
+    Escape on the shown dialog → hidden, one more `trigger_download`, no
+    further `write` after 1,000 ms.
     [fresh] an attribute no row binds, changed in the file by another writer
     after `load()`, keeps the file's value at the apply. [error] `write` raising → one
     `alert`, 0 `reload_config`, the dialog still shown, and the next change applies; `write`
-    raising with `facade.running` False → no alert (upstream `:1141`; FIX-55)."""
+    raising with `facade.running` False → no alert (upstream `:1141`)."""
     from variety.Options import Options
     from variety.qt.preferences import bindings
 
@@ -582,8 +581,8 @@ def test_pa01_apply_timing(case, make, monkeypatch):
     fx.close()
 
 
-# ---- SN-01: the dependency form with `visible`, the combo reader (TP-8.2, `[8.2a]`; SN-1) -------
-# Interface (DECLARED, red stage S7): `tests/qt/_prefs.py` (8.2a).
+# ---- SN-01: the dependency form with `visible`, the combo reader --------------------------------
+# Interface: `tests/qt/_prefs.py`.
 
 
 class _Part:
@@ -637,7 +636,7 @@ class FormFixture:
 
 @pytest.mark.parametrize("case", ["visible", "combo_reader", "part_controller"])
 def test_sn01_form(case, make, monkeypatch):
-    """SN-01 (RED-B; `variety/qt/preferences/bindings.py:393-436`). `bindings.VISIBILITY`
+    """SN-01 (`variety/qt/preferences/bindings.py:393-436`). `bindings.VISIBILITY`
     is a list of 3-tuples. [visible] a `VISIBILITY` row of `dep_v` on the check box `ctl`:
     after `load()` (which ends with `evaluate()`) `dep_v` is not visible to its unshown
     dialog; checking `ctl` shows it and unchecking hides it, with no call of `evaluate` by
@@ -648,8 +647,8 @@ def test_sn01_form(case, make, monkeypatch):
     row of the same dependent keeps its own writer (`dep_v` is disabled and visible, then
     enabled and hidden, by two rows with opposite predicates); a row with no controller
     whose predicate reads `v["caps"]` hides its dependent on a binder whose capabilities
-    hold `lock_screen` False and shows it with `lock_screen` True and with `caps` None
-    (LK-1; review S8 F8-24). [combo_reader]
+    hold `lock_screen` False and shows it with `lock_screen` True and with `caps` None.
+    [combo_reader]
     `Binder._state` of a `QComboBox` is its `currentIndex()` (of a check box its checked
     state, of a part `state()`); a `VISIBILITY` row and a `SENSITIVITY` row with the combo
     as controller follow `setCurrentIndex` with no call of `evaluate` by the test: index 2
@@ -703,7 +702,7 @@ def test_sn01_form(case, make, monkeypatch):
         w["ctl"].setChecked(False)
         assert [fx.visible(n) for n in ("dep_v", "dep_a", "dep_b")] == [False] * 3
         assert w["dep_v"].isEnabled() is True
-        # review S8 F8-24 (LK-1): `evaluate` hands the binder's capabilities to each
+        # `evaluate` hands the binder's capabilities to each
         # predicate under the key `"caps"`; known-bad `caps_not_passed` → `KeyError`
         from variety.platform.base import Capabilities
 
