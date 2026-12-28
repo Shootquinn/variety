@@ -15,11 +15,11 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
 
-"""Variety package. Import-light (TP-2.2b): logging, os and sys only.
+"""Variety package. Import-light: logging, os and sys only.
 
 `SafeLogger` must own the `variety` logger, so `setLoggerClass` runs here,
 when any `variety.*` module is first imported (char O-12). `main()` imports
-the Qt host `variety.qt.app` on call (`[8.4b]`; the GTK shell and its dbus/gi
+the Qt host `variety.qt.app` on call (the GTK shell and its dbus/gi
 bootstrap left the package), so `import variety` loads no toolkit.
 """
 

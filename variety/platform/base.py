@@ -1,28 +1,26 @@
-"""The Platform seam: what the core asks of the operating system (TP-2.3; frozen at S10, 20 members; profile and hook-path signatures amended at S14).
-`text_scale`, the 21st member, was added at Step 7 by seam ruling TS-1.
+"""The Platform seam: what the core asks of the operating system (21 members).
 
 Records are in physical pixels and plain types. A backend subclasses
-`Platform` and implements every abstract member; an addition needs an SWE
-ruling logged in Process Learning. Stdlib only: no toolkit, no Windows
-bindings (TP-2.3 PS-08; Design Notes, Core boundary).
+`Platform` and implements every abstract member. Stdlib only: no toolkit, no
+Windows bindings.
 
-Hook precedence (DR-12, DR-4, DR-5; SE F-2; Design Notes). The hook base is
+Hook precedence. The hook base is
 the configured script path (the `*_script` option, passed as `script=`) or,
 when none is given, `<known_folders()["config"]>/scripts/<name>`. The core
 passes the option on every call, and its default is `<current profile>/scripts/<name>`
 (`Options.set_defaults`); `script=None` resolves under the default profile, for
-callers without options (S12r, W2-SE1 F-4).
+callers without options.
 `resolve_hook` returns the base itself when its extension is one of `.bat`,
 `.cmd`, `.ps1`, `.py`, else the first of base + those extensions that exists;
 an extensionless file (upstream's bash script) is never a hook. A configured
-script path is authoritative: no fallback to the default folder (S14, W2-SE
-F-2; upstream `VarietyWindow.py:2735, :2785`). `set_wallpaper` runs the `set_wallpaper` hook with upstream's argv
+script path is authoritative: no fallback to the default folder (upstream
+`VarietyWindow.py:2735, :2785`). `set_wallpaper` runs the `set_wallpaper` hook with upstream's argv
 `[path, auto, original, mode]` (`VarietyWindow.py:2797`; `original=None` →
 `path`), timeout 10 s, then applies through the backend unless the hook
 exited 3 ("handled"); rc 1 and a timeout still apply. The hook receives the
 display mode unchanged (upstream passed any plugin string to the script); the
 backend apply refuses a mode outside `MODES` with `ValueError`, raised after
-the hook ran (SWE S10 PM-1). `get_wallpaper`: a hook
+the hook ran. `get_wallpaper`: a hook
 with exit 0 and non-empty stdout wins (stripped); otherwise the backend reads.
 `set_lock_screen` follows the set rule when `capabilities().lock_screen` is
 True; with it False the hook alone runs, and with no hook nothing runs and it
@@ -31,21 +29,21 @@ returns False.
 The rule is implemented once, in this class: `set_wallpaper`, `get_wallpaper`
 and `set_lock_screen` are abstract and carry the rule here; each backend
 overrides them with `return super().<name>(...)` and implements the protected
-hooks `_apply_wallpaper`, `_read_wallpaper`, `_apply_lock_screen` (S10 ruling a).
+hooks `_apply_wallpaper`, `_read_wallpaper`, `_apply_lock_screen`.
 
 Profiles. `profile` arguments are profile directory paths
 (`variety.profile.get_profile_path()`); backends key instances, IPC servers
 and autostart on `profile_key(profile)`. The default profile is the one whose
 key equals `profile_key(known_folders()["config"])`.
 
-Threading (S14, W2-SE N-3). Members may be called from any thread.
+Threading. Members may be called from any thread.
 `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `run_hook`, `edit_file`
 and `trash` block (hooks up to `HOOK_TIMEOUT` seconds) and are not called on
 the thread that owns the Scheduler, except on the start path (`VarietyEngine.start`
 → `reload_config` → `load_history` → `get_wallpaper`, once, bounded by
-`HOOK_TIMEOUT`; SWE S6r F-3) and the quit path. An `ipc_serve` handler runs on
+`HOOK_TIMEOUT`) and the quit path. An `ipc_serve` handler runs on
 a backend thread, runs only `engine.query`, and posts `engine.dispatch` through
-`Scheduler.call_soon` (W2-SE1 N-1).
+`Scheduler.call_soon`.
 """
 
 import abc
@@ -61,9 +59,8 @@ MODES = frozenset({"os", "zoom", "centered", "scaled", "stretched", "spanned", "
 HOOK_EXTS = (".bat", ".cmd", ".ps1", ".py")
 HOOK_TIMEOUT = 10
 HOOK_HANDLED = 3
-# Top of the OS text factor and of the program's own text size (TP-7.1e; seam ruling TS-1;
-# [Q-20]). The Windows read, the `Options` clamp, the Preferences slider and the capture
-# script read this one constant.
+# Top of the OS text factor and of the program's own text size. The Windows read, the
+# `Options` clamp, the Preferences slider and the capture script read this one constant.
 TEXT_SCALE_MAX = 2.25
 
 
@@ -72,7 +69,7 @@ class NoInstance(Exception):
 
 
 class PlatformUnsupported(RuntimeError):
-    """No backend for this host (NR-1: Windows only), or a member this host cannot provide."""
+    """No backend for this host (Windows only), or a member this host cannot provide."""
 
 
 @dataclass(frozen=True)
@@ -171,7 +168,7 @@ class Platform(abc.ABC):
         `b` itself when its suffix (case-insensitive) is in `HOOK_EXTS` and it
         is a file; else the first file `b + ext`, `ext` in `HOOK_EXTS` order.
         A configured `script` is authoritative: no fallback to the default folder.
-        An empty or whitespace-only `script` means no hook (RH-2). More than one
+        An empty or whitespace-only `script` means no hook. More than one
         `b + ext` file → the first, and one WARNING naming all of them.
 
         Never raises.
@@ -223,7 +220,7 @@ class Platform(abc.ABC):
         """Serve `handler(argv) -> str | None` for the profile; returns an object with `close()`.
 
         `handler` runs on a backend thread, runs only `engine.query`, and posts
-        `engine.dispatch` through `Scheduler.call_soon` (W2-SE1 N-1).
+        `engine.dispatch` through `Scheduler.call_soon`.
         Raises OSError or ValueError (key file).
         """
 
@@ -269,7 +266,7 @@ class Platform(abc.ABC):
         """Open `path` in an editor and return after the editor process exits.
 
         Blocks: callers run it off the owner thread and schedule any reload back
-        onto the owner (S14, W2-SE F-4; TP-3.2 CM-08).
+        onto the owner.
 
         Never raises: a failure to start the editor is logged.
         """
@@ -314,8 +311,7 @@ class Platform(abc.ABC):
 
     @abc.abstractmethod
     def text_scale(self) -> float:
-        """The OS text factor (Windows "Text size"), 1.0 to `TEXT_SCALE_MAX` (the 21st
-        member; Step 7 seam ruling TS-1).
+        """The OS text factor (Windows "Text size"), 1.0 to `TEXT_SCALE_MAX`.
 
         Never raises: a failed read returns 1.0. Not cached: the Qt shell polls it."""
 

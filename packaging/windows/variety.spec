@@ -1,5 +1,5 @@
 # -*- mode: python; coding: utf-8 -*-
-# PyInstaller spec for the Windows one-folder bundle dist\Variety\ (TP-9.1b SPC-01; D9-2, D9-3).
+# PyInstaller spec for the Windows one-folder bundle dist\Variety\.
 # Run by packaging\windows\build.py (stage 1); PyInstaller executes this file with Analysis,
 # PYZ, EXE, COLLECT and SPECPATH in its namespace.
 #
@@ -8,14 +8,14 @@
 # the console launcher). Both call variety.qt.app.main().
 # Data as files on disk: variety\data, the compiled catalogs (variety\locale, written by stage
 # 1), and the builtin plugins as .py sources (Jumble walks that folder, jumble/Jumble.py:32-46),
-# one tuple per file, without __pycache__ folders or .pyc files (review §S6r P-3).
+# one tuple per file, without __pycache__ folders or .pyc files.
 # Hidden imports: every module of the clone's variety, jumble and variety_lib from a file walk,
-# so Analysis follows the imports of the plugin sources (getpass, httplib2; review §S6r P-1).
+# so Analysis follows the imports of the plugin sources (getpass, httplib2).
 # collect_submodules is not used: it returns [] when the package is not importable at spec time.
 # Excludes: the GTK bindings and setuptools, which enters through the backports alias for
-# urllib3's optional backports.zstd import (review §S6r P-4). backports itself is not excluded:
+# urllib3's optional backports.zstd import. backports itself is not excluded:
 # its pre-safe-import hook aliases the vendored setuptools copy onto it, and an excluded node
-# makes Analysis raise (ruling P-6 after STOP S6b).
+# makes Analysis raise.
 import os
 
 CLONE = os.path.abspath(os.path.join(SPECPATH, "..", ".."))

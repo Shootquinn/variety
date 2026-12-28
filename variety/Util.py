@@ -46,7 +46,7 @@ from variety.core import scheduler as _scheduler
 from variety.platform import PlatformUnsupported, get_platform
 from variety_lib import get_version
 
-# Optional image formats this Pillow decodes (TP-2.4b; replaces GdkPixbuf's loader set).
+# Optional image formats this Pillow decodes (replaces GdkPixbuf's loader set).
 _IMAGE_FORMATS = {f for f in ("webp", "avif") if features.check(f)}
 
 USER_AGENT = "Variety Wallpaper Changer " + get_version()
@@ -293,11 +293,11 @@ class InternetDisabledError(Exception):
 class Util:
     internet_enabled = True
 
-    # MAX_PATH limits (FC-26; LongPathsEnabled 0 on the reference host, probe 5j): a path holds
+    # MAX_PATH limits (with LongPathsEnabled 0): a path holds
     # at most 259 characters, a directory at most MAX_PATH - 12. PARTIAL_RESERVE keeps room for
-    # the files written next to "<path>.partial" before the rename (S16 FIX-16): the metadata
+    # the files written next to "<path>.partial" before the rename: the metadata
     # temp file "<path>.partial.<8 chars>.tmp" (21) and the JSON fallback
-    # "<path>.partial.metadata.json" (22; MEASURED S17).
+    # "<path>.partial.metadata.json" (22).
     MAX_PATH_LEN = 259
     MAX_DIR_LEN = 248
     PARTIAL_RESERVE = len(".partial.metadata.json")
@@ -306,7 +306,7 @@ class Util:
     def sanitize_filename(filename):
         """Upstream character filter, then trailing dots and spaces stripped (empty → "_"),
         then "_" prefixed to a reserved device name (ntpath.isreserved: CON, NUL.tar.gz,
-        com1.jpg; the same rule on every OS, TP-5.4b)."""
+        com1.jpg; the same rule on every OS)."""
         valid_chars = " ,.!-+@()_%s%s" % (string.ascii_letters, string.digits)
         name = "".join(c if c in valid_chars else "_" for c in filename)
         name = name.rstrip(". ") or "_"
@@ -531,19 +531,19 @@ class Util:
     @staticmethod
     def subprocess_kwargs():
         """`subprocess` keyword arguments for plugin child processes (no console window on
-        Windows; W2-SE2 N-5, TP-6.1b): the platform's `subprocess_kwargs()`."""
+        Windows): the platform's `subprocess_kwargs()`."""
         return get_platform().subprocess_kwargs()
 
     @staticmethod
     def tool_path(name):
         """The path of the external tool `name` for a plugin, or None when the platform
-        has none (TP-7.3 FT-01; N-2): the platform's `tool_path(name)`."""
+        has none: the platform's `tool_path(name)`."""
         return get_platform().tool_path(name)
 
     @staticmethod
     def find_unique_name(filename, max_len=None):
         """`filename`, or `<stem>_<i><ext>` for the first i that does not exist; the stem is
-        cut so the result stays within `max_len` characters (default MAX_PATH_LEN; S16)."""
+        cut so the result stays within `max_len` characters (default MAX_PATH_LEN)."""
         if max_len is None:
             max_len = Util.MAX_PATH_LEN
         index = filename.rfind(".")
@@ -793,7 +793,7 @@ class Util:
             return False
 
     # makes the owner thread of the current Scheduler execute the given callback
-    # (upstream name, kept for plugin code; TP-2.2b). `variety/host.py` sets the Scheduler.
+    # (upstream name, kept for plugin code). `variety/host.py` sets the Scheduler.
     @staticmethod
     def add_mainloop_task(callback, *args):
         _scheduler.current().call_soon(callback, *args)

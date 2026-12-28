@@ -1,12 +1,10 @@
-"""The UIPort seam: what the engine asks of the UI (TP-2.1; frozen at S4, 14 members;
-15 from [3.2b2] with `thumbs_toggle`, SWE seam ruling S4b UP-15).
+"""The UIPort seam: what the engine asks of the UI (15 members, `thumbs_toggle` included).
 
-The engine calls these; the shell (Qt from Phase 3, the
+The engine calls these; the shell (Qt, the
 headless host) implements them. Every call happens on the Scheduler's owner
 thread: a worker thread submits through `scheduler.call_soon(ui.<member>, ...)`.
-An addition, or a signature change after the S6 freeze (TP-2.1 "Signatures
-frozen at S6"), needs an SWE ruling logged in Process Learning (AL-05 holds
-the CSV and this protocol equal).
+An addition or a signature change updates `tests/core/method_allocation.csv` with it (AL-05
+holds the CSV and this protocol equal).
 
 Sources (VarietyWindow.py at 07dab4c): see `tests/core/method_allocation.csv`,
 rows with destination `UIPort.<member>`.
@@ -18,7 +16,7 @@ from typing import Optional, Protocol, Sequence
 
 @dataclasses.dataclass(frozen=True)
 class TrayState:
-    """What the tray shows (TP-2.1 S6; written at [3.1a1] with the engine half of
+    """What the tray shows (written with the engine half of
     `update_indicator` :724-919 and `update_indicator_icon` :2570-2586). `icon` None
     hides the tray. UI-side state stays in the UI: thumbs `is_showing` flags, the
     rating submenu (built from `file` when `deleteable`), the 2 s re-enable timer."""
@@ -57,7 +55,7 @@ class UIPort(Protocol):
 
     def refresh_tray(self, state: TrayState) -> None:
         """Push the engine state the tray shows: icon, current file, menu sensitivity
-        (upstream `update_indicator` :724, `update_indicator_icon`; TP-2.1, S6)."""
+        (upstream `update_indicator` :724, `update_indicator_icon`)."""
         ...
 
     def alert(self, title: str, message: str, *, warning: bool = False) -> None:
@@ -86,8 +84,7 @@ class UIPort(Protocol):
     def thumbs_toggle(self, kind: str) -> None:
         """Show or hide the thumbs view `kind`: `"history"`, `"downloads"` or `"selector"`
         (upstream `process_command` `--history`, `--downloads`, `--selector` →
-        `show_hide_history`, `show_hide_downloads`, `show_hide_wallpaper_selector`;
-        S4b UP-15)."""
+        `show_hide_history`, `show_hide_downloads`, `show_hide_wallpaper_selector`)."""
         ...
 
     def thumbs_repaint(self) -> None:

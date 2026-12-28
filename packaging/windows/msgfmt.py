@@ -1,6 +1,6 @@
-r"""Stdlib-only `.po` to `.mo` compiler (TP-9.1b MOC-01; D9-5; review §S4 R-5).
+r"""Stdlib-only `.po` to `.mo` compiler.
 
-The base interpreter ships no `Tools\i18n\msgfmt.py` (ER-9 §P 9d), so the build compiles the
+The base interpreter ships no `Tools\i18n\msgfmt.py`, so the build compiles the
 catalogs with this file. Output is the GNU `.mo` format `gettext.GNUTranslations` reads.
 
 Rules:

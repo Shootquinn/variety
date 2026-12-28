@@ -1,10 +1,9 @@
-"""CommandsMixin: the command surface of VarietyEngine (TP-3.2, DR-2d; [3.2b1] platform routing).
+"""CommandsMixin: the command surface of VarietyEngine and its platform routing.
 
-`class VarietyEngine(ImagingMixin, CommandsMixin)` (S6r binding). The CSV
-`core/commands` methods (`tests/core/method_allocation.csv`) move here from the
-GTK window with their bodies and run with the engine as `self`. [3.2b1] moves
-the 13 Platform-routed commands and `get_desktop_wallpaper` /
-`set_desktop_wallpaper` (SWE S10, C-35). Named edits: `xdg-open` →
+`class VarietyEngine(ImagingMixin, CommandsMixin)`. The CSV
+`core/commands` methods (`tests/core/method_allocation.csv`) come from the
+GTK window with their bodies and run with the engine as `self`: the 13 Platform-routed
+commands and `get_desktop_wallpaper` / `set_desktop_wallpaper`. Named edits: `xdg-open` →
 `self.platform.open_path`; `webbrowser.open_new_tab` → `self.platform.open_url`;
 `Gio.File.trash` → `self.platform.trash`; the thumbs view through
 `self.ui_port.thumbs_remove`; the config dialog through `self.ui_port.alert`
@@ -12,12 +11,11 @@ and `gedit` → `self.platform.edit_file` on a worker, `reload_config` posted
 to the owner (CM-08); the autostart desktop file → `self.platform.set_autostart`;
 the slideshow runs `tool_path("variety-slideshow")` only when it is found and
 `capabilities().slideshow` is True; the wallpaper hook and backend live in
-`Platform.set_wallpaper` / `get_wallpaper` / `set_lock_screen` (Design Notes,
-Hook precedence). [3.2b2] splits `process_command` into `query` (read-only,
-any thread) and `dispatch` (mutations through the Scheduler; TP-3.2 split
-contract, S12) and moves `on_pause_resume`, `on_quotes_pause_resume`,
-`disable_quotes`, `process_urls`, `process_variety_url`. Named edits: the
-window toggles → `self.ui_port.thumbs_toggle(kind)` (S4b UP-15), Preferences →
+`Platform.set_wallpaper` / `get_wallpaper` / `set_lock_screen`.
+`process_command` is split into `query` (read-only, any thread) and `dispatch` (mutations
+through the Scheduler); `on_pause_resume`, `on_quotes_pause_resume`,
+`disable_quotes`, `process_urls`, `process_variety_url` live here too. Named edits: the
+window toggles → `self.ui_port.thumbs_toggle(kind)`, Preferences →
 `self.ui_port.show_preferences()`, the Preferences checkboxes →
 `self.ui_port.options_changed()`, `preferences_dialog.add_sources` and
 `delayed_apply` → `self.ui_port.add_sources`, `thumbs_manager.mark_active` →
@@ -25,8 +23,8 @@ window toggles → `self.ui_port.thumbs_toggle(kind)` (S4b UP-15), Preferences �
 `self.scheduler`; the fetch thread through `self._start_thread`.
 
 Mixin bodies read engine fields (`options`, `platform`, `scheduler`, ...); the
-class name matches pylint's default `mixin-class-rgx` (MX-1), and CM-09
-checks that each `self.<name>(...)` call names an engine member (S8 F-14).
+class name matches pylint's default `mixin-class-rgx`, and CM-09
+checks that each `self.<name>(...)` call names an engine member.
 This module does not import `variety.core.engine`.
 """
 
@@ -52,7 +50,7 @@ class CommandsMixin:
     `get_desktop_wallpaper`, which run on the set-path worker (and once on the start path),
     and `query` / `dispatch`, which any thread may call (an `ipc_serve` handler)."""
 
-    # LINT-1 (S13 C-46): `process_urls` reads and `+=`s `self.position`; pylint infers the
+    # Class-level `position`: `process_urls` reads and `+=`s `self.position`; pylint infers the
     # field on the mixin from that augmented assignment alone and reports E1101 on every
     # use (the mixin exemption does not cover a field the class itself assigns). `start`
     # (`load_history`) sets the instance value before any command runs, as upstream.
@@ -119,7 +117,7 @@ class CommandsMixin:
                             _("Deleting to trash failed, check variety.log for more information."),
                         )
 
-                # Platform.trash blocks (SHFileOperationW): a worker thread (W2-SE2 N-4);
+                # Platform.trash blocks (SHFileOperationW): a worker thread;
                 # show_notification goes through call_soon.
                 self._start_thread(threading.Thread(target=_go, name="move_to_trash", daemon=True))
         except Exception:
@@ -240,7 +238,7 @@ class CommandsMixin:
 
         def _go():
             try:
-                # SS-1 (b): stop this engine's last slideshow, never a process by name.
+                # stop this engine's last slideshow, never a process by name.
                 previous = getattr(self, "_slideshow_proc", None)
                 if (self.options.slideshow_mode.lower() != "window" and previous is not None
                         and previous.poll() is None):
@@ -313,7 +311,7 @@ class CommandsMixin:
                     except Exception:
                         pass
                 # "all": upstream started one process per Gdk monitor; the Platform seam has no
-                # monitor count, so one process starts without --monitor (C-38, S12 rules).
+                # monitor count, so one process starts without --monitor.
                 self._slideshow_proc = subprocess.Popen(args, **kwargs)
             except Exception:
                 logger.exception("Could not start slideshow:")
@@ -333,7 +331,7 @@ class CommandsMixin:
         self.change_event.set()
 
     def query(self, argv) -> str:
-        """Read-only half of upstream `process_command` (S6r; TP-3.2 split contract, S12).
+        """Read-only half of upstream `process_command`.
         Any thread: parses argv, writes nothing, calls no Scheduler or UIPort member.
         `""` for `--quit`; JSON of the current image's metadata for `--meta` (`""` when the
         read raises); `current` for `--get` / `--current`; else `""`."""
@@ -357,7 +355,7 @@ class CommandsMixin:
             return ""
 
     def dispatch(self, argv, initial_run):
-        """Mutating half of upstream `process_command` (S6r; TP-3.2 split contract, S12).
+        """Mutating half of upstream `process_command`.
         Any thread. `--quit` posts `on_quit` and nothing else. With `initial_run` False
         nothing runs on the calling thread except argv parsing: free args, `--set-option`
         with `reload_config`, then the command closure (1 ms) reach the owner through the

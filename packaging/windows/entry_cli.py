@@ -1,6 +1,6 @@
-"""Frozen entry of `variety-cli.exe`, the console launcher over the same `_internal` (TP-9.1b;
-D9-3): `--version`, `--help` and replies forwarded from a running instance print here. The
-Windows UI language selects the catalog before the app is imported (ULG-01; review §S8 F-6)."""
+"""Frozen entry of `variety-cli.exe`, the console launcher over the same `_internal`:
+`--version`, `--help` and replies forwarded from a running instance print here. The Windows UI
+language selects the catalog before the app is imported."""
 
 from variety_lib import uilang
 

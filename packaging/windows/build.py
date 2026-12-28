@@ -1,36 +1,35 @@
-r"""Windows build (TP-9.1b BS-01, TP-9.2 BS2-01; D9-2, D9-4, D9-5; harness rules BLD-1, TMP-1,
-TMP-2).
+r"""Windows build: PyInstaller one-folder bundle (stage 1) and Inno Setup installer (stage 2).
 
 Usage: build.py [--stage 1|2|all] --work DIR [--iscc PATH]
 
 Stage 1, in order:
-1. refuse a `--work` folder inside the clone (BLD-1);
+1. refuse a `--work` folder inside the clone;
 2. check `vendor\imagemagick\` for `magick.exe`, `LICENSE.txt`, `NOTICE.txt`;
 3. compile each `po\<lang>.po` to `variety\locale\<lang>\LC_MESSAGES\variety.mo` with
    `msgfmt.py` (this folder; stdlib only);
-4. remove `dist\Variety` (`remove_tree`; read-only entries cleared, P-S9-1);
+4. remove `dist\Variety` (`remove_tree`; read-only entries cleared);
 5. run PyInstaller in-process on `variety.spec` (this folder) with `--noconfirm --clean
    --workpath <work>\pyi_work --distpath <clone>\dist`; `TEMP` and `TMP` point to `<work>\tmp`,
-   `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` and `PATH` to `pyinstaller_path()` (P-S9-2)
+   `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` and `PATH` to `pyinstaller_path()`
    during the call and are restored after;
 6. copy `vendor\imagemagick\` to `dist\Variety\imagemagick\` (the frozen lookup
    `variety/platform/windows/tools.py:50-54`).
 
 Stage 2 (installer), in order:
-1. refuse a `--work` folder inside the clone (BLD-1);
+1. refuse a `--work` folder inside the clone;
 2. require `dist\Variety\imagemagick\` with `LICENSE.txt` and `NOTICE.txt`, and each file of
    `EXIV2_FILES` (the exiv2 notice and the exiv2 source-offer file);
-3. require the ISCC executable (`--iscc`, else `default_iscc()`, the S10 install);
+3. require the ISCC executable (`--iscc`, else `default_iscc()`);
 4. `run_freeze_check(<work>\binaries.txt)`: `scripts\checks\freeze_output.py --list`;
 5. `run_notices_map(<same list>)`: `scripts\checks\notices_map.py`, writing
    `dist\Variety\THIRD_PARTY_NOTICES.txt` (the installer's license page and an installed file);
 6. `run_iscc(argv, env)`: `[<ISCC.exe>, /DAppVersion=<app_version()>, /O<clone>\dist\installer,
-   <clone>\packaging\windows\variety.iss]`, `TEMP` and `TMP` = `<work>\tmp` (TMP-2).
+   <clone>\packaging\windows\variety.iss]`, `TEMP` and `TMP` = `<work>\tmp`.
 A non-zero exit of steps 4-6 is a `BuildError` naming the step and the code. `--stage all` runs
 stage 1, then stage 2, and stops at the first failure.
 
 The version comes from `variety_lib/varietyconfig.py` (`app_version()`, text read); the AppId
-from `variety.iss` (`APP_ID`, text read; the GUID is written in the `.iss` only, S8 F-5).
+from `variety.iss` (`APP_ID`, text read; the GUID is written in the `.iss` only).
 `BuildError` names the cause; the command prints `build error: <cause>` and exits 1. Start it
 with the venv interpreter from this file.
 """
@@ -81,13 +80,13 @@ def app_version():
 
 
 def default_iscc():
-    """ISCC.exe of the per-user Inno Setup 6 install (ER-9 §10, S10)."""
+    """ISCC.exe of the per-user Inno Setup 6 install."""
     return Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe"
 
 
 def _clear_readonly(func, path, _exc):
     """`shutil.rmtree` handler: clear the read-only attribute and retry the failed call
-    (`RemoveDirectoryW` and `DeleteFileW` refuse a read-only entry; S9 P-S9-1)."""
+    (`RemoveDirectoryW` and `DeleteFileW` refuse a read-only entry)."""
     os.chmod(path, stat.S_IWRITE)
     func(path)
 
@@ -101,7 +100,7 @@ def remove_tree(path):
 
 
 def pyinstaller_path():
-    """PATH for the PyInstaller call (S9 P-S9-2): venv Scripts, the base interpreter folder and
+    """PATH for the PyInstaller call: venv Scripts, the base interpreter folder and
     its DLLs folder, System32, the Windows folder. No other folder of the caller's PATH, so no
     DLL of an unrelated program on PATH enters the bundle."""
     root = os.environ.get("SystemRoot", r"C:\Windows")

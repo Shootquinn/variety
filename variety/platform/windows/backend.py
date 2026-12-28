@@ -1,18 +1,17 @@
-"""WindowsPlatform (TP-2.3 PS-03; Phase 2 owner table, TP-4.1b).
+"""WindowsPlatform.
 
-Bodies landed: `known_folders` (4.1a); `set_wallpaper`, `get_wallpaper`, `set_lock_screen`, `resolve_hook` as
-`return super().<name>(...)` (hook precedence and hook lookup live in `Platform`; the base
-marks all four abstract, as FakePlatform overrides them), `_apply_wallpaper`, `_read_wallpaper`, `display_geometry`, `capabilities` (4.1b); `acquire_instance`, `ipc_serve`,
-`ipc_send` (5.1c1: `instance.py`, `ipc.py`); `get_autostart`, `set_autostart` (5.2a:
-`autostart.py`, default profile `known_folders()["config"]`); `open_path`, `open_url`,
-`edit_file`, `trash` (5.2b: `shell.py`); `capabilities().trash` True; `run_hook` (5.3:
-`hooks.py`); `tool_path`, `subprocess_kwargs` (6.1a: `tools.py`), `find_font_file` (6.1a:
-`fonts.py`, a found file cached per `(family, weight, style)` for the instance; a miss is not
-cached, TP-7.3 FF-04, N-6), `capabilities` slideshow and
-fortune from `tool_path`, each field in its own `try` (CAP-1).
-`_apply_lock_screen` is never defined: the lock screen is not implemented on Windows (4.3).
-Every member has a body from 6.1a. `text_scale` (7.1e; seam ruling TS-1): `display.py`, read
-at each call, no cache.
+Members and their modules: `known_folders` (`folders.py`); `set_wallpaper`, `get_wallpaper`,
+`set_lock_screen`, `resolve_hook` as `return super().<name>(...)` (hook precedence and hook
+lookup live in `Platform`; the base marks all four abstract, as FakePlatform overrides them);
+`_apply_wallpaper`, `_read_wallpaper` (`wallpaper.py`); `display_geometry` (`display.py`);
+`acquire_instance`, `ipc_serve`, `ipc_send` (`instance.py`, `ipc.py`); `get_autostart`,
+`set_autostart` (`autostart.py`, default profile `known_folders()["config"]`); `open_path`,
+`open_url`, `edit_file`, `trash` (`shell.py`); `capabilities().trash` True; `run_hook`
+(`hooks.py`); `tool_path`, `subprocess_kwargs` (`tools.py`); `find_font_file` (`fonts.py`, a
+found file cached per `(family, weight, style)` for the instance; a miss is not cached);
+`capabilities` slideshow and fortune from `tool_path`, each field in its own `try`.
+`_apply_lock_screen` is never defined: the lock screen is not implemented on Windows.
+`text_scale`: `display.py`, read at each call, no cache.
 """
 
 import logging
@@ -65,12 +64,12 @@ class WindowsPlatform(Platform):
         try:
             return ipc.send(instance.names(profile)[1], key, argv)
         except AuthenticationError as e:
-            # R-3 (W2-SE1 F-3, S21): the seam names OSError for a refused or unanswered request.
+            # The seam names OSError for a refused or unanswered request.
             raise OSError("ipc: the running instance refused the request (key mismatch): %s"
                           % e) from e
         except (EOFError, ConnectionError) as e:
             # Closed before the reply (EOFError at recv) or before the send (BrokenPipeError,
-            # WinError 232, at the write): both are "no reply" (S2r).
+            # WinError 232, at the write): both are "no reply".
             raise OSError("ipc: no reply from the running instance (connection closed)") from e
 
     def get_autostart(self, profile):
@@ -112,14 +111,14 @@ class WindowsPlatform(Platform):
         if key in cache:
             return cache[key]
         found = fonts.find_font_file(family, weight, style)
-        if found is not None:  # N-6: a miss is read again, a font may be installed later
+        if found is not None:  # a miss is read again, a font may be installed later
             cache[key] = found
         return found
 
     def _has_tool(self, name):
         try:
             return self.tool_path(name) is not None
-        except Exception as e:  # CAP-1: capabilities() never raises
+        except Exception as e:  # capabilities() never raises
             logger.warning("capabilities: tool_path(%r) failed: %s", name, e)
             return False
 

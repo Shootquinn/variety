@@ -1,10 +1,9 @@
-r"""Single-instance names, the user SID and the instance mutex (TP-5.1c; gameplan 5.1 FC-3;
-probes 5b, 5c).
+r"""Single-instance names, the user SID and the instance mutex.
 
-Names (one helper, reused by 5.2's `Variety-<pid>`): `<sid>` is the user SID string, `<pid>`
-the first 16 hex digits of SHA-256 of `profile_key(profile)`; mutex `Local\Variety-<sid>-<pid>`
+Names (one helper, reused by the autostart value name `Variety-<pid>`): `<sid>` is the user
+SID string, `<pid>` the first 16 hex digits of SHA-256 of `profile_key(profile)`; mutex `Local\Variety-<sid>-<pid>`
 (`Local\` scopes it to the session, the SID to the user), pipe `\\.\pipe\variety-<sid>-<pid>`.
-Win32 through `_win32.kernel32()` / `_win32.advapi32()`, read at call time (rule 11).
+Win32 through `_win32.kernel32()` / `_win32.advapi32()`, read at call time, so tests replace them.
 
 `acquire(profile)`: `CreateMutexW(NULL, FALSE, name)`; NULL → OSError with the last error;
 last error ERROR_ALREADY_EXISTS (183) → the handle is closed and None returned; else an

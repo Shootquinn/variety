@@ -1,4 +1,4 @@
-r"""Windows `known_folders()` (TP-4.1a; gameplan 5.4 roots; W2-SE2 F-3; U-2).
+r"""Windows `known_folders()`.
 
 Roots, first source that answers wins:
 - Roaming: %APPDATA%, else SHGetKnownFolderPath(FOLDERID_RoamingAppData), else ~\AppData\Roaming
@@ -8,8 +8,8 @@ Roots, first source that answers wins:
 Each fallback taken logs a WARNING naming the source that failed. `known_folders()` never
 raises: `Options.set_defaults` reads `pictures` on every options load.
 
-FOLDERID values: Microsoft Learn "KNOWNFOLDERID" (KnownFolders.h); each MEASURED on this
-host at Step 4 open (ER-4 §0 probe 3c: HRESULT 0 and the expected path).
+FOLDERID values: Microsoft Learn "KNOWNFOLDERID" (KnownFolders.h); each returns HRESULT 0
+and the expected path on Windows 11.
 """
 
 import ctypes

@@ -1,4 +1,4 @@
-"""FakePlatform: the in-memory backend for tests and the characterization adapter (TP-2.3).
+"""FakePlatform: the in-memory backend for tests and the characterization adapter.
 
 All state is per instance; no module-level registry. `FakePlatform(root)`
 puts the known folders under `root` (nothing is created on disk). Test API
@@ -6,7 +6,7 @@ puts the known folders under `root` (nothing is created on disk). Test API
 `reset(root)`, `set_geometry`, `set_folder` (a callable is resolved at each
 `known_folders()` call), `set_tool`, `set_font`, `set_capabilities`.
 `run_hook` never spawns: it records the call and returns `HookResult(0, "", False)`.
-Instance locks, IPC servers and autostart are keyed on `profile_key(profile)` (S14).
+Instance locks, IPC servers and autostart are keyed on `profile_key(profile)`.
 """
 
 import dataclasses

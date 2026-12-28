@@ -76,7 +76,7 @@ class QuotesEngine:
         self.last_change_time = time.time()
         self.last_error_notification_time = 0
 
-        # Started through the engine, so VarietyEngine.stop() joins them (S6 F-8, W2-SE1 F-2).
+        # Started through the engine, so VarietyEngine.stop() joins them.
         prep_thread = threading.Thread(target=self.prepare_thread)
         prep_thread.daemon = True
         self.parent._start_thread(prep_thread)
@@ -92,7 +92,7 @@ class QuotesEngine:
                 event.set()
 
     def _publish_quote(self, quote):
-        """Owner thread (TP-3.1 E-18): the engine's quote and the redraw."""
+        """Owner thread: the engine's quote and the redraw."""
         self.parent.quote = quote
         self.parent.refresh_texts()
 

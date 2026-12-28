@@ -1,4 +1,4 @@
-"""The Windows backend (TP-2.3 skeleton; bodies from Phase 2). Imported only by `get_platform()`."""
+"""The Windows backend. Imported only by `get_platform()`."""
 
 from variety.platform.windows.backend import WindowsPlatform
 

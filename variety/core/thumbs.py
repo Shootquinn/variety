@@ -1,4 +1,4 @@
-"""Thumbnail strip tables with no toolkit import (TP-8.3 `[8.3a1]`; DR-16).
+"""Thumbnail strip tables with no toolkit import.
 
 Upstream sources: `variety/ThumbsWindow.py:53-60`, `:277-302` (strip geometry), `:381-404`
 (hover scroll step); `variety/ThumbsManager.py:33-59` (positions, sizes, limits),
@@ -53,9 +53,8 @@ def strip_rect(area, position, breadth, total, bar=0):
     the thumbnail sizes along the strip) is below the area's length, the full length
     otherwise. `bar` is the extent of the scroll bar along the strip: past the area's
     length the strip is that much wider across, at most the area's extent on that axis,
-    and stays flush with its edge, so the rows keep the full breadth (review S19 F8-53;
-    upstream's scrolled window sizes its content to the breadth,
-    `variety/ThumbsWindow.py:62-71`)."""
+    and stays flush with its edge, so the rows keep the full breadth (upstream's
+    scrolled window sizes its content to the breadth, `variety/ThumbsWindow.py:62-71`)."""
     x, y, width, height = area
     across = strip_breadth(area, position, breadth)
     if is_horizontal(position):

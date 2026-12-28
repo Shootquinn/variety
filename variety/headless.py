@@ -1,17 +1,16 @@
-"""Headless shell: the engine with no UI (TP-5.1b; TP-3.3 HL-01..HL-02; SE F-1; W2-SE F-1, F-5,
-N-6; W2-SE1 F-4, F-5, N-5). Moved from `variety/core/headless.py` at `[5.1b]`; the host order
-is `variety.host.run`.
+"""Headless shell: the engine with no UI. Moved from `variety/core/headless.py`; the host
+order is `variety.host.run`.
 
 `py -m variety.headless [--profile <path>] [variety options...]`
 
 `main(argv=None)` builds and starts a `ThreadScheduler` (the shell starts its scheduler;
-`host.run` never does, S6), then `sys.exit(host.run(argv, scheduler=..., make_ui=...,
+`host.run` never does), then `sys.exit(host.run(argv, scheduler=..., make_ui=...,
 run_loop=...))` with `make_ui` → `HeadlessUIPort(quit_event)` and `run_loop(engine, ui,
 platform)` → `wait_loop(engine, quit_event)`. `--quit` (or Ctrl-C) → `engine.on_quit` on the owner →
 `UIPort.quit` sets the Event → the wait returns → the host tears down.
 `Util.start_force_exit_thread(15)` in `on_quit` stays (upstream).
 
-Importing the module has no side effect; the entry runs under `__main__` (S14 C-53).
+Importing the module has no side effect; the entry runs under `__main__`.
 """
 
 import logging

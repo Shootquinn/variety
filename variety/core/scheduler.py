@@ -1,4 +1,4 @@
-"""The Scheduler seam (TP-2.1; Design Notes, threading rule).
+"""The Scheduler seam and the threading rule.
 
 One owner thread runs every callback. Any thread may submit work with
 `call_soon` / `call_later`; the owner runs it. UIPort and EngineFacade
@@ -16,9 +16,9 @@ Delays are milliseconds, the unit of upstream `GObject.timeout_add`.
   synchronous drivers.
 - `ThreadScheduler`: a loop thread; owner = that thread.
 
-Injection (TP-2.2b): `set_current(s)` / `current()` is the one process-wide
+Injection: `set_current(s)` / `current()` is the one process-wide
 current scheduler (module global `_current`), used only by the `Util` shims
-and set by `variety/host.py`; engine code from 3.1 gets its
+and set by `variety/host.py`; engine code gets its
 Scheduler by constructor. `current()` with none set raises `NoScheduler`.
 `on_owner(f)`: calls to `f(*args)` are deferred to `current().call_soon`.
 
@@ -75,7 +75,7 @@ def on_owner(f):
 
 def _callback_name(fn):
     """A callback's name for a log line: its `__qualname__`, else its type's name. Never its
-    `repr`: the `repr` of a bound method of a deleted `QObject` raises (LG-1, probe 8e)."""
+    `repr`: the `repr` of a bound method of a deleted `QObject` raises."""
     name = getattr(fn, "__qualname__", None)
     return name if isinstance(name, str) else type(fn).__name__
 

@@ -1,5 +1,4 @@
-r"""IPC over a named pipe: key file, listener thread, client (TP-5.1c; gameplan 5.1 FC-4, FC-18,
-FC-30; probes 5d, 5e).
+r"""IPC over a named pipe: key file, listener thread, client.
 
 Key file: `<key_dir>\ipc.key`; `key_dir(cache_dir)` is `VARIETY_IPC_KEY_DIR` when set and
 absolute, else `cache_dir` (`known_folders()["cache"]`). `read_key` creates the file with 32
@@ -8,7 +7,7 @@ holds fewer than 32.
 
 `serve(pipe, key, handler)`: `Listener(pipe, family="AF_PIPE", authkey=key)` (the first pipe
 handle carries FILE_FLAG_FIRST_PIPE_INSTANCE, so a second listener on the name gets
-PermissionError, probe 5d). A daemon thread loops `accept()`; an `AuthenticationError` or
+PermissionError). A daemon thread loops `accept()`; an `AuthenticationError` or
 OSError from one accept is logged at WARNING and the loop goes on. Each connection:
 `argv = conn.recv()` (a list of str, else reply ""), `reply = handler(argv)` (None → ""),
 `conn.send(reply)`, close. `Server.close()` sets the stop flag, connects once to its own pipe
@@ -88,7 +87,7 @@ class Server:
                     return
                 logger.warning("ipc: accept failed: %s: %s", type(e).__name__, e)
                 if not isinstance(e, AuthenticationError):
-                    # A persistent listener error must not spin a core (S8b note).
+                    # A persistent listener error must not spin a core.
                     self._stop.wait(ACCEPT_RETRY_S)
                 continue
             if self._stop.is_set():
@@ -116,7 +115,7 @@ class Server:
         try:
             # The wake connects without the handshake. With the key, a wake that lands on the
             # listener's pre-created pipe instance after the loop has seen the stop flag waits
-            # for a challenge nobody sends (HQ-01, S9b).
+            # for a challenge nobody sends.
             Client(self._pipe, family="AF_PIPE").close()
         except Exception:
             pass

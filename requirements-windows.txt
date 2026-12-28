@@ -1,7 +1,7 @@
-# Windows runtime dependencies (Design Notes P-2). Pinned to the project venv (D9-1, TP-9.1a):
+# Windows runtime dependencies. Pinned to the project venv:
 # the direct set and its closure over Requires-Dist (no extras), 17 distributions.
 # Upstream pyproject.toml list minus pygobject, pycairo, dbus-python
-# (Linux only), plus PySide6_Essentials (P-5: not the PySide6 meta-package).
+# (Linux only), plus PySide6_Essentials (the PySide6 meta-package also pulls PySide6_Addons).
 beautifulsoup4==4.15.0
 lxml==6.2.1
 configobj==5.0.9
@@ -10,7 +10,7 @@ pillow==13.0.0
 httplib2==0.32.1
 packaging==26.4
 PySide6_Essentials==6.12.1
-# Metadata backend (Q-3: pyexiv2, GPLv3), replaces GExiv2
+# Metadata backend (pyexiv2, GPLv3), replaces GExiv2
 pyexiv2==2.16.1
 # Dependencies: beautifulsoup4
 soupsieve==4.1.4

@@ -1,20 +1,19 @@
-"""Windows display geometry in physical pixels (TP-4.1b GE-01..GE-03; Design Notes, Display
-geometry; FC-9).
+"""Windows display geometry in physical pixels.
 
 The calling thread switches to DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 so monitor
 rectangles come back in physical pixels, and the previous context is restored in `finally`.
 A NULL return from SetThreadDpiAwarenessContext leaves the thread's awareness unchanged, so it
-raises OSError before enumeration (S12r, FC4-1).
+raises OSError before enumeration.
 `primary` is the size of the monitor flagged MONITORINFOF_PRIMARY, `virtual` the size of the
 union of all monitor rectangles, `scale` the primary monitor's effective DPI / 96. Any API
 failure raises OSError (callers: `IDisplayModesPlugin` inside `apply_display_mode`'s `try`,
 and `reload_config` only when `min_size_enabled`).
 
-`text_scale()` (TP-7.1e TSW-01; seam ruling TS-1) is the "Text size" setting: the value
+`text_scale()` is the "Text size" setting: the value
 `TextScaleFactor` (a percent, `REG_DWORD`) of the HKCU key `TEXT_SCALE_KEY`,
 divided by 100 and clamped to 1.0..`TEXT_SCALE_MAX`. A missing key or value, a value that is
 no `int` and any `OSError` give 1.0; it never raises and keeps no cache (one read takes
-about 12 µs, probe 7j). `winreg` is read through this module at call time (rule 11).
+about 12 µs). `winreg` is read through this module at call time, so tests replace it.
 """
 
 import ctypes
@@ -23,15 +22,15 @@ import winreg
 from variety.platform.base import TEXT_SCALE_MAX, DisplayGeometry
 from variety.platform.windows import _win32
 
-# windef.h; Learn "DPI_AWARENESS_CONTEXT handle". VERIFIED (FC-4).
+# windef.h; Learn "DPI_AWARENESS_CONTEXT handle".
 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
 # Learn "MONITORINFO structure" names the flag without a number; Wine include/winuser.h
-# (secondary) gives 1; Microsoft WinUser.h UNVERIFIED, no SDK on this host (FC4-2).
+# (secondary) gives 1.
 MONITORINFOF_PRIMARY = 1
-# ShellScalingApi.h; Learn "MONITOR_DPI_TYPE enumeration". VERIFIED (FC-4).
+# ShellScalingApi.h; Learn "MONITOR_DPI_TYPE enumeration".
 MDT_EFFECTIVE_DPI = 0
 USER_DEFAULT_DPI = 96
-# `host_before.txt` (Step 7 open, MEASURED): 150 with the Settings slider at 150 %.
+# The value reads 150 with the Settings "Text size" slider at 150 %.
 TEXT_SCALE_KEY = r"Software\Microsoft\Accessibility"
 TEXT_SCALE_VALUE = "TextScaleFactor"
 

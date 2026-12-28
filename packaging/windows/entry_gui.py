@@ -1,5 +1,5 @@
-"""Frozen entry of `Variety.exe`, the windowed launcher (TP-9.1b; D9-2). The Windows UI
-language selects the catalog before the app is imported (ULG-01; review §S8 F-6)."""
+"""Frozen entry of `Variety.exe`, the windowed launcher. The Windows UI language selects
+the catalog before the app is imported."""
 
 from variety_lib import uilang
 

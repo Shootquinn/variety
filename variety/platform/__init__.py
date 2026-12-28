@@ -1,10 +1,10 @@
-"""Platform package (TP-2.3; DR-3): the interface, records and the backend selector.
+"""Platform package: the interface, records and the backend selector.
 
 `get_platform()` selects once and caches: `VARIETY_PLATFORM=fake` →
 FakePlatform; `=windows` → WindowsPlatform; unset on win32 → WindowsPlatform;
-unset elsewhere → PlatformUnsupported (NR-1); any other value → ValueError.
+unset elsewhere → PlatformUnsupported (Windows only); any other value → ValueError.
 `reset_platform()` clears the cache and never selects. Backends are imported
-on selection only (PS-06). Toolkit- and platform-free (PS-08).
+on selection only. Toolkit- and platform-free.
 """
 
 import os

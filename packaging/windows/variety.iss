@@ -1,8 +1,8 @@
-; Variety for Windows: per-user installer (TP-9.2 ISS-01; D9-4; U9-8).
+; Variety for Windows: per-user installer.
 ; Compiled by packaging\windows\build.py stage 2:
 ;   ISCC.exe /DAppVersion=<varietyconfig __version__> /O<clone>\dist\installer variety.iss
 ; Relative paths resolve from this folder. The AppId GUID is written here only; build.APP_ID
-; reads it from this file (S8, W2-SE1 F-5).
+; reads it from this file.
 
 #ifndef AppVersion
   #error AppVersion is not defined: compile with /DAppVersion=<version> (build.py stage 2)

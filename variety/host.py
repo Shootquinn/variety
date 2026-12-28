@@ -1,23 +1,23 @@
-"""The host order shared by every shell (TP-5.1b; gameplan 5.1; SWE S16r; W2-SE2 F-1).
+"""The host order shared by every shell.
 
 `run(argv, *, scheduler, make_ui, run_loop, quiet_stream=False) -> int`. The shell
 (`variety/headless.py`, `variety/qt/app.py`) builds and starts its scheduler, then calls `run`.
 Order:
 `parse_options(argv)` → `get_platform()` → `known_folders()` →
 `set_profile_path(options.profile, default=folders["config"], profiles=folders["profiles"])` →
-the profile directory → `set_current(scheduler)` (never `scheduler.start()`; S6) →
+the profile directory → `set_current(scheduler)` (never `scheduler.start()`) →
 `acquire_instance(profile)`:
 - None → `ipc_send(profile, argv)`, with argv `["--preferences"]` when it is empty or holds
-  only `--profile` (upstream `gtk_main.py:260-261`; S21 HM-06); its reply printed, return 0.
-  `OSError` (refused, no reply, SID lookup; S21 PP-02 [host]) → one stderr line, return 2.
+  only `--profile` (upstream `gtk_main.py:260-261`); its reply printed, return 0.
+  `OSError` (refused, no reply, SID lookup) → one stderr line, return 2.
   `NoInstance` → `acquire_instance` once more; a lock → the host runs as primary (upstream: a
   second Variety with no first one starts); None again → stderr `no running instance`, return 2.
   A forwarding run sets up no logging.
 - a lock → logging (stream handler at INFO, DEBUG with `-vv`, WARNING when `quiet_stream` and
-  no `-v` (the Qt shell; TP-6.3a LV-01); `<profile>/variety.log`, mode "w"; both handlers
-  removed and closed at teardown; S21 HM-07, TP-6.3a HC-01) → `ui = make_ui()` →
+  no `-v` (the Qt shell); `<profile>/variety.log`, mode "w"; both handlers
+  removed and closed at teardown) → `ui = make_ui()` →
   `VarietyEngine(None, scheduler, ui, platform,
-  quote_renderer=QuoteWriter.make_renderer(platform))` (TP-6.2) → the Step 4 identity lines →
+  quote_renderer=QuoteWriter.make_renderer(platform))` → the `headless:` identity log lines →
   `scheduler.call_soon(<engine start>)` → `ipc_serve(profile, make_ipc_handler(engine))` (an
   exception is logged at WARNING; the host runs without IPC) → `run_loop(engine, ui, platform)` →
   `server.close()` → `engine.stop()`.
@@ -25,8 +25,8 @@ Then on every path after `set_current(scheduler)`: `scheduler.stop(5)` → `set_
 `lock.release()` → the log handlers. The teardown is a `finally` chain: a raise in one step
 still runs the rest.
 
-This module owns the process globals (W2-F1) that engine code takes by constructor. Importing
-it has no side effect. The log lines keep the `headless:` prefix of `1e747dd` (HL-01, HP-01).
+This module owns the process globals that engine code takes by constructor. Importing
+it has no side effect. The log lines keep the `headless:` prefix of `1e747dd`; tests read it.
 """
 
 import logging
@@ -48,8 +48,8 @@ STOP_SCHEDULER_S = 5
 
 
 def _set_up_logging(verbose, profile, quiet_stream=False):
-    """Stream handler (INFO; the headless host keeps INFO on the stream, HL-01..HL-03 and LI-01
-    read it; WARNING when `quiet_stream` and `verbose == 0`, W2-SE1 F-2 b) and
+    """Stream handler (INFO; the headless host keeps INFO on the stream, where tests read it;
+    WARNING when `quiet_stream` and `verbose == 0`) and
     `<profile>/variety.log` (upstream `gtk_main.py:187-192`). Returns the handlers added."""
     formatter = logging.Formatter("%(levelname)s: %(asctime)s: %(funcName)s() '%(message)s'")
     handler = logging.StreamHandler()
@@ -70,7 +70,7 @@ def _set_up_logging(verbose, profile, quiet_stream=False):
 
 
 def _close_log(handlers):
-    """Remove and close the handlers `_set_up_logging` added (HC-01; S22 note)."""
+    """Remove and close the handlers `_set_up_logging` added."""
     for h in handlers or ():
         logger.removeHandler(h)
         h.close()
@@ -84,7 +84,7 @@ def _forwarded_argv(argv, options):
 
 
 def make_ipc_handler(engine):
-    """The IPC request handler (TP-5.1c): logs the argv at INFO, `engine.query(argv)` for the
+    """The IPC request handler: logs the argv at INFO, `engine.query(argv)` for the
     reply, then `engine.dispatch(argv, False)` on the scheduler; reply `r or ""`. A SystemExit
     (`--help`, `--version`) → ""; any other exception is logged → ""."""
     def handler(argv):
@@ -105,7 +105,7 @@ def run(argv, *, scheduler, make_ui, run_loop, quiet_stream=False):
     argv = list(argv)
     options, _args = parse_options(argv)
     platform = get_platform()
-    # Options reads its folder defaults through this platform (W2-SE1 F-4, TP-6.1b)
+    # Options reads its folder defaults through this platform
     previous_provider = Options.folders_provider
     Options.folders_provider = platform.known_folders
     try:

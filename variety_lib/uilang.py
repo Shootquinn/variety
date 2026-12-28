@@ -1,10 +1,9 @@
-r"""Windows UI language for the bundled catalogs (TP-9.1b ULG-01; review §S8 F-6, FIX-S8-3;
-W2-SE1 F-6).
+r"""Windows UI language for the bundled catalogs.
 
 `gettext` selects a catalog from `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG` only
 (`variety/Util.py:57-63` binds the catalog folder); a Windows session sets none of them. The
 frozen entry scripts (`packaging/windows/entry_gui.py`, `entry_cli.py`) call `apply()` before
-they import the app. Source runs read the variables as upstream does (DD-1).
+they import the app. Source runs read the variables as upstream does.
 """
 
 import locale

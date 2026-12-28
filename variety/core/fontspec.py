@@ -1,4 +1,4 @@
-"""Pango-free GTK font strings (TP-2.4b; SE F-11; API frozen at S17).
+"""Pango-free GTK font strings.
 
 `parse(s)` reads the grammar of `pango_font_description_from_string`
 from the end: an optional size, then Pango option words, case-insensitive;

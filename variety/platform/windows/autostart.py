@@ -1,15 +1,15 @@
-r"""Start at logon through the HKCU Run key (TP-5.2, `[5.2a]`; gameplan 5.2; FC-5; Step 5 open
-P-4, S1 ruling).
+r"""Start at logon through the HKCU Run key.
 
 Value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, REG_SZ:
 - name `Variety` for the default profile (`profile_key(profile) == profile_key(default)`), else
-  `Variety-<pid>` with `<pid>` = `instance.profile_id(profile)` (no SID lookup; S21, W2-SE1 N-5);
-- data `"<dirname(sys.executable)>\Variety.exe"` when frozen (review §S8 N-3); from source
+  `Variety-<pid>` with `<pid>` = `instance.profile_id(profile)` (no SID lookup);
+- data `"<dirname(sys.executable)>\Variety.exe"` when frozen; from source
   `"<pythonw.exe beside sys.executable, if it exists, else sys.executable>" -m variety`; plus ` --profile "<os.path.abspath(profile)>"`
-  for a non-default profile (absolute: logon starts in another folder; S21, W2-SE1 N-4). Over 260 characters → `RunValueTooLong`.
+  for a non-default profile (absolute: logon starts in another folder). Over 260 characters → `RunValueTooLong`.
 
-A source-run value needs `variety` importable by that interpreter (DD-1: after
-`pip install -e .`); the frozen build is the AC path. `winreg` is used by attribute (rule 11).
+A source-run value needs `variety` importable by that interpreter (after
+`pip install -e .`); the frozen build is the supported path. `winreg` is used by attribute, so
+tests replace it.
 """
 
 import logging
@@ -43,7 +43,7 @@ def value_name(profile, default):
 def value_data(profile, default):
     if getattr(sys, "frozen", False):
         # Both frozen launchers (Variety.exe, variety-cli.exe) share one folder; the Run value
-        # always names the windowed one (TP-9.1b AS-02, D9-3).
+        # always names the windowed one.
         data = '"%s"' % os.path.join(os.path.dirname(sys.executable), "Variety.exe")
     else:
         pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")

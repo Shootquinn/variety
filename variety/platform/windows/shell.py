@@ -1,5 +1,5 @@
-r"""Shell actions on Windows (TP-5.2, `[5.2b]`; FC-6, FC-25; Step 5 open P-5, S1 ruling;
-probes 5g, 5i). `os`, `subprocess` and `_win32` are used by attribute (rule 11).
+r"""Shell actions on Windows. `os`, `subprocess` and `_win32` are used by attribute, so tests
+replace them.
 
 - `open_path(path)`: `os.startfile(os.path.normpath(path))`. Raises OSError.
 - `open_url(url)`: `http` / `https` → `os.startfile(url)`; any other scheme → ValueError before
@@ -9,7 +9,7 @@ probes 5g, 5i). `os`, `subprocess` and `_win32` are used by attribute (rule 11).
   Never raises: OSError is logged at ERROR.
 - `trash(path)`: `SHFileOperationW` FO_DELETE with FOF_ALLOWUNDO | FOF_NOCONFIRMATION |
   FOF_SILENT | FOF_NOERRORUI (Wine `shellapi.h` 183-198, secondary). FOF_NOERRORUI: `trash`
-  runs on a worker thread with no window, where a modal error dialog would block it (S10).
+  runs on a worker thread with no window, where a modal error dialog would block it.
   True only for rc 0 with `fAnyOperationsAborted` 0. Never raises.
 """
 

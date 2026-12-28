@@ -1,5 +1,5 @@
-# Windows development dependencies (Design Notes P-2; Q-4 WinRT bindings).
-# Pinned to the project venv (D9-1, TP-9.1a). WinRT stays here alone (C5).
+# Windows development dependencies, pinned to the project venv. The WinRT bindings are
+# listed here only.
 -r requirements-windows.txt
 pytest==9.2.0
 pytest-timeout==2.4.0
