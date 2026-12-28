@@ -46,8 +46,9 @@ SOURCE_TEXT = (
     "Corresponding Source of each one is available for copying at no charge from the locations "
     "below, for as long as this release is offered. Each file named as a \"release asset\" is "
     "attached to the GitHub release that offers this installer, at the \"Source archives\" "
-    "address. The ImageMagick line also names the source archives of its delegate libraries "
-    "under the LGPL and the Mozilla Public License 1.1. The certifi and httplib2 certificate "
+    "address. The ImageMagick line also names the source archives of all its delegate "
+    "libraries and of its Windows build tools. The exiv2 and lxml lines also name the source "
+    "archives of the libraries built into them. The certifi and httplib2 certificate "
     "lines name where to obtain the source of the components under the Mozilla Public License "
     "2.0.")
 RELEASE_URL = "https://github.com/Shootquinn/variety/releases/tag/phase4-gate"
