@@ -4,7 +4,7 @@
 tree under `tests/characterization/` (staged, unstaged and untracked count). Units: each
 test function or method in `test_*.py` (AST of the whole `def`), module-level names
 (`<imports>` for the import block), every other file by content. `_subject.py` is skipped
-with a `REBIND:` line; `DELTAS.md` is skipped. Exit 0 all matched (`rows: <n>`,
+with a `subject changed:` line; `DELTAS.md` is skipped. Exit 0 all matched (`rows: <n>`,
 `matched:` lines); 1 unmatched (`unmatched: <id> (body|added|deleted|module|file)`) or
 orphan row (`orphan row: <ID> <test id>`); 2 unknown tag or `DELTAS.md` missing or not the
 one 7-column table (`DELTAS.md:<line>` in the message).
@@ -27,9 +27,9 @@ REAL_DELTAS = CLONE / "tests" / "characterization" / "DELTAS.md"
 TAG = "char-tag"
 CHAR = Path("tests") / "characterization"
 
-HEADER = ("| ID | Test id(s) | Old invariant | New invariant | DR or M-item | Sub-task | Commit subject |\n"
+HEADER = ("| ID | Test id(s) | Old invariant | New invariant | Reason | Area | Commit subject |\n"
           "|---|---|---|---|---|---|---|\n")
-HEADER_6 = ("| ID | Test id(s) | Old invariant | New invariant | DR or M-item | Sub-task |\n"
+HEADER_6 = ("| ID | Test id(s) | Old invariant | New invariant | Reason | Area |\n"
             "|---|---|---|---|---|---|\n")
 
 TEST_A = '''PROFILE_ID_WORK = "work"
@@ -53,7 +53,7 @@ def test_b1(n):
 
 
 def _row(ident, test_ids):
-    return "| %s | %s | old | new | DR-0 | 4.0 | [4.0] test |\n" % (ident, test_ids)
+    return "| %s | %s | old | new | reason | area | test subject |\n" % (ident, test_ids)
 
 
 def _git(repo, *args):
@@ -97,7 +97,7 @@ def _rows(repo, *rows):
 
 
 def _run(*args, cwd=CLONE):
-    assert CHECKER.is_file(), "checker missing: %s ([4.0] implement)" % CHECKER
+    assert CHECKER.is_file(), "checker missing: %s" % CHECKER
     return subprocess.run([sys.executable, str(CHECKER), *args], capture_output=True,
                           text=True, encoding="utf-8", errors="replace", cwd=str(cwd),
                           timeout=120)
@@ -198,12 +198,13 @@ def test_cd04_non_test_difference(repo, case):
 
 
 def test_cd05_exclusions(repo):
-    """CD-05: `_subject.py` and `DELTAS.md` edited, nothing else → 0 and the REBIND line."""
+    """CD-05: `_subject.py` and `DELTAS.md` edited, nothing else → 0 and the `subject changed:`
+    line."""
     _file(repo, "_subject.py").write_text("SUBJECT = 1\n", encoding="utf-8")
     _file(repo, "DELTAS.md").write_text("# CHAR deltas\n\n" + HEADER, encoding="utf-8")
     r = _check(repo)
     assert r.returncode == 0, (r.stdout, r.stderr)
-    assert ("REBIND: tests/characterization/_subject.py changed since %s" % TAG
+    assert ("subject changed: tests/characterization/_subject.py changed since %s" % TAG
             in r.stdout.splitlines()), r.stdout
 
 

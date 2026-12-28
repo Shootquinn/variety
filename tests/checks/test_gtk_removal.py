@@ -42,9 +42,8 @@ IMPORT_FIXTURES = {
     "tests/characterization/fixtures/boundary/bad_import_window.py",
     "tests/characterization/fixtures/boundary/bad_from_import_window.py",
 }
-# The one pinned exception of [text_readers] (TP-8.4): the Step 0 survey tool has no caller
-# and its subject is the upstream tree.
-READER_EXCEPTIONS = {"scripts/survey/survey.py": "Step 0 survey tool; no caller"}
+# Pinned exceptions of [text_readers]: files that read a removed path on purpose. None remain.
+READER_EXCEPTIONS = {}
 # Files that name a removed path in a list a test compares and open no file. Ruled at S19;
 # each entry must still hold such a name (a stale entry fails the node).
 NAMES_ONLY = {

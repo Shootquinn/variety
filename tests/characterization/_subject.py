@@ -1,5 +1,4 @@
-"""Characterization adapter (Design Notes, Characterization adapter; TP-1.3, TP-1.4;
-Phase 1 plan header and rebinding table, tests/plans/phase1_test_plan.md).
+"""Characterization adapter: the one binding between the CHAR tests and the code they test.
 
 Characterization tests never construct a subject or name a patch target
 directly; they call the functions in this module. Through Phase 0 the adapter

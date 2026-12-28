@@ -11,8 +11,8 @@ the gate runs before the commit. Units:
   removed) as `<file>::<name>`, the import block as `<file>::<imports>`, any other statement
   as `<file>::<module>`;
 - every other file by content (CRLF and LF compare equal), id `<file>`.
-`_subject.py` is skipped (REBIND governs it; a change prints `REBIND: ...`); `DELTAS.md` and
-`__pycache__` are skipped.
+`_subject.py` is skipped (its rebinding table governs it; a change prints
+`subject changed: ...`); `DELTAS.md` and `__pycache__` are skipped.
 
 Every difference needs a row in `tests/characterization/DELTAS.md` whose test-id column
 names it (`[param]` suffix ignored). Every row's ids must name a unit present at the tag or
@@ -32,7 +32,7 @@ from pathlib import Path
 CHAR = "tests/characterization"
 SUBJECT = "_subject.py"
 DELTAS = "DELTAS.md"
-HEADER = ["ID", "Test id(s)", "Old invariant", "New invariant", "DR or M-item", "Sub-task",
+HEADER = ["ID", "Test id(s)", "Old invariant", "New invariant", "Reason", "Area",
           "Commit subject"]
 TEST_FILE = re.compile(r"(^|/)test_[^/]*\.py$")
 ROW_ID = re.compile(r"^DL-\d+$")
@@ -281,7 +281,7 @@ def main(argv):
         for test_id in ids:
             by_id.setdefault(_strip_param(test_id), []).append(row_id)
     if rebind:
-        print("REBIND: %s/%s changed since %s" % (CHAR, SUBJECT, a.tag))
+        print("subject changed: %s/%s changed since %s" % (CHAR, SUBJECT, a.tag))
     bad = 0
     for uid, kind in diffs:
         owners = by_id.get(uid)
