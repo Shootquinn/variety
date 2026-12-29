@@ -103,7 +103,7 @@ A user installs Variety on Windows 11 x64 from 1 installer, and a developer runs
 
 ### Install
 
-The Variety installer installs Variety for 1 user, and an administrator is not necessary. The installation folder is `%LOCALAPPDATA%\Programs\Variety`.
+The Variety installer installs Variety for 1 user, and an administrator is not necessary. The installation folder is `%LOCALAPPDATA%\Programs\Variety`. The installed build is the PyInstaller program that the installer ships.
 
 1. Download `VarietySetup-<version>.exe` from https://github.com/Shootquinn/variety/releases, the release page of the Windows version of Variety.
 2. Start the installer, which has no digital signature. Smart App Control can stop a program with no signature, and it stopped the Variety program `variety-cli.exe` on a test computer.
@@ -147,4 +147,4 @@ The build writes `VarietySetup-<version>.exe` to `dist\installer\`.
 - PyInstaller and its hooks, from `requirements-dev-windows.txt`
 - Inno Setup 6, 6.7.4 for the release build, installed for 1 user. The compiler shows "Non-commercial use only", but the Inno Setup license lets a person use it "for any purpose, including commercial applications".
 
-A developer finds the Windows replacement for each Linux dependency in [the porting notes](docs/PORTING_NOTES.md#dependency-table), and finds the physical-computer checks in [the manual test checklist](docs/WINDOWS_MANUAL_TESTS.md). [The architecture section of the porting notes](docs/PORTING_NOTES.md#architecture) gives the layers of Variety for Windows.
+A developer finds the Windows replacement for each Linux dependency in [the porting notes](docs/PORTING_NOTES.md#dependency-table), and finds the physical-computer checks in [the manual test checklist](docs/WINDOWS_MANUAL_TESTS.md). [The architecture section of the porting notes](docs/PORTING_NOTES.md#architecture) gives the layers of the Windows version.

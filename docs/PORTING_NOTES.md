@@ -10,7 +10,7 @@ The notes give the architecture, the Windows decisions, the build, the dependenc
 
 ## Architecture
 
-Variety for Windows has 3 layers, which are a core with no toolkit, a platform layer and a Qt shell. The core is in `variety/core/`, the platform layer is in `variety/platform/`, and the Qt shell is in `variety/qt/`.
+The Windows version has 3 layers, which are a core with no toolkit, a platform layer and a Qt shell. The core is in `variety/core/`, the platform layer is in `variety/platform/`, and the Qt shell is in `variety/qt/`.
 
 No module of the core imports `gi`, `dbus`, `cairo`, `PySide6` or `shiboken6`, and a test fails when a module adds one of them.
 
@@ -20,7 +20,7 @@ The platform layer has 2 backends, and `get_platform()` selects 1 of them at sta
 
 Variety has no Linux backend, and `get_platform()` raises `PlatformUnsupported` when `VARIETY_PLATFORM` has no value and `sys.platform` is not `win32`. Thus, the core split does not start on Linux when `VARIETY_PLATFORM` has no value, and no test ran it on Linux. A possible Linux backend is a `LegacyScriptsPlatform` that runs the upstream scripts, and there is no code for it.
 
-The GTK modules left the branch in commit `a704c80`, and `variety.main` starts the Qt host. The `pyproject.toml` of the Windows version does not contain `pycairo`, `pygobject` or `dbus-python`.
+The GTK modules left the branch in commit `a704c80`, and `variety.main` starts Variety with the Qt shell. The `pyproject.toml` of the Windows version does not contain `pycairo`, `pygobject` or `dbus-python`.
 
 The interface `UIPort` has 15 members, `EngineFacade` has 51 members and `Platform` has 21 members. The method `EngineFacade.create_autostart_entry` stays on the facade, but the Qt shell does not call it, and only the engine calls it.
 
@@ -82,7 +82,7 @@ A live test changes the Windows desktop, and its wrapper records the desktop bef
 
 ## Lock screen
 
-Variety for Windows has no lock-screen function. No test set the lock screen, because a change to the Spotlight lock screen cannot be fully removed.
+The Windows version has no lock-screen function. No test set the lock screen, because a change to the Spotlight lock screen cannot be fully removed.
 
 `WindowsPlatform.capabilities()` gives `lock_screen=False`.
 
@@ -292,7 +292,7 @@ The pin table gives the version of each distribution in `requirements-windows.tx
 
 Upstream can use the core split when it has a Linux `Platform` backend and a branch for that backend in `get_platform()`. The Linux backend can be the `LegacyScriptsPlatform` of the Architecture section.
 
-The first core split is on branch `win/phase1-core` at commit `a31608b`, with the GTK shell, `FakePlatform` and a `WindowsPlatform` skeleton. Each member of that skeleton raises `NotImplementedError`. On that branch, `Platform` has 20 members and `EngineFacade` has 50 members. Variety for Windows has the Qt shell, 21 `Platform` members and 51 `EngineFacade` members.
+The first core split is on branch `win/phase1-core` at commit `a31608b`, with the GTK shell, `FakePlatform` and a `WindowsPlatform` skeleton. Each member of that skeleton raises `NotImplementedError`. On that branch, `Platform` has 20 members and `EngineFacade` has 50 members. The Windows version has the Qt shell, 21 `Platform` members and 51 `EngineFacade` members.
 
 The 5 repairs that also apply on Linux are in different commits, and thus upstream can apply 1 repair without the other 4. Commit `d718101` repairs `collapseuser`, `87eddcb` repairs profile paths, and `13d238f` splits `favorites_operations` at the last `:`. Commit `a627fa7` makes `file_in` compare paths after `os.path.normcase`, and `f902fab` makes the start code ignore SIGQUIT when the `signal` module does not have it. Commit `87eddcb` also changes `variety/core/headless.py`, which is a file of the Windows version only.
 

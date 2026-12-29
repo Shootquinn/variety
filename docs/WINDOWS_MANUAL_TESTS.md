@@ -2,7 +2,7 @@
 
 The checklist gives the checks on a physical computer for the functions that a script cannot see.
 
-The tester uses the Variety installer and a Windows 11 x64 computer. Checks 7, 9, 10, 21, 34 and 35 also use display scales from 150 % to 300 %. Check 9 uses a 1920 × 1080 display, and checks 32, 33 and 35 use 2 monitors. The tester sets the scale in Settings > System > Display > Scale.
+The tester uses the Variety installer and a Windows 11 x64 computer. The installed build is the PyInstaller program that the installer ships. Checks 7, 9, 10, 21, 34 and 35 also use display scales from 150 % to 300 %. Check 9 uses a 1920 × 1080 display, and checks 32, 33 and 35 use 2 monitors. The tester sets the scale in Settings > System > Display > Scale.
 
 Each check gives 1 step and its expected result, and the tester puts a mark in the box of the check when the result agrees.
 
