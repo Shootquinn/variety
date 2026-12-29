@@ -99,7 +99,7 @@ Run `variety --help` to see the command-line options. They allow you to control 
 
 ## Windows
 
-A user installs Variety on Windows 11 x64 from 1 installer, and a developer runs it from source or builds the installer with 1 command. The installer starts on Windows 10 or a subsequent version, but Windows 10 is not tested and not supported. Arm64 is not tested and not supported. The installer does not ship the Universal C Runtime.
+A user installs Variety on Windows 11 x64 from 1 installer, and a developer runs it from source or builds the installer with 1 command. The installer starts on Windows 10 or a subsequent version, but Windows 10 is not tested and not supported. Arm64 is not tested and not supported. The installer does not ship the Universal C Runtime, which Windows 10 and Windows 11 include.
 
 ### Install
 
@@ -109,7 +109,7 @@ The Variety installer installs Variety for 1 user, and an administrator is not n
 2. Start the installer, which has no digital signature. Smart App Control can stop a program with no signature, and it stopped the Variety program `variety-cli.exe` on a test computer.
 3. Start Variety from its Start menu entry.
 
-The source code is the fork at the `phase4-gate` tag, and the third-party GPL and LGPL source archives are on the same GitHub release. The release is at https://github.com/Shootquinn/variety/releases/tag/phase4-gate.
+The source code is the repository `Shootquinn/variety` at the `phase4-gate` tag, and the third-party GPL and LGPL source archives are on the same GitHub release. The release is at https://github.com/Shootquinn/variety/releases/tag/phase4-gate.
 
 The installation folder contains `Variety.exe`, which has no console, and `variety-cli.exe`, which has a console. The options `--get` and `--meta` show their output only from `variety-cli.exe`. The Start menu entry and the `Run` registry value start `Variety.exe`. The `Run` value starts Variety at sign-in.
 
@@ -119,15 +119,15 @@ The installation folder contains `Variety.exe`, which has no console, and `varie
 
 Notifications show the program name `Variety.exe`, because `Variety.exe` has no version resource and no AppUserModelID.
 
-Variety finds the first `magick.exe` on the `PATH` and uses it when it is not in `System32`. In other conditions, Variety uses the ImageMagick copy of the installation.
+Variety finds the first `magick.exe` on the `PATH` and uses it when it is not in `System32`. In other conditions, Variety uses the bundled ImageMagick.
 
-A user `.py` hook runs with the installed Variety when `py.exe` or Python is on the `PATH`. Without them, Variety does not run the hook and writes a warning to the log.
+A user `.py` hook runs with the installed build when `py.exe` or `python.exe` is on the `PATH`. Without them, Variety does not run the hook and writes a warning to the log.
 
 The uninstaller removes the installation folder, the Start menu entry and the `Run` value. The folder `%LOCALAPPDATA%\variety` and the profile folders stay on the computer, for example `%APPDATA%\variety` of the default profile.
 
 ### Run from source
 
-A developer runs Variety from a clone of the fork in a Python 3.14 virtual environment.
+A developer runs Variety from a clone of the repository `Shootquinn/variety` in a Python 3.14 virtual environment.
 
 1. Make the virtual environment with `py -3.14 -m venv .venv` in the clone folder.
 2. Install the pinned packages with `.venv\Scripts\python.exe -m pip install -r requirements-windows.txt`.
@@ -143,8 +143,8 @@ The build writes `VarietySetup-<version>.exe` to `dist\installer\`.
 ### Developer prerequisites
 
 - Python 3.14 with the `py` launcher, 3.14.10 for the release build
-- ImageMagick 7.1.2-36 portable Q16 x64, extracted into `vendor\imagemagick\`
+- ImageMagick 7.1.2-36 portable Q16 x64, extracted into `vendor\imagemagick\`. Q16 is the ImageMagick build that has a depth of 16 for each color component of a pixel.
 - PyInstaller and its hooks, from `requirements-dev-windows.txt`
 - Inno Setup 6, 6.7.4 for the release build, installed for 1 user. The compiler shows "Non-commercial use only", but the Inno Setup license lets a person use it "for any purpose, including commercial applications".
 
-A developer finds the Windows replacement for each Linux dependency in [the porting notes](docs/PORTING_NOTES.md#dependency-table), and finds the physical-computer checks in [the manual test checklist](docs/WINDOWS_MANUAL_TESTS.md).
+A developer finds the Windows replacement for each Linux dependency in [the porting notes](docs/PORTING_NOTES.md#dependency-table), and finds the physical-computer checks in [the manual test checklist](docs/WINDOWS_MANUAL_TESTS.md). [The architecture section of the porting notes](docs/PORTING_NOTES.md#architecture) gives the layers of Variety for Windows.
