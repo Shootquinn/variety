@@ -305,9 +305,9 @@ def test_fsm01_cleanup(rig, monkeypatch):
     """[cleanup] a passing run: exit 0, the start env as specified, and the smoke profile, IPC
     and TEMP folders absent after the record. At the `start` call the profile holds
     `variety.conf` with `change_on_start = False`, `.firstrun` and `.version` (the
-    `tests/live/_profile.py:11` profile); every `run` and `start` env has `TEMP` and `TMP` =
+    `tests/live/_profile.py:26` profile); every `run` and `start` env has `TEMP` and `TMP` =
     `<work>\\tmp` (without `.firstrun` the engine's `first_run`,
-    `variety/core/engine.py:1687-1695`, writes the Run value). With `LANGUAGE`,
+    `variety/core/engine.py:1703-1711`, writes the Run value). With `LANGUAGE`,
     `LC_ALL`, `LC_MESSAGES` and `LANG` set in this process, no `run` or `start` env holds any of
     the four."""
     _fs, host, work, go = rig

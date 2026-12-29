@@ -13,8 +13,8 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
 
-"""TP-01: the six thumbnail port members (`variety/qt/shell.py:308-324`;
-`variety/core/ui_port.py:70-95`; upstream `variety/VarietyWindow.py:212-256`, `:787-822`;
+"""TP-01: the six thumbnail port members (`variety/qt/shell.py:323-339`;
+`variety/core/ui_port.py:85-110`; upstream `variety/VarietyWindow.py:212-256`, `:787-822`;
 `variety/ThumbsManager.py:334-357`, `:442-480`).
 
 Interface this suite fixes, on the rig of `tests/qt/_builder.py`

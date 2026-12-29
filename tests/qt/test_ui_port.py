@@ -96,8 +96,8 @@ def test_tr10_runtime_check_optimized():
     """TR-10 [optimized]: a `child.py` child started with `-O` (`sys.flags.optimize` 1; an
     `assert False` statement raises nothing there) builds a `QtUIPort` and a `ThumbsModel`.
     `notify` from a second thread raises `AssertionError`, and `ThumbsModel.deliver` from a
-    second thread raises it: the thread rule of `variety/qt/ui_port.py:33-38` and
-    `variety/qt/thumbs/model.py:93-94` is an `if` test, which `-O` keeps."""
+    second thread raises it: the thread rule of `variety/qt/ui_port.py:48-53` and
+    `variety/qt/thumbs/model.py:108-109` is an `if` test, which `-O` keeps."""
     import json
     import subprocess
     import sys

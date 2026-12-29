@@ -19,7 +19,7 @@
 `variety/PreferencesVarietyDialog.py:84-90` Slideshow page and title, `:101-113` status
 message, `:303-317` filter check boxes, `:898-907` mode description;
 `variety/VarietyWindow.py:229-243` at `07dab4c`; `variety/indicator.py:244`;
-`variety/core/engine.py:1695`; `BaseDialog.footer`). The interface is in
+`variety/core/engine.py:1711`; `BaseDialog.footer`). The interface is in
 `tests/qt/_prefs.py`. Every dialog is built by `_builder.build_prefs` on a profile under
 `tmp_path`; a dialog is shown under the offscreen platform alone.
 """

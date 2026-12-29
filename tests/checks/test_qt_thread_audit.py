@@ -77,7 +77,7 @@ WORKERS = [
 # The four `start` triples (Discovery (vii)) are the GUI-thread `.start(` calls of the tree
 # whose argument is no job: a `QTimer` interval and three `ThumbsWindow.start` file lists.
 # The `Loader.post` `cancel` triple: the post cancels its own stale handle through
-# `Scheduler.cancel`, which takes the queue's lock (`variety/core/scheduler.py:163`).
+# `Scheduler.cancel`, which takes the queue's lock (`variety/core/scheduler.py:178`).
 ALLOW_TRIPLES = [
     ("AbstractAddByQueryDialog._validate", "self", "validate"),   # the dialog's own method
     ("AddConfigurableDialog.validate", "self.source", "validate"),  # a source plugin

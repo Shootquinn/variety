@@ -14,7 +14,7 @@
 ### END LICENSE
 
 """TL-01: the thumbnail loader and its threads (results reach the GUI thread through the
-scheduler, `variety/qt/scheduler.py:96-126`; upstream `variety/ThumbsWindow.py:165-201`).
+scheduler, `variety/qt/scheduler.py:111-141`; upstream `variety/ThumbsWindow.py:165-201`).
 
 Interface of `variety.qt.thumbs.loader` that this suite fixes:
 - `Loader(scheduler, pool)`; `Loader.pool` is the `QThreadPool` it was given (`Shell` owns

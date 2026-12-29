@@ -28,7 +28,7 @@ Stage 1, in order:
    `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` and `PATH` to `pyinstaller_path()`
    during the call and are restored after;
 6. copy `vendor\imagemagick\` to `dist\Variety\imagemagick\` (the frozen lookup
-   `variety/platform/windows/tools.py:50-54`).
+   `variety/platform/windows/tools.py:65-69`).
 
 Stage 2 (installer), in order:
 1. refuse a `--work` folder inside the clone;

@@ -61,7 +61,7 @@ def test_en01_main_reaches_qt_host(monkeypatch):
     """EN-01 [main] (`variety/__init__.py:62-66`): `variety.main()`
     calls `variety.qt.app.main` once with no argument, and a `SystemExit(7)` that function
     raises leaves `variety.main()` with code 7 (the real one ends in `sys.exit`,
-    `variety/qt/app.py:51`). Both modules are stand-ins: no PySide6 import, and a
+    `variety/qt/app.py:66`). Both modules are stand-ins: no PySide6 import, and a
     `variety.gtk_main` stand-in records a call the entry must not make."""
     import sys
     import types

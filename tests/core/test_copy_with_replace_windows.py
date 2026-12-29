@@ -15,7 +15,7 @@
 
 r"""CWR-01: `Util.copy_with_replace` onto an existing file.
 
-`engine.prepare_config_folder` (`variety/core/engine.py:282-290`) calls `copy_with_replace`
+`engine.prepare_config_folder` (`variety/core/engine.py:298-306`) calls `copy_with_replace`
 for `<profile>\variety_latest_default.conf` on every start. On Windows `os.rename` onto an
 existing target raises `FileExistsError` (WinError 183), so the second start of any profile
 ended in `headless: engine.start raised`. The write must

@@ -238,7 +238,7 @@ class _StrictHandler(logging.Handler):
 
 @pytest.mark.parametrize("case", ["repr_raises"])
 def test_sc10_error_line_of_a_raising_callback(case):
-    """SC-10 [repr_raises] (`variety/core/scheduler.py:165-169`; with the old line form a
+    """SC-10 [repr_raises] (`variety/core/scheduler.py:180-184`; with the old line form a
     deleted receiver lost every error record). Control first (known-bad `repr_in_log`): a
     record built with the line's old form, `%r` of the bound method, raises `RuntimeError` in
     `getMessage()`. Then on a `ManualScheduler`: the callback raises `ValueError`; a

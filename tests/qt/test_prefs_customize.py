@@ -539,7 +539,7 @@ def test_ls01_lock_screen_box(case, make, monkeypatch):
     True the box is visible, in the chain, and unchecking it writes False. Known-bad
     `lock_box_shown`: with the `VISIBILITY` row of the box removed from
     `bindings.VISIBILITY` a new rig gives both lines. [windows_caps] the capability set
-    of `WindowsPlatform.capabilities()` (`variety/platform/windows/backend.py:126-128`,
+    of `WindowsPlatform.capabilities()` (`variety/platform/windows/backend.py:141-143`,
     `lock_screen` False) passed to the builder's fake platform gives the hidden state."""
     from PySide6.QtWidgets import QCheckBox
 

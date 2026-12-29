@@ -52,7 +52,7 @@ UPSTREAM_TEXT = "tests/_harness/upstream_text.py"
 SELF = "tests/checks/test_gtk_removal.py"   # the control's planted names
 
 # Files whose text is parsed by a test and never imported (B-02 reads the two as text,
-# `tests/characterization/test_adapter_boundary.py:134-135`).
+# `tests/characterization/test_adapter_boundary.py:149-150`).
 IMPORT_FIXTURES = {
     "tests/characterization/fixtures/boundary/bad_import_window.py",
     "tests/characterization/fixtures/boundary/bad_from_import_window.py",
@@ -207,7 +207,7 @@ def test_rm01_gtk_removal(case, tmp_path):
     `variety/__init__.py` holds no `gtk_main`, `IMPORT_SITE_EXCLUSIONS` is empty and
     `pyproject.toml` names `variety.qt.app:main`; [packaging] no packaging file names a
     removed path or module, and the dependency list holds none of pygobject, pycairo,
-    dbus-python (`tests/checks/test_requirements_core.py:7`)."""
+    dbus-python (`tests/checks/test_requirements_core.py:22`)."""
     removed = removal_list()
     assert len(removed) == 19 and len(set(removed)) == 19, removed
     if case == "gone":

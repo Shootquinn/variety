@@ -30,7 +30,7 @@ Interface (the docstring of `tests/checks/test_e2e_installed.py` holds the rest)
   `variety/plugins/builtin/downloaders/UnsplashDownloader.py:50-51`) and no enabled Wallhaven
   source. `internet_enabled = True` in this profile only (the seeded e2e profile has it
   False; the downloader runs only with it on,
-  `variety/core/engine.py:989-990`). No key twice.
+  `variety/core/engine.py:1005-1006`). No key twice.
 - `wait_download(folder, *, now=time.monotonic, sleep=time.sleep, limit_s=180, poll_s=5)` →
   entry A-01: PASS naming the first file under `folder` (the downloader writes into a
   subfolder named by its source, `variety/plugins/downloaders/Downloader.py:52-55`) for which

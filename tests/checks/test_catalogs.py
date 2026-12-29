@@ -18,8 +18,8 @@ r"""CAT-01: the shipped catalogs and the `{PROFILE_PATH}` texts.
 Each `po\*.po` is compiled into `tmp_path` by `packaging/windows/msgfmt.py` and read with
 `gettext.GNUTranslations`. The msgids come from the source by AST: the `TIPS` strings of
 `variety/Texts.py` holding `{PROFILE_PATH}` (`variety/Texts.py:82`), `ENABLED_TIP` of
-`variety/qt/preferences/clock.py:32-34`, `UNSUPPORTED` of
-`variety/qt/preferences/customize.py:93`. Each node first runs its check on a control catalog
+`variety/qt/preferences/clock.py:47-49`, `UNSUPPORTED` of
+`variety/qt/preferences/customize.py:108`. Each node first runs its check on a control catalog
 built to break it and asserts the check reports it.
 """
 

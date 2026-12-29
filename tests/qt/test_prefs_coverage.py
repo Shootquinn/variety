@@ -219,7 +219,7 @@ def test_pfc01_all_options(case, tmp_path, monkeypatch):
     try:
         dialog = rig.prefs
         # the folder is compared by its text in the file, as PFR-01
-        # [absent] does (`tests/qt/test_prefs_needs.py:240-262`): `Options.write` collapses
+        # [absent] does (`tests/qt/test_prefs_needs.py:255-277`): `Options.write` collapses
         # the home prefix (`variety/Options.py:888`) and a fresh `Options` read turns a
         # `slideshow_custom_folder` under the home folder into the Pictures folder (`:489`)
         values = [attr for attr in slideshow if attr != "slideshow_custom_folder"]

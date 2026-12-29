@@ -40,7 +40,7 @@ E-08 inside I-18), E-10, E-17; then always E-11 uninstall, E-12..E-15 residue, E
 
 Every child gets `child_env(work)`: `TEMP`/`TMP` = `<work>\tmp`, `VARIETY_IPC_KEY_DIR` =
 `<work>\ipc`, no locale variable, no `QT_QPA_PLATFORM` (native platform), no `VARIETY_PLATFORM`
-(a pytest process sets it to `fake`, `tests/conftest.py:13`), no `PIP_NO_INDEX` and no
+(a pytest process sets it to `fake`, `tests/conftest.py:28`), no `PIP_NO_INDEX` and no
 `VARIETY_TEST_LIFT` (harness variables). Exit 0 when every
 check is PASS or SKIPPED, 1 on a FAIL, 2 on a refusal or a desktop refusal on enter.
 The full interface is in `tests/checks/test_e2e_installed.py` and
@@ -291,7 +291,7 @@ def seed_profile(profile, *, firstrun=True):
             continue
         lines.append(ln)
     # internet_enabled off: the run allows no network; `server_options_thread`
-    # returns when it is off (`variety/core/engine.py:930`).
+    # returns when it is off (`variety/core/engine.py:946`).
     lines += ["internet_enabled = False",
               "quotes_enabled = True", "quotes_disabled_sources = %s" % disabled, "",
               "[sources]", "src1 = True|folder|%s" % images,
@@ -781,8 +781,8 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
             continue
         if cid == "I-02":
             # `process_urls` inserts the file only when it is neither the
-            # current file nor the one before it (`variety/core/commands.py:506-507`), and
-            # its fetch thread (`:457`, started `:525`) runs after the client returns. When the
+            # current file nor the one before it (`variety/core/commands.py:521-522`), and
+            # its fetch thread (`:472`, started `:540`) runs after the client returns. When the
             # E-06 rotation has just set wp_c.jpg, nothing is inserted and `--next` picks
             # wp_b.jpg. The e2e sets wp_a.jpg first and sends
             # `--next` only after the `Adding fetched file <target>` line.
@@ -827,8 +827,8 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
         elif cid in ("I-05", "I-06"):
             if cid == "I-06":
                 # I-05 left the current file in Favorites, and `move_to_favorites` skips a
-                # file whose name is there (`is_in_favorites`, `variety/core/engine.py:669-671`,
-                # `:1595`): I-06 moves wp_a.jpg, set first.
+                # file whose name is there (`is_in_favorites`, `variety/core/engine.py:685-687`,
+                # `:1611`): I-06 moves wp_a.jpg, set first.
                 setup = profile / "images" / "wp_a.jpg"
                 so, err = call(["--set", str(setup)])
                 if err:
@@ -868,7 +868,7 @@ def run_ipc(profile, work, client, *, read_log=None, now=time.monotonic, sleep=t
                 except OSError as e:
                     spi = "error %s" % e
             # Quotes are on in the seed, so the engine sets a generated `<p>\wallpaper\wallpaper-*`
-            # file (`variety/core/engine.py:1136-1157`); either that file, written after the
+            # file (`variety/core/engine.py:1152-1173`); either that file, written after the
             # call, or the target itself is the read-back.
             gen = (spi and _inside(spi, profile / "wallpaper")
                    and os.path.basename(spi).startswith("wallpaper-")
@@ -1206,7 +1206,7 @@ def check_first_start(p3, work):
     seed_profile(p3, firstrun=False)
     proc = _popen([install_dir() / "Variety.exe", "--profile", p3], work)
     # `engine.start` runs the modal Welcome and Privacy Notice dialogs before `first_run`
-    # (`variety/core/engine.py:159-161`, `:208-209`; `variety/qt/shell.py:276-292`): Continue,
+    # (`variety/core/engine.py:175-177`, `:224-225`; `variety/qt/shell.py:291-307`): Continue,
     # then the internet box off (no network) and Accept.
     dialogs = []
     deadline = time.monotonic() + START_WAIT_S
@@ -1302,9 +1302,9 @@ def body(args, p, entries, record):
                                  "PASS" if ok else "FAIL"))
             record.setdefault("known_bad_ended", []).append(end_installed_processes())
         return
-    # The Downloads window lists `real_download_folder` (`variety/qt/shell.py:395-397`); an
+    # The Downloads window lists `real_download_folder` (`variety/qt/shell.py:410-412`); an
     # empty folder shows no window, so one fixture copy sits there. The
-    # folder lies inside the profile, so the engine uses it as is (`engine.py:339-347`).
+    # folder lies inside the profile, so the engine uses it as is (`engine.py:355-363`).
     (profile / "Downloaded").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(FIXTURES / "wp_b.jpg", profile / "Downloaded" / "wp_d.jpg")
     try:

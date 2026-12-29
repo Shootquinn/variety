@@ -228,7 +228,7 @@ def test_dl03_first_run(case, rig, tmp_path):
     False. [privacy_close] window close → `PrivacyRejected`. [reject_host] control first:
     the child with `accept_button` → exit 0, both clicks printed, `.firstrun` written; then
     a child with `reject_button` → exit 1, both clicks printed, `variety.log` names
-    `PrivacyRejected`, no `.firstrun` (`variety/host.py:173-182`, `:202`)."""
+    `PrivacyRejected`, no `.firstrun` (`variety/host.py:188-197`, `:217`)."""
     from PySide6.QtWidgets import QAbstractButton, QCheckBox
 
     if case == "reject_host":

@@ -150,7 +150,7 @@ def test_qs02_nested_later(sched):
 
 
 class _Escape(BaseException):
-    """Passes `_Queue._run`, which catches `Exception` (`variety/core/scheduler.py:157-162`)."""
+    """Passes `_Queue._run`, which catches `Exception` (`variety/core/scheduler.py:172-177`)."""
 
 
 def test_qs02_raises(sched):

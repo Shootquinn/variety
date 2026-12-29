@@ -17,7 +17,7 @@
 (`variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` time units; upstream
 `variety/PreferencesVarietyDialog.py:133-140` load, `:402-472` add menu, `:956-968` apply,
 `:1155-1168` autostart and the interval's sensitivity, `:1189-1192` internet toggle;
-`variety/platform/base.py:240`, `:247` autostart members; `variety/qt/shell.py:230-244` text
+`variety/platform/base.py:255`, `:262` autostart members; `variety/qt/shell.py:245-259` text
 size). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`
 and shown offscreen alone.
 
@@ -420,7 +420,7 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
 
 
 def test_oc01_engine_side_toggle(make, monkeypatch):
-    """OC-01 [change_enabled] (`variety/core/commands.py:329`).
+    """OC-01 [change_enabled] (`variety/core/commands.py:344`).
     Preferences open, the engine's `options.change_enabled` flipped,
     `ui_port.options_changed()` → the box shows the engine's value and no apply is posted (0
     `write` after 1,000 ms); a later apply of another control writes the engine's value."""

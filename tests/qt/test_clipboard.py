@@ -151,8 +151,8 @@ def test_cb04_system_clipboard_untouched():
 
 def test_cb05_no_options(tmp_path):
     """CB-05 [no_options]: the builder engine's `options` is None, as the
-    engine's from its construction to its first `reload_config` (`variety/host.py:163`,
-    `variety/core/engine.py:113`, `:201`). Three `dataChanged` emissions → 0 records at ERROR
+    engine's from its construction to its first `reload_config` (`variety/host.py:178`,
+    `variety/core/engine.py:129`, `:217`). Three `dataChanged` emissions → 0 records at ERROR
     on the `variety` logger and 0 `process_urls` posts. No clipboard write. At `ea13e32`: 3
     ERROR records with a traceback."""
     from tests.qt import _builder

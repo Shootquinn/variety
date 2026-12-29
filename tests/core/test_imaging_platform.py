@@ -69,7 +69,7 @@ def _engine_a(tmp_path, monkeypatch, scheduler, ui, **fields):
 
 @pytest.mark.parametrize("case", ["filter", "clock", "copyto"])
 def test_ip01_imaging_reads_self_platform(case, tmp_path, monkeypatch, scheduler, ui):
-    """IP-01 (`imaging.py:53`, `:71`, `:313`): [filter] filter argv holds
+    """IP-01 (`imaging.py:68`, `:86`, `:328`): [filter] filter argv holds
     `-scale 2560x1440^`; [clock] clock argv holds `-scale 2560x1440^`; [copyto]
     `get_actual_copyto_folder("Default")` → `<tmp>\\A\\Pictures`."""
     _patch_runs(monkeypatch)

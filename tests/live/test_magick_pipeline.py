@@ -19,10 +19,10 @@ tests/live/conftest.py). The run changes the desktop wallpaper and restores it.
 
 Each case runs one host child: `child.py -c <driver> <record> <image> --profile <tmp>` under
 the lift token the plugin issues to this `live_windows` item, `VARIETY_PLATFORM` removed from the
-child environment (WindowsPlatform, as LI-01, `test_ipc_live.py:43`). The profile is LC-01's
+child environment (WindowsPlatform, as LI-01, `test_ipc_live.py:58`). The profile is LC-01's
 (`make_live_profile`) with `change_on_start = False` and the case's option lines. The driver
 replaces `get_wallpaper` on the process platform with a function returning the case's
-`images\wp_a.jpg` (the start refresh, `engine.py:523-524` → `:1118` `do_set_wp`, then
+`images\wp_a.jpg` (the start refresh, `engine.py:539-540` → `:1134` `do_set_wp`, then
 processes that fixture in place of the desktop's file), wraps `subprocess.run` on
 `variety.core.imaging` (records argv, `creationflags`, rc) and the platform's
 `_apply_wallpaper`, runs `variety.headless` by `runpy`, waits up to 60 s for the first

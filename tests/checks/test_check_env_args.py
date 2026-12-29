@@ -14,7 +14,7 @@
 ### END LICENSE
 
 """CGE-01: `scripts/env/check_env.py` records an absolute `--python` path
-(`scripts/env/check_env.py:432`, `:440`).
+(`scripts/env/check_env.py:447`, `:455`).
 
 `check_env.main(argv)` runs each `(n, name, fn)` of the module list `CHECKS` with the parsed
 `args`. The node replaces `CHECKS` with one recorder and starts `main` from the clone with a

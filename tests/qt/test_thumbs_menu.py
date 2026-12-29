@@ -14,7 +14,7 @@
 ### END LICENSE
 
 """TC-01: the thumbnail context menu (upstream `variety/ThumbsManager.py:76-275`,
-`:284-303`; favorites rule `variety/qt/tray.py:276-301`).
+`:284-303`; favorites rule `variety/qt/tray.py:291-316`).
 
 Interface this suite fixes, added to the ones of
 `tests/qt/test_thumbs_port.py` and `tests/qt/test_thumbs_window.py`:

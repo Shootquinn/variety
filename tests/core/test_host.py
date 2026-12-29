@@ -593,7 +593,7 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
             second, res2 = start("--next")
             second.join(10)
             assert not second.is_alive() and res2.get("code") == 0, res2
-            # the handler posts `dispatch` with `call_soon` (`host.py:94`) and replies at once:
+            # the handler posts `dispatch` with `call_soon` (`host.py:109`) and replies at once:
             # the record lands on the owner thread after the second host has returned
             end = time.monotonic() + 5
             while not state["dispatched"] and time.monotonic() < end:

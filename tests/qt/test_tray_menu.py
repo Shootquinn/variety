@@ -16,7 +16,7 @@
 """TM-01..TM-06: the tray menu (upstream `variety/indicator.py` `create_menu`
 `:59-312`, `left_click_event` `:323-331`, `set_icon` `:369-407`; `VarietyWindow.py:695-722`
 `update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
-at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
+at `07dab4c`; `variety/core/ui_port.py:34-63` `TrayState`).
 
 Interface this suite fixes: `variety.qt.tray.Tray(facade, platform, scheduler, icon, shell)`
 is built on the GUI thread by the `Shell` (the rig is the one of `tests/qt/_builder.py`).
@@ -224,7 +224,7 @@ def test_tm03_dynamic_items(case, rig, monkeypatch):
     one rating `QMenu` over three refreshes, the entries of upstream
     `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`), `Util.set_rating` and
     `on_rating_changed` per entry. [labels]: `&` shown as written, the engine's
-    doubled `_` of a folder label (`engine.py:688`) shown once."""
+    doubled `_` of a folder label (`engine.py:704`) shown once."""
     tray, port, engine = rig
     a = tray.actions
     if case == "deleteable":

@@ -18,7 +18,7 @@ observer, no window walk, no child process.
 
 Mechanism: the installed app raises each notification itself. A local image path
 sent to the running instance makes `process_urls` call `show_notification(_("Added to queue"),
-local_name + "\n" + _("Press Next to see it"), icon=file)` (`variety/core/commands.py:465-482`).
+local_name + "\n" + _("Press Next to see it"), icon=file)` (`variety/core/commands.py:480-497`).
 
 Interface:
 - `main` accepts `--installed DIR` and `--profile DIR`, each refused without the other by

@@ -20,7 +20,7 @@
 menu, `:510-541` toggle and the refresher rule, `:608-667` the image and folder pickers,
 `:669-705` `add_sources`, `:707-715` `focus_source_and_image`, `:717-735` remove, `:737-785`
 edit, open folder and use, `:792-839` selection and the row forms, `:890-896`, `:919-924`
-the add dialogs, `:966-976` the write; `variety/platform/base.py:254` `open_path`;
+the add dialogs, `:966-976` the write; `variety/platform/base.py:269` `open_path`;
 `variety/VarietyWindow.py:2019-2027` at `07dab4c`). Every dialog is built by
 `_builder.build_prefs` on a profile under `tmp_path` and shown offscreen alone. The file's
 `[sources]` section and the three configurable sources come from `_prefs.source_fixture`.

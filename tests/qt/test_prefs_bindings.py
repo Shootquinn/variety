@@ -19,7 +19,7 @@
 `.ui:16-41` time units 1, 60, 3600, 86400). The interface is in `tests/qt/_prefs.py`.
 
 Every row here runs a `Binder` over fixture widgets of a fixture `QDialog` and a fixture
-table of real option attributes, on a `ManualScheduler` (`variety/core/scheduler.py:172`),
+table of real option attributes, on a `ManualScheduler` (`variety/core/scheduler.py:187`),
 so a delay is a clock step. PA-01 [close] and [window_close] run on the built
 `PreferencesDialog`. The `Options` file is `<tmp_path>/profile/variety.conf`.
 """
@@ -651,7 +651,7 @@ class FormFixture:
 
 @pytest.mark.parametrize("case", ["visible", "combo_reader", "part_controller"])
 def test_sn01_form(case, make, monkeypatch):
-    """SN-01 (`variety/qt/preferences/bindings.py:393-436`). `bindings.VISIBILITY`
+    """SN-01 (`variety/qt/preferences/bindings.py:408-451`). `bindings.VISIBILITY`
     is a list of 3-tuples. [visible] a `VISIBILITY` row of `dep_v` on the check box `ctl`:
     after `load()` (which ends with `evaluate()`) `dep_v` is not visible to its unshown
     dialog; checking `ctl` shows it and unchecking hides it, with no call of `evaluate` by

@@ -14,7 +14,7 @@
 ### END LICENSE
 
 """QAL-01: the alert form (`variety/qt/ui_port.py` `alert`; callers
-`variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1542-1546`).
+`variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1558-1562`).
 
 Interface this suite fixes: `Shell.alert(title, message,
 important=False)` builds one `QMessageBox` (window title, text, OK only; icon `Warning` when

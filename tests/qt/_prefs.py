@@ -361,7 +361,7 @@ def source_fixture(monkeypatch, folder, downloaders=()):
     """Three configurable sources on `Options` (Online and Wallhaven need the internet,
     Local does not; types `online`, `wallhaven`, `localsrc`) and `downloaders` as
     `Options.SIMPLE_DOWNLOADERS` (an engine built earlier in the process leaves its own
-    lists on the class, `variety/core/engine.py:361-368`), two folders and one image
+    lists on the class, `variety/core/engine.py:377-384`), two folders and one image
     file under `folder`, and the text of a `variety.conf` whose `[sources]` section holds
     the rows of `SOURCE_ROWS` and, between `wallhaven` and `fetched`, one row of a type
     no source supports (`gone_type`). Returns a namespace: `conf`, `sources` ({type:

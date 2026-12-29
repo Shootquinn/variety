@@ -115,7 +115,7 @@ CASES = {
     "two_monitors": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 96)],
                      ((1920, 1080), (4800, 1620), 1.0)),
     "single_scaled": ([(101, (0, 0, 1920, 1080), 1, 144)], ((1920, 1080), (1920, 1080), 1.5)),
-    # GE-01 [mixed_scale] (known-bad; invariant at `display.py:66-70`): physical
+    # GE-01 [mixed_scale] (known-bad; invariant at `display.py:81-85`): physical
     # rectangles as the per-monitor-aware-v2 context returns them; a DIP-divide body gives
     # virtual (3840, 1080) and fails.
     "mixed_scale": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 144)],

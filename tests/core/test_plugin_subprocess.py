@@ -83,7 +83,7 @@ FORTUNE_TOOL = "C:/tools/fortune/fortune.exe"
 def test_ft01_fortune_tool_path(case, monkeypatch):
     """FT-01 (upstream runs the bare name at `FortuneSource.py:49`).
     `FortuneSource.get_random` runs the path `Platform.tool_path("fortune")` returns
-    (`variety/platform/base.py:289`; `variety/platform/fake.py:156`). [path] the session
+    (`variety/platform/base.py:304`; `variety/platform/fake.py:171`). [path] the session
     FakePlatform gives `FORTUNE_TOOL` → one `check_output` call whose argv is that path
     alone, with the `subprocess_kwargs()` of the platform, and the quote and author of the
     output. [none] the fake gives None → `[]` and no subprocess call."""

@@ -570,7 +570,7 @@ GET_PLATFORM_CALLERS = [
     ("variety/host.py", "run"),
 ]
 # The seam check's kept assert: the one `quote_renderer` keyword under `variety/` is a
-# call of `QuoteWriter.make_renderer` with the host's platform (`variety/host.py:164`).
+# call of `QuoteWriter.make_renderer` with the host's platform (`variety/host.py:179`).
 QUOTE_RENDERER_BUILDERS = [("variety/host.py", "QuoteWriter.make_renderer(platform)")]
 
 

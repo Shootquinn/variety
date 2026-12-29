@@ -16,7 +16,7 @@
 """FS-02: the font control of the Clock and Quotes tabs (GtkFontButton → a button that
 shows the font and opens `QFontDialog`; upstream
 `variety/PreferencesVarietyDialog.py:213-214`, `:217` `set_font_name`, `:1063-1066`
-`get_font_name`; `variety/core/fontspec.py:62-103`; `variety/Options.py:735-736`, `:740`).
+`get_font_name`; `variety/core/fontspec.py:77-118`; `variety/Options.py:735-736`, `:740`).
 Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`; no font dialog
 opens: `_blocking.get_font` is replaced.
 

@@ -52,7 +52,7 @@ pytestmark = [pytest.mark.live_windows, pytest.mark.live_irreversible]
 CLONE = Path(__file__).resolve().parents[2]
 SCRIPT = CLONE / "scripts" / "win" / "e2e_installed.py"
 FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
-# Read as tests/live/test_trash_live.py:21-34 reads it (Shell.Application NameSpace 10, read only).
+# Read as tests/live/test_trash_live.py:36-49 reads it (Shell.Application NameSpace 10, read only).
 RECYCLE_LIST = ("$rb = (New-Object -ComObject Shell.Application).NameSpace(10); "
                 "$rb.Items() | ? { $_.Name -like 'variety-test-trash-*' } | % { $_.Name }")
 
