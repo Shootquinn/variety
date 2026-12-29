@@ -1,9 +1,24 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""The installed mode of `scripts/qt/toast_run.py`. No notification, no
 observer, no window walk, no child process.
 
 Mechanism: the installed app raises each notification itself. A local image path
 sent to the running instance makes `process_urls` call `show_notification(_("Added to queue"),
-local_name + "\n" + _("Press Next to see it"), icon=file)` (`variety/core/commands.py:465-482`).
+local_name + "\n" + _("Press Next to see it"), icon=file)` (`variety/core/commands.py:480-497`).
 
 Interface:
 - `main` accepts `--installed DIR` and `--profile DIR`, each refused without the other by

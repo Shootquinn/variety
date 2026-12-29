@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""E2T-01: `--trash` on the installed build. `live_windows` and
 `live_irreversible`: runs only with --run-live --run-irreversible, by node id
 `tests/live/test_e2e_installed.py::test_e2e_trash_installed`; the file it trashes stays in the
@@ -37,7 +52,7 @@ pytestmark = [pytest.mark.live_windows, pytest.mark.live_irreversible]
 CLONE = Path(__file__).resolve().parents[2]
 SCRIPT = CLONE / "scripts" / "win" / "e2e_installed.py"
 FIXTURE = CLONE / "tests" / "fixtures" / "wp_a.jpg"
-# Read as tests/live/test_trash_live.py:21-34 reads it (Shell.Application NameSpace 10, read only).
+# Read as tests/live/test_trash_live.py:36-49 reads it (Shell.Application NameSpace 10, read only).
 RECYCLE_LIST = ("$rb = (New-Object -ComObject Shell.Application).NameSpace(10); "
                 "$rb.Items() | ? { $_.Name -like 'variety-test-trash-*' } | % { $_.Name }")
 

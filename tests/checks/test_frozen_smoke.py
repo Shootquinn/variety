@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""FSM-01: the frozen smoke `scripts/win/frozen_smoke.py`. Every process, registry, event-log,
 Defender and DPI read is replaced; no executable starts.
 
@@ -290,9 +305,9 @@ def test_fsm01_cleanup(rig, monkeypatch):
     """[cleanup] a passing run: exit 0, the start env as specified, and the smoke profile, IPC
     and TEMP folders absent after the record. At the `start` call the profile holds
     `variety.conf` with `change_on_start = False`, `.firstrun` and `.version` (the
-    `tests/live/_profile.py:11` profile); every `run` and `start` env has `TEMP` and `TMP` =
+    `tests/live/_profile.py:26` profile); every `run` and `start` env has `TEMP` and `TMP` =
     `<work>\\tmp` (without `.firstrun` the engine's `first_run`,
-    `variety/core/engine.py:1687-1695`, writes the Run value). With `LANGUAGE`,
+    `variety/core/engine.py:1703-1711`, writes the Run value). With `LANGUAGE`,
     `LC_ALL`, `LC_MESSAGES` and `LANG` set in this process, no `run` or `start` env holds any of
     the four."""
     _fs, host, work, go = rig

@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""Toast run: the one script that shows a notification on the desktop. A named run after
 its notice.
 
@@ -69,7 +84,7 @@ and `beyond_enum` to `--out` and exits 0: no Qt, no notification, no observer.
 Installed mode: `--installed <install folder> --profile <p>`, each
 refused without the other. The installed app raises each notification itself: a local image
 path sent to the running instance makes `process_urls` call `show_notification(_("Added to
-queue"), ...)` (`variety/core/commands.py:469-482`). The copies `<p>\tr2\Variety test <token>
+queue"), ...)` (`variety/core/commands.py:484-497`). The copies `<p>\tr2\Variety test <token>
 <label>.jpg` carry the token in the message. Per `installed_servers()` the script writes `icon`
 into `<p>\variety.conf` (`set_conf_icon`), starts `Variety.exe --profile <p>` (process 1: case
 A with `icon = None`; process 2: B, C, D with `icon = Light`), waits for `--get` exit 0, sends

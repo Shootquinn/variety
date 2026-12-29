@@ -1,13 +1,28 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""LM-01: live ImageMagick pipeline on the real WindowsPlatform. Live: `--run-live` only;
 every case runs inside `preserved_desktop_state` (autouse `desktop_state`,
 tests/live/conftest.py). The run changes the desktop wallpaper and restores it.
 
 Each case runs one host child: `child.py -c <driver> <record> <image> --profile <tmp>` under
 the lift token the plugin issues to this `live_windows` item, `VARIETY_PLATFORM` removed from the
-child environment (WindowsPlatform, as LI-01, `test_ipc_live.py:43`). The profile is LC-01's
+child environment (WindowsPlatform, as LI-01, `test_ipc_live.py:58`). The profile is LC-01's
 (`make_live_profile`) with `change_on_start = False` and the case's option lines. The driver
 replaces `get_wallpaper` on the process platform with a function returning the case's
-`images\wp_a.jpg` (the start refresh, `engine.py:523-524` → `:1118` `do_set_wp`, then
+`images\wp_a.jpg` (the start refresh, `engine.py:539-540` → `:1134` `do_set_wp`, then
 processes that fixture in place of the desktop's file), wraps `subprocess.run` on
 `variety.core.imaging` (records argv, `creationflags`, rc) and the platform's
 `_apply_wallpaper`, runs `variety.headless` by `runpy`, waits up to 60 s for the first

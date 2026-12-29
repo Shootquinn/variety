@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """SC-01..SC-09: the Scheduler contract.
 
 SC-01..SC-07 run on both schedulers (`manual`, `thread`); the parity is the
@@ -223,7 +238,7 @@ class _StrictHandler(logging.Handler):
 
 @pytest.mark.parametrize("case", ["repr_raises"])
 def test_sc10_error_line_of_a_raising_callback(case):
-    """SC-10 [repr_raises] (`variety/core/scheduler.py:165-169`; with the old line form a
+    """SC-10 [repr_raises] (`variety/core/scheduler.py:180-184`; with the old line form a
     deleted receiver lost every error record). Control first (known-bad `repr_in_log`): a
     record built with the line's old form, `%r` of the bound method, raises `RuntimeError` in
     `getMessage()`. Then on a `ManualScheduler`: the callback raises `ValueError`; a

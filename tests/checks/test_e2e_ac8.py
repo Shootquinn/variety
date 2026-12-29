@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""The Wallhaven download mode of `scripts/win/e2e_installed.py` (`--ac8
 [--ac8-source unsplash]`) with the clock and the files replaced. No network, no install, no
 process.
@@ -15,7 +30,7 @@ Interface (the docstring of `tests/checks/test_e2e_installed.py` holds the rest)
   `variety/plugins/builtin/downloaders/UnsplashDownloader.py:50-51`) and no enabled Wallhaven
   source. `internet_enabled = True` in this profile only (the seeded e2e profile has it
   False; the downloader runs only with it on,
-  `variety/core/engine.py:989-990`). No key twice.
+  `variety/core/engine.py:1005-1006`). No key twice.
 - `wait_download(folder, *, now=time.monotonic, sleep=time.sleep, limit_s=180, poll_s=5)` →
   entry A-01: PASS naming the first file under `folder` (the downloader writes into a
   subfolder named by its source, `variety/plugins/downloaders/Downloader.py:52-55`) for which

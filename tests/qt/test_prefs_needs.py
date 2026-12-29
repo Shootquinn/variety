@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """RN-01, PFR-01 [absent]: a row whose page a capability leaves out. The
 capability rows of `test_prefs_bindings.py` and `test_prefs_roundtrip.py` stand here, so
 that no file holds rows of both halves.
@@ -86,8 +101,8 @@ def make(tmp_path, watchdog):  # noqa: F811
 
 @pytest.mark.parametrize("case", ["skipped", "active", "form"])
 def test_rn01_row_needs(case, make, monkeypatch):
-    """RN-01 (`variety/qt/preferences/bindings.py:124-136`, `:285-328`,
-    `:452-471`). The file holds False for `wallpaper_auto_rotate` and
+    """RN-01 (`variety/qt/preferences/bindings.py:139-151`, `:300-343`,
+    `:467-486`). The file holds False for `wallpaper_auto_rotate` and
     `slideshow_favorites_enabled` (both default True). [skipped] `caps.slideshow` False:
     `rows()` is the first row alone; after `connect`, `load`, `show` of the skipped
     option, `evaluate` and `save`, `find` was never asked for `check_s`; a toggle of
@@ -176,7 +191,7 @@ def test_rn01_row_needs(case, make, monkeypatch):
                 full.widgets["check_s"].isEnabled()) == (True, True, True)
 
 
-# ---- PFR-01 [absent] (`variety/qt/preferences/dialog.py:99`) ------------------------------------
+# ---- PFR-01 [absent] (`variety/qt/preferences/dialog.py:114`) ------------------------------------
 
 SLIDESHOW_OPTIONS = (
     "slideshow_sources_enabled", "slideshow_favorites_enabled", "slideshow_downloads_enabled",
@@ -265,7 +280,7 @@ def test_pfr01_absent_page(tmp_path, monkeypatch, watchdog):  # noqa: F811
 
 def test_bc01_no_post_after_close(tmp_path, monkeypatch, watchdog):  # noqa: F811
     """BC-01 (`Binder.post` honors a closed state;
-    `variety/qt/preferences/bindings.py:590-606`, `variety/qt/shell.py:177-183`). The dialog
+    `variety/qt/preferences/bindings.py:605-621`, `variety/qt/shell.py:192-198`). The dialog
     shown offscreen and active on a `ManualScheduler`, the focus in `clipboard_hosts`. On
     the open binder each of `post(FAST_MS)`, `changed(HOSTS_ROW)` and a sent
     `QEvent.Type.FocusOut` on the edit leaves a pending apply (the control). After

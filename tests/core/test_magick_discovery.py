@@ -1,7 +1,22 @@
-"""DM-01: ImageMagick discovery fails closed (`imaging.py:41-43`, `:157-159`,
-`:182-185`, `:223-226`, `:269-272`).
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
 
-FakePlatform from `get_platform()` with no `magick` tool (`fake.py:152-153` returns None), the
+"""DM-01: ImageMagick discovery fails closed (`imaging.py:56-58`, `:172-174`,
+`:197-200`, `:238-241`, `:284-287`).
+
+FakePlatform from `get_platform()` with no `magick` tool (`fake.py:167-168` returns None), the
 imaging module's `subprocess` replaced by a recorder (`tests/core/test_imaging.py::_Runs`).
 With no ImageMagick, `get_magick_cmd()` is None and every caller runs nothing:
 [filter] `build_imagemagick_filter_cmd` → None; [auto_rotate] `apply_auto_rotate(f)` with

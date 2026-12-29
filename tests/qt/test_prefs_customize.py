@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """CZ-01, LS-01: the Customize page of Preferences and its lock-screen box
 (`variety/data/ui/PreferencesVarietyDialog.ui:3386-3889`; upstream
 `variety/PreferencesVarietyDialog.py:152-185` load, `:990-1029` apply, `:1226-1296` the
@@ -524,7 +539,7 @@ def test_ls01_lock_screen_box(case, make, monkeypatch):
     True the box is visible, in the chain, and unchecking it writes False. Known-bad
     `lock_box_shown`: with the `VISIBILITY` row of the box removed from
     `bindings.VISIBILITY` a new rig gives both lines. [windows_caps] the capability set
-    of `WindowsPlatform.capabilities()` (`variety/platform/windows/backend.py:126-128`,
+    of `WindowsPlatform.capabilities()` (`variety/platform/windows/backend.py:141-143`,
     `lock_screen` False) passed to the builder's fake platform gives the hidden state."""
     from PySide6.QtWidgets import QCheckBox
 

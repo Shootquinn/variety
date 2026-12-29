@@ -1,5 +1,20 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """CGE-01: `scripts/env/check_env.py` records an absolute `--python` path
-(`scripts/env/check_env.py:432`, `:440`).
+(`scripts/env/check_env.py:447`, `:455`).
 
 `check_env.main(argv)` runs each `(n, name, fn)` of the module list `CHECKS` with the parsed
 `args`. The node replaces `CHECKS` with one recorder and starts `main` from the clone with a

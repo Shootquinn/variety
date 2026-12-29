@@ -1,7 +1,22 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """FS-02: the font control of the Clock and Quotes tabs (GtkFontButton → a button that
 shows the font and opens `QFontDialog`; upstream
 `variety/PreferencesVarietyDialog.py:213-214`, `:217` `set_font_name`, `:1063-1066`
-`get_font_name`; `variety/core/fontspec.py:62-103`; `variety/Options.py:735-736`, `:740`).
+`get_font_name`; `variety/core/fontspec.py:77-118`; `variety/Options.py:735-736`, `:740`).
 Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`; no font dialog
 opens: `_blocking.get_font` is replaced.
 

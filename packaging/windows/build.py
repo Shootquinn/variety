@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""Windows build: PyInstaller one-folder bundle (stage 1) and Inno Setup installer (stage 2).
 
 Usage: build.py [--stage 1|2|all] --work DIR [--iscc PATH]
@@ -13,7 +28,7 @@ Stage 1, in order:
    `PYINSTALLER_CONFIG_DIR` to `<work>\pyi_config` and `PATH` to `pyinstaller_path()`
    during the call and are restored after;
 6. copy `vendor\imagemagick\` to `dist\Variety\imagemagick\` (the frozen lookup
-   `variety/platform/windows/tools.py:50-54`).
+   `variety/platform/windows/tools.py:65-69`).
 
 Stage 2 (installer), in order:
 1. refuse a `--work` folder inside the clone;

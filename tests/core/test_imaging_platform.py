@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""IP-01, FP-02, SK-02, CF-01, CF-02: the imaging pipeline reads `self.platform`
 (`imaging.py:53`, `:57-60`, `:71`, `:91-111`, `:313` at `7826928`).
 
@@ -54,7 +69,7 @@ def _engine_a(tmp_path, monkeypatch, scheduler, ui, **fields):
 
 @pytest.mark.parametrize("case", ["filter", "clock", "copyto"])
 def test_ip01_imaging_reads_self_platform(case, tmp_path, monkeypatch, scheduler, ui):
-    """IP-01 (`imaging.py:53`, `:71`, `:313`): [filter] filter argv holds
+    """IP-01 (`imaging.py:68`, `:86`, `:328`): [filter] filter argv holds
     `-scale 2560x1440^`; [clock] clock argv holds `-scale 2560x1440^`; [copyto]
     `get_actual_copyto_folder("Default")` → `<tmp>\\A\\Pictures`."""
     _patch_runs(monkeypatch)

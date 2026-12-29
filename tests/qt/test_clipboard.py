@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """CB-02..CB-05: clipboard monitor and quote copy (upstream `VarietyWindow.py:309-335`,
 `:2963-2968` at `07dab4c`; `Options.py:686-690`; `ImageFetcher.py:30`;
 `tests/core/method_allocation.csv:14`, `:172`).
@@ -136,8 +151,8 @@ def test_cb04_system_clipboard_untouched():
 
 def test_cb05_no_options(tmp_path):
     """CB-05 [no_options]: the builder engine's `options` is None, as the
-    engine's from its construction to its first `reload_config` (`variety/host.py:163`,
-    `variety/core/engine.py:113`, `:201`). Three `dataChanged` emissions → 0 records at ERROR
+    engine's from its construction to its first `reload_config` (`variety/host.py:178`,
+    `variety/core/engine.py:129`, `:217`). Three `dataChanged` emissions → 0 records at ERROR
     on the `variety` logger and 0 `process_urls` posts. No clipboard write. At `ea13e32`: 3
     ERROR records with a traceback."""
     from tests.qt import _builder

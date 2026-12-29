@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """MN-01, SP-01: the `python -m variety` entry and the script entry (PyPA
 entry-points specification, `gui_scripts`)."""
 
@@ -46,7 +61,7 @@ def test_en01_main_reaches_qt_host(monkeypatch):
     """EN-01 [main] (`variety/__init__.py:62-66`): `variety.main()`
     calls `variety.qt.app.main` once with no argument, and a `SystemExit(7)` that function
     raises leaves `variety.main()` with code 7 (the real one ends in `sys.exit`,
-    `variety/qt/app.py:51`). Both modules are stand-ins: no PySide6 import, and a
+    `variety/qt/app.py:66`). Both modules are stand-ins: no PySide6 import, and a
     `variety.gtk_main` stand-in records a call the entry must not make."""
     import sys
     import types

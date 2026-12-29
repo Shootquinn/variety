@@ -1,8 +1,23 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """AU-01, GEN-01, OC-01, TSP-01: the General page of Preferences, first half
 (`variety/data/ui/PreferencesVarietyDialog.ui:176-725`, `:16-41` time units; upstream
 `variety/PreferencesVarietyDialog.py:133-140` load, `:402-472` add menu, `:956-968` apply,
 `:1155-1168` autostart and the interval's sensitivity, `:1189-1192` internet toggle;
-`variety/platform/base.py:240`, `:247` autostart members; `variety/qt/shell.py:230-244` text
+`variety/platform/base.py:255`, `:262` autostart members; `variety/qt/shell.py:245-259` text
 size). Every dialog is built by `_builder.build_prefs` on a profile under `tmp_path`
 and shown offscreen alone.
 
@@ -405,7 +420,7 @@ def test_fb01_folder_button_width(case, tmp_path, watchdog):  # noqa: F811
 
 
 def test_oc01_engine_side_toggle(make, monkeypatch):
-    """OC-01 [change_enabled] (`variety/core/commands.py:329`).
+    """OC-01 [change_enabled] (`variety/core/commands.py:344`).
     Preferences open, the engine's `options.change_enabled` flipped,
     `ui_port.options_changed()` → the box shows the engine's value and no apply is posted (0
     `write` after 1,000 ms); a later apply of another control writes the engine's value."""

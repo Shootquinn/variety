@@ -1,5 +1,20 @@
-"""TP-01: the six thumbnail port members (`variety/qt/shell.py:308-324`;
-`variety/core/ui_port.py:70-95`; upstream `variety/VarietyWindow.py:212-256`, `:787-822`;
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
+"""TP-01: the six thumbnail port members (`variety/qt/shell.py:323-339`;
+`variety/core/ui_port.py:85-110`; upstream `variety/VarietyWindow.py:212-256`, `:787-822`;
 `variety/ThumbsManager.py:334-357`, `:442-480`).
 
 Interface this suite fixes, on the rig of `tests/qt/_builder.py`

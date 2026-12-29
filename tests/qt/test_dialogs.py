@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """DL-02, DL-03, DL-09, RF-01: the small dialogs (DL-04..DL-08 are in
 `tests/qt/test_dialogs_add.py`). The interface is stated in the docstring of
 `tests/qt/test_dialogs_open.py`; the builders are in `tests/qt/_dialogs.py`.
@@ -213,7 +228,7 @@ def test_dl03_first_run(case, rig, tmp_path):
     False. [privacy_close] window close → `PrivacyRejected`. [reject_host] control first:
     the child with `accept_button` → exit 0, both clicks printed, `.firstrun` written; then
     a child with `reject_button` → exit 1, both clicks printed, `variety.log` names
-    `PrivacyRejected`, no `.firstrun` (`variety/host.py:173-182`, `:202`)."""
+    `PrivacyRejected`, no `.firstrun` (`variety/host.py:188-197`, `:217`)."""
     from PySide6.QtWidgets import QAbstractButton, QCheckBox
 
     if case == "reject_host":

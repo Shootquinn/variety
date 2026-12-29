@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""HM-01..HM-05, CB-01, SQ-01: the host lives outside `variety/core`.
 
 `variety.host.run(argv, *, scheduler, make_ui, run_loop) -> int` holds the host order;
@@ -578,7 +593,7 @@ def test_hq01_quit_through_host(case, hq_rig, capsys):
             second, res2 = start("--next")
             second.join(10)
             assert not second.is_alive() and res2.get("code") == 0, res2
-            # the handler posts `dispatch` with `call_soon` (`host.py:94`) and replies at once:
+            # the handler posts `dispatch` with `call_soon` (`host.py:109`) and replies at once:
             # the record lands on the owner thread after the second host has returned
             end = time.monotonic() + 5
             while not state["dispatched"] and time.monotonic() < end:

@@ -1,10 +1,25 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """PFT-01, PFW-01, PSP-01: the Preferences dialog shell, the Wallpaper tab and
 `Shell.show_preferences` (`variety/data/ui/PreferencesVarietyDialog.ui:144`
 `save`, `:169` `notebook`, `:735-960` `effects_box`, `:4425` `status_message`; upstream
 `variety/PreferencesVarietyDialog.py:84-90` Slideshow page and title, `:101-113` status
 message, `:303-317` filter check boxes, `:898-907` mode description;
 `variety/VarietyWindow.py:229-243` at `07dab4c`; `variety/indicator.py:244`;
-`variety/core/engine.py:1695`; `BaseDialog.footer`). The interface is in
+`variety/core/engine.py:1711`; `BaseDialog.footer`). The interface is in
 `tests/qt/_prefs.py`. Every dialog is built by `_builder.build_prefs` on a profile under
 `tmp_path`; a dialog is shown under the offscreen platform alone.
 """

@@ -1,5 +1,20 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """QAL-01: the alert form (`variety/qt/ui_port.py` `alert`; callers
-`variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1542-1546`).
+`variety/core/commands.py` `edit_prefs_file`, `variety/core/engine.py:1558-1562`).
 
 Interface this suite fixes: `Shell.alert(title, message,
 important=False)` builds one `QMessageBox` (window title, text, OK only; icon `Warning` when

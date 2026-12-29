@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """QS-01: `variety.qt.scheduler.QtScheduler` (the contract of
 `variety/core/scheduler.py` `Scheduler`, `Handle`, `SchedulerStopped`, `ThreadScheduler`).
 
@@ -135,7 +150,7 @@ def test_qs02_nested_later(sched):
 
 
 class _Escape(BaseException):
-    """Passes `_Queue._run`, which catches `Exception` (`variety/core/scheduler.py:157-162`)."""
+    """Passes `_Queue._run`, which catches `Exception` (`variety/core/scheduler.py:172-177`)."""
 
 
 def test_qs02_raises(sched):

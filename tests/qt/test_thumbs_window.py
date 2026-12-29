@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """TW-01, TU-01, AX-01, KB-01: the thumbnail window (upstream `variety/ThumbsWindow.py:38-116`,
 `:146-163`, `:277-302`, `:345-360`, `:381-434`; `variety/ThumbsManager.py:284-322`,
 `:343-351`, `:366-392`, `:442-462`; `variety/PreferencesVarietyDialog.py:818-887`, `:1205`).

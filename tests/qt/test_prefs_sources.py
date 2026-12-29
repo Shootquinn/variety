@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """SRC-01, AM-01: the sources table and the add and remove menus of the General page
 (`variety/data/ui/PreferencesVarietyDialog.ui:105-116` `sources_model` and its three
 `delayed_apply` signals, `:430` `sources`, `:503-580` the five buttons; upstream
@@ -5,7 +20,7 @@
 menu, `:510-541` toggle and the refresher rule, `:608-667` the image and folder pickers,
 `:669-705` `add_sources`, `:707-715` `focus_source_and_image`, `:717-735` remove, `:737-785`
 edit, open folder and use, `:792-839` selection and the row forms, `:890-896`, `:919-924`
-the add dialogs, `:966-976` the write; `variety/platform/base.py:254` `open_path`;
+the add dialogs, `:966-976` the write; `variety/platform/base.py:269` `open_path`;
 `variety/VarietyWindow.py:2019-2027` at `07dab4c`). Every dialog is built by
 `_builder.build_prefs` on a profile under `tmp_path` and shown offscreen alone. The file's
 `[sources]` section and the three configurable sources come from `_prefs.source_fixture`.

@@ -1,10 +1,25 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""CAT-01: the shipped catalogs and the `{PROFILE_PATH}` texts.
 
 Each `po\*.po` is compiled into `tmp_path` by `packaging/windows/msgfmt.py` and read with
 `gettext.GNUTranslations`. The msgids come from the source by AST: the `TIPS` strings of
 `variety/Texts.py` holding `{PROFILE_PATH}` (`variety/Texts.py:82`), `ENABLED_TIP` of
-`variety/qt/preferences/clock.py:32-34`, `UNSUPPORTED` of
-`variety/qt/preferences/customize.py:93`. Each node first runs its check on a control catalog
+`variety/qt/preferences/clock.py:47-49`, `UNSUPPORTED` of
+`variety/qt/preferences/customize.py:108`. Each node first runs its check on a control catalog
 built to break it and asserts the check reports it.
 """
 

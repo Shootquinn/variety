@@ -1,8 +1,23 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """QT-01, CK-01, OC-01 [quotes]: the Quotes and Clock pages of Preferences
 (`variety/data/ui/PreferencesVarietyDialog.ui:971-1792` Quotes,
 `:1803-1997` Clock, `:64-83` the four adjustments; upstream
 `variety/PreferencesVarietyDialog.py:212-234` load, `:320-333` quote source check boxes,
-`:1063-1086` apply, `:1170-1176` the interval's sensitivity; `variety/platform/base.py:82-86`
+`:1063-1086` apply, `:1170-1176` the interval's sensitivity; `variety/platform/base.py:97-101`
 the `fortune` capability). Every dialog is built by `_builder.build_prefs` on a profile
 under `tmp_path`; no color or font dialog opens: `_blocking.get_color` is replaced.
 
@@ -320,7 +335,7 @@ def test_ck01_clock_tab(case, make):
 
 def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
     """OC-01 [quotes] (`variety/VarietyWindow.py:238-245`;
-    `variety/core/commands.py:598-620`). Preferences open, the engine's
+    `variety/core/commands.py:613-635`). Preferences open, the engine's
     `options.quotes_enabled` and `options.quotes_change_enabled` flipped,
     `ui_port.options_changed()` → both boxes show the engine's values and no apply is
     posted (0 `write` after 1,000 ms, the file unchanged); a later apply of another control
@@ -359,7 +374,7 @@ def test_oc01_engine_side_toggle_quotes(make, monkeypatch):
 # - `page.Page.slider_row(grid, at, name, labels, *, maximum=100, single=1, page=10, scale=1,
 #   indent=0)` builds one slider row in the columns `TITLE, LOW, TRACK, VALUE, HIGH` and
 #   returns the `QSlider`. Two `QSlider(` calls stand under `variety/qt/preferences/`: the
-#   helper in `page.py` and the text size row at `general.py:99` (one row, no end labels).
+#   helper in `page.py` and the text size row at `general.py:114` (one row, no end labels).
 #   The value label `<name>_value` shows the option value: the position with `scale` 1,
 #   `position / scale` with two decimals otherwise.
 # - The value label's minimum width is the widest `horizontalAdvance` over the texts the
@@ -395,7 +410,7 @@ def _shown(rig, monkeypatch=None):
 
 @pytest.mark.parametrize("case", ["helper", "font_quotes"])
 def test_sl01_slider_helper(case, make, tmp_path):
-    """SL-01 (`variety/qt/preferences/quotes.py:226-239`). [helper]
+    """SL-01 (`variety/qt/preferences/quotes.py:241-254`). [helper]
     control first: a scratch module with two `QSlider(` calls gives their two lines. Then
     `quotes.py`, and `slideshow.py` once it exists, hold no `QSlider(` call, `page.py`
     holds one and `Page` has `slider_row`; on the dialog shown offscreen the four Quotes
@@ -472,7 +487,7 @@ def test_sl01_slider_helper(case, make, tmp_path):
 
 
 def test_sw01_swatch_ratio_redraw(make):
-    """SW-01 [color_ratio] (`variety/qt/preferences/quotes.py:76`, `:121-125`).
+    """SW-01 [color_ratio] (`variety/qt/preferences/quotes.py:91`, `:136-140`).
     `QEvent.Type.DevicePixelRatioChange` sent to
     `quotes_text_color`: the button's icon is drawn again, so its `cacheKey()` changes; an
     event of a type outside `REDRAW_ON` (`ToolTipChange`; `EnabledChange`

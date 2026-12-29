@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """Characterization adapter: the one binding between the CHAR tests and the code they test.
 
 Characterization tests never construct a subject or name a patch target
@@ -33,7 +48,7 @@ Both files sit outside CHAR's frozen tree: they test the adapter, which is
 meant to change.
 
 Rebinding check. An edit to this file is checked by applying the retargeted
-mutation hunks for it in tests/mutations/phase1/, confirming their named
+mutation hunks for it under tests/mutations/, confirming their named
 characterization tests fail, reversing them, and running all CHAR tests with
 the CHAR diff clean outside this file. CHAR passing alone proves nothing: an
 adapter that no longer reaches the moved code also passes.
@@ -53,8 +68,8 @@ Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 `begin_test(tmp_path)` before and `undo_patches()` after every test, so no
 patch, home or tmp binding outlives its test.
 
-Mutation diffs (known-bad) live in tests/mutations/phase0/ and
-tests/mutations/phase1/, outside tests/characterization/, which CHAR freezes.
+Mutation diffs (known-bad) live in two subfolders of tests/mutations/,
+outside tests/characterization/, which CHAR freezes.
 
 Tmp rule: the adapter creates files and folders only under
 the test's `tmp_path`. A test that has not called `set_home` gets

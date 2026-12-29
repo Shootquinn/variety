@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""GE-01..GE-03: Windows `display_geometry()`; every wallpaper set reaches it through
 `IDisplayModesPlugin.py:74`.
 
@@ -100,7 +115,7 @@ CASES = {
     "two_monitors": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 96)],
                      ((1920, 1080), (4800, 1620), 1.0)),
     "single_scaled": ([(101, (0, 0, 1920, 1080), 1, 144)], ((1920, 1080), (1920, 1080), 1.5)),
-    # GE-01 [mixed_scale] (known-bad; invariant at `display.py:66-70`): physical
+    # GE-01 [mixed_scale] (known-bad; invariant at `display.py:81-85`): physical
     # rectangles as the per-monitor-aware-v2 context returns them; a DIP-divide body gives
     # virtual (3840, 1080) and fails.
     "mixed_scale": ([(101, (0, 0, 1920, 1080), 1, 96), (102, (1920, 0, 4800, 1620), 0, 144)],

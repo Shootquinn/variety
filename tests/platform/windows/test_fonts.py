@@ -1,4 +1,19 @@
-r"""FF-01, FF-03: Windows `find_font_file` (`fontspec.py:40`, `:106-108`).
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
+r"""FF-01, FF-03: Windows `find_font_file` (`fontspec.py:55`, `:121-123`).
 
 Interface (`variety/platform/windows/fonts.py`; module calls by attribute, so a fake can
 replace them):
@@ -15,7 +30,7 @@ replace them):
   host holds no HKCU font values). A hive whose `OpenKey` raises `FileNotFoundError` is skipped
   with no log and the lookup goes on to the next hive.
 - The weight word is the `fontspec` weight with hyphens removed, compared case-folded:
-  `semi-bold` matches `Semibold` (`fontspec.py:27-29`).
+  `semi-bold` matches `Semibold` (`fontspec.py:42-44`).
 
 FF-03 reads the real registry (read only: `OpenKey`, `EnumValue`, `QueryValueEx`; no guard
 layer blocks a read) and prints both paths.

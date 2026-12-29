@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""The helpers of `scripts/win/e2e_installed.py` with installer, registry, IPC client,
 window and file reads replaced. The installed build runs in its own install folder
 and a temporary profile. Nothing is installed, no process starts, no registry value is read
@@ -6,7 +21,7 @@ or written.
 Interface under test:
 - Folders, read at call time: `install_dir()` = `%LOCALAPPDATA%\Programs\VarietyE2E`;
   `start_menu_dir()` = `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Variety`;
-  `default_profile()` = `%APPDATA%\variety` (`variety/platform/windows/folders.py:104`).
+  `default_profile()` = `%APPDATA%\variety` (`variety/platform/windows/folders.py:119`).
   Module globals `TEMP_ROOT` (default `<temp>\variety-e2e`, `--temp-root`) and `LOG_ROOT`
   (default `<clone>\build\e2e`, `--log-root`), read at call time by `guard` and `paths`.
   `RUN_KEY` (HKCU Run); `UNINSTALL_KEY` =
@@ -24,7 +39,7 @@ Interface under test:
   variable (`LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`), no `TEST_ENV_VARS` =
   (`QT_QPA_PLATFORM`, `VARIETY_PLATFORM`), the fake-platform variables of
   `tests/conftest.py`, and no harness variable (`PIP_NO_INDEX`, `VARIETY_TEST_LIFT`,
-  `tests/_harness/plugin.py:105`, `:227`) reaches the installed exe; a check that needs one
+  `tests/_harness/plugin.py:120`, `:242`) reaches the installed exe; a check that needs one
   sets it explicitly.
 - `e2t_finish(process, profile, work, run_id) -> (entries, kept)`: the E2T-01
   end: I-01 `stop` when `process` is not None, `<profile>\variety.log` copied to
@@ -58,11 +73,11 @@ Interface under test:
   `I-01`..`I-25`, `dest` (an option dest of `VarietyOptionParser`, `args` for the free
   arguments), `args` (a list; `{profile}` is formatted at run time), `irreversible` (True for
   `trash` only), `observable` (text). The engine writes no log line of its
-  own for I-11..I-14, I-19..I-22 (`variety/core/commands.py:323-333`, `:609-620`,
-  `variety/core/engine.py:1953-1963`, `:2008-2010`); the observables are the conf value
+  own for I-11..I-14, I-19..I-22 (`variety/core/commands.py:338-348`, `:624-635`,
+  `variety/core/engine.py:1969-1979`, `:2024-2026`); the observables are the conf value
   `options.write()` leaves (`change_enabled` for I-11..I-13, `quotes_change_enabled` for
-  I-22) and the `Calling do_set_wp` line (`variety/core/engine.py:1119`) after the
-  `Received command` line (`variety/core/commands.py:368`) for I-14, I-19..I-21.
+  I-22) and the `Calling do_set_wp` line (`variety/core/engine.py:1135`) after the
+  `Received command` line (`variety/core/commands.py:383`) for I-14, I-19..I-21.
 - `wait_log_line(read_log, after, pattern, *, quiet_s=1.5, limit_s=5, now, sleep)` -> (verdict,
   found) (log window rule): `read_log()` returns the log lines so far; first waits
   until `quiet_s` pass with no new line holding `pattern`; then calls `after()` (the client
@@ -199,7 +214,7 @@ def test_install_cmd(rig, monkeypatch):
 def test_child_env_test_vars(rig, monkeypatch):
     """[child_env_test_vars] the variables `tests/conftest.py` sets for the
     fake platform (`VARIETY_PLATFORM`, `QT_QPA_PLATFORM`) never reach an installed exe. Under
-    pytest `os.environ` holds `VARIETY_PLATFORM=fake` (`tests/conftest.py:13`); `child_env`,
+    pytest `os.environ` holds `VARIETY_PLATFORM=fake` (`tests/conftest.py:28`); `child_env`,
     the `--get` client call and the `Variety.exe` start (`_popen`) carry neither variable."""
     e2e, work = rig.e2e, rig.work
     fake_vars = ("QT_QPA_PLATFORM", "VARIETY_PLATFORM")
@@ -497,7 +512,7 @@ def test_profile_seed(rig):
     assert set(cfg["quotes_disabled_sources"].split("|")) == names - {"Local text files"}
     assert cfg["change_on_start"] == "False"
     # No network from the seeded profile (`server_options_thread` returns when
-    # `internet_enabled` is off, `variety/core/engine.py:930`).
+    # `internet_enabled` is off, `variety/core/engine.py:946`).
     assert cfg["internet_enabled"] == "False"
     sources = [v.split("|") for v in cfg["sources"].values()]
     enabled = [s for s in sources if s[0] == "True"]

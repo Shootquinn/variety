@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""Frozen smoke of the bundle (FSM-01): version, start, plugins, DPI, quit, Smart App Control, Defender.
 
 Usage: frozen_smoke.py --dist DIR --work DIR --out JSON
@@ -10,10 +25,10 @@ Steps, in order:
 3. `version_gui`: `<dist>\Variety.exe --version` → exit 0 (a windowed process has no stdout);
 4. `start_quit`: `start` of `<dist>\Variety.exe --profile <work>\smoke_profile`; the line
    `headless: profile` in `<work>\smoke_profile\variety.log` within `LOG_WAIT_S`, else the
-   process is killed. The profile is seeded before the start as `tests/live/_profile.py:11`
+   process is killed. The profile is seeded before the start as `tests/live/_profile.py:26`
    does: `live_variety.conf` (`change_on_start = False`) plus one folder source (an empty
    folder under `<work>\tmp`), `.firstrun` and `.version`, so the engine's `first_run`
-   (`variety/core/engine.py:1687-1695`) and upgrade path write no Run value;
+   (`variety/core/engine.py:1703-1711`) and upgrade path write no Run value;
    `plugins_loaded`: `Jumble loading module` lines = the `.py` files under
    `<dist>\_internal\variety\plugins\builtin`, and 0 `Could not load plugin module` lines;
    `dpi_process`: `process_awareness(pid)` = `manifest_awareness(Variety.exe)`;
@@ -29,7 +44,7 @@ Start-menu launch has none). A start that fails with Windows error 2 (file held 
 creation) is retried once after `ERR2_WAIT_S`, recorded under the step.
 
 Desktop guard: the frozen start re-applies the current wallpaper
-(`variety/core/engine.py:523-524`, `:1106-1160`), so every process start (both `--version`
+(`variety/core/engine.py:539-540`, `:1122-1176`), so every process start (both `--version`
 runs, the start, the quit) runs inside `desktop_guard()`, the live-test wrapper
 `tests/live/_desktop_state.py` `preserved_desktop_state()` (wallpaper, style, Run values,
 Explorer history). Step `desktop`: a stale snapshot or a non-static background on enter

@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """Shared helpers of the Preferences tests (`tests/qt/test_prefs_bindings.py`,
 `test_prefs_coverage.py`, `test_prefs_sensitivity.py`, `test_prefs_tabs.py`,
 `test_prefs_roundtrip.py`, and the Preferences cases of `test_builder.py`,
@@ -346,7 +361,7 @@ def source_fixture(monkeypatch, folder, downloaders=()):
     """Three configurable sources on `Options` (Online and Wallhaven need the internet,
     Local does not; types `online`, `wallhaven`, `localsrc`) and `downloaders` as
     `Options.SIMPLE_DOWNLOADERS` (an engine built earlier in the process leaves its own
-    lists on the class, `variety/core/engine.py:361-368`), two folders and one image
+    lists on the class, `variety/core/engine.py:377-384`), two folders and one image
     file under `folder`, and the text of a `variety.conf` whose `[sources]` section holds
     the rows of `SOURCE_ROWS` and, between `wallhaven` and `fetched`, one row of a type
     no source supports (`gone_type`). Returns a namespace: `conf`, `sources` ({type:

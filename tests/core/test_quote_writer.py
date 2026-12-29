@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 r"""QW-02..QW-09: Pillow `QuoteWriter` (`QuoteWriter.py:81-160` upstream layout,
 `engine.py:112-117`, `host.py:142-143`, `core_boundary.py:54` at `7826928`).
 
@@ -256,7 +271,7 @@ def test_qw05_option_behavior(case, tmp_path):
 
 @pytest.mark.parametrize("case", ["lookup", "missing"])
 def test_qw06_font_lookup(case, tmp_path, monkeypatch, caplog):
-    """QW-06 (`fontspec.py:62-90`; Pillow 13.0.0 `load_default(size)`):
+    """QW-06 (`fontspec.py:77-105`; Pillow 13.0.0 `load_default(size)`):
     [lookup] `Serif 30` → `find_font_file("Serif", "normal", "normal")` on the platform and
     `layout(...).font.size` 40 (30 pt at 96 dpi); [missing] no font file →
     `ImageFont.load_default(40)` used, one WARNING, the image written."""
@@ -326,7 +341,7 @@ def test_qw07_renders_off_the_owner_thread(tmp_path, monkeypatch, owner):
 
 
 def test_qw08_core_boundary():
-    """QW-08 (`core_boundary.py:54`): `QuoteWriter.py` is a boundary file; `core_boundary.py`
+    """QW-08 (`core_boundary.py:69`): `QuoteWriter.py` is a boundary file; `core_boundary.py`
     exits 0; no `cairo`, `gi`, `PySide6` import in its AST."""
     sys.path.insert(0, str(CLONE / "scripts" / "checks"))
     try:
@@ -351,7 +366,7 @@ def test_qw08_core_boundary():
 
 
 def test_qw09_host_wires_renderer(host_rig, tmp_path):
-    """QW-09 (`engine.py:112-117`; `host.py:142-143`): `host.run`
+    """QW-09 (`engine.py:128-133`; `host.py:157-158`): `host.run`
     on the HM-01 recorder platform → the engine's `quote_renderer` is not None, and a render
     through it asks that platform's `find_font_file`."""
     seen = {}

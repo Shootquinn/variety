@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """BW-01: Windows-binding rule (Win32 bindings live in `_win32.py` modules).
 
 Checker `scripts/checks/windows_bindings.py [PATH ...]`: scans the
@@ -44,7 +59,7 @@ def _findings(r):
 
 @pytest.mark.parametrize("case", ["zero", "planted"])
 def test_bw01_windows_bindings(case, tmp_path):
-    """BW-01: [zero] default scope at HEAD → 0 findings, exit 0;
+    """BW-01: [zero] default scope over the checked-out tree → 0 findings, exit 0;
     [planted] a module with `from winreg import`, `from subprocess import` and
     `ctypes.WinDLL` outside `_win32.py` (lines 2-4), an allowed `winreg.SetValueEx(...)`
     attribute call, and a sibling `_win32.py` holding `ctypes.WinDLL`, both passed →

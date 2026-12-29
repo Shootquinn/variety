@@ -1,3 +1,18 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """QB-01: the Qt shell boundary.
 
 AST only, no PySide6 import, so the suite runs in CORE. `scan(root)` walks
@@ -555,7 +570,7 @@ GET_PLATFORM_CALLERS = [
     ("variety/host.py", "run"),
 ]
 # The seam check's kept assert: the one `quote_renderer` keyword under `variety/` is a
-# call of `QuoteWriter.make_renderer` with the host's platform (`variety/host.py:164`).
+# call of `QuoteWriter.make_renderer` with the host's platform (`variety/host.py:179`).
 QUOTE_RENDERER_BUILDERS = [("variety/host.py", "QuoteWriter.make_renderer(platform)")]
 
 

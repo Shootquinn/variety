@@ -1,7 +1,22 @@
+### BEGIN LICENSE
+# Copyright (c) 2026, Variety for Windows contributors
+# This program is free software: you can redistribute it and/or modify it
+# under the terms of the GNU General Public License version 3, as published
+# by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranties of
+# MERCHANTABILITY, SATISFACTORY QUALITY, or FITNESS FOR A PARTICULAR
+# PURPOSE.  See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along
+# with this program.  If not, see <http://www.gnu.org/licenses/>.
+### END LICENSE
+
 """TM-01..TM-06: the tray menu (upstream `variety/indicator.py` `create_menu`
 `:59-312`, `left_click_event` `:323-331`, `set_icon` `:369-407`; `VarietyWindow.py:695-722`
 `update_favorites_menuitems`, `:724-919` `update_indicator`, `:2570-2586` `update_indicator_icon`
-at `07dab4c`; `variety/core/ui_port.py:19-48` `TrayState`).
+at `07dab4c`; `variety/core/ui_port.py:34-63` `TrayState`).
 
 Interface this suite fixes: `variety.qt.tray.Tray(facade, platform, scheduler, icon, shell)`
 is built on the GUI thread by the `Shell` (the rig is the one of `tests/qt/_builder.py`).
@@ -209,7 +224,7 @@ def test_tm03_dynamic_items(case, rig, monkeypatch):
     one rating `QMenu` over three refreshes, the entries of upstream
     `ThumbsManager.create_rating_menu` (`ThumbsManager.py:232-275`), `Util.set_rating` and
     `on_rating_changed` per entry. [labels]: `&` shown as written, the engine's
-    doubled `_` of a folder label (`engine.py:688`) shown once."""
+    doubled `_` of a folder label (`engine.py:704`) shown once."""
     tray, port, engine = rig
     a = tray.actions
     if case == "deleteable":
