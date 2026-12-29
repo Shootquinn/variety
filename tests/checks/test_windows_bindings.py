@@ -59,7 +59,7 @@ def _findings(r):
 
 @pytest.mark.parametrize("case", ["zero", "planted"])
 def test_bw01_windows_bindings(case, tmp_path):
-    """BW-01: [zero] default scope at HEAD → 0 findings, exit 0;
+    """BW-01: [zero] default scope over the checked-out tree → 0 findings, exit 0;
     [planted] a module with `from winreg import`, `from subprocess import` and
     `ctypes.WinDLL` outside `_win32.py` (lines 2-4), an allowed `winreg.SetValueEx(...)`
     attribute call, and a sibling `_win32.py` holding `ctypes.WinDLL`, both passed →

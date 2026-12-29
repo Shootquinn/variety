@@ -48,7 +48,7 @@ Both files sit outside CHAR's frozen tree: they test the adapter, which is
 meant to change.
 
 Rebinding check. An edit to this file is checked by applying the retargeted
-mutation hunks for it in tests/mutations/phase1/, confirming their named
+mutation hunks for it under tests/mutations/, confirming their named
 characterization tests fail, reversing them, and running all CHAR tests with
 the CHAR diff clean outside this file. CHAR passing alone proves nothing: an
 adapter that no longer reaches the moved code also passes.
@@ -68,8 +68,8 @@ Patching rule: every patch goes through `_patch` / `_setenv` / `_delenv`
 `begin_test(tmp_path)` before and `undo_patches()` after every test, so no
 patch, home or tmp binding outlives its test.
 
-Mutation diffs (known-bad) live in tests/mutations/phase0/ and
-tests/mutations/phase1/, outside tests/characterization/, which CHAR freezes.
+Mutation diffs (known-bad) live in two subfolders of tests/mutations/,
+outside tests/characterization/, which CHAR freezes.
 
 Tmp rule: the adapter creates files and folders only under
 the test's `tmp_path`. A test that has not called `set_home` gets
