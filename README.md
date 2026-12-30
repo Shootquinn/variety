@@ -19,7 +19,7 @@ Otherwise, its desktop entry menu provides a similar set of options.
 
 ## Windows
 
-Download the installer: [VarietySetup-0.9.2.exe](https://github.com/Shootquinn/variety/releases/download/phase4-gate/VarietySetup-0.9.2.exe) (Windows 11, 64-bit; [release notes](https://github.com/Shootquinn/variety/releases/tag/phase4-gate)). The installer is per-user and needs no administrator rights. Build notes are in [docs/PORTING_NOTES.md](docs/PORTING_NOTES.md).
+Download the installer: [VarietySetup-0.9.2-u1.exe](https://github.com/Shootquinn/variety/releases/download/win-0.9.2-u1/VarietySetup-0.9.2-u1.exe) (Windows 11, 64-bit; [release notes](https://github.com/Shootquinn/variety/releases/tag/win-0.9.2-u1)). It installs over an earlier version and keeps your settings. The installer is per-user and needs no administrator rights. Build notes are in [docs/PORTING_NOTES.md](docs/PORTING_NOTES.md).
 
 ## Installation
 
