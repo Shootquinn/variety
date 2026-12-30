@@ -18,9 +18,13 @@
 import os
 import unittest
 from unittest import mock
+from urllib.parse import urlencode
 
+import variety.plugins.builtin.downloaders.APODDownloader as apod
 from tests.TestDownloader import get_plugin_downloader, test_download_one_for
 from variety.plugins.builtin.downloaders.APODDownloader import APODDownloader, _strip_html
+
+MODULE = "variety.plugins.builtin.downloaders.APODDownloader"
 
 
 def _item(day, media_type="image", hdurl=True):
@@ -43,33 +47,33 @@ class TestAPODDownloaderOffline(unittest.TestCase):
     def test_fill_queue_keeps_latest_first_and_skips_non_images(self):
         latest = [_item(d) for d in (11, 10, 9, 8)] + [_item(7, media_type="video")]
         older = [_item(1), _item(2, hdurl=False)]
-        with mock.patch(
-            "variety.plugins.builtin.downloaders.APODDownloader.Util.fetch_json",
-            side_effect=[latest, older],
-        ) as fetch:
-            queue = self.dl.fill_queue()
-        self.assertIn("page=1&", fetch.call_args_list[0][0][0])
-        self.assertEqual([x["date"][-2:] for x in queue[:3]], ["11", "10", "09"])
-        self.assertEqual(sorted(x["date"][-2:] for x in queue[3:]), ["01", "08"])
+        with mock.patch(MODULE + ".Util.fetch_json", side_effect=[latest, older]) as fetch:
+            with mock.patch(MODULE + ".urlencode", wraps=urlencode) as encode:
+                queue = self.dl.fill_queue()
+        self.assertEqual(encode.call_args_list[0], mock.call({"page": 1, "per_page": 25}))
+        self.assertEqual(fetch.call_args_list[0], mock.call(apod.API_URL + "?page=1&per_page=25"))
+        self.assertEqual(queue[:3], latest[:3])
+        self.assertCountEqual(queue[3:], [latest[3], older[0]])
 
     def test_fill_queue_survives_older_page_failure(self):
-        with mock.patch(
-            "variety.plugins.builtin.downloaders.APODDownloader.Util.fetch_json",
-            side_effect=[[_item(11)], Exception("boom")],
-        ):
+        with mock.patch(MODULE + ".Util.fetch_json", side_effect=[[_item(11)], Exception("boom")]):
             queue = self.dl.fill_queue()
         self.assertEqual(len(queue), 1)
 
-    def test_download_queue_item_metadata_and_filename(self):
-        with mock.patch.object(self.dl, "save_locally", return_value="/f") as save:
-            self.assertEqual(self.dl.download_queue_item(_item(11)), "/f")
-        args, kwargs = save.call_args
-        self.assertEqual(args[0], "https://science.nasa.gov/image-article/apod-11/")
-        self.assertEqual(kwargs["local_filename"], "2026-11-11_pic 11.jpg")
+    def test_item_metadata(self):
         self.assertEqual(
-            kwargs["extra_metadata"],
+            apod._item_metadata(_item(11)),
             {"headline": "Title 11", "description": "Text 11", "author": "Someone"},
         )
+        self.assertEqual(
+            apod._item_metadata({"title": "T", "explanation": "", "copyright": "Credit: X"}),
+            {"headline": "T", "author": "X"},
+        )
+
+    def test_item_filename(self):
+        self.assertEqual(apod._item_filename(_item(11)), "2026-11-11_pic 11.jpg")
+        self.assertEqual(apod._item_filename({"hdurl": "https://x.org/a.jpg"}), "a.jpg")
+        self.assertIsNone(apod._item_filename({"hdurl": "https://x.org/dir/"}))
 
     def test_strip_html(self):
         self.assertIsNone(_strip_html(None))

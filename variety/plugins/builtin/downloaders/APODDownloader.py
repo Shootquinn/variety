@@ -18,7 +18,7 @@ import logging
 import os
 import random
 import re
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlencode, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -29,9 +29,8 @@ logger = logging.getLogger("variety")
 
 random.seed()
 
-# apod.nasa.gov now redirects to science.nasa.gov/apod, whose archive page is rendered with
-# JavaScript, so the old archivepix.html scraping finds nothing. NASA exposes the same data via
-# this WordPress REST endpoint (25 items per page max, newest first, ~1 page per 25 days).
+# NASA's WordPress REST endpoint for APOD (25 items per page max, newest first,
+# ~1 page per 25 days).
 API_URL = "https://science.nasa.gov/wp-json/wp/v2/apod-basic"
 PAGES_TO_SAMPLE_FROM = 29  # ~2 years of pictures
 
@@ -41,6 +40,26 @@ def _strip_html(html, prefix_re=None):
     if prefix_re:
         text = re.sub(prefix_re, "", text).strip()
     return text or None
+
+
+def _item_filename(item):
+    filename = os.path.basename(unquote(urlparse(item["hdurl"]).path))
+    if not filename:
+        return None
+    if item.get("date"):
+        filename = "%s_%s" % (item["date"], filename)
+    return filename
+
+
+def _item_metadata(item):
+    metadata = {
+        "headline": item.get("title"),
+        "description": _strip_html(item.get("explanation"), r"^Explanation:\s*"),
+        "author": _strip_html(
+            item.get("credit") or item.get("copyright"), r"^(Image\s+)?Credit[^:]*:\s*"
+        ),
+    }
+    return {k: v for k, v in metadata.items() if v}
 
 
 class APODDownloader(SimpleDownloader):
@@ -72,7 +91,7 @@ class APODDownloader(SimpleDownloader):
         return self.ROOT_URL
 
     def _fetch_page(self, page):
-        items = Util.fetch_json("%s?page=%d&per_page=25" % (API_URL, page))
+        items = Util.fetch_json("%s?%s" % (API_URL, urlencode({"page": page, "per_page": 25})))
         if not isinstance(items, list):
             raise Exception("Unexpected APOD API response: %s" % str(items)[:200])
         return items
@@ -109,25 +128,14 @@ class APODDownloader(SimpleDownloader):
         image_url = item["hdurl"]
         logger.info(lambda: "APOD URL: %s, image URL: %s" % (origin_url, image_url))
 
-        filename = os.path.basename(unquote(urlparse(image_url).path))
+        filename = _item_filename(item)
         if not filename:
             return None
-        if item.get("date"):
-            filename = "%s_%s" % (item["date"], filename)
-
-        extra_metadata = {
-            "headline": item.get("title"),
-            "description": _strip_html(item.get("explanation"), r"^Explanation:\s*"),
-            "author": _strip_html(
-                item.get("credit") or item.get("copyright"), r"^(Image\s+)?Credit[^:]*:\s*"
-            ),
-        }
-        extra_metadata = {k: v for k, v in extra_metadata.items() if v}
 
         return self.save_locally(
             origin_url,
             image_url,
             source_location=self.ROOT_URL,
             local_filename=filename,
-            extra_metadata=extra_metadata,
+            extra_metadata=_item_metadata(item),
         )
