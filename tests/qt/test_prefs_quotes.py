@@ -506,3 +506,50 @@ def test_sw01_swatch_ratio_redraw(make):
     QApplication.sendEvent(button, QEvent(QEvent.Type.DevicePixelRatioChange))
     assert button.icon().cacheKey() != key, quotes.REDRAW_ON
     assert QEvent.Type.DevicePixelRatioChange in quotes.REDRAW_ON
+
+
+UNIX_SOURCES = ("UNIX fortune program", "Custom Unix Command")
+
+
+@pytest.mark.parametrize("case", ["default", "stored"])
+def test_uq05_unix_sources_hidden(case, make, monkeypatch, tmp_path):
+    """UQ-05: `engine.jumble` is the jumble `VarietyEngine._load_jumble()` builds on
+    `WindowsPlatform` from the built-in plugins (`tests/core/test_unix_quote_sources.py`),
+    then `reload()`. [default] no `quotes_disabled_sources` in the file: no check box for
+    `UNIX fortune program` or `Custom Unix Command`, a box for `Local text files`, and no
+    box tooltip names `quotes_unix_cmd`. [stored] the file's list names both: the same
+    boxes, each checked; `quote_source_Local text files` unchecked → one write and the
+    file's list is `Local text files`; checked again → one more write and the list is
+    empty."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QCheckBox
+
+    from variety.core.engine import VarietyEngine
+    from variety.platform.windows import WindowsPlatform
+    from variety.qt.preferences import bindings
+
+    stored = case == "stored"
+    rig = make("quotes_disabled_sources = %s\n" % "|".join(UNIX_SOURCES) if stored else "")
+    host = SimpleNamespace(platform=WindowsPlatform(), plugins_folder=str(tmp_path / "plugins"))
+    VarietyEngine._load_jumble(host)
+    rig.engine.jumble = host.jumble
+    dialog, clock = rig.prefs, rig.scheduler
+    dialog.reload()
+    clock.advance(bindings.LOADING_MS)
+    assert dialog.binder.loading is False
+    boxes = {w.objectName()[len("quote_source_"):]: w for w in _source_boxes(dialog)}
+    assert "Local text files" in boxes, sorted(boxes)
+    assert [name for name in UNIX_SOURCES if name in boxes] == [], sorted(boxes)
+    assert [n for n, w in boxes.items() if "quotes_unix_cmd" in w.toolTip()] == [], boxes
+    assert all(w.isChecked() and w.isEnabled() for w in boxes.values()), sorted(boxes)
+    if not stored:
+        return
+    writes = _prefs.count_writes(monkeypatch)
+    local = _dialogs.child(dialog, "quote_source_Local text files", QCheckBox)
+    local.setChecked(False)
+    clock.advance(bindings.FAST_MS)
+    assert (len(writes), _disabled_sources()) == (1, ["Local text files"])
+    local.setChecked(True)
+    clock.advance(bindings.FAST_MS)
+    assert (len(writes), _disabled_sources()) == (2, [])
