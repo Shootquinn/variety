@@ -25,6 +25,7 @@ lookup live in `Platform`; the base marks all four abstract, as FakePlatform ove
 (`hooks.py`); `tool_path`, `subprocess_kwargs` (`tools.py`); `find_font_file` (`fonts.py`, a
 found file cached per `(family, weight, style)` for the instance; a miss is not cached);
 `capabilities` slideshow and fortune from `tool_path`, each field in its own `try`.
+`skipped_plugins` gives `UNIX_QUOTE_SOURCES`.
 `_apply_lock_screen` is never defined: the lock screen is not implemented on Windows.
 `text_scale`: `display.py`, read at each call, no cache.
 """
@@ -37,6 +38,11 @@ from variety.platform.windows import (autostart, display, folders, fonts, hooks,
                                       shell, tools, wallpaper)
 
 logger = logging.getLogger("variety.platform.windows")
+
+# The built-in quote sources that run Unix programs: `FortuneSource` runs `fortune`;
+# `CliSource` (`CustomUnixCommand.py`) runs the `quotes_unix_cmd` option, by default
+# `python3 -c ...`. Windows has neither program, so the engine does not load them.
+UNIX_QUOTE_SOURCES = frozenset({"FortuneSource", "CliSource"})
 
 
 class WindowsPlatform(Platform):
@@ -140,3 +146,6 @@ class WindowsPlatform(Platform):
     def capabilities(self):
         return Capabilities(lock_screen=False, slideshow=self._has_tool("variety-slideshow"),
                             fortune=self._has_tool("fortune"), trash=True)
+
+    def skipped_plugins(self):
+        return UNIX_QUOTE_SOURCES

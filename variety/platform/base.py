@@ -13,7 +13,8 @@
 # with this program.  If not, see <http://www.gnu.org/licenses/>.
 ### END LICENSE
 
-"""The Platform seam: what the core asks of the operating system (21 members).
+"""The Platform seam: what the core asks of the operating system (21 abstract members and
+`skipped_plugins`).
 
 Records are in physical pixels and plain types. A backend subclasses
 `Platform` and implements every abstract member. Stdlib only: no toolkit, no
@@ -333,3 +334,8 @@ class Platform(abc.ABC):
     @abc.abstractmethod
     def capabilities(self) -> Capabilities:
         """What this backend can do. Never raises."""
+
+    def skipped_plugins(self) -> frozenset:
+        """Class names of the plugins the engine does not load on this backend; empty here.
+        Not abstract. Never raises."""
+        return frozenset()

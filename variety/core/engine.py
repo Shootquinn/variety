@@ -197,15 +197,7 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         self.server_options = {}
         self.post_filter_filename = None
 
-        self.jumble = Jumble(
-            [
-                os.path.join(os.path.dirname(os.path.dirname(__file__)), "plugins", "builtin"),
-                self.plugins_folder,
-            ]
-        )
-
-        setattr(self.jumble, "parent", self)
-        self.jumble.load()
+        self._load_jumble()
 
         self.image_count = -1
         self.image_colors_cache = {}
@@ -370,6 +362,22 @@ class VarietyEngine(ImagingMixin, CommandsMixin):
         if not os.path.exists(dl_folder_file):
             with open(dl_folder_file, "w") as f:
                 f.write(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()))
+
+    def _load_jumble(self):
+        """Load the built-in plugins and those in `plugins_folder` into `self.jumble`, less the
+        plugins whose class name is in `platform.skipped_plugins()`."""
+        self.jumble = Jumble(
+            [
+                os.path.join(os.path.dirname(os.path.dirname(__file__)), "plugins", "builtin"),
+                self.plugins_folder,
+            ]
+        )
+
+        setattr(self.jumble, "parent", self)
+        self.jumble.load()
+        skipped = self.platform.skipped_plugins()
+        self.jumble.plugins = [p for p in self.jumble.plugins
+                               if p["class"].__name__ not in skipped]
 
     def load_downloader_plugins(self):
         Options.IMAGE_SOURCES = [p["plugin"] for p in self.jumble.get_plugins(ImageSource)]
