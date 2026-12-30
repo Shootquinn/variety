@@ -1,5 +1,8 @@
 nodeid,class,evidence
 tests/TestAPODDownloader.py::TestAPODDownloader::test_download_one,network,no-run (static): calls test_download_one_for; TestDownloader.py:40-41 writes /tmp/variety before any download
+tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_description_drops_tomorrow_line,offline,"passed, no violation"
+tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_description_has_no_space_before_punctuation_after_tag,offline,"passed, no violation"
+tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_description_keeps_spaces_between_words,offline,"passed, no violation"
 tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_fill_queue_keeps_latest_first_and_skips_non_images,offline,"passed, no violation"
 tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_fill_queue_survives_older_page_failure,offline,"passed, no violation"
 tests/TestAPODDownloader.py::TestAPODDownloaderOffline::test_item_filename,offline,"passed, no violation"

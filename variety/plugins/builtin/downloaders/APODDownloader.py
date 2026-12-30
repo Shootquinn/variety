@@ -36,7 +36,8 @@ PAGES_TO_SAMPLE_FROM = 29  # ~2 years of pictures
 
 
 def _strip_html(html, prefix_re=None):
-    text = BeautifulSoup(html or "", "html.parser").get_text(" ", strip=True)
+    html = re.sub(r"<br\s*/?>", " ", html or "")
+    text = " ".join(BeautifulSoup(html, "html.parser").get_text().split())
     if prefix_re:
         text = re.sub(prefix_re, "", text).strip()
     return text or None
@@ -52,9 +53,11 @@ def _item_filename(item):
 
 
 def _item_metadata(item):
+    # The explanation ends with a "Tomorrow's picture: ..." line; cut it.
+    explanation = re.split(r"<strong>\s*Tomorrow\b", item.get("explanation") or "")[0]
     metadata = {
         "headline": item.get("title"),
-        "description": _strip_html(item.get("explanation"), r"^Explanation:\s*"),
+        "description": _strip_html(explanation, r"^Explanation:\s*"),
         "author": _strip_html(
             item.get("credit") or item.get("copyright"), r"^(Image\s+)?Credit[^:]*:\s*"
         ),
