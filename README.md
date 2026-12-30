@@ -17,6 +17,10 @@ Otherwise, its desktop entry menu provides a similar set of options.
 ![Screenshot from 2022-07-30 16-36-55](https://user-images.githubusercontent.com/1457048/181916884-8a388e15-67dc-45ff-a8e2-e05aac7fca91.png)
 
 
+## Windows
+
+Download the installer: [VarietySetup-0.9.2.exe](https://github.com/Shootquinn/variety/releases/download/phase4-gate/VarietySetup-0.9.2.exe) (Windows 11, 64-bit; [release notes](https://github.com/Shootquinn/variety/releases/tag/phase4-gate)). The installer is per-user and needs no administrator rights. Build notes are in [docs/PORTING_NOTES.md](docs/PORTING_NOTES.md).
+
 ## Installation
 
 To run Variety you will need Python 3.9+.
