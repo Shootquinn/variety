@@ -2551,6 +2551,49 @@ def test_cs15_step_8_1_runs(case, tmp_path):
     assert over == {}, over
 
 
+def test_cs15_menu_screens_leave_no_preview(tmp_path, monkeypatch):
+    """`_menu_screens` on the `8_1` rig in this process, with the preview delay
+    (`variety/qt/preferences/sources.py` `PREVIEW_MS`) at 0 ms: a preview handle is then due
+    at the first event pass after a selection, as when that pass runs past 300 ms. Control:
+    a row selection and one event pass open the thumbnail window. Zero: after the menu
+    screens, `_preview_failures` gives no line and no preview handle is pending. Known-bad
+    (`preview_live`): a selection whose handle is not canceled before the next event pass
+    opens the thumbnail window during the menu screens."""
+    import types
+
+    from PySide6.QtWidgets import QApplication
+
+    from variety.Options import Options
+    from variety.qt.preferences import sources as sources_module
+
+    capture = _module()
+    for name in ("CONFIGURABLE_IMAGE_SOURCES", "IMAGE_SOURCES",
+                 "CONFIGURABLE_IMAGE_SOURCES_MAP"):
+        monkeypatch.setattr(Options, name, getattr(Options, name))
+    monkeypatch.setattr(sources_module, "PREVIEW_MS", 0)
+    monkeypatch.setattr(capture, "_write", lambda *args, **kwargs: None)
+    app = QApplication.instance()
+    font = app.font()
+    args = types.SimpleNamespace(own_text_size=None, text_scale=1.0, step="8_1",
+                                 platform="offscreen")
+    rig = capture._text_rig(args, str(tmp_path / "profile"))
+    try:
+        view = rig.prefs.sources.view
+        capture._select_row(view, 0)
+        app.processEvents()
+        assert rig.shell._windows.get("thumbs") is not None, "control: no thumbnail window"
+        capture._select_row(view)
+        rig.shell.thumbs_hide()
+        app.processEvents()
+        assert capture._preview_failures(rig, "control") == []
+        failures = capture._menu_screens(app, tmp_path, args, rig.prefs)
+        assert failures == [None] * 4, failures
+        assert capture._preview_failures(rig, "remove_menu") == []
+    finally:
+        rig.close()
+        app.setFont(font)
+
+
 # ---- CS-16: capture step `8_2` (Filtering, Customize, Tips, Changelog, Donate) ------------------
 # Interface: `--step 8_2` is the set of `8_1` and the Filtering,
 # Customize, Tips, Changelog and Donate pages (`tab` `filtering`, `customize`, `tips`,

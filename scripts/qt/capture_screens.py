@@ -887,7 +887,8 @@ def _menu_screens(app, out, args, top, extra=None):
     `add_menu` with `internet_enabled` checked and unchecked and of `remove_menu` with the
     row of the type of `RIG_SOURCE` and with the row of the type of `RIG_FOLDER` selected
     (a Favorites row disables `remove_sources` and with it the menu);
-    no `popup`, no `exec`. The box and the selection end as they began."""
+    no `popup`, no `exec`. Each selection's preview is canceled before its grab. The box and
+    the selection end as they began."""
     from PySide6.QtWidgets import QCheckBox, QMenu
 
     def write(state, name, values):
@@ -906,6 +907,9 @@ def _menu_screens(app, out, args, top, extra=None):
                         ("remove_menu_local", RIG_FOLDER.split("|")[1])):
         row = types.index(kind)
         _select_row(view, row)
+        # the selection arms the 300 ms thumbnail preview: canceled before the event pass of
+        # `write`, so an event pass that runs past 300 ms builds no preview window
+        top.sources.cancel_preview()
         failures.append(write(state, "remove_menu",
                               {"sources_selected": [row], "selected_type": kind}))
     _select_row(view)
