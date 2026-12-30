@@ -76,3 +76,9 @@ vendor/
 
 # env/ and ENV/ above match scripts/env/ (core.ignorecase); re-include it
 !scripts/env/
+
+# Logs, certificates and private keys
+*.log
+*.pfx
+*.pem
+*.key
